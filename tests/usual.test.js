@@ -406,3 +406,113 @@ const cases = [['two clean', C.two()],
   ['week 48', C.week('48'), 1]];
 batch(cases);
 }
+
+{
+const C = {};
+
+// 1. Delivery in two parts in one Arabic sentence, minutes give the whole quantity; account number in Arabic invoice
+C.tons = (acc = '0123 4567 8901', q = '40') => [D('عقد.docx', { b: 'عقد توريد إسمنت' }, 'رقم العقد: 61/2027', 'التاريخ: 4 مارس 2027', 'المشتري: مؤسسة البناء الحديث', 'المورد: شركة الجبل للإسمنت', 'يورد المورد 40 طناً من الإسمنت بسعر 300 درهم للطن، والإجمالي 12,000 درهم دون ضريبة.', 'يسلم المورد 20 طناً في 10 مارس 2027 و20 طناً في 20 مارس 2027.', 'يحول المبلغ إلى حساب رقم 0123 4567 8901.'), D('محضر.docx', { b: 'محضر اجتماع لجنة المشتريات' }, 'التاريخ: 1 مارس 2027', `قررت اللجنة شراء ${q} طناً من الإسمنت من شركة الجبل للإسمنت.`), D('فاتورة.docx', { b: 'فاتورة رقم 18' }, 'التاريخ: 21 مارس 2027', 'العقد 61/2027', [['الصنف', 'الكمية (طن)', 'السعر', 'المبلغ'],
+  ['إسمنت', '40', '300', '12,000'],
+  ['المجموع', '', '', '12,000']], `رقم الحساب: ${acc}`)];
+// 2. Man-days in an attendance sheet against the bill
+C.mandays = (q = '14', t = '4,200.00') => [D('Service order.docx', { b: 'SERVICE ORDER 81' }, 'Date: 2 May 2027', 'Contractor: Cool Air LLC', 'The Contractor sends technicians for AED 300 per man-day.'), D('Attendance.docx', { b: 'ATTENDANCE SHEET' }, 'Order 81, May 2027', [['Technician', 'Days present'],
+  ['Ravi Kumar', '5'],
+  ['Omar Fayed', '4'],
+  ['Tom Reed', '5']]), D('Invoice.docx', { b: 'INVOICE 402' }, 'Date: 31 May 2027', 'Order 81', [['Description', 'Man-days', 'Rate', 'Amount'],
+  ['Technicians, May', q, '300.00', t],
+  ['Total', '', '', t]])];
+// 3. Amendment changes the price, the invoice uses the old one
+C.amend = (p = '9,500.00', v = '475.00', t = '9,975.00') => [D('Contract.docx', { b: 'CLEANING CONTRACT C-15' }, 'Date: 3 January 2027', 'Client: Palm Clinic LLC', 'Contractor: Bright Hands LLC', 'The monthly fee is AED 9,000 excluding VAT.'), D('Amendment 1.docx', { b: 'AMENDMENT No. 1 to Contract C-15' }, 'Date: 1 June 2027', 'From 1 July 2027 the monthly fee is AED 9,500 excluding VAT.'), D('Invoice July.docx', { b: 'TAX INVOICE 77' }, 'Date: 31 July 2027', 'Contract C-15', [['Service', 'Amount AED'],
+  ['Cleaning, July 2027', p],
+  ['VAT 5%', v],
+  ['Total', t]])];
+// 4. Arabic and English contract in two files
+C.twofiles = (d = '30 يوماً', a = '75,000') => [D('Contract EN.docx', { b: 'MAINTENANCE CONTRACT' }, 'Contract No. M-3/27', 'Date: 5 April 2027', 'The yearly fee is AED 75,000.', 'Either party may end the contract with 30 days notice.', 'The contract starts on 1 May 2027.'), D('Contract AR.docx', { b: 'عقد صيانة' }, 'رقم العقد: M-3/27', 'التاريخ: 5 أبريل 2027', `الأجر السنوي ${a} درهم.`, `يجوز لأي من الطرفين إنهاء العقد بإشعار مدته ${d}.`, 'يبدأ العقد في 1 مايو 2027.')];
+// 5. Payment request and invoice
+C.payreq = (s = '18,900', n = '5521') => [D('Order.docx', { b: 'PURCHASE ORDER 600' }, 'Date: 2 June 2027', 'Supplier: Delta Signs LLC', [['Item', 'Qty', 'Unit price', 'Amount'],
+  ['Sign', '6', '3,000.00', '18,000.00'],
+  ['VAT 5%', '', '', '900.00'],
+  ['Total', '', '', '18,900.00']]), D('Invoice.docx', { b: 'TAX INVOICE 5521' }, 'Date: 20 June 2027', 'PO 600', [['Item', 'Qty', 'Unit price', 'Amount'],
+  ['Sign', '6', '3,000.00', '18,000.00'],
+  ['VAT 5%', '', '', '900.00'],
+  ['Total', '', '', '18,900.00']]), D('Payment request.docx', { b: 'PAYMENT REQUEST' }, 'Date: 22 June 2027', 'Payee: Delta Signs LLC', `Invoice: ${n}`, `Amount to pay: AED ${s}`)];
+// 6. Passport numbers in a travel list and in the booking
+C.pass = (p = 'P4482917') => [D('Travel order.docx', { b: 'TRAVEL ORDER 12' }, 'Date: 3 May 2027', [['Name', 'Passport'],
+  ['Rana Said', 'P4482917'],
+  ['Karim Fathi', 'N7710345']]), D('Booking.docx', { b: 'BOOKING CONFIRMATION' }, 'Date: 5 May 2027', [['Passenger', 'Passport No.', 'Seat'],
+  ['Rana Said', p, '12A'],
+  ['Karim Fathi', 'N7710345', '12B']])];
+// 7. Warranty in years, letter in months; delivery in weeks
+C.units = (w = '24 months', d = '21 days') => [D('Purchase contract.docx', { b: 'PURCHASE CONTRACT P-19' }, 'Date: 9 May 2027', 'Seller: Delta Medical LLC', 'Buyer: Palm Clinic LLC', 'The Seller delivers one X-ray unit for AED 210,000 excluding VAT.', 'Delivery: within 3 weeks after signature.', 'Warranty: 2 years.'), T('offer mail.txt', `From: sales@delta.example\nTo: info@palm.example\nDate: 4 May 2027\nSubject: X-ray unit\n\nDear Mr. Aziz,\n\nwe confirm: delivery within ${d} after signature, warranty ${w}, price AED 210,000 excluding VAT.`)];
+// 8. Catering for days: people x days x price in Arabic
+C.camp = (n = '60', t = '27,000') => [D('عقد تموين.docx', { b: 'عقد تموين' }, 'التاريخ: 1 يونيو 2027', 'المتعهد: مطبخ الضيافة', 'يقدم المتعهد 3 وجبات يومياً لعدد 60 مشاركاً لمدة 10 أيام.', 'سعر الوجبة 15 درهماً.', `الإجمالي ${t} درهم دون ضريبة.`), D('خطاب.docx', 'التاريخ: 25 مايو 2027', 'السادة مطبخ الضيافة', 'الموضوع: تموين المخيم', `نؤكد أن عدد المشاركين ${n} مشاركاً ومدة المخيم 10 أيام.`)];
+// 9. Lot table of a tender, winner in minutes
+C.lots = (p = '88,000', s = 'Rawabi Build LLC') => [D('Contract.docx', { b: 'CONTRACT 9/27' }, 'Date: 20 May 2027', 'Client: Palm Clinic LLC', 'Contractor: Rawabi Build LLC', 'Subject: painting of the clinic.', 'The price is AED 88,000 excluding VAT.'), D('Minutes.docx', { b: 'MINUTES OF THE TENDER COMMITTEE' }, 'Date: 12 May 2027', [['Bidder', 'Price AED', 'Rank'],
+  ['Rawabi Build LLC', p, '1'],
+  ['Cool Air LLC', '94,500', '2'],
+  ['Delta Signs LLC', '97,000', '3']], `The committee recommends ${s}.`)];
+// 10. Copy count and pages in a print order against the proof approval
+C.print = (c = '2,000', pg = '48') => [D('Print order.docx', { b: 'ORDER 71' }, 'Date: 7 May 2027', 'Printer: Ink House LLC', 'We order 2,000 copies of the catalogue, 48 pages, format A4.', 'Price per copy: AED 6.50. Total: AED 13,000.', 'Delivery on 30 May 2027.'), T('proof ok.txt', `From: Ink House\nTo: Palm Clinic LLC\nDate: 6 May 2027\nSubject: catalogue\n\nHello,\n\nwe confirm ${c} copies of the catalogue with ${pg} pages, format A4, AED 6.50 per copy. Delivery on 30 May 2027.`)];
+const cases = [['tons clean', C.tons(), 0, 'pay'],
+  ['tons account', C.tons('0123 4567 8910'), 1, 'pay'],
+  ['tons minutes', C.tons('0123 4567 8901', '30'), 1],
+  ['mandays clean', C.mandays(), 0, 'pay'],
+  ['mandays 16', C.mandays('16', '4,800.00'), 1, 'pay'],
+  ['amend clean', C.amend(), 0, 'pay'],
+  ['amend old', C.amend('9,000.00', '450.00', '9,450.00'), 1, 'pay'],
+  ['files clean', C.twofiles()],
+  ['files notice', C.twofiles('60 يوماً'), 1],
+  ['files fee', C.twofiles('30 يوماً', '57,000'), 1],
+  ['payreq clean', C.payreq(), 0, 'pay'],
+  ['payreq sum', C.payreq('19,800'), 1, 'pay'],
+  ['payreq no', C.payreq('18,900', '5512'), 1, 'pay'],
+  ['pass clean', C.pass()],
+  ['pass other', C.pass('P4482971'), 1],
+  ['units clean', C.units()],
+  ['units 18', C.units('18 months'), 1],
+  ['units 28', C.units('24 months', '28 days'), 1],
+  ['camp clean', C.camp()],
+  ['camp 50', C.camp('50'), 1],
+  ['camp total', C.camp('60', '37,000'), 1],
+  ['lots clean', C.lots()],
+  ['lots price', C.lots('86,000'), 1],
+  ['lots other', C.lots('88,000', 'Cool Air LLC'), 1],
+  ['print clean', C.print()],
+  ['print 3000', C.print('3,000'), 1],
+  ['print pages', C.print('2,000', '64'), 1]];
+batch(cases);
+}
+
+{
+const C = {};
+
+// Payment requests: the whole bill, an advance, a part
+C.adv = (s = '5,400', t = 'The Client pays 30% in advance and 70% after delivery.') => [D('Contract.docx', { b: 'SUPPLY CONTRACT 8/27' }, 'Date: 2 May 2027', 'Client: Palm Clinic LLC', 'Supplier: Delta Signs LLC', 'The price is AED 18,000 without VAT.', t), D('Request.docx', { b: 'REQUEST FOR PAYMENT' }, 'Date: 5 May 2027', 'Contract 8/27', 'Payee: Delta Signs LLC', 'Reason: advance payment', `Amount to pay: AED ${s}`)];
+C.arpay = (s = '6,300') => [D('عقد.docx', { b: 'عقد صيانة مصاعد' }, 'رقم العقد: 5/2027', 'التاريخ: 4 يناير 2027', 'العميل: مدارس الريان', 'المقاول: شركة الرافعة', 'قيمة العقد 6,000 درهم دون ضريبة.'), D('فاتورة.docx', { b: 'فاتورة ضريبية رقم 88' }, 'التاريخ: 3 مايو 2027', [['البيان', 'المبلغ (درهم)'],
+  ['صيانة المصاعد', '6,000'],
+  ['ضريبة القيمة المضافة 5%', '300'],
+  ['الإجمالي', '6,300']]), D('طلب صرف.docx', { b: 'طلب صرف' }, 'التاريخ: 6 مايو 2027', 'المستفيد: شركة الرافعة', 'الفاتورة رقم 88', `المبلغ المطلوب صرفه: ${s} درهم`)];
+// The choice of the committee in Arabic, and a letter that turns a firm down
+C.arlots = (n = 'شركة الأفق للمقاولات') => [D('عقد.docx', { b: 'عقد مقاولة' }, 'رقم العقد: 14/2027', 'التاريخ: 20 مايو 2027', 'صاحب العمل: مدارس الريان', 'المقاول: شركة الأفق للمقاولات', 'قيمة العقد 210,000 درهم دون ضريبة.'), D('محضر.docx', { b: 'محضر لجنة فتح العروض' }, 'التاريخ: 12 مايو 2027', [['الشركة', 'السعر (درهم)'],
+  ['شركة الأفق للمقاولات', '210,000'],
+  ['شركة النور للبناء', '224,000']], `توصي اللجنة بالتعاقد مع ${n}.`)];
+C.second = () => [D('Contract.docx', { b: 'CONTRACT 9/27' }, 'Date: 20 May 2027', 'Client: Palm Clinic LLC', 'Contractor: Rawabi Build LLC', 'The price is AED 88,000 excluding VAT.'), D('Minutes.docx', { b: 'MINUTES' }, 'Date: 12 May 2027', 'Offers: Rawabi Build LLC, AED 88,000; Cool Air LLC, AED 94,500.', 'The offer of Cool Air LLC was not selected because of the price.', 'The committee awards the contract to Rawabi Build LLC.')];
+// The order gives pages, the invoice gives copies; a manual with another number of pages in another paper of the deal
+C.daily = (t = 'AED 9,000') => [D('Order.docx', { b: 'CATERING ORDER 5' }, 'Date: 1 June 2027', 'Supplier: Green Table LLC', 'The Supplier brings 2 meals a day for 30 guests for 6 days.', `The price is AED 25 per meal, ${t} in total, without VAT.`)];
+C.bank = (i = 'AE07 0331 2345 6789 0123 456') => [D('Contract.docx', { b: 'SERVICE CONTRACT 14/27' }, 'Date: 2 March 2027', 'Client: Palm Clinic LLC', 'Provider: Bitworks LLC', 'The price is AED 30,000 excluding VAT.', [['Bank', 'Gulf Bank'],
+  ['IBAN', 'AE07 0331 2345 6789 0123 456']]), T('mail.txt', `From: billing@bitworks.example\nTo: info@palm.example\nDate: 1 April 2027\nSubject: Contract 14/27\n\nDear all,\n\nour bank details have changed. Please pay to IBAN ${i}.`)];
+const cases = [['adv clean', C.adv(), 0, 'pay'],
+  ['adv more', C.adv('6,400'), 1, 'pay'],
+  ['adv sum', C.adv('5,400', 'The Client pays AED 5,400 in advance and AED 12,600 after delivery.'), 0, 'pay'],
+  ['arpay clean', C.arpay(), 0, 'pay'],
+  ['arpay more', C.arpay('6,800'), 1, 'pay'],
+  ['arpay less', C.arpay('3,600'), 1, 'pay'],
+  ['arlots clean', C.arlots()],
+  ['arlots other', C.arlots('شركة النور للبناء'), 1],
+  ['second clean', C.second()],
+  ['daily clean', C.daily()],
+  ['daily total', C.daily('AED 9,900'), 1],
+  ['bank clean', C.bank()],
+  ['bank other', C.bank('AE55 0260 0010 1234 5678 901'), 1]];
+batch(cases);
+}

@@ -59,6 +59,29 @@ export function chosenBy(doc, quote) {
   return doc.passages.some((g) => !g.table && g.text.split(/(?<=[.;؛])\s+|\n/).some((x) => CHOOSE.test(low(x)) && (x.match(FIRM) ?? []).length <= 1 && ` ${fold(x)} `.includes(` ${key} `)));
 }
 
+// "The committee recommends Cool Air LLC", and the contract is with another firm.
+const PICK = /\brecommend|\baward(?:s|ed)?\b|\bselect(?:s|ed)?\b|\bchoos|\bchose|\bwinner\b|\bappoint(?:s|ed)?\b|(?:^|\s)(?:ن|ت|او)وصي|اوصت|ترسيه|ارساء|رسا |اختيار|اختارت|(?:ال)?فايز/;
+const NOT_PICK = /\bnot\b|\breject|\bexclu|\bexcept|\bsecond|\breserve|لم |لا |رفض|استبعاد|احتياط/;
+export function choice(doc) {
+  const names = new Map();
+  for (const t of doc.tables) for (const row of t.rows) {
+    const g = row.map((id) => (id ? passageOf(doc, id) : null)).filter(Boolean);
+    const n = g.find((x) => /\p{L}{3}/u.test(x.text) && x.text.length < 60 && !cellNumber(x));
+    if (n && g.some((x) => cellNumber(x)) && /[\p{Lu}\u0621-\u064A]/u.test(n.text) && firmKey(n.text).length >= 4) names.set(firmKey(n.text), n.text.trim());
+  }
+  for (const g of doc.passages) for (const m of g.text.matchAll(FIRM)) { const n = firmName(m[0]); if (firmKey(n).length >= 4) names.set(firmKey(n), n); }
+  const out = [];
+  for (const g of doc.passages) {
+    if (g.table) continue;
+    for (const m of g.text.matchAll(/[^\n.;؛]+(?:\.(?=\S)[^\n.;؛]*)*/gu)) {
+      if (!PICK.test(low(m[0])) || NOT_PICK.test(low(m[0]))) continue;
+      const here = [...names].filter(([k]) => ` ${fold(m[0])} `.includes(` ${k} `));
+      if (here.length === 1) out.push({ name: here[0][1], at: g.id, s: m.index, e: m.index + m[0].length });
+    }
+  }
+  return new Set(out.map((x) => firmKey(x.name))).size === 1 ? out[0] : null;
+}
+
 // The prices that a paper gives for one offer: [{ value, at, s, e }]. Only cells that are surely a price.
 function pricesFor(doc, q) {
   const key = ownerOf(q) ? firmKey(ownerOf(q)) : null;

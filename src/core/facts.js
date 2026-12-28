@@ -5,7 +5,7 @@ import { normal, low, fold } from './normal.js';
 import { findValues, cents, round2 } from './values.js';
 import { compareDates } from './dates.js';
 import { analyseTable, labelPairs, vatIn, currencyIn, scaleIn } from './tables.js';
-import { documentType, beforeCitation } from './doctype.js';
+import { asksPayment, documentType, beforeCitation } from './doctype.js';
 import { partiesIn, sideWords, peopleIn, looksLikeName } from './names.js';
 import { passageOf } from './read.js';
 
@@ -550,6 +550,12 @@ export function takeFacts(doc) {
   const currency = Object.entries(curCount).sort((a, b) => b[1] - a[1])[0]?.[0] ?? currencyIn(bodyText.slice(0, 20000));
   for (const s of sections) for (const x of s.sums) { x.currency ??= currency; }
   for (const f of facts) if (f.type === 'money') f.currency ??= currency;
+
+  // "Amount requested: AED 6,300": the only amount in a payment request
+  if (asksPayment({ type: type.type, label: type.label }) && !facts.some((f) => f.type === 'money' && ['contract_total', 'total', 'grand', 'subtotal'].includes(f.role)) && !sections.some((s) => s.sums.length)) {
+    const l = facts.filter((f) => f.type === 'money' && !f.role && !f.limit && !f.inGrid && f.value >= 10);
+    if (new Set(l.map((f) => f.value)).size === 1) for (const f of l) { f.role = 'grand'; f.strong = true; f.guess = true; }
+  }
 
   // A contract often names its price without the word "total". One amount in figures and words is the price.
   if (['contract', 'purchase_order', 'order', 'quote'].includes(type.type) && !facts.some((f) => f.type === 'money' && ['contract_total', 'total', 'grand', 'subtotal', 'new_total'].includes(f.role)) && !sections.some((s) => s.sums.some((x) => ['total', 'subtotal', 'grand'].includes(x.kind)))) {

@@ -13,9 +13,9 @@ import { rowLabel, columnSums, cellNumber } from './tables.js';
 import { compareNames, compareOrgs, orgKey, editDistance, looksLikeName } from './names.js';
 import { pairClauses, compareValues, GLOSSARY } from './clauses.js';
 import { compareWording } from './phrases.js';
-import { ownerOf, chosenBy } from './offers.js';
+import { ownerOf, chosenBy, choice } from './offers.js';
 import { pairByMeaning, NOT_LOADED } from './meaning.js';
-import { TYPES, nameOf } from './doctype.js';
+import { TYPES, asksPayment, nameOf } from './doctype.js';
 import { sayMoney, sayNumber, sayPct, plural, list, cap, short } from './say.js';
 
 export const STATUS = { agrees: 'agrees', disagrees: 'disagrees', explained: 'explained', look: 'to look at', unchecked: 'could not check', missing: 'not found' };
@@ -23,11 +23,11 @@ const S = STATUS;
 
 export const titleOf = (doc) => {
   if (!doc) return '';
-  return doc.type === 'unknown' ? `file "${doc.file}"` : `${nameOf(doc)}${doc.number ? ' ' + doc.number.code : doc.twin ? ` "${doc.file}"` : ''}`;
+  return doc.type === 'unknown' ? `file "${doc.file}"` : `${nameOf(doc)}${doc.number ? ` ${doc.number.code}${doc.twin ? ` ("${doc.file}")` : ''}` : doc.twin ? ` "${doc.file}"` : ''}`;
 };
 // Two payment certificates without a number: the name alone does not say which one is meant.
 export const markTwins = (docs) => docs.map((d) => {
-  const twin = !d.number && d.type !== 'unknown' && docs.some((x) => x !== d && !x.number && nameOf(x) === nameOf(d));
+  const twin = d.type !== 'unknown' && docs.some((x) => x !== d && (x.number?.code ?? null) === (d.number?.code ?? null) && nameOf(x) === nameOf(d));
   return !!d.twin === twin ? d : { ...d, twin };
 });
 const the = (doc) => `the ${titleOf(doc)}`;
@@ -805,6 +805,16 @@ function wholeTotals(docA, docB) {
   if (r.match) {
     const calc = r.vat ? (r.vat === 'b' ? `${sayNumber(r.a.value, 2)} + ${rate}% VAT = ${sayNumber(r.b.value, 2)}` : `${sayNumber(r.b.value, 2)} + ${rate}% VAT = ${sayNumber(r.a.value, 2)}`) : null;
     return { result: `Both say ${sayMoney(r.a.value, c)}${r.vat ? ` (one of them with ${rate}% VAT)` : ''}.`, agree: true, data, findings: [{ key, kind: 'total', status: S.agrees, title: `The totals of the ${titleOf(docA)} and the ${titleOf(docB)} agree`, detail: r.vat ? 'One total is with VAT, the other is without VAT.' : `Both say ${sayMoney(r.a.value, c)}.`, calc, evidence: both, data }] };
+  }
+  if (asksPayment(docB) || asksPayment(docA)) {
+    const [bill, ask, billDoc, askDoc] = asksPayment(docB) ? [r.a, r.b, docA, docB] : [r.b, r.a, docB, docA];
+    // "First payment 30%: AED 5,400" stands in the deal
+    const part = billDoc.facts.find((f) => f.type === 'money' && near(f.value, ask.value, 0.02)) ?? itemsOf(billDoc).map((x) => x.line?.amount).find((x) => x && near(x.value, ask.value, 0.02));
+    const share = billDoc.facts.find((f) => f.type === 'percent' && ['prepayment', 'stage'].includes(f.role) && !f.limit && [1, 1 + rate / 100].some((k) => near(round2(bill.value * k * f.value / 100), ask.value, 0.02)));
+    if (share && !part) return { result: `The request is for ${sayPct(share.value)} of the price.`, agree: true, data, findings: [{ key, kind: 'total', status: S.agrees, title: `The ${titleOf(askDoc)} asks for ${sayPct(share.value)} of the price, as in the ${titleOf(billDoc)}`, detail: '', calc: `${sayPct(share.value)} of ${sayMoney(bill.value, c)} = ${sayMoney(ask.value, c)}`, evidence: [ev(billDoc, share), ...both], data }] };
+    const title = `The ${titleOf(billDoc)} says ${sayMoney(bill.value, c)}, the ${titleOf(askDoc)} asks for ${sayMoney(ask.value, c)}`;
+    const less = ask.value < bill.value;
+    return { result: `${title}.`, agree: !!part, data, findings: [{ key, kind: 'total', status: part ? S.agrees : less && billDoc.type !== 'invoice' ? S.look : S.disagrees, title: part ? `The ${titleOf(askDoc)} asks for a payment that stands in the ${titleOf(billDoc)}` : title, detail: part ? '' : less ? 'The request asks for less.' : 'The request asks for more.', calc: part ? null : `${sayNumber(ask.value, 2)} - ${sayNumber(bill.value, 2)} = ${sayNumber(round2(ask.value - bill.value), 2)}`, evidence: both, data }] };
   }
   // The amount in a request is an estimate: the deal must not be higher.
   if (docB.type === 'purchase_request' || docA.type === 'purchase_request') {
@@ -1651,6 +1661,11 @@ export function compareParties(docs, main, rules = []) {
       if (at && !known.some((o) => o !== s && compareOrgs(o.name, ownerOf(d)) !== 'different')) findings.push({ key: `party:${d.file}:supplier`, kind: 'party', status: S.disagrees, title: `The supplier is "${s.name}" in the ${titleOf(main)}, and the ${titleOf(d)} that it names is from "${ownerOf(d)}"`, detail: 'The contract must be with the company that made the offer.', evidence: [ev(main, s), at, ev(main, cited)], data: { a: s.name, b: ownerOf(d), docA: main.file, docB: d.file, role: 'supplier' } });
       continue;
     }
+    const seller = ['contract', 'purchase_order', 'order'].includes(main.type) && ['record', 'letter', 'purchase_request', 'order'].includes(d.type) ? known.filter((p) => p.role === 'supplier') : [];
+    const pick = seller.length ? choice(d) : null;
+    const arabic = (t) => /[\u0621-\u064A]/.test(t);
+    const twin1 = pick && seller.find((p) => arabic(p.name) === arabic(pick.name));
+    if (twin1 && known.every((p) => compareOrgs(p.name, pick.name) === 'different')) findings.push({ key: `party:${d.file}:choice`, kind: 'party', status: S.disagrees, title: `"${d.file}" chooses "${pick.name}", and the ${titleOf(main)} is with "${twin1.name}"`, detail: 'The contract must be with the firm that was chosen.', evidence: [ev(main, twin1), evidence(d, pick.at, pick.s, pick.e)], data: { a: twin1.name, b: pick.name } });
     const bySide = {};
     for (const p of d.parties) (bySide[p.role] ||= []).push(p);
     for (const k of known.filter((x) => x.lang !== 'ar' || !known.some((y) => y.role === x.role && y.lang !== 'ar'))) {

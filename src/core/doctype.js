@@ -44,8 +44,10 @@ const LABELS = {
   record: [['minutes', /\bminutes\b|محضر (?:ال)?(?:اجتماع|لجنه|جلسه|مجلس|اللجنه)|^محضر$/], ['timesheet', /\btime-?\s?sheets?\b|(?:سجل|كشف) (?:ال)?ساعات/], ['certificate', /\bcertificate\b|شهاده/], ['report', /\breport\b|تقرير/], ['measured work', /\bmeasured works?\b|\bmeasurement|حصر (?:ال)?(?:كميات|اعمال)/]],
   payment_table: [['payment certificate', /\bpayment certificate\b|شهاده (?:ال)?دفع|مستخلص/], ['list of cheques', /cheque|check list|شيكات/], ['payroll', /payroll|\bsalar(?:y|ies)\b|رواتب/], ['cost sheet', /\bcosts?\b|تكاليف|تكلفه/]],
   delivery_note: [['packing list', /\bpacking (?:list|slip)/]],
-  purchase_request: [['approval', /^(?:budget )?approvals?\b(?! (?:request|form))|\bapproval (?:note|sheet|slip|memo|record)\b|^(?:ال)?(?:موافقه|اعتماد)(?!\p{L})/u]],
+  purchase_request: [['payment request', /\b(?:payment (?:request|requisition|application)|request (?:for|of) (?:the )?payment|application for payment)\b|طلب (?:ال)?(?:صرف|دفع)(?!\p{L})/u], ['approval', /^(?:budget )?approvals?\b(?! (?:request|form))|\bapproval (?:note|sheet|slip|memo|record)\b|^(?:ال)?(?:موافقه|اعتماد)(?!\p{L})/u]],
 };
+// "Payment request": it asks for the money of a bill. A purchase request only plans a price.
+export const asksPayment = (doc) => doc.type === 'purchase_request' && doc.label === 'payment request';
 // Papers of the house: the minutes of its own committee, its orders, requests and rules. The other side does not get them.
 export function isInternal(doc) {
   if (['policy', 'purchase_request'].includes(doc.type)) return true;
@@ -91,7 +93,7 @@ const PAYS = /\b(?:payments?|stipends?|scholarships?|salar(?:y|ies)|wages|overti
 export function documentType(doc) {
   const out = typeOf(doc);
   const line = out.at ? low(doc.passages.find((g) => g.id === out.at)?.text ?? '').trim().split('\n')[0] : '';
-  const label = out.label ?? labelFor(out.type, line, fold(doc.file.replace(/^.*[\\/]/, '').replace(/\.[a-z0-9]+$/i, '')));
+  const label = out.label ?? labelFor(out.type, line, fold(doc.file.replace(/^.*[\\/]/, '').replace(/\.[a-z0-9]+$/i, '')), ...(out.type === 'purchase_request' ? doc.passages.filter((g) => g.text.trim() && g.text.length < 60).slice(0, 4).map((g) => low(g.text)) : []));
   return label ? { ...out, label } : out;
 }
 

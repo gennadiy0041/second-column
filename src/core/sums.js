@@ -79,8 +79,31 @@ function readings(doc) {
   return [{ ok: false, sure: true, unit: 'units', want, was: l.qty.value, calc: `${sayNumber(b.v)} - ${sayNumber(a.v)} = ${sayNumber(want)}`, at: l.qty.at, s: 0, e: passageOf(doc, l.qty.at).text.length, more: [evidence(doc, a.g.id), evidence(doc, b.g.id)] }];
 }
 
+// "3 meals a day for 60 participants for 10 days, AED 15 for one meal, in total AED 27,000"
+const EACH_DAY = /(?<![\d.,])(\d{1,2})\s+([a-z]{4,}|[\u0621-\u064A]{3,})\s+(?:a|per|each|every) day\b|(?<![\d.,])(\d{1,2})\s+([a-z]{4,}) daily\b|(?<![\d.,])(\d{1,2})\s+([\u0621-\u064A]{3,})\s+(?:يوميا|في اليوم|كل يوم)/u;
+const root = (w) => w.replace(/^ال(?=\p{L}{3})/u, '').replace(/(?:es|s)$/, '').replace(/(?:ات|ه|ا)$/u, '');
+function daily(doc) {
+  if (!['contract', 'purchase_order', 'order', 'quote', 'letter'].includes(doc.type)) return [];
+  const body = doc.passages.filter((g) => !g.table);
+  const hits = body.map((g) => EACH_DAY.exec(low(g.text))).filter(Boolean);
+  if (hits.length !== 1) return [];
+  const m = hits[0];
+  const [n, thing] = [Number(m[1] ?? m[3] ?? m[5]), root(m[2] ?? m[4] ?? m[6])];
+  const free = doc.facts.filter((f) => !f.inGrid && !f.limit && f.at && !passageOf(doc, f.at).table);
+  const one = (l) => (new Set(l.map((f) => f.value)).size === 1 ? l[0] : null);
+  const people = one(doc.facts.filter((f) => f.role === 'headcount' && f.value > 1 && !f.inGrid && !passageOf(doc, f.at).table && !/(?:up to|at least|at most|maximum|minimum|more than|less than|لا يزيد|لا يقل|حد)\D{0,16}$/.test(low(textOf(doc, f).slice(0, f.s)))));
+  const days = one(free.filter((f) => f.type === 'duration' && f.unit === 'day' && f.value > 1 && [null, 'term'].includes(f.role)));
+  const price = one(free.filter((f) => f.type === 'money' && f.value > 0 && new RegExp(`(?:price|cost|rate|سعر|ثمن|تكلفه)[^\\d.]{0,30}${thing}[^\\d.]{0,24}$`, 'u').test(low(textOf(doc, f).slice(0, f.s))) || f.type === 'money' && new RegExp(`^\\s*(?:for (?:one|each|every|a)|per|each|لل|لكل |عن كل )\\s*(?:ال)?${thing}`, 'u').test(low(textOf(doc, f).slice(f.e, f.e + 40)))));
+  const total = one(free.filter((f) => f.type === 'money' && ['total', 'contract_total'].includes(f.role) && f !== price));
+  if (!people || !days || !price || !total) return [];
+  const want = round2(n * people.value * days.value * price.value);
+  const rate = vatRate(doc) ?? 5;
+  const ok = [1, 1 + rate / 100].some((k) => near(want * k, total.value, 0.02));
+  return [{ ok, sure: true, want, was: total.value, currency: total.currency, calc: `${sayNumber(n)} x ${sayNumber(people.value)} x ${sayNumber(days.value)} x ${sayMoney(price.value)} = ${sayMoney(want)}`, at: total.at, s: total.s, e: total.e, more: [evidence(doc, price.at, price.s, price.e), evidence(doc, people.at, people.s, people.e)] }];
+}
+
 export function textSums(doc) {
-  const out = [...exchanged(doc), ...readings(doc)];
+  const out = [...exchanged(doc), ...readings(doc), ...daily(doc)];
   const free = doc.facts.filter((f) => !f.inGrid);
   const rate = vatRate(doc);
   const people = [...new Set(free.filter((f) => f.role === 'headcount' && f.strong && !f.limit).map((f) => f.value))];

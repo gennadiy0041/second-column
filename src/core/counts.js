@@ -34,6 +34,7 @@ export function countsIn(doc) {
 
 // "48 air conditioning units", "8 bench drills", "48 وحدة تكييف": every number in the sentences with the thing it counts.
 const NP = /(?<![\d.,/:-])(\d{1,3}(?:,\d{3})+|\d{1,6})[ \t]+((?:[a-z][a-z-]{1,}[ \t]+){0,4}[a-z][a-z-]{2,}|[\u0621-\u064A]{3,})(?![a-z\u0621-\u064A])/giu;
+const PRINTED = /\bcop(?:y|ies)\b|catalogue|brochure|booklet|\bbook\b|magazine|manual|thesis|translat|\bprint/;
 const NP_END = /^(?:in|to|for|at|of|on|by|with|and|or|from|is|are|was|were|will|shall|must|can|may|per|each|as|the|that|which|who|a|an|this|these|those|until|before|after|within|has|have|had|go|goes|start|starts|cost|costs|instead|not|than|more|less|only|now|again|today|ready|new|there|here|if|when|we|you|it|they|our|your|his|her|their)$/;
 export function countsAt(doc) {
   const out = [];
@@ -49,7 +50,8 @@ export function countsAt(doc) {
       const words = stop < 0 ? w : w.slice(0, stop);
       const word = words[words.length - 1];
       const head = word ? noun(word) : '';
-      if (head.length < 3 || words.some((x) => NOT_GOODS.test(noun(x)) || NOT_GOODS.test(x))) continue;
+      const printed = head === 'page' && PRINTED.test(low(N.n)); // "a catalogue of 48 pages"
+      if (head.length < 3 || !printed && words.some((x) => NOT_GOODS.test(noun(x)) || NOT_GOODS.test(x))) continue;
       const [s, e] = N.span(m.index, m.index + m[1].length);
       out.push({ type: 'count', at: g.id, s, e, value, head, word, form: 'figures', lang: g.lang });
     }
