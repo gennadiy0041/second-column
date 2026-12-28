@@ -427,6 +427,62 @@ F.secrecy = () => [
   D('NDA.docx', { b: 'اتفاقية عدم إفصاح - NON-DISCLOSURE AGREEMENT' }, 'NDA-0071', 'Date: 7 July 2027 / التاريخ: 7 يوليو 2027', '1. Each party keeps the information of the other party secret for five years.', '1. يحافظ كل طرف على سرية معلومات الطرف الآخر لمدة خمس سنوات.', '2. No copies are made without a written permission.', '2. لا يجوز عمل نسخ دون إذن خطي.', '3. Neither party is liable for information that was public before.', '3. لا يسأل أي من الطرفين عن معلومات كانت معلنة من قبل.', '4. A party that breaks this agreement pays AED 100,000.', '4. يدفع الطرف المخالف لهذه الاتفاقية مبلغ 100,000 درهم.', '5. Documents are returned within ten days on request.', '5. تعاد المستندات خلال عشرة أيام عند الطلب.', 'Signed for Falcon Robotics LLC / عن شركة فالكون روبوتكس: ________', 'Signed for Amber Finance DIFC Ltd / عن شركة أمبر فاينانس: ________'),
   T('mail.txt', 'From: legal@falcon.example\nTo: office@amber.example\nDate: 7 July 2027\nSubject: NDA-0071\n\nHello,\nplease find the agreement NDA-0071 for signature. The term of secrecy is five years, as we discussed.\nRegards, Mona\n'),
 ];
+F.clinic = () => [
+  D('Supply agreement.docx', { b: 'SUPPLY AGREEMENT' }, [['Agreement ref.', 'MSA/2027/044'], ['Effective date', '15 February 2027'], ['Purchaser', 'Cedar Valley Clinic LLC'], ['Supplier', 'Medline Gulf Trading LLC']], { b: '1. Subject' }, 'The Supplier shall supply the medical furniture listed in Schedule 1.', { b: '2. Price' }, 'The total price is AED 87,150.00 (eighty-seven thousand one hundred fifty dirhams) including VAT at 5%.', { b: '3. Delivery' }, 'Delivery shall take place no later than 20 March 2027 at the clinic.', { b: '4. Payment' }, 'Thirty per cent (30%) of the price is payable upon signature. The remaining seventy per cent (70%) is payable within 30 days of delivery.', { b: '5. Warranty' }, 'The Supplier warrants the goods for a period of twenty-four (24) months from delivery.', { b: '6. Delay' }, 'For each day of delay the Supplier pays 0.2% of the price, up to a maximum of 10%.', { b: '7. Law' }, 'This agreement is governed by the laws of the United Arab Emirates.', { b: 'Schedule 1' }, [['Item', 'Description', 'Quantity', 'Unit price', 'Amount'], ['1', 'Examination couch', '6', '4,500.00', '27,000.00'], ['2', 'Doctor stool', '10', '650.00', '6,500.00'], ['3', 'Medicine cabinet', '5', '2,900.00', '14,500.00'], ['4', 'Waiting room chair', '70', '500.00', '35,000.00'], ['', '', '', 'Subtotal', '83,000.00'], ['', '', '', 'VAT 5%', '4,150.00'], ['', '', '', 'Total', '87,150.00']], 'For the Purchaser: ______________ Date: __________', 'For the Supplier: ______________ Date: __________'),
+  D('Advance invoice.docx', 'Medline Gulf Trading LLC', { b: 'ADVANCE PAYMENT INVOICE' }, 'Number: MG-ADV-0092', 'Date: 16 February 2027', 'Customer: Cedar Valley Clinic LLC', 'Reference: Agreement MSA/2027/044', [['Description', 'Amount AED'], ['30% advance on contract value of AED 87,150.00', '26,145.00']], 'Amount due: AED 26,145.00', 'Due on receipt'),
+];
+F.mobile = () => [
+  D('عرض سعر.docx', 'مؤسسة رواد التقنية', { b: 'عرض سعر رقم 3391' }, 'التاريخ: 2 مارس 2027', 'السادة / مكتبة المعرفة العامة', [['الصنف', 'الكمية', 'سعر الوحدة', 'الإجمالي'], ['جهاز لوحي 11 بوصة', '40', '1,250', '50,000'], ['حافظة واقية', '40', '75', '3,000'], ['شاحن متعدد', '5', '480', '2,400'], ['', '', 'المجموع', '55,400']], 'الأسعار غير شاملة لضريبة القيمة المضافة 5%.', 'مدة التوريد: 14 يوماً من تاريخ أمر الشراء.', 'العرض ساري حتى 2 أبريل 2027.'),
+  D('أمر شراء.docx', { b: 'أمر شراء' }, 'رقم أمر الشراء: LIB-204', 'التاريخ: 11 مارس 2027', 'المورد: مؤسسة رواد التقنية', 'المشتري: مكتبة المعرفة العامة', 'استناداً إلى عرض السعر رقم 3391 نرجو توريد ما يلي:', [['م', 'الصنف', 'الكمية', 'سعر الوحدة', 'المبلغ'], ['1', 'جهاز لوحي 11 بوصة', '40', '1,250', '50,000'], ['2', 'حافظة واقية', '40', '75', '3,000'], ['3', 'شاحن متعدد', '5', '480', '2,400'], ['', 'الإجمالي قبل الضريبة', '', '', '55,400'], ['', 'الضريبة 5%', '', '', '2,770'], ['', 'الإجمالي بعد الضريبة', '', '', '58,170']], 'موعد التسليم: 25 مارس 2027', 'شروط الدفع: خلال 30 يوماً من استلام الفاتورة'),
+  D('سند تسليم.docx', { b: 'سند تسليم رقم 7715' }, 'مؤسسة رواد التقنية', 'التاريخ: 24 مارس 2027', 'أمر الشراء: LIB-204', [['الصنف', 'الكمية'], ['جهاز لوحي 11 بوصة', '40'], ['حافظة واقية', '40'], ['شاحن متعدد', '5']], 'استلمت البضاعة كاملة: منى الشامسي'),
+  D('فاتورة.docx', { b: 'فاتورة ضريبية' }, 'رقم الفاتورة: 2027-1180', 'تاريخ الفاتورة: 25 مارس 2027', 'البائع: مؤسسة رواد التقنية', 'المشتري: مكتبة المعرفة العامة', 'أمر الشراء رقم LIB-204 - سند التسليم رقم 7715', [['الصنف', 'الكمية', 'سعر الوحدة', 'المبلغ'], ['جهاز لوحي 11 بوصة', '40', '1,250', '50,000'], ['حافظة واقية', '40', '75', '3,000'], ['شاحن متعدد', '5', '480', '2,400']], 'المجموع: 55,400 درهم', 'ضريبة القيمة المضافة (5%): 2,770 درهم', 'الإجمالي: 58,170 درهم', 'تاريخ الاستحقاق: 24 أبريل 2027'),
+];
+F.conference = () => [
+  D('Travel policy.docx', { b: 'Travel and events policy' }, '1. Trips up to AED 10,000 are approved by the line manager.', '2. Trips above AED 10,000 and up to AED 50,000 are approved by the Head of Finance.', '3. Trips above AED 50,000 are approved by the Managing Director.', '4. The daily allowance is AED 350 for each person.', '5. Hotels cost no more than AED 700 a night.', '6. The request is sent at least 14 days before the trip.'),
+  D('Trip request.docx', { b: 'TRIP REQUEST' }, 'Date: 3 May 2027', 'Event: Water Technology Conference, Muscat', 'Dates: 24 to 27 May 2027 (4 days, 3 nights)', 'Travellers: Huda Karim, Peter Novak, Sana Iqbal', [['Cost', 'Calculation', 'AED'], ['Flights', '3 x 1,150', '3,450'], ['Hotel', '3 persons x 3 nights x 620', '5,580'], ['Daily allowance', '3 persons x 4 days x 350', '4,200'], ['Conference fee', '3 x 900', '2,700'], ['Total', '', '15,930']], 'Requested by: Huda Karim, Project Engineer', 'Approved by: Samir Attia, Head of Finance'),
+  T('hotel.txt', 'Booking confirmation 88213\nCoral Bay Hotel, Muscat\n\nGuests: Huda Karim, Peter Novak, Sana Iqbal\nArrival: 24 May 2027\nDeparture: 27 May 2027\n3 rooms, 3 nights\nPrice: AED 620 per room and night\nTotal: AED 5,580\n'),
+];
+F.seats = () => [
+  D('Licence agreement.docx', { b: 'SOFTWARE LICENCE AGREEMENT' }, 'No. SL-2027-09', '1 April 2027', 'Licensor: Clearpath Systems FZ-LLC', 'Licensee: Horizon Logistics LLC', '1. The Licensor grants the Licensee 85 user licences of the program FleetView.', '2. The fee is USD 14 for each user per month, which makes USD 1,190 per month and USD 14,280 per year.', '3. The licence starts on 1 May 2027 and runs for 12 months.', '4. The Licensee may not copy the program or give it to other companies.', '5. The Licensor answers support questions within 8 working hours.', '6. The fee is paid for each quarter in advance, USD 3,570 per quarter, within 20 days of the invoice.', '7. Either party may end the agreement at the end of the 12 months with 90 days written notice.'),
+  D('Invoice.docx', { b: 'INVOICE' }, 'Clearpath Systems FZ-LLC', 'Invoice CS-0427-3, 20 April 2027', 'Horizon Logistics LLC', 'Agreement SL-2027-09', 'FleetView, 85 users, May to July 2027', '85 x USD 14 x 3 months = USD 3,570', 'Amount to pay: USD 3,570', 'Pay by 10 May 2027'),
+];
+F.repair = () => [
+  D('Works contract.docx', { b: 'CONTRACT FOR REPAIR WORKS / عقد أعمال صيانة' }, 'Contract No.: RW-310/27      رقم العقد: RW-310/27', 'Date: 6 September 2027      التاريخ: 6 سبتمبر 2027', [['English', 'العربية'], ['The Employer: Gulf Pearl School. The Contractor: Al Bunyan Maintenance LLC.', 'صاحب العمل: مدرسة لؤلؤة الخليج. المقاول: شركة البنيان للصيانة ذ.م.م.'], ['1. The Contractor repairs the roof of building B and paints 14 classrooms.', '1. يقوم المقاول بإصلاح سقف المبنى ب ودهان 14 فصلاً دراسياً.'], ['2. The contract price is AED 212,000, excluding VAT.', '2. قيمة العقد 212,000 درهم غير شاملة ضريبة القيمة المضافة.'], ['3. The works start on 13 September 2027 and are completed within 60 days.', '3. تبدأ الأعمال في 13 سبتمبر 2027 وتنجز خلال 60 يوماً.'], ['4. The Employer pays 20% in advance, 50% after the roof is finished and 30% after final acceptance.', '4. يدفع صاحب العمل 20% مقدماً و50% بعد الانتهاء من السقف و30% بعد الاستلام النهائي.'], ['5. If the Contractor is late, it pays AED 1,000 for each day, but not more than 10% of the contract price.', '5. إذا تأخر المقاول يدفع 1,000 درهم عن كل يوم على ألا يتجاوز ذلك 10% من قيمة العقد.'], ['6. The Contractor repairs defects free of charge for one year after acceptance.', '6. يصلح المقاول العيوب مجاناً لمدة سنة واحدة بعد الاستلام.']], 'Employer / صاحب العمل: ____________', 'Contractor / المقاول: ____________'),
+  D('Offer.docx', 'Al Bunyan Maintenance LLC', { b: 'OFFER 27-0815' }, '15 August 2027', 'To: Gulf Pearl School', [['Work', 'Price (AED)'], ['Roof of building B', '148,000'], ['Painting of 14 classrooms', '64,000'], ['Total without VAT', '212,000']], 'Duration: 60 days'),
+];
+F.uniform = () => [
+  D('Order.docx', { b: 'ORDER FORM' }, 'Order no. U-1190', 'Order date: 17 August 2027', 'Customer: Sunrise Hospital', 'Supplier: Textile House LLC', [['Article', 'Size S', 'Size M', 'Size L', 'Total pieces', 'Price', 'Sum'], ['Nurse jacket', '20', '45', '25', '90', '85.00', '7,650.00'], ['Trousers', '20', '45', '25', '90', '60.00', '5,400.00'], ['Cap', '10', '20', '10', '40', '15.00', '600.00'], ['Total', '', '', '', '220', '', '13,650.00']], 'Prices without VAT.', 'Delivery within three weeks.'),
+  D('Packing list.docx', { b: 'PACKING LIST' }, 'Textile House LLC', 'Date: 4 September 2027', 'For order U-1190', [['Box', 'Content', 'Pieces'], ['1', 'Nurse jacket', '50'], ['2', 'Nurse jacket', '40'], ['3', 'Trousers', '90'], ['4', 'Cap', '40']], 'Total: 220 pieces in 4 boxes'),
+  D('Invoice.docx', { b: 'TAX INVOICE TH-5561' }, 'Textile House LLC', '5 September 2027', 'Sunrise Hospital', 'Order U-1190', [['Article', 'Pieces', 'Price', 'Sum'], ['Nurse jacket', '90', '85.00', '7,650.00'], ['Trousers', '90', '60.00', '5,400.00'], ['Cap', '40', '15.00', '600.00']], 'Sum: 13,650.00', '5% VAT: 682.50', 'Total: AED 14,332.50'),
+];
+F.grantList = () => [
+  D('قرار.docx', { b: 'قرار رئيس الجامعة رقم 412' }, 'بتاريخ 10 أكتوبر 2027', 'بشأن مكافآت الطلبة المتفوقين', '1. تصرف مكافأة قدرها 2,500 درهم لكل طالب من الطلبة الواردة أسماؤهم في الكشف المرفق وعددهم 8 طلاب.', '2. يبلغ إجمالي المكافآت 20,000 درهم.', '3. تصرف المكافآت قبل 31 أكتوبر 2027.', 'رئيس الجامعة: أ.د. خالد المهيري'),
+  D('الكشف المرفق.docx', { b: 'كشف الطلبة المتفوقين' }, 'مرفق بالقرار رقم 412', [['الرقم', 'اسم الطالب', 'الكلية', 'المعدل', 'المكافأة'], ['1', 'سارة الظاهري', 'الهندسة', '3.92', '2,500'], ['2', 'ماجد النعيمي', 'الهندسة', '3.88', '2,500'], ['3', 'لينا حداد', 'العلوم', '3.95', '2,500'], ['4', 'يوسف قاسم', 'العلوم', '3.90', '2,500'], ['5', 'نورة الكتبي', 'الطب', '3.97', '2,500'], ['6', 'عمر بركات', 'الطب', '3.91', '2,500'], ['7', 'هدى سليم', 'القانون', '3.89', '2,500'], ['8', 'طارق منصور', 'القانون', '3.93', '2,500'], ['', 'الإجمالي', '', '', '20,000']]),
+];
+F.media = () => [
+  T('brief.txt', 'Campaign "Drink Water"\nClient: City Health Office\nBudget: AED 90,000 (VAT is not included)\nPeriod: 1 to 30 November 2027\nWe need: 3 films of 30 seconds, 12 posters, radio for two weeks.\n'),
+  D('Agency contract.docx', { b: 'AGENCY CONTRACT' }, 'AC-551, 12 October 2027', 'City Health Office ("the Client") and Red Kite Media FZE ("the Agency")', '1. The Agency makes the campaign "Drink Water": 3 films, 12 posters and radio spots.', '2. The campaign runs from 1 to 30 November 2027.', '3. The Client pays AED 88,500 plus VAT:', '- AED 26,550 on signature,', '- AED 35,400 when the films are approved,', '- AED 26,550 after the end of the campaign.', '4. The rights to the films and posters belong to the Client.', '5. The Agency does not use the name of the Client in its own advertising without permission.'),
+  D('Cost plan.docx', { b: 'Cost plan for contract AC-551' }, [['', 'Units', 'Price per unit', 'Cost'], ['Films', '3', '15,000', '45,000'], ['Posters', '12', '1,250', '15,000'], ['Radio, week 1', '1', '14,250', '14,250'], ['Radio, week 2', '1', '14,250', '14,250'], ['', '', '', '88,500']]),
+];
+F.parking = () => [
+  D('Contract.docx', { b: 'PARKING SPACE RENTAL' }, 'Contract 77-P', 'Date: 28 June 2027', '1. Parties', '1.1 Owner: Marina Tower Owners Association', '1.2 Renter: Quick Courier LLC', '2. Object', '2.1 The Owner rents to the Renter 12 parking spaces on level B2 (numbers 201 to 212).', '3. Price', '3.1 The monthly price is AED 450 for one space and AED 5,400 for all spaces.', '3.2 The rent is paid on the first day of each month.', '3.3 A deposit of two monthly rents, AED 10,800, is paid with the first rent.', '4. Time', '4.1 The contract is valid from 1 July 2027 to 31 December 2027 (six months).', '4.2 Each party can cancel with one month notice.', '5. Damage', '5.1 The Renter pays for damage that its cars cause.'),
+  D('Invoice July.docx', { b: 'Invoice' }, 'Marina Tower Owners Association', 'Invoice MT-0701', '1 July 2027', 'Quick Courier LLC, contract 77-P', [['Position', 'AED'], ['Rent for July, 12 spaces', '5,400'], ['Deposit', '10,800'], ['Total', '16,200']], 'Due: 1 July 2027'),
+];
+F.labs = () => [
+  D('Comparison.docx', { b: 'COMPARISON OF OFFERS' }, 'Request PR-90, centrifuge for the biology lab', 'Prepared on 9 April 2027 by Ines Moreau', [['', 'BioTech Supplies LLC', 'Lab World FZCO', 'Scientific House LLC'], ['Offer', 'Q-7781', 'LW/27/330', '2027-0155'], ['Price, AED', '46,200', '44,900', '49,000'], ['Delivery', '4 weeks', '9 weeks', '3 weeks'], ['Warranty', '24 months', '12 months', '24 months'], ['Points', '91', '78', '85']], 'Recommendation: BioTech Supplies LLC. The offer has the most points.'),
+  D('Q-7781.docx', 'BioTech Supplies LLC', { b: 'QUOTATION Q-7781' }, '1 April 2027', 'Centrifuge CX-40 with rotor: AED 46,200 excluding VAT', 'Delivery: 4 weeks', 'Warranty: 24 months', 'Valid for 60 days'),
+  D('LW offer.docx', 'Lab World FZCO', { b: 'Offer LW/27/330' }, '4 April 2027', 'Centrifuge M-20, price AED 44,900 excluding VAT, delivery 9 weeks, warranty 12 months'),
+  D('Scientific House.docx', 'Scientific House LLC', { b: 'Quotation 2027-0155' }, '5 April 2027', [['Article', 'Price AED'], ['Centrifuge SH-12', '45,500'], ['Rotor', '3,500'], ['Total excl. VAT', '49,000']], 'Delivery 3 weeks. Warranty 24 months.'),
+  D('Purchase order.docx', { b: 'PURCHASE ORDER PO-2027-118' }, '15 April 2027', 'Supplier: BioTech Supplies LLC', 'Buyer: Northern University, Biology Department', 'Based on your quotation Q-7781 we order:', '1 centrifuge CX-40 with rotor, AED 46,200 without VAT, AED 48,510 with VAT', 'Delivery: 4 weeks after this order', 'Warranty: 24 months'),
+];
+F.volunteers = () => [
+  D('Agreement.docx', { b: 'COOPERATION AGREEMENT' }, 'between Green Coast Society and Palm Beach Hotel', 'Signed on 2 February 2027, number CA-5', '1. The Hotel gives rooms and meals to 10 volunteers of the Society from 1 to 5 March 2027.', '2. The volunteers clean the beach every morning from 7:00 to 10:00.', '3. The Society gives the Hotel the list of names not later than 20 February 2027.', '4. No money is paid between the parties.', 'Annex 1 is the list of volunteers.'),
+  D('Annex 1.docx', { b: 'Annex 1' }, 'Volunteers, agreement CA-5', 'Date: 18 February 2027', '1. Amal Rahman', '2. Bruno Costa', '3. Chloe Martin', '4. Daoud Samir', '5. Elena Popova', '6. Faris Nader', '7. Grace Mensah', '8. Hamid Reza', '9. Isla Brown', '10. Jawad Tariq'),
+];
+F.furnAr = () => [
+  D('العقد.docx', { b: 'عقد شراء أجهزة مكتبية' }, 'رقم 2027/ع/61', 'بتاريخ 14 يونيو 2027', 'المشتري: دائرة الأشغال البلدية', 'البائع: شركة الأفق للتجهيزات المكتبية', 'أولاً: يبيع البائع للمشتري 15 طابعة و30 حاسوباً محمولاً.', 'ثانياً: سعر الطابعة 900 درهم وسعر الحاسوب المحمول 3,200 درهم.', 'ثالثاً: القيمة الإجمالية 109,500 درهم غير شاملة الضريبة.', 'رابعاً: التسليم خلال 21 يوماً من تاريخ العقد.', 'خامساً: يضمن البائع الأجهزة لمدة 24 شهراً.', 'سادساً: يدفع المشتري القيمة بعد التسليم بثلاثين يوماً.'),
+  D('فاتورة.docx', { b: 'فاتورة رقم 88120' }, 'شركة الأفق للتجهيزات المكتبية', '1 يوليو 2027', 'إلى: دائرة الأشغال البلدية', 'العقد رقم 2027/ع/61', [['البيان', 'العدد', 'السعر', 'القيمة'], ['طابعة', '15', '900', '13,500'], ['حاسوب محمول', '30', '3,200', '96,000'], ['المجموع', '', '', '109,500'], ['ضريبة 5%', '', '', '5,475'], ['الإجمالي المستحق', '', '', '114,975']]),
+];
 
 // [folder, file, right value, wrong value]
 const FAULTS = [
@@ -801,6 +857,71 @@ const FAULTS = [
   ['secrecy', 'NDA.docx', '2. No copies are made without', '2. Copies are made without'],
   ['secrecy', 'NDA.docx', '7 يوليو', '17 يوليو'],
   ['secrecy', 'NDA.docx', '3. لا يسأل أي من الطرفين عن معلومات كانت معلنة من قبل.', '______'],
+  ['clinic', 'Supply agreement.docx', 'one hundred fifty', 'one hundred fifteen'],
+  ['clinic', 'Supply agreement.docx', '70%)', '60%)'],
+  ['clinic', 'Supply agreement.docx', '(24)', '(12)'],
+  ['clinic', 'Advance invoice.docx', 'Amount due: AED 26,145.00', 'Amount due: AED 26,415.00'],
+  ['clinic', 'Advance invoice.docx', 'MSA/2027/044', 'MSA/2027/004'],
+  ['clinic', 'Supply agreement.docx', '35,000.00', '35,500.00'],
+  ['mobile', 'أمر شراء.docx', '75', '85'],
+  ['mobile', 'سند تسليم.docx', '40', '38'],
+  ['mobile', 'فاتورة.docx', 'رقم LIB-204', 'رقم LIB-240'],
+  ['mobile', 'فاتورة.docx', 'الإجمالي: 58,170', 'الإجمالي: 58,710'],
+  ['mobile', 'فاتورة.docx', '480', '840'],
+  ['mobile', 'أمر شراء.docx', 'رقم 3391', 'رقم 3319'],
+  ['mobile', 'أمر شراء.docx', '25 مارس 2027', '25 فبراير 2027'],
+  ['conference', 'Trip request.docx', 'Samir Attia, Head of Finance', 'Samir Attia, Line Manager'],
+  ['conference', 'Trip request.docx', '4,200', '4,800'],
+  ['conference', 'Trip request.docx', '15,930', '15,390'],
+  ['conference', 'hotel.txt', 'Sana Iqbal', 'Sara Iqbal'],
+  ['conference', 'hotel.txt', 'Total: AED 5,580', 'Total: AED 5,850'],
+  ['seats', 'Licence agreement.docx', '85 user', '95 user'],
+  ['seats', 'Licence agreement.docx', 'USD 14,280', 'USD 14,820'],
+  ['seats', 'Licence agreement.docx', 'USD 3,570', 'USD 3,750'],
+  ['seats', 'Invoice.docx', 'Amount to pay: USD 3,570', 'Amount to pay: USD 3,750'],
+  ['seats', 'Invoice.docx', 'SL-2027-09', 'SL-2027-90'],
+  ['repair', 'Works contract.docx', '212,000 درهم', '221,000 درهم'],
+  ['repair', 'Works contract.docx', 'خلال 60 يوماً', 'خلال 90 يوماً'],
+  ['repair', 'Works contract.docx', '30% after final', '20% after final'],
+  ['repair', 'Offer.docx', '64,000', '68,000'],
+  ['repair', 'Works contract.docx', 'عن كل يوم', 'عن كل أسبوع'],
+  ['repair', 'Works contract.docx', 'paints 14', 'paints 41'],
+  ['uniform', 'Packing list.docx', '50', '40'],
+  ['uniform', 'Invoice.docx', '60.00', '66.00'],
+  ['uniform', 'Order.docx', '13,650.00', '13,560.00'],
+  ['uniform', 'Invoice.docx', '682.50', '628.50'],
+  ['uniform', 'Order.docx', '90', '95'],
+  ['uniform', 'Packing list.docx', 'U-1190', 'U-1109'],
+  ['grantList', 'قرار.docx', '8 طلاب', '9 طلاب'],
+  ['grantList', 'قرار.docx', '20,000', '22,500'],
+  ['grantList', 'الكشف المرفق.docx', 'رقم 412', 'رقم 421'],
+  ['grantList', 'الكشف المرفق.docx', 'طارق منصور', 'لينا حداد'],
+  ['grantList', 'الكشف المرفق.docx', '2,500', '2,000'],
+  ['media', 'Agency contract.docx', 'AED 88,500', 'AED 85,800'],
+  ['media', 'Agency contract.docx', 'AED 35,400', 'AED 34,500'],
+  ['media', 'Cost plan.docx', '15,000', '51,000'],
+  ['media', 'Cost plan.docx', 'AC-551', 'AC-515'],
+  ['media', 'Agency contract.docx', '12 posters', '21 posters'],
+  ['parking', 'Contract.docx', 'AED 5,400', 'AED 4,500'],
+  ['parking', 'Contract.docx', 'AED 10,800', 'AED 10,080'],
+  ['parking', 'Invoice July.docx', '5,400', '5,900'],
+  ['parking', 'Invoice July.docx', '77-P', '71-P'],
+  ['parking', 'Invoice July.docx', '16,200', '16,002'],
+  ['labs', 'Comparison.docx', '46,200', '42,600'],
+  ['labs', 'Purchase order.docx', 'AED 46,200', 'AED 49,200'],
+  ['labs', 'Purchase order.docx', 'Warranty: 24', 'Warranty: 12'],
+  ['labs', 'Purchase order.docx', 'quotation Q-7781', 'quotation Q-7718'],
+  ['labs', 'Purchase order.docx', 'AED 48,510', 'AED 48,150'],
+  ['labs', 'Scientific House.docx', '3,500', '5,300'],
+  ['volunteers', 'Agreement.docx', '10 volunteers', '12 volunteers'],
+  ['volunteers', 'Annex 1.docx', 'CA-5', 'CA-6'],
+  ['volunteers', 'Annex 1.docx', '9. Isla Brown', '9. Amal Rahman'],
+  ['furnAr', 'العقد.docx', '109,500', '105,900'],
+  ['furnAr', 'العقد.docx', '15 طابعة', '25 طابعة'],
+  ['furnAr', 'فاتورة.docx', '96,000', '69,000'],
+  ['furnAr', 'فاتورة.docx', '2027/ع/61', '2027/ع/16'],
+  ['furnAr', 'فاتورة.docx', '114,975', '114,795'],
+  ['furnAr', 'العقد.docx', 'سعر الطابعة 900', 'سعر الطابعة 950'],
 ];
 
 test('correct folders of an office are ready', async (t) => {

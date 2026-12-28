@@ -195,3 +195,19 @@ run('a price for one unit in the text', [
   ['another rate', () => [D('Contract.docx', { b: 'SERVICE CONTRACT No. GS-90' }, 'Date: 3 February 2027', '1. The Contractor sends guards. The Client pays AED 45 per hour for each guard on duty.'), D('Bill.docx', { b: 'INVOICE No. 12' }, 'Date: 1 April 2027', 'Contract No. GS-90', [['Service', 'Number of hours', 'Rate per hour', 'Amount'], ['Night guard, March', '200', '48.00', '9,600.00'], ['Total', '', '', '9,600.00']])], 'price'],
   ['Arabic, the price of one visit', () => [D('عقد.docx', { b: 'عقد صيانة رقم GS-90' }, 'التاريخ: 3 فبراير 2027', '1. يدفع العميل 700 درهم عن كل زيارة.'), D('فاتورة.docx', { b: 'فاتورة رقم 12' }, 'التاريخ: 1 أبريل 2027', 'العقد رقم GS-90', [['الخدمة', 'عدد الزيارات', 'سعر الزيارة', 'المبلغ'], ['صيانة المكيفات، مارس', '4', '750.00', '3,000.00'], ['المجموع', '', '', '3,000.00']])], 'price'],
 ]);
+
+// ---------- A size in the text is not a quantity ----------
+
+const lampOrder = (line, rows, h = ['Goods', 'Pieces', 'Price, AED', 'Amount, AED']) => [
+  D('Contract.docx', { b: 'SUPPLY CONTRACT No. LM-41' }, 'Date: 2 March 2027', 'Buyer: Noor Hall LLC', 'Seller: Zahra Light LLC', line, '2. The total price is AED 5,300 without VAT.'),
+  D('Invoice.docx', { b: 'INVOICE No. 733' }, 'Date: 20 March 2027', 'Seller: Zahra Light LLC', 'Buyer: Noor Hall LLC', 'Contract No. LM-41', [h, ...rows, ['Total without VAT', '', '', '5,300.00'], ['VAT 5%', '', '', '265.00'], ['Total to pay', '', '', '5,565.00']]),
+];
+const lampRows = [['Ceiling panel lamp 30 x 120', '20', '190.00', '3,800.00'], ['Garden lamp 40 watt', '10', '150.00', '1,500.00']];
+const lampAr = [['مصباح سقفي 30 × 120', '20', '190.00', '3,800.00'], ['مصباح حديقة 40 واط', '10', '150.00', '1,500.00']];
+run('a size in the text is not a quantity', [
+  ['centimetres', () => lampOrder('1. The Seller delivers 20 ceiling panel lamps, size 30 x 120 cm panel lamp, and 10 garden lamps.', lampRows)],
+  ['watt', () => lampOrder('1. The Seller delivers 20 ceiling panel lamps and 10 garden lamps, 40 watt garden lamp type.', lampRows)],
+  ['Arabic, with the sign for "times"', () => lampOrder('1. يورد البائع 20 مصباحاً سقفياً، مقاس 30 × 120، و10 مصابيح حديقة بقدرة 40 واط.', lampAr)],
+  ['another number of ceiling lamps', () => lampOrder('1. The Seller delivers 25 ceiling panel lamps, size 30 x 120 cm, and 10 garden lamps.', lampRows), 'quantity'],
+  ['another number of garden lamps', () => lampOrder('1. The Seller delivers 20 ceiling panel lamps and 16 garden lamps, 40 watt.', lampRows), 'quantity'],
+]);

@@ -17,6 +17,7 @@ const PERSON = /^\s*\)?\s*(?:per|for (?:each|every|one)|each|every|لكل|عن �
 // "8 pcs x 1,850.00 = 14,800.00"
 const FORMULA = /(?<![\d.,])(\d[\d,]*(?:\.\d+)?)\s*(?:\p{L}+\.?\s+){0,3}(?:[x×*]|في)\s*(?:[A-Z]{3}\s*)?(\d[\d,]*(?:\.\d+)?)\s*(?:[A-Z]{3}\s*|\p{L}+\s*)?=\s*(?:[A-Z]{3}\s*)?(\d[\d,]*(?:\.\d+)?)(?![\d])/giu;
 const LOCAL = { AED: 5, SAR: 15 }; // the rate of VAT in the country, when the paper gives only the two amounts
+const LONG_FORMULA = /(?<![\d.,])\d[\d,]*(?:\.\d+)?\s*(?:\p{L}+\.?\s+){0,2}(?:[x×*]\s*(?:[A-Z]{3}\s*)?\d[\d,]*(?:\.\d+)?\s*(?:(?!x\b)\p{L}+\.?\s*){0,2}){2,3}=\s*(?:[A-Z]{3}\s*)?\d[\d,]*(?:\.\d+)?(?![\d])/giu;
 const num = (s) => Number(s.replace(/,/g, ''));
 
 const textOf = (doc, f) => passageOf(doc, f.at).text;
@@ -32,8 +33,21 @@ export function textSums(doc) {
     const text = x.text;
     const N = normal(text);
     let m;
+    // "85 x USD 14 x 3 months = USD 3,570"
+    for (const q of N.n.matchAll(LONG_FORMULA)) {
+      const [left, right] = [q[0].slice(0, q[0].lastIndexOf('=')), q[0].slice(q[0].lastIndexOf('=') + 1)];
+      const f3 = [...left.matchAll(/\d[\d,]*(?:\.\d+)?/g)].map((z) => num(z[0]));
+      const t3 = /\d[\d,]*(?:\.\d+)?/.exec(right);
+      const a3 = q.index + q[0].lastIndexOf('=') + 1 + t3.index;
+      const at = N.span(a3, a3 + t3[0].length);
+      const want = round2(f3.reduce((z, y) => z * y, 1));
+      const r = { ok: near(want, num(t3[0]), 0.51), sure: true, want, was: num(t3[0]), calc: `${f3.map((z) => sayNumber(z, 2)).join(' x ')} = ${sayNumber(want, 2)}`, at: x.g.id, s: x.s + at[0], e: x.s + at[1], currency: doc.currency, more: [] };
+      formulas.push(r);
+      out.push(r);
+    }
     FORMULA.lastIndex = 0;
     while ((m = FORMULA.exec(N.n))) {
+      if (/[x×*]\s*(?:[a-z]{3}\s*)?$/i.test(N.n.slice(0, m.index))) continue;
       const [q, p, t] = [num(m[1]), num(m[2]), num(m[3])];
       const at = N.span(m.index + m[0].lastIndexOf(m[3]), m.index + m[0].lastIndexOf(m[3]) + m[3].length);
       const r = { ok: near(q * p, t, Math.max(0.011, q * 0.0051)), sure: true, want: round2(q * p), was: t, calc: `${sayNumber(q)} x ${sayNumber(p, 2)} = ${sayNumber(round2(q * p), 2)}`, at: x.g.id, s: x.s + at[0], e: x.s + at[1], more: [] };
@@ -142,6 +156,29 @@ export function textSums(doc) {
     const s = x.s + m.index + m[0].lastIndexOf(m[5]);
     out.push({ ok: Number(m[1]) * Number(m[3]) === Number(m[5]), sure: true, want: Number(m[1]) * Number(m[3]), was: Number(m[5]), unit: m[4], currency: null, calc: `${m[1]} x ${m[3]} = ${Number(m[1]) * Number(m[3])}`, at: x.g.id, s, e: s + m[5].length, more: [] });
   }
+  // "USD 14 for each user per month, which makes USD 1,190 per month" with 85 users
+  for (const x of sentences(doc)) {
+    const mine = money.filter((f) => f.at === x.g.id && f.s >= x.s && f.e <= x.e).sort((a, b) => a.s - b.s);
+    mine.forEach((p, i) => {
+      const t = mine[i + 1];
+      if (!t || p.value >= t.value) return;
+      const m = /^\s*(?:for (?:each|every|one|an?)|per|each)\s+([a-z]{3,})(?:\s+(?:per|an?|each|every)\s+(day|week|month|quarter|year))?\s*[,(–-]?\s*(?:which (?:makes|is|gives)|that (?:makes|is)|this (?:makes|is)|makes|i\.e\.|=|or|so)\s*(?:[a-z]{3}\s*)?$/.exec(low(x.g.text.slice(p.e, t.s)));
+      if (!m || /^(?:day|week|month|quarter|year|hour|night)$/.test(m[1]) || (m[2] && !new RegExp(`^\\s*(?:per|an?|each|every)\\s+${m[2]}\\b`).test(low(x.g.text.slice(t.e))))) return;
+      const n = [...new Set([...low(doc.passages.filter((g) => !g.table).map((g) => g.text).join('\n')).matchAll(new RegExp(`(?<![\\d.,/-])(\\d{1,5})\\s+(?:[a-z]+\\s+)?${m[1]}(?:e?s)?\\b`, 'g'))].map((y) => Number(y[1])).filter((y) => y > 1))];
+      if (n.length !== 1) return;
+      const want = round2(n[0] * p.value);
+      out.push({ ok: near(want, t.value, 0.51), sure: true, want, was: t.value, currency: t.currency, calc: `${sayNumber(n[0])} x ${say(p.value)} = ${say(want)}`, at: t.at, s: t.s, e: t.e, more: [E(p)] });
+    });
+  }
+  // "USD 1,190 per month" and "USD 3,570 per quarter"
+  const quarterly = [...new Map(money.filter((f) => f.per === 'quarter' && !f.limit).map((f) => [f.value, f])).values()];
+  if (quarterly.length === 1 && monthlyIn.length === 1) { const want = round2(3 * monthlyIn[0].value); const y = quarterly[0]; out.push({ ok: near(want, y.value, 0.51), sure: true, want, was: y.value, currency: y.currency, calc: `3 x ${say(monthlyIn[0].value)} = ${say(want)}`, at: y.at, s: y.s, e: y.e, more: [E(monthlyIn[0])] }); }
+  // A bill with one calculation and one total: the two must be the same.
+  if (doc.type === 'invoice' && formulas.length === 1 && formulas[0].ok) {
+    const T1 = totalsOf(doc).filter((t) => !t.table && !(t.at === formulas[0].at && t.s < formulas[0].e && t.e > formulas[0].s));
+    const only = money.every((f) => T1.some((t) => t.at === f.at && t.s === f.s) || f.at === formulas[0].at || f.role === 'vat');
+    if (only && T1.length && new Set(T1.map((t) => t.value)).size === 1) out.push({ ok: [1, 1 + (rate ?? 5) / 100].some((k) => near(formulas[0].was * k, T1[0].value, 0.02)), sure: true, want: formulas[0].was, was: T1[0].value, currency: T1[0].currency, calc: formulas[0].calc, at: T1[0].at, s: T1[0].s, e: T1[0].e, more: [evidence(doc, formulas[0].at, formulas[0].s, formulas[0].e, { value: formulas[0].was })] });
+  }
   // "6 printers at AED 4,150 each: AED 24,900": the amount right after the price for one is the whole sum
   for (const x of sentences(doc)) {
     const mine = money.filter((f) => f.at === x.g.id && f.s >= x.s && f.e <= x.e).sort((a, b) => a.s - b.s);
@@ -167,7 +204,7 @@ export function textSums(doc) {
     if (mine.length !== 2 || mine[0].value >= mine[1].value) continue;
     const [p, t] = mine;
     const text = x.g.text;
-    if (!/(?:\bthat is|\bi\.e\.?|\bwhich (?:is|makes)|\bso|=|(?:^|\s)(?:اي|يعني|ما يعادل))\s*$/.test(low(text.slice(p.e, t.s))) || !/^[^.;]{0,30}(?:for (?:all|the whole|every)|in total|altogether|لجميع|لكل|لكافه|للجميع|اجمالا)/.test(low(text.slice(t.e, x.e)))) continue;
+    if (!/(?:\bthat is|\bi\.e\.?|\bwhich (?:is|makes)|\bso|=|(?:^|\s)(?:اي|يعني|ما يعادل)|^\s*for (?:one|each|every|a single) [a-z]+(?: [a-z]+)?,? and)\s*$/.test(low(text.slice(p.e, t.s))) || !/^[^.;]{0,30}(?:for (?:all|the whole|every)|in total|altogether|لجميع|لكل|لكافه|للجميع|اجمالا)/.test(low(text.slice(t.e, x.e)))) continue;
     if (!/\b(?:one|each|per|every|single)\b|واحد|لكل|للوحده/.test(low(text.slice(x.s, t.s)))) continue;
     const n = [...new Set(free.filter((f) => ['number', 'count'].includes(f.type) && Number.isInteger(f.value) && f.value > 1 && f.value < 1000 && !f.limit).map((f) => f.value))];
     if (!n.length) continue;
@@ -177,13 +214,13 @@ export function textSums(doc) {
   }
   // "4 buses", "6 months", "AED 4,000 for a bus per month": the whole price
   const STEM = (w) => low(w).replace(/^(?:لل|ال|ب)/, '').replace(/(?:ies|es|s|ه|ات)$/, '').slice(0, 5);
-  const double = money.filter((f) => !f.limit && !f.inGrid).map((f) => ({ f, m: /^\s*\)?\s*(?:per|for (?:an?|one|each|every)|each|\/)\s*([a-z]{3,})\s*(?:,|and)?\s*(?:per|an?|each|every|\/)\s*(day|week|month|year)\b|^\s*\)?\s*(?:لل|لكل |عن كل )(\p{L}{3,})\s+(?:في ال|لكل |كل |بال)(يوم|اسبوع|شهر|سنه)/u.exec(low(textOf(doc, f).slice(f.e))) })).filter((x) => x.m);
+  const double = money.filter((f) => !f.limit && !f.inGrid).map((f) => ({ f, m: /^\s*\)?\s*(?:per|for (?:an?|one|each|every)|each|\/)\s*([a-z]{3,})\s*(?:,|and)?\s*(?:(?:per|an?|each|every|\/)\s*)?(day|night|week|month|year)\b|^\s*\)?\s*(?:لل|لكل |عن كل )(\p{L}{3,})\s+(?:في ال|لكل |كل |بال|و?ال?)(يوم|ليله|اسبوع|شهر|سنه)/u.exec(low(textOf(doc, f).slice(f.e))) })).filter((x) => x.m);
   if (double.length && new Set(double.map((x) => x.f.value)).size === 1) {
     const { f: p, m } = double[0];
-    const unit = { day: 'day', week: 'week', month: 'month', year: 'year', يوم: 'day', اسبوع: 'week', شهر: 'month', سنه: 'year' }[m[2] ?? m[4]];
+    const unit = { day: 'day', night: 'night', ليله: 'night', week: 'week', month: 'month', year: 'year', يوم: 'day', اسبوع: 'week', شهر: 'month', سنه: 'year' }[m[2] ?? m[4]];
     const noun = STEM(m[1] ?? m[3]);
     const N1 = [...new Set(free.filter((f) => ['number', 'count'].includes(f.type) && Number.isInteger(f.value) && f.value > 0 && !f.limit && STEM(/^\s*(?:\([^)]*\)\s*)?(\p{L}+)/u.exec(low(textOf(doc, f).slice(f.core?.[1] ?? f.e)))?.[1] ?? '') === noun).map((f) => f.value))];
-    const D1 = [...new Set(free.filter((f) => f.type === 'duration' && !f.limit && (f.unit === unit || (unit === 'month' && f.unit === 'year')) && !['payment_days', 'warranty', 'delivery_days', 'penalty', 'notice'].includes(f.role)).map((f) => f.value * (f.unit === unit ? 1 : 12)))];
+    const D1 = unit === 'night' ? [...new Set([...low(doc.passages.map((g) => g.text).join('\n')).matchAll(/(?<![\d.,])(\d{1,2}) nights?\b|(?<![\d.,])(\d{1,2}) ليال/g)].map((x) => Number(x[1] ?? x[2])))] : [...new Set(free.filter((f) => f.type === 'duration' && !f.limit && (f.unit === unit || (unit === 'month' && f.unit === 'year')) && !['payment_days', 'warranty', 'delivery_days', 'penalty', 'notice'].includes(f.role)).map((f) => f.value * (f.unit === unit ? 1 : 12)))];
     const T = totalsOf(doc).filter((t) => !t.table);
     if (N1.length === 1 && D1.length === 1 && T.length && new Set(T.map((t) => t.value)).size === 1) {
       const want = round2(N1[0] * D1[0] * p.value);
@@ -192,7 +229,7 @@ export function textSums(doc) {
   }
   // "translates 48 pages", "The rate is AED 55 per page", "pays AED 2,640": the three stand in different clauses
   const NOUN = /^\s*\)?\s*(?:per|each|for (?:one|each|every|a)|\/)\s+([a-z]{3,})|^\s*\)?\s*(?:لل|لكل |عن كل )(\p{L}{3,})/u;
-  const priced = money.filter((f) => f.role === 'unit_price' && !f.per && !f.limit).map((f) => ({ f, m: NOUN.exec(low(textOf(doc, f).slice(f.e))) })).filter((x) => x.m);
+  const priced = money.filter((f) => f.role === 'unit_price' && !f.per && !f.limit && !double.some((y) => y.f === f)).map((f) => ({ f, m: NOUN.exec(low(textOf(doc, f).slice(f.e))) })).filter((x) => x.m);
   const TIME = /^(?:month|day|week|year|hour|quarter|person|employee|student|participant|night|شهر|يوم|اسبوع|سنه|ساعه|شخص|موظف|طالب)/;
   if (priced.length && new Set(priced.map((x) => x.f.value)).size === 1 && money.filter((f) => f.role === 'unit_price').every((f) => f.value === priced[0].f.value) && !out.some((o) => !o.ok)) {
     const p = priced[0];
@@ -211,7 +248,7 @@ export function textSums(doc) {
   const goods = [];
   let other = false; // an amount that is not a price, a tax or a total
   for (const x of sentences(doc)) {
-    if (x.g.table && doc.sections.some((s) => s.table === x.g.table)) continue;
+    if (x.g.table && (doc.sections.some((s) => s.table === x.g.table) || x.g.text.length < 30)) continue;
     const mine = money.filter((f) => f.at === x.g.id && f.s >= x.s && f.e <= x.e).sort((a, b) => a.s - b.s);
     if (!mine.length) continue;
     const vals = findValues(x.text).filter((v) => ['number', 'count'].includes(v.type) && v.value > 0 && v.form === 'figures');

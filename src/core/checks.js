@@ -251,7 +251,7 @@ export async function compareMeaning(doc, other, { model } = {}) {
 
 // ---------- 3. Tables ----------
 
-const near = (a, b, tol) => Math.abs(a - b) <= tol + 1e-9;
+const near = (a, b, tol = 0.02) => Math.abs(a - b) <= tol + 1e-9;
 
 export function recomputeTable(doc) {
   const findings = [];
@@ -670,6 +670,15 @@ function wholeTotals(docA, docB) {
     const inside = deal.value <= ask.value;
     return { result: `The ${names[0]} is ${inside ? 'inside' : 'above'} the amount of the ${names[1]}.`, agree: inside, data, findings: [{ key, kind: 'total', status: inside ? S.agrees : S.look, title: `The ${names[0]} says ${sayMoney(deal.value, c)}, the ${names[1]} asks for ${sayMoney(ask.value, c)}`, detail: inside ? 'The price is not higher than the request.' : 'The price is higher than the request.', calc: `${sayNumber(ask.value, 2)} - ${sayNumber(deal.value, 2)} = ${sayNumber(round2(ask.value - deal.value), 2)}`, evidence: both, data }] };
   }
+  // "Rent 5,400" and "Deposit 10,800" in the invoice: each line is an amount of the contract.
+  if (docB.type === 'invoice' && ['contract', 'order', 'purchase_order'].includes(docA.type)) {
+    const L = docB.sections.filter((s) => s.kind === 'items').flatMap((s) => [...s.lines.filter((l) => l.amount && !l.cancelled), ...s.sums.filter((x) => ['advance', 'extra'].includes(x.kind) && x.value > 0).map((x) => ({ amount: x }))]);
+    const named = (v) => docA.facts.find((f) => f.type === 'money' && !f.limit && !['penalty', 'guarantee', 'vat'].includes(f.role) && near(f.value, v));
+    if (L.length > 1 && B.some((t) => near(t.value, L.reduce((s, l) => s + l.amount.value, 0), 0.02 * L.length)) && L.every((l) => named(l.amount.value)) && L.some((l) => A.some((t) => near(t.value, l.amount.value)))) {
+      const list1 = L.slice(0, 3).map((l) => named(l.amount.value));
+      return { result: 'Each line of the invoice is an amount of the contract.', agree: true, data, findings: [{ key, kind: 'total', status: S.agrees, title: `Each line of the ${titleOf(docB)} is an amount of the ${titleOf(docA)}`, detail: '', calc: `${L.map((l) => sayNumber(l.amount.value, 2)).join(' + ')} = ${sayNumber(L.reduce((s, l) => s + l.amount.value, 0), 2)}`, evidence: list1.map((f) => ev(docA, f, { value: f.value })).concat(L.slice(0, 3).map((l) => evidence(docB, l.amount.at, 0, null, { value: l.amount.value }))), data }] };
+    }
+  }
   const diff = round2(r.b.value - r.a.value);
   const calc = `${sayNumber(r.b.value, 2)} - ${sayNumber(r.a.value, 2)} = ${sayNumber(diff, 2)}`;
   // An invoice for a stage is lower than the contract, and that is right.
@@ -990,6 +999,13 @@ export function compareQuantities(docA, docB, { amendments = [], mode = 'equal',
   const key = `qty:${docA.file}|${docB.file}`;
   const A = itemsOf(docA, docA.type === 'delivery_note' ? (l) => l.qtyDelivered ?? l.qty : null);
   const B = notes ? delivered(notes) : itemsOf(docB, docB.type === 'delivery_note' ? (l) => l.qtyDelivered ?? l.qty : null);
+  // Two boxes with one kind of goods in a packing list are one quantity.
+  for (const l of [docA.type === 'delivery_note' ? A : null, !notes && docB.type === 'delivery_note' ? B : null]) if (l) for (let i = 0; i < l.length; i++) {
+    const same1 = l.filter((x, j) => j > i && !x.cancelled && x.qty && l[i].qty && fold(x.desc) === fold(l[i].desc) && (x.code ?? '') === (l[i].code ?? ''));
+    if (l[i].cancelled || !same1.length) continue;
+    l[i] = { ...l[i], qty: { ...l[i].qty, value: round2(same1.reduce((s, x) => s + x.qty.value, l[i].qty.value)) } };
+    for (const x of same1) l.splice(l.indexOf(x), 1);
+  }
   const nameB = notes ? `${notes.length} delivery notes` : titleOf(docB);
   const none = (why) => ({ result: why, findings: [{ key, kind: 'quantity', status: S.unchecked, title: `The quantities of the ${titleOf(docA)} and the ${titleOf(docB)} were not compared`, detail: why, evidence: [], data: { a: docA.file, b: docB.file } }] });
   const what = delivery ? 'quantities' : 'quantities or prices';
@@ -1086,6 +1102,25 @@ export function compareQuantities(docA, docB, { amendments = [], mode = 'equal',
 }
 
 // A quantity in a sentence against the table: "20 laptops" and a row "Laptop, 14 inch | 25"
+// "حاسوباً محمولاً" and "حاسوب محمول", "الطابعة" and "طابعة" are the same words.
+const bareWords = (s) => words(s).map((w) => (/^[\u0621-\u064A]/.test(w) ? w.replace(/^ال(?=\p{L}{3})/u, '').replace(/(?<=\p{L}{3})ا$/u, '') : w));
+
+// "The price of one printer is AED 900" and 950 in the table
+function textPrices(doc, tableDoc, items) {
+  const out = [];
+  for (const f of doc.facts) {
+    if (f.type !== 'money' || f.inGrid || f.limit || f.value <= 0) continue;
+    const g = passageOf(doc, f.at);
+    const m = /(?:price|cost|rate) (?:of|for) (?:an?|one|each|every|the|a single) ([^.;:\d]{3,40}?)\s*(?:is|:|=|will be|amounts to)\s*(?:[A-Z]{3}\s*)?$|(?:^|[\s.:])و?سعر ((?:ال)?[^.;:\d]{3,40}?)\s*(?:هو|:|=|يبلغ)?\s*$/iu.exec(g.text.slice(0, f.s).slice(-90));
+    if (!m) continue;
+    const w = bareWords(m[1] ?? m[2]).filter((x) => !['واحد', 'واحده', 'one', 'single'].includes(x));
+    if (!w.length) continue;
+    const hit = items.filter((x) => { const d = bareWords(x.desc); return x.price && w.every((a) => d.includes(a)); });
+    if (hit.length === 1) out.push({ f, x: hit[0], ok: same(hit[0].price.value, f.value) });
+  }
+  return out;
+}
+
 export function compareTextQuantities(doc, tableDoc) {
   const items = itemsOf(tableDoc).filter((x) => x.qty && !x.cancelled);
   const findings = [];
@@ -1093,14 +1128,16 @@ export function compareTextQuantities(doc, tableDoc) {
   for (const f of doc.facts) {
     if (f.inGrid || !['number', 'count'].includes(f.type) || f.role === 'headcount' || f.limit || !Number.isInteger(f.value) || f.value < 2) continue;
     const g = passageOf(doc, f.at);
-    if (!g || g.lang === 'ar' || (g.table && !['contract', 'order', 'purchase_order'].includes(doc.type))) continue;
+    if (!g || (g.table && !['contract', 'order', 'purchase_order'].includes(doc.type))) continue;
     // "Wall paint, two coats": the number is a part of the name.
     if (items.some((x) => fold(x.desc).includes(fold(g.text.slice(f.s, (f.core?.[1] ?? f.e) + 8)).trim()))) continue;
+    // "60 × 60", "100 watt", "250 ml": a size, not a quantity
+    if (/\d\s*(?:cm|mm|m)?\s*[x×*]\s*$/i.test(g.text.slice(0, f.s)) || /^\s*(?:(?:cm|mm|m)?\s*[x×*]\s*\d|(?:cm|mm|ml|kg|gb|tb|w|kw|watts?|litres?|liters?|inch(?:es)?|grams?|واط|سم|مم|مل|كغ|لتر|بوصة|غرام)(?![\p{L}]))/iu.test(g.text.slice(f.core?.[1] ?? f.e))) continue;
     const q = evidence(doc, f.at, f.s, f.e);
     if (/\b(?:per|each|every|spare|replacement|additional|at least|up to|more|within)\b/i.test(q.quote)) continue;
-    const after = words(g.text.slice(f.core?.[1] ?? f.e, (f.core?.[1] ?? f.e) + 60).split(/[.,;:\n]|\b(?:and|in|for|to|at|on|by|with|of the)\b/i)[0]).slice(0, 5);
+    const after = bareWords(g.text.slice(f.core?.[1] ?? f.e, (f.core?.[1] ?? f.e) + 60).split(/[.,;:،؛\n]|\s+و(?=\S)|\s(?:في|من|الي|إلى|على|لل|مع|خلال)(?=\s)|\b(?:and|in|for|to|at|on|by|with|of the)\b/i)[0]).slice(0, 5);
     if (!after.length) continue;
-    const hit = items.filter((x) => { const w = words(x.desc); const n = after.filter((a) => (a.length > 3 || /\d/.test(a)) && w.includes(a)).length; return n >= 2 || (n === 1 && after.length === 1); });
+    const hit = items.filter((x) => { const w = bareWords(x.desc); const n = after.filter((a) => (a.length > 3 || /\d/.test(a)) && w.includes(a)).length; return n >= 2 || (n === 1 && after.length === 1); });
     if (!hit.length) {
       // "45 machines" in the text, a list of machines with 45 units in all
       const all = items.reduce((s, x) => s + x.qty.value, 0);
@@ -1115,7 +1152,12 @@ export function compareTextQuantities(doc, tableDoc) {
     if (ok) { good.push(q, evidence(tableDoc, ok.qty.at, 0, null, { value: ok.qty.value, item: short(ok.desc, 80) })); continue; }
     findings.push({ key: `textqty:${doc.file}:${f.at}:${f.s}|${tableDoc.file}`, kind: 'quantity', status: hit.length === 1 ? S.disagrees : S.look, soft: true, title: `The text says ${sayNumber(f.value)}, the table says ${sayNumber(hit[0].qty.value)}: "${short(hit[0].desc)}"`, detail: `The text is in the ${titleOf(doc)}, the table is in the ${titleOf(tableDoc)}.`, calc: `${sayNumber(f.value)} - ${sayNumber(hit[0].qty.value)} = ${sayNumber(f.value - hit[0].qty.value)}`, evidence: [{ ...q, value: f.value }, evidence(tableDoc, hit[0].qty.at, 0, null, { value: hit[0].qty.value, item: short(hit[0].desc, 80) })], data: { a: doc.file, b: tableDoc.file, qa: f.value, qb: hit[0].qty.value, item: hit[0].desc } });
   }
-  if (good.length) findings.push({ key: `textqty-ok:${doc.file}|${tableDoc.file}`, kind: 'quantity', status: S.agrees, title: `${plural(good.length / 2, 'quantity', 'quantities')} in the text of the ${titleOf(doc)} ${good.length === 2 ? 'agrees' : 'agree'} with the table`, detail: '', evidence: good.slice(0, 6), data: { a: doc.file, b: tableDoc.file } });
+  for (const { f, x, ok } of textPrices(doc, tableDoc, items)) {
+    const E2 = [evidence(doc, f.at, f.s, f.e, { value: f.value }), evidence(tableDoc, x.price.at, 0, null, { value: x.price.value, item: short(x.desc, 80) })];
+    if (ok) { good.push(...E2); continue; }
+    findings.push({ key: `textprice:${doc.file}:${f.at}:${f.s}|${tableDoc.file}`, kind: 'price', status: S.disagrees, title: `"${short(x.desc)}": the text of the ${titleOf(doc)} gives the price ${sayNumber(f.value, 2)}, the ${titleOf(tableDoc)} gives ${sayNumber(x.price.value, 2)}`, detail: '', evidence: E2, data: { doc: doc.file, b: tableDoc.file } });
+  }
+  if (good.length) findings.push({ key: `textqty-ok:${doc.file}|${tableDoc.file}`, kind: 'quantity', status: S.agrees, title: `${plural(good.length / 2, 'number')} in the text of the ${titleOf(doc)} ${good.length === 2 ? 'agrees' : 'agree'} with the table`, detail: '', evidence: good.slice(0, 6), data: { a: doc.file, b: tableDoc.file } });
   return { result: findings.length ? findings.map((f) => f.title).join('; ') + '.' : 'No quantity in the text matches a row of the table.', findings, none: !findings.length };
 }
 

@@ -135,7 +135,7 @@ export function columnSums(doc) {
     const rows = [...Array(end - first).keys()].map((i) => first + i).filter((r) => t.rows[r].some((id) => id) && !label(r) && !(cell(r, 0) && aboutRow(cell(r, 0).text)) && !(s && !s.lines.some((l) => l.r === r && !l.cancelled && !l.optional)));
     const cols = [];
     for (let c = 0; c < wide; c++) {
-      if (s && !['amount', 'amountIncl', 'vatAmt'].includes(s.cols[c]?.kind)) continue;
+      if (s && s.cols[c] && !['amount', 'amountIncl', 'vatAmt'].includes(s.cols[c].kind)) continue;
       const total = cellNumber(cell(end, c));
       if (!total || total.percent) continue;
       const values = rows.map((r) => cellNumber(cell(r, c)));
@@ -189,7 +189,9 @@ export function analyseTable(doc, t) {
       if (!s) continue;
       filled++;
       if (s.length > 70) long++;
-      const k = headKind(s);
+      let k = headKind(s);
+      // "Cost | EUR" with "Books", "Shelves" below: the first column names the rows.
+      if (['amount', 'unitPrice'].includes(k) && R - r > 2) { const v = t.rows.slice(r + 1).map((_, i) => cell(r + 1 + i, c)).filter((g) => g && g.text.trim()); if (v.length > 1 && v.every((g) => !cellNumber(g) && /\p{L}{3}/u.test(g.text) && !/\d\s*(?:%|aed|usd|eur|sar|درهم)|(?:aed|usd|eur|sar)\s*\d/i.test(g.text)) && s.length < 40 && t.rows[r].some((_, q) => q !== c && headKind(text(r, q)) === 'amount' && t.rows.slice(r + 1).filter((_, i) => cellNumber(cell(r + 1 + i, q))).length >= v.length * 0.7)) k = 'desc'; }
       // "VAT 5%" and "12 months, AED" are headings, although they have a number.
       const n = cellNumber(cell(r, c));
       if ((n && !(k && (n.percent || MONEY_HEAD.test(low(s))))) || cell(r, c).date) numbers++;
@@ -297,6 +299,11 @@ export function analyseTable(doc, t) {
       const c = fit.length ? fit : free.length === 1 && whole(free[0]) ? free : [];
       if (c.length === 1) cols[c[0]] = { kind: 'qty', label: text(h.r, c[0]), currency: null, scale: 1, vat: null };
     }
+    // "Work | Price" with a total below and no quantity: the price is the amount of the row.
+    if (kindAt('unitPrice') >= 0 && !Object.values(cols).some((x) => ['amount', 'amountIncl', 'qty', 'qtyTime', 'qtyOrdered', 'qtyDelivered', 'qtyNew'].includes(x.kind)) && Object.values(cols).filter((x) => x.kind === 'unitPrice').length === 1) {
+      const k = kindAt('unitPrice');
+      if (!/unit|per |each|\bone\b|الوحده|لكل/.test(fold(cols[k].label)) && [...Array(end - h.r - 1).keys()].map((i) => h.r + 1 + i).some((r) => cellNumber(cell(r, k)) && ['total', 'subtotal', 'grand'].includes(sumKind(t.rows[r].map((_, c) => (c === k ? '' : text(r, c))).find((x) => x) ?? '')))) cols[k].kind = 'amount';
+    }
     // "Order qty" with no other quantity in the table is the quantity.
     if (kindAt('qtyOrdered') >= 0 && !Object.values(cols).some((x) => ['qty', 'qtyTime', 'qtyDelivered', 'qtyBack', 'qtyNew'].includes(x.kind)) && (kindAt('unitPrice') >= 0 || kindAt('amount') >= 0)) cols[kindAt('qtyOrdered')].kind = 'qty';
     const MONEY_COLS = ['amount', 'unitPrice', 'amountIncl', 'vatAmt'];
@@ -315,7 +322,7 @@ export function analyseTable(doc, t) {
       const wordyCol = (c) => { const v = t.rows.slice(h.r + 1, end).map((_, i) => text(h.r + 1 + i, c)).filter(Boolean); return v.length > 0 && v.filter((s) => /\p{L}{2}/u.test(s)).length >= v.length * 0.5; };
       const c = Object.keys(cols).map(Number).find((k) => cols[k].kind === 'no' && /item|البند|line|pos/.test(low(cols[k].label)) && wordyCol(k))
         // A column without a known heading that holds words, next to the numbers
-        ?? (at.name < 0 && at.code < 0 ? (t.rows[h.r] ?? []).map((_, k) => k).find((k) => !cols[k] && text(h.r, k) && wordyCol(k)) : undefined);
+        ?? (at.name < 0 && at.code < 0 ? (t.rows[h.r] ?? []).map((_, k) => k).find((k) => !cols[k] && (text(h.r, k) || k === 0) && wordyCol(k)) : undefined);
       if (c !== undefined) { at.desc = c; if (at.no === c) at.no = Object.keys(cols).map(Number).find((k) => k !== c && cols[k].kind === 'no') ?? -1; cols[c] = { ...(cols[c] ?? { label: text(h.r, c), currency: null, scale: 1, vat: null }), kind: 'desc' }; }
     }
     const lines = [];

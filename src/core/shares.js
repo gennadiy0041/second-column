@@ -24,6 +24,8 @@ export function shareGroups(doc) {
       const facts = mine.filter((f) => ['prepayment', 'stage'].includes(f.role));
       // "25% when the roof is closed": a part of the payment in words that the agent does not know
       if (type === 'percent' && (facts.length || block)) facts.push(...mine.filter((f) => f.role === null).map((f) => ({ ...f, unsure: true })));
+      // "- AED 35,400 when the films are approved": a line that begins with an amount
+      if (type === 'money' && (facts.length || block)) facts.push(...mine.filter((f) => f.role === null && /^\s*(?:[-•–*]|\(?[a-z\d][).])\s*(?:[a-z]{3}\s*)?$/.test(low(g.text.slice(g.text.lastIndexOf('\n', f.s - 1) + 1, f.s)))));
       facts.sort((a, b) => a.s - b.s);
       if (!facts.length) { if (block && ++gap > 1) block = null; continue; }
       gap = 0;
@@ -73,7 +75,7 @@ export function compareShares(doc) {
     const t = T.find((x) => x.kind === 'contract') ?? T[0];
     if (sum < t.value && REST.test(low(b.text)) && !b.facts.some((f) => REST.test(low(near60(doc, f))))) continue;
     findings.push({
-      key: `shares-sum:${doc.file}:${b.at[0]}`, kind: 'shares', status: b.one && sum > Math.max(...T.map((x) => x.value)) ? STATUS.disagrees : STATUS.look, title: `The payments add up to ${sayMoney(sum, t.currency)}, the price is ${sayMoney(t.value, t.currency)}`, detail: `Both stand in the ${titleOf(doc)}.`,
+      key: `shares-sum:${doc.file}:${b.at[0]}`, kind: 'shares', status: (b.one && sum > Math.max(...T.map((x) => x.value))) || (b.facts.length > 1 && new Set(T.map((x) => x.value)).size === 1 && !REST.test(low(b.text)) && Math.abs(sum - t.value) < t.value * 0.2) ? STATUS.disagrees : STATUS.look, title: `The payments add up to ${sayMoney(sum, t.currency)}, the price is ${sayMoney(t.value, t.currency)}`, detail: `Both stand in the ${titleOf(doc)}.`,
       calc: `${b.facts.map((f) => sayNumber(f.value, 2)).join(' + ')} = ${sayNumber(sum, 2)}`, evidence: [...b.facts.slice(0, 4).map(E), evidence(doc, t.at, t.s, t.e, { value: t.value })], data: { doc: doc.file, sum, want: t.value, lang: b.lang },
     });
   }

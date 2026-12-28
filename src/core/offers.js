@@ -61,7 +61,8 @@ function pricesFor(doc, q) {
     const wide = Math.max(...t.rows.map((x) => x.length));
     const hits = t.rows.flatMap((_, r) => [...Array(wide).keys()].filter((c) => text(r, c).length < 80 && is(text(r, c))).map((c) => [r, c]));
     const rows = new Set(hits.map(([r]) => r));
-    if (rows.size !== 1) continue;
+    // One column for each offer: the firm in the first row and its number below
+    if (rows.size !== 1 && new Set(hits.map(([, c]) => c)).size !== 1) continue;
     const [r, c] = hits[0];
     const head = t.rows.findIndex((_, i) => i < r && [...Array(wide).keys()].filter((k) => PRICE.test(low(text(i, k))) && !cellNumber(cell(i, k))).length);
     if (head >= 0) {
@@ -70,7 +71,8 @@ function pricesFor(doc, q) {
       out.push(...cols.map((k) => ({ value: cellNumber(cell(r, k)).value, at: cell(r, k).id, s: 0, e: null, cols: cols.length })));
     } else {
       // One column for each offer: the line with the total
-      const line = t.rows.findIndex((_, i) => i > r && /^(?:grand |sub)?total|^total|اجمالي|المجموع/.test(low(text(i, 0))) && cellNumber(cell(i, c)));
+      const lines = t.rows.map((_, i) => i).filter((i) => i > r && cellNumber(cell(i, c)) && !cellNumber(cell(i, c)).percent);
+      const line = lines.find((i) => /^(?:grand |sub)?total|^total|اجمالي|المجموع/.test(low(text(i, 0)))) ?? lines.find((i) => PRICE.test(low(text(i, 0))) && !OTHER.test(low(text(i, 0)))) ?? -1;
       if (line >= 0) out.push({ value: cellNumber(cell(line, c)).value, at: cell(line, c).id, s: 0, e: null, cols: 1 });
     }
   }
