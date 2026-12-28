@@ -19,13 +19,16 @@ export function drawDock(state) {
   }
   const x = state.sheet ?? signSheet(state);
   const w = state.waiting;
-  say1.textContent = state.done ? `${x.verdictText}. ${x.summary}` : w ? (w.type === 'question' ? 'Waiting for your answer.' : 'Waiting for your approval.') : ['goal', 'look'].includes(state.phase) ? 'The agent reads the documents.' : 'The agent is working.';
-  const n = [[x.open.length, 'open', 'open'], [x.checked.length, x.checked.length === 1 ? 'agrees' : 'agree', 'agree'], [state.done || state.phase !== 'look' ? x.notChecked.filter((y) => !/stopped before this step/.test(y.why)).length : 0, 'not checked', 'unknown']];
+  say1.textContent = state.done ? `${x.verdictText}. ${x.summary.split('. ')[0].replace(/\.$/, '')}.` : w ? (w.type === 'question' ? 'Waiting for your answer.' : 'Waiting for your approval.') : ['goal', 'look'].includes(state.phase) ? 'The agent reads the documents.' : 'The agent is working.';
+  // A point that was corrected or that a person has closed does not "agree": it is counted apart.
+  const settled = x.checked.filter((l) => STATUS(l) === 'settled').length;
+  const agree = x.checked.length - settled;
+  const n = [[x.open.length, 'open', 'open'], [agree, agree === 1 ? 'agrees' : 'agree', 'agree'], ...(settled ? [[settled, 'settled', 'settled']] : []), [state.done || state.phase !== 'look' ? x.notChecked.filter((y) => !/stopped before this step/.test(y.why)).length : 0, 'not checked', 'unknown']];
   counts.hidden = false;
   counts.replaceChildren(...n.map(([k, word, tone]) => h('div', { data: { tone: k ? tone : 'none' } }, h('dt', null, word), h('dd', null, k))));
   const ready = state.done && x.verdict === 'ready';
   line.dataset.ready = ready ? 'yes' : 'no';
-  $('sign-say').textContent = ready ? 'Everything is settled. The signature is yours.' : state.done ? 'Signature. It stays grey while a point is open.' : 'Signature. It stays grey until everything is settled.';
+  $('sign-say').textContent = ready ? 'Everything is settled. The signature is yours.' : state.done ? 'Signature. Grey while a point is open.' : 'Signature. It stays grey until everything is settled.';
   return x;
 }
 
@@ -39,8 +42,9 @@ export function drawSheet(body, state, { onSave, onShow, onDismiss, print }) {
   const sheetFile = state.outputs.find((o) => o.kind === 'sheet');
 
   const openLine = (l) => {
-    const form = h('form.dismiss', { hidden: true, onsubmit: (e) => { e.preventDefault(); onDismiss(l.id, form.querySelector('input').value.trim()); } },
-      h('label', null, 'Why is it not a problem? ', h('input', { type: 'text', maxlength: '160', autocomplete: 'off' })), h('button.btn.small-btn', { type: 'submit' }, 'Close this point'));
+    const form = h('form.dismiss', { hidden: true, onsubmit: (e) => { e.preventDefault(); onDismiss(l.id, form.querySelector('[type=text]').value.trim(), form.querySelector('[type=checkbox]').checked); } },
+      h('label', null, 'Why is it not a problem? ', h('input', { type: 'text', maxlength: '160', autocomplete: 'off' })), h('button.btn.small-btn', { type: 'submit' }, 'Close this point'),
+      h('label.keep', null, h('input', { type: 'checkbox' }), h('span', null, 'Remember this for the next folder')));
     const b = h('button.btn.small-btn', { type: 'button', 'aria-expanded': 'false', onclick: () => { form.hidden = !form.hidden; b.setAttribute('aria-expanded', String(!form.hidden)); if (!form.hidden) form.querySelector('input').focus(); } }, 'This is not a problem');
     return h('li', { data: { tone: 'conflict' } }, h('p.line', null, icon('conflict'), h('b', null, say(l.title))), l.detail ? h('p', null, say(l.detail)) : null, l.calc ? h('p.calc', null, say(l.calc)) : null,
       l.evidence.length ? h('div.quotes', null, l.evidence.slice(0, 2).map((e) => quoteOf(e, () => onShow(l)))) : null, h('div.row', null, b), form);

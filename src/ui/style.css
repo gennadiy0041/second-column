@@ -316,6 +316,7 @@ button.quote:hover { border-color: var(--ink); }
 .counts dt { font-size: 13px; color: var(--muted); }
 .counts [data-tone='open'] dd { color: var(--conflict); }
 .counts [data-tone='agree'] dd { color: var(--settled); }
+.counts [data-tone='settled'] dd { color: var(--pen); }
 .counts [data-tone='none'] dd { color: var(--muted); }
 .signline { flex: 0 1 330px; min-width: 200px; }
 .signline svg { display: block; width: 100%; height: 26px; }
@@ -357,8 +358,9 @@ button.quote:hover { border-color: var(--ink); }
 .lines .more { padding: 0 0 12px 24px; font-size: 14px; }
 .dismiss { margin-top: 10px; display: flex; flex-wrap: wrap; gap: 8px; align-items: end; }
 .dismiss label { flex: 1 1 220px; font-size: 13.5px; }
-.dismiss input { display: block; width: 100%; min-height: 34px; margin-top: 4px; padding: 5px 9px; border: 1.5px solid var(--edge); border-radius: 3px; }
+.dismiss [type='text'] { display: block; width: 100%; min-height: 34px; margin-top: 4px; padding: 5px 9px; border: 1.5px solid var(--edge); border-radius: 3px; }
 .dismiss .btn { min-height: 34px; }
+.dismiss .keep { flex: 1 1 100%; margin: 0; }
 .sign { display: grid; grid-template-columns: 1.2fr 1.6fr 1fr; gap: 28px; margin: 46px 0 14px; font-size: 13px; color: var(--muted); }
 .sign .rule { display: block; border-bottom: 2px solid #A9B4AE; margin-bottom: 5px; }
 .sign[data-ready='yes'] .rule { border-color: var(--pen); }
@@ -404,6 +406,7 @@ button.quote:hover { border-color: var(--ink); }
 .parts div { border-top: 1px solid var(--edge); padding-top: 10px; }
 .parts dt { font-weight: 600; font-size: 16px; }
 .parts dd { font-size: 14.5px; margin-top: 3px; }
+.about > .parts + p { margin-top: 30px; }
 
 /* ---------- Smaller screens ---------- */
 @media (max-width: 1180px) {
@@ -411,6 +414,7 @@ button.quote:hover { border-color: var(--ink); }
   .front { gap: 44px; }
   .counts { gap: 16px; }
   .dock { gap: 22px; }
+  .signline { flex-basis: 250px; min-width: 170px; }
 }
 @media (max-width: 899px) {
   .app { display: block; height: auto; min-height: 0; padding-bottom: 0; overflow: visible; }
@@ -506,6 +510,7 @@ button.quote:hover { border-color: var(--ink); }
 }
 
 /* ---------- On paper: the sign sheet and nothing else ---------- */
+@page { margin: 16mm; }
 @media print {
   body { background: #fff; font-size: 11pt; }
   .top, .start, .desk, .side, .about, .dock, .sheet-actions, .drop, .skip, .row { display: none !important; }

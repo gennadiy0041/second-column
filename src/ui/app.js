@@ -379,7 +379,7 @@ function finish() {
   drawSheet($('sheet-body'), app.state, {
     onSave: save, print: () => print(),
     onShow: (l, e = null) => { const f = app.state.findings.find((x) => x.id === l.id); const pair = e ? [e] : l.evidence.slice(0, 2); look(pair.filter(live).length ? pair : l.evidence.slice(0, 1), { finding: f }); },
-    onDismiss: (id, reason) => { app.state = app.desk.dismiss(app.state, id, reason); app.running = true; app.paused = false; closeSheet(false); $('sheet-toggle').hidden = true; update(); showRules(); $('pause').focus({ preventScroll: true }); later(200); },
+    onDismiss: (id, reason, remember) => { app.state = app.desk.dismiss(app.state, id, reason, { remember }); app.running = true; app.paused = false; closeSheet(false); $('sheet-toggle').hidden = true; update(); showRules(); $('pause').focus({ preventScroll: true }); later(200); },
   });
   const turn = app.turn;
   setTimeout(() => { if (turn === app.turn && app.state?.done) openSheet(); }, slow);
