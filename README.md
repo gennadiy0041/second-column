@@ -92,7 +92,7 @@ The numbers say nothing about real contracts and real offices.
 
 ## Limits
 
-- It reads .docx, .xlsx, .csv and .txt. It does not read PDF files, scans, pictures, or the old .doc and .xls formats. The sign sheet names each file that was not read.
+- It reads .docx, .xlsx, .csv and .txt. It does not read PDF files, scans, pictures, or the old .doc and .xls formats. The sign sheet names each file that was not read. A table inside a .txt file is read as plain text, and the sheet says so.
 - It reads English and Arabic.
 - It does not compare the meaning of clauses.
 - Policy rules without a number ("no suppliers from outside the country") are named on the sign sheet, not checked.
