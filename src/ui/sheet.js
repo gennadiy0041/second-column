@@ -30,7 +30,7 @@ export function drawDock(state) {
   const part = state.done && x.verdict === 'ready' && (x.part || x.preset === 'languages');
   const ready = state.done && x.verdict === 'ready' && !part;
   line.dataset.ready = ready ? 'yes' : 'no';
-  $('sign-say').textContent = part ? 'Signature. Grey, because a part of the folder was checked and not all of it.' : ready ? 'Everything is settled. The signature is yours.' : state.done ? 'Signature. Grey while a point is open.' : 'Signature. It stays grey until everything is settled.';
+  $('sign-say').textContent = part ? 'Signature. Grey, because a part of the folder was checked and not all of it.' : ready ? `${x.notChecked.length ? 'No point is open. Read what was not checked.' : 'Everything is settled.'} The signature is yours.` : state.done ? 'Signature. Grey while a point is open.' : 'Signature. It stays grey until everything is settled.';
   return x;
 }
 

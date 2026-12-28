@@ -27,7 +27,7 @@ export function sentenceAt(text, s, e) {
   for (let i = Math.max(e - 1, s); i < to; i++) {
     const c = text[i];
     if (c === '\n') { b = i; break; }
-    if (i >= e && (c === '.' || c === ';' || c === '؛' || c === '؟' || c === '!') && /\s|$/.test(text[i + 1] ?? '') && !(c === '.' && ABBR.test(lead(text, i)))) { b = i + 1; break; }
+    if (i >= e && (c === '.' || c === ';' || c === '؛' || c === '؟' || c === '!') && /^(?:\s|$)/.test(text[i + 1] ?? '') && !(c === '.' && ABBR.test(lead(text, i)))) { b = i + 1; break; }
   }
   while (a < s && /\s/.test(text[a])) a++;
   while (b > e && /\s/.test(text[b - 1])) b--;

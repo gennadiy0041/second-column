@@ -398,6 +398,8 @@ const isPart = (doc) => {
   const t = [titleText(doc), ...doc.sections.flatMap((s) => s.lines.map((l) => l.desc)), ...doc.facts.filter((f) => f.type === 'percent' && f.role && f.role !== 'vat').map((f) => passageOf(doc, f.at)?.text ?? '')].join(' ');
   return STAGE.test(low(t));
 };
+// A bill for the advance, and not a later bill that takes the paid advance off.
+const forAdvance = (doc) => { const t = low([doc.file, ...doc.passages.map((g) => g.text)].join('\n')); return /\badvance\b|down payment|prepayment|دفعه مقدمه|الدفعه المقدمه/.test(t) && !/\b(?:less|minus|deduct\w*|balance|remaining|final|second|third|already|paid)\b|المتبقي|الرصيد|النهاييه|الثانيه|خصم|ناقص|بعد خصم/.test(t); };
 const titleText = (doc) => doc.passages.slice(0, 6).map((g) => g.text).join(' ');
 
 // "with VAT" is said when one total has the tax inside and the other has not.
@@ -483,15 +485,27 @@ export function compareTotals(docA, docB) {
   const calc = `${sayNumber(r.b.value, 2)} - ${sayNumber(r.a.value, 2)} = ${sayNumber(diff, 2)}`;
   // An invoice for a stage is lower than the contract, and that is right.
   if (docB.type === 'invoice' && ['contract', 'purchase_order'].includes(docA.type) && r.b.value < r.a.value) {
+    const ofPart = (t, f, u) => [1, 1 + rate / 100].some((k) => near((t.value * f.value * k) / 100, u.value, 0.51));
     const parts = docA.facts.filter((f) => f.type === 'money' && (f.role === 'part' || f.role === 'stage' || f.role === 'prepayment' || f.role === 'retention'));
     const hit = parts.find((f) => B.some((t) => eq(t, f) || near(f.value * (1 + rate / 100), t.value, 0.02)));
-    const pct = docA.facts.filter((f) => f.type === 'percent' && ['prepayment', 'stage', null].includes(f.role)).find((f) => A.some((t) => B.some((u) => near((t.value * f.value) / 100, u.value, 0.51))));
+    const adv = [...new Map(docA.facts.filter((f) => f.type === 'percent' && f.role === 'prepayment' && !f.limit).map((f) => [f.value, f])).values()];
+    // "The rest is paid after the delivery": the rest is the price without the advance.
+    const rest = adv.length === 1 && adv[0].value < 100 && !forAdvance(docB) ? [{ ...adv[0], value: 100 - adv[0].value }] : [];
+    const pct = [...docA.facts.filter((f) => f.type === 'percent' && ['prepayment', 'stage', null].includes(f.role)), ...rest].find((f) => A.some((t) => B.some((u) => ofPart(t, f, u))));
     if (hit || pct) {
       const h = hit ?? pct;
-      const t = hit ? B.find((x) => eq(x, hit)) ?? r.b : B.find((u) => A.some((x) => near((x.value * pct.value) / 100, u.value, 0.51)));
+      const t = hit ? B.find((x) => eq(x, hit)) ?? r.b : B.find((u) => A.some((x) => ofPart(x, pct, u)));
       return { result: `The invoice is for a part of the contract price, as the contract says.`, agree: true, data, findings: [{ key, kind: 'total', status: S.agrees, title: `The invoice is for a part of the price: ${sayMoney(t.value, c)}`, detail: 'The contract has the same part.', evidence: [ev(docA, h), ev(docB, t)], data }] };
     }
     const stage = isPart(docB);
+    // The contract gives the percent of the advance, and the bill for the advance asks for another amount.
+    if (stage && adv.length === 1 && A.length && forAdvance(docB)) {
+      const T0 = A.find((x) => x.kind !== 'grand') ?? r.a;
+      const want = round2((T0.value * adv[0].value) / 100);
+      const said = B.find((x) => x.kind !== 'grand') ?? r.b;
+      const d1 = { ...data, va: want, vb: said.value, month: true };
+      return { result: `The invoice for the advance is ${sayMoney(said.value, c)}, and ${sayPct(adv[0].value)} of the price is ${sayMoney(want, c)}.`, data: d1, findings: [{ key, kind: 'total', status: S.disagrees, title: `The invoice for the advance is ${sayMoney(said.value, c)}, and ${sayPct(adv[0].value)} of the price is ${sayMoney(want, c)}`, detail: '', calc: `${sayNumber(T0.value, 2)} x ${sayPct(adv[0].value)} = ${sayNumber(want, 2)}`, evidence: [ev(docA, adv[0], { value: adv[0].value }), ev(docB, said, { value: said.value })], data: d1 }] };
+    }
     if (stage && !parts.some((f) => f.role === 'part' || f.role === 'stage')) {
       return { result: 'The invoice is for a part of the price. The contract does not give the amount of this part.', data, findings: [{ key, kind: 'total', status: S.unchecked, title: `The invoice of ${sayMoney(r.b.value, c)} is for a part of the price`, detail: `The ${titleOf(docA)} gives no amount for this part. The invoice is lower than the whole price of ${sayMoney(r.a.value, c)}.`, calc: null, evidence: both, data }] };
     }

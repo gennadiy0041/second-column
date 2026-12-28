@@ -117,7 +117,8 @@ class Desk:
         return self.state()
 
     def title(self):
-        return self.text('#slip-title')
+        # The slip can close while it is read: an empty title then, not a wait.
+        return self.pg.evaluate("document.querySelector('#slip-title')?.innerText ?? ''")
 
     def leave(self, act):
         """Do something with the slip and wait until this slip is gone."""

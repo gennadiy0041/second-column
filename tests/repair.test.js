@@ -4,6 +4,7 @@ import assert from 'node:assert/strict';
 import { readGoal, openDesk } from '../src/core/index.js';
 import { findValues } from '../src/core/values.js';
 import { byScript } from '../src/core/writer.js';
+import { sentenceAt } from '../src/core/facts.js';
 import { go, contract, invoice, policy, two, D, T, createMemory } from './desk.js';
 
 const clean = (r) => { assert.deepEqual(r.open, []); assert.equal(r.verdict, 'ready'); };
@@ -318,4 +319,10 @@ test('the state of a finished run is plain JSON', async () => {
   const r = await go([contract(), invoice(700)]);
   assert.deepEqual(JSON.parse(JSON.stringify(r.s)), r.s);
   assert.ok(openDesk);
+});
+
+test('a quote is not cut at the point inside an amount', () => {
+  const text = 'The Buyer pays 40%, AED 154,400.00, within 10 days. The rest follows.';
+  const at = text.indexOf('40%');
+  assert.equal(text.slice(...sentenceAt(text, at, at + 3)), 'The Buyer pays 40%, AED 154,400.00, within 10 days.');
 });
