@@ -1176,7 +1176,8 @@ export function checkPolicy(policy, docs, main, { rules = [] } = {}) {
     }
     const bad = fs.find((x) => (r.limit === 'max' ? x.value > r.value : x.value < r.value));
     if (!bad) { findings.push({ key: `policy:${r.what}`, kind: 'policy', status: S.agrees, title: `The ${NAME[r.what] ?? r.what} of ${sayPct(f.value)} is inside the policy limit of ${sayPct(r.value)}`, detail: '', evidence: [ev(main, f, { value: f.value }), P], data: { rule: r.what, a: f.value, limit: r.value } }); continue; }
-    const base = { key: `policy:${r.what}`, kind: 'policy', evidence: [ev(main, bad, { value: bad.value }), P], calc: r.limit === 'max' ? `${sayPct(bad.value)} - ${sayPct(r.value)} = ${sayPct(round2(bad.value - r.value))} above the limit` : `${sayPct(r.value)} - ${sayPct(bad.value)} = ${sayPct(round2(r.value - bad.value))} below the limit`, data: { rule: r.what, doc: main.file, policy: policy.file, a: bad.value, limit: r.value, supplier, facts: fs.filter((x) => x.value === bad.value).map((x) => ({ at: x.at, s: x.s, e: x.e, core: x.core, value: x.value, form: x.form, fig: x.fig, twin: x.twin, lang: x.lang })), currency: total?.currency ?? null, total: total?.value ?? null } };
+    const points = (x) => `${round2(x)} ${round2(x) === 1 ? 'point' : 'points'}`; // the difference of two percents
+    const base = { key: `policy:${r.what}`, kind: 'policy', evidence: [ev(main, bad, { value: bad.value }), P], calc: r.limit === 'max' ? `${sayPct(bad.value)} - ${sayPct(r.value)} = ${points(bad.value - r.value)} above the limit` : `${sayPct(r.value)} - ${sayPct(bad.value)} = ${points(r.value - bad.value)} below the limit`, data: { rule: r.what, doc: main.file, policy: policy.file, a: bad.value, limit: r.value, supplier, facts: fs.filter((x) => x.value === bad.value).map((x) => ({ at: x.at, s: x.s, e: x.e, core: x.core, value: x.value, form: x.form, fig: x.fig, twin: x.twin, lang: x.lang })), currency: total?.currency ?? null, total: total?.value ?? null } };
     const ex = rules.find((x) => x.kind === 'policy-exception' && x.data.rule === r.what && x.data.value === bad.value && x.data.supplier === supplier);
     if (ex) findings.push({ ...base, status: S.explained, title: `The ${NAME[r.what] ?? r.what} is ${sayPct(bad.value)}, above the policy limit of ${sayPct(r.value)}. You approved this exception`, detail: `Your rule: ${ex.text}`, rule: ex.id });
     else findings.push({ ...base, status: S.disagrees, title: `The ${NAME[r.what] ?? r.what} is ${sayPct(bad.value)}, the policy allows ${r.limit === 'max' ? 'not more' : 'not less'} than ${sayPct(r.value)}`, detail: `The contract is outside the purchase policy.` });
@@ -1264,6 +1265,9 @@ export function findSupport(finding, [a, b], docs) {
     }
     if (typeof a === 'number') for (const f of d.facts) if (f.role === 'part' && f.pct) for (const [k, v] of [['a', a], ['b', b]]) if (near((v * f.pct) / 100, f.value, 0.51)) out[k].push({ ...ev(d, f, { value: f.value }), doc: titleOf(d), part: `${sayPct(f.pct)} of ${sayNumber(v)} = ${sayNumber(f.value)}` });
   }
+  // Other documents say more than another place in the same document, so they stand in front.
+  const inside = (e) => finding.evidence.some((x) => x.file === e.file);
+  for (const l of [out.a, out.b]) l.sort((x, y) => inside(x) - inside(y));
   const files = (l) => [...new Set(l.map((e) => e.doc))];
   const fmt = (v) => (typeof v === 'number' ? sayNumber(v) : sayDate(v));
   const say = (v, l) => `${fmt(v)} also stands in ${plural(l.length, 'other place')} (${list(files(l))})`;
