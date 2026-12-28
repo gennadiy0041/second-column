@@ -2,7 +2,7 @@
 export { openDesk, docOf, TOOLS } from './agent.js';
 export { createMemory } from './memory.js';
 export { setEncoder, getEncoder, hasEncoder, NOT_LOADED } from './meaning.js';
-export { GOALS, readGoal } from './plan.js';
+export { GOALS, readGoal, goalLimits } from './plan.js';
 export { STATUS, titleOf } from './checks.js';
 export { TYPES } from './doctype.js';
 export { readFile } from './read.js';

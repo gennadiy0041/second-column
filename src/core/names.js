@@ -8,8 +8,18 @@ const PARTICLES = new Set(['al', 'el', 'bin', 'ibn', 'bint', 'ben', 'abu', 'abou
 
 const AR2 = { ب: 'b', ت: 't', ث: 't', ج: 'j', ح: 'h', خ: 'x', د: 'd', ذ: 'd', ر: 'r', ز: 'z', س: 's', ش: 'c', ص: 's', ض: 'd', ط: 't', ظ: 'z', غ: 'g', ف: 'f', ق: 'k', ك: 'k', ل: 'l', م: 'm', ن: 'n', ه: 'h', و: '', ي: '', ا: '', ع: '', ء: '', پ: 'b', گ: 'g', چ: 'c' };
 
+// Lists of hundreds of names ask for the same words again and again, so the answers are kept.
+function kept(fn, max = 50000) {
+  const m = new Map();
+  return (k) => {
+    let v = m.get(k);
+    if (v === undefined) { if (m.size >= max) m.clear(); v = fn(k); m.set(k, v); }
+    return v;
+  };
+}
+
 // Consonants of a word, the same for English and Arabic spellings: Mohammed, Muhammad and محمد give "mhmd".
-export function skeleton(word) {
+export const skeleton = kept((word) => {
   let w = fold(word).replace(/\s/g, '');
   if (/[\u0621-\u064A]/.test(w)) {
     w = w.replace(/^ال(?=.{3})/, '').replace(/ه$/, '');
@@ -20,10 +30,10 @@ export function skeleton(word) {
     .replace(/q/g, 'k').replace(/c(?!$)/g, (m, i, s) => (s[i] === 'c' ? 'c' : m)).replace(/v/g, 'f').replace(/p/g, 'b');
   w = w.replace(/h$/, '').replace(/[aeiouwy]/g, '').replace(/[^a-z]/g, '');
   return squeeze(w);
-}
-const squeeze = (s) => s.replace(/(.)\1+/g, '$1');
+});
+function squeeze(s) { return s.replace(/(.)\1+/g, '$1'); }
 
-export function nameTokens(name) {
+export const nameTokens = kept((name) => {
   let n = normal(name).n.trim();
   while (TITLES.test(n)) n = n.replace(TITLES, '');
   const raw = n.toLowerCase().replace(/['.]/g, '').replace(/[^\p{L}\p{N}]+/gu, ' ').trim().split(' ').filter(Boolean);
@@ -35,7 +45,7 @@ export function nameTokens(name) {
     out.push(w.replace(/^el(?=.{4})/, 'al').replace(/^abdel/, 'abdul'));
   }
   return out;
-}
+});
 
 export function editDistance(a, b, max = 99) {
   if (Math.abs(a.length - b.length) > max) return max + 1;
@@ -49,8 +59,15 @@ export function editDistance(a, b, max = 99) {
 }
 
 const isAr = (s) => /[\u0621-\u064A]/.test(s);
+const pairs = new Map();
 function wordsAlike(a, b) {
   if (a === b) return 2;
+  const k = `${a} ${b}`;
+  let v = pairs.get(k);
+  if (v === undefined) { if (pairs.size > 200000) pairs.clear(); v = alike(a, b); pairs.set(k, v); }
+  return v;
+}
+function alike(a, b) {
   if (isAr(a) !== isAr(b)) return skeleton(a) && skeleton(a) === skeleton(b) ? 1 : 0;
   const bare = (w) => w.replace(/^al(?=.{3})/, '');
   if (bare(a) === bare(b)) return 1;

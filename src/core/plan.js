@@ -3,7 +3,12 @@
 
 import { low } from './normal.js';
 import { totalsOf } from './facts.js';
-import { titleOf, itemsOf, sameSupplier, hasTerms, STATUS } from './checks.js';
+import { titleOf, itemsOf, sameSupplier, hasTerms, findText, STATUS } from './checks.js';
+import { hasShares } from './shares.js';
+import { sameDocument } from './versions.js';
+import { isLetter } from './letters.js';
+import { exceptionFits } from './policy.js';
+import { whereOf } from './memory.js';
 import { list, plural } from './say.js';
 
 // ---------- Goal ----------
@@ -13,25 +18,56 @@ export const GOALS = {
   pay: { text: 'Ready to pay?', says: 'The invoice must agree with the contract, with the changes to it and with what was delivered.' },
   languages: { text: 'Do both languages say the same?', says: 'Every clause must stand in both languages with the same amounts, dates and periods.' },
 };
+// [goal, words that name it, points]
 const GOAL_WORDS = [
-  ['languages', /language|translat|bilingual|both texts|arabic (?:and|version|text)|english and arabic|say the same|لغت|ترجم/],
-  ['pay', /\bpay\b|payment|paid|invoice|\bbill\b|دفع|سداد|فاتور/],
-  ['sign', /sign|approve|contract|agreement|order|توقيع|وقع|عقد/],
+  ['languages', /say the same|(?:both|two|the) languages|both texts|translat\w*|bilingual|english and arabic|arabic and english|اللغتين|لغتين|ترجم\S*/g, 3], ['languages', /\blanguages?\b|\barabic\b|لغ[هت]\S*/g, 2],
+  ['pay', /ready to pay|\bpay\b(?! (?:term|day))|\bbill\b|ادفع|ندفع|جاهز\S* للدفع/g, 3], ['pay', /\binvoices?\b|فاتور\S*|فواتير/g, 2], ['pay', /\bpayments?\b|\bpaid\b|دفع|سداد/g, 1],
+  ['sign', /ready to sign|\bsign(?:ed|ing|ature)?\b|\bapprove\b|توقيع|(?:ا|ن)وقع/g, 3], ['sign', /\bcontracts?\b|\bagreements?\b|\border\b|عقد|اتفاقيه/g, 1],
 ];
+// Parts of the check that a person can ask for or leave out in the text of the goal
+const PARTS = {
+  languages: { say: 'both languages', re: /language|translat|arabic|english|لغ|ترجم/, tools: ['languages', 'meaning'] },
+  amounts: { say: 'the amounts', re: /amount|price|total|\bsums?\b|money|figures|مبلغ|مبالغ|سعر|اسعار/, tools: ['words', 'own', 'totals', 'table', 'parts', 'shares', 'amendment', 'invoice-sum'] },
+  dates: { say: 'the dates', re: /\bdates?\b|deadline|تاريخ|تواريخ/, tools: ['dates'] },
+  goods: { say: 'the quantities', re: /quantit|goods|deliver|كمي|بضاع|تسليم/, tools: ['quantities', 'textqty'] },
+  names: { say: 'the names', re: /\bnames?\b|people|list of|اسم|اسماء/, tools: ['names', 'parties', 'headcount'] },
+  policy: { say: 'the policy', re: /policy|policies|سياسه|لايحه/, tools: ['policy'] },
+  blanks: { say: 'the blank places', re: /blank|empty|فراغ/, tools: ['blanks'] },
+};
+const NOT = /\b(?:do not|don['’]?t|never|no need|skip|ignore|without|except|leave out|not)\b|(?:^|\s)(?:لا|بدون|دون|تجاهل|ما عدا)\s/;
 
 export function readGoal(goal) {
   if (typeof goal === 'object' && goal?.preset in GOALS) return { preset: goal.preset, text: goal.text || GOALS[goal.preset].text, how: 'preset' };
   const text = String(goal ?? '').trim();
   if (text in GOALS) return { preset: text, text: GOALS[text].text, how: 'preset' };
   if (!text) return { preset: 'sign', text: GOALS.sign.text, how: 'default' };
-  const t = low(text);
-  for (const [p, re] of GOAL_WORDS) if (re.test(t)) return { preset: p, text, how: 'words', word: re.exec(t)[0] };
-  return { preset: 'sign', text, how: 'default' };
+  // "Do not check the languages, only the amounts": every part of the sentence is read on its own.
+  const parts = low(text).split(/[.,;:!?؟،؛\n]+|\bbut\b|(?=\b(?:only|just)\b)|(?=\bdo not\b|\bdon['’]?t\b)|لكن|(?=فقط)/).filter((x) => x?.trim());
+  const points = { languages: 0, pay: 0, sign: 0 };
+  const word = {};
+  const only = [];
+  const avoid = [];
+  for (const p of parts) {
+    const no = NOT.test(p);
+    const topics = Object.keys(PARTS).filter((k) => PARTS[k].re.test(p));
+    if (no) { avoid.push(...topics); continue; }
+    if (/\b(?:only|just)\b|فقط/.test(p)) only.push(...topics);
+    for (const [k, re, n] of GOAL_WORDS) for (const m of p.matchAll(re)) { points[k] += n; if (!word[k] || n > word[k].n) word[k] = { n, text: m[0] }; }
+  }
+  const best = ['sign', 'pay', 'languages'].sort((a, b) => points[b] - points[a])[0];
+  const out = points[best] ? { preset: best, text, how: 'words', word: word[best].text } : { preset: 'sign', text, how: 'default' };
+  if (out.preset !== 'languages') {
+    const o = [...new Set(only)].filter((k) => !avoid.includes(k));
+    if (o.length) out.only = o;
+    if (avoid.length) out.avoid = [...new Set(avoid)];
+  }
+  return out;
 }
+export const goalLimits = (g) => [g.only && `Only ${list(g.only.map((k) => PARTS[k].say))} will be checked.`, g.avoid && `Left out, as you asked: ${list(g.avoid.map((k) => PARTS[k].say))}.`].filter(Boolean).join(' ');
 
 // ---------- Which document is the base ----------
 
-const BASE = ['contract', 'purchase_order', 'order', 'quote', 'price_schedule'];
+const BASE = ['contract', 'purchase_order', 'order', 'quote', 'purchase_request', 'price_schedule'];
 const langOfDoc = (d) => { const n = { en: 0, ar: 0 }; for (const g of d.passages) if (n[g.lang] !== undefined) n[g.lang] += g.text.length; return n.ar > n.en * 3 ? 'ar' : n.en > n.ar * 3 ? 'en' : 'both'; };
 
 export function translationPairs(docs) {
@@ -44,8 +80,8 @@ export function translationPairs(docs) {
   return out;
 }
 
-export function mainDoc(docs, test = () => true) {
-  for (const type of BASE) {
+export function mainDoc(docs, test = () => true, prefer = null) {
+  for (const type of prefer ? [prefer, ...BASE.filter((t) => t !== prefer)] : BASE) {
     const l = docs.filter((d) => d.type === type && test(d));
     if (l.length === 1) return l[0];
     if (l.length) {
@@ -60,17 +96,18 @@ export function mainDoc(docs, test = () => true) {
 // ---------- Tasks ----------
 
 const WEIGHT = {
-  sign: { words: 100, languages: 96, own: 92, totals: 88, policy: 84, table: 80, terms: 76, parts: 78, quantities: 74, textqty: 73, headcount: 72, names: 70, parties: 60, dates: 56, references: 52, amendment: 50, blanks: 46, meaning: 20 },
-  pay: { totals: 100, quantities: 96, table: 92, words: 88, references: 84, dates: 80, parties: 76, terms: 74, amendment: 72, own: 70, parts: 66, languages: 62, policy: 58, textqty: 54, headcount: 50, names: 46, blanks: 40, meaning: 10 },
-  languages: { languages: 100, words: 90, meaning: 80 },
+  sign: { versions: 110, shares: 79, 'invoice-sum': 89, words: 100, languages: 96, own: 92, totals: 88, policy: 84, table: 80, terms: 76, parts: 78, quantities: 74, textqty: 73, headcount: 72, names: 70, parties: 60, dates: 56, references: 52, amendment: 50, blanks: 46, meaning: 20 },
+  pay: { versions: 110, 'invoice-sum': 101, shares: 65, totals: 100, quantities: 96, table: 92, words: 88, references: 84, dates: 80, parties: 76, terms: 74, amendment: 72, own: 70, parts: 66, languages: 62, policy: 58, textqty: 54, headcount: 50, names: 46, blanks: 40, meaning: 10 },
+  languages: { versions: 110, languages: 100, words: 90, meaning: 80 },
 };
 
 const hasQty = (d) => itemsOf(d).some((x) => x.qty || x.price);
 const HIDE_BLANKS = ['quote', 'policy'];
-const PAIRED = ['price_schedule', 'purchase_order', 'order', 'quote', 'invoice', 'payment_table', 'contract'];
+const PAIRED = ['price_schedule', 'purchase_order', 'order', 'quote', 'invoice', 'payment_table', 'contract', 'purchase_request'];
 
-// -> { tasks: [{ tool, key, title, why, files, args, weight }], outside: [{ title, why }], missing: [{ key, title, detail }] }
-export function makePlan(docs, preset, { encoder = false } = {}) {
+// -> { tasks: [{ tool, key, title, why, files, args, weight, rules }], outside: [{ title, why }], missing: [{ key, title, detail }], used: [{ id, text, how }] }
+// rules: the saved rules. Only the ones that fit this folder are used. goal: { only, avoid } from the text of the goal.
+export function makePlan(docs, preset, { encoder = false, rules = [], goal = {} } = {}) {
   const W = WEIGHT[preset];
   const tasks = [];
   const outside = [];
@@ -82,6 +119,8 @@ export function makePlan(docs, preset, { encoder = false } = {}) {
   const of = (...types) => docs.filter((d) => types.includes(d.type));
   const pairs = translationPairs(docs);
   const copies = pairs.map((p) => p[1]);
+  // A saved rule can say which document is the source for the total: then the others are compared with it.
+  const source = rules.find((r) => r.kind === 'source' && r.data.topic === 'total' && BASE.includes(r.data.prefer) && docs.some((d) => d.type === r.data.prefer && totalsOf(d).length));
   const main = mainDoc(docs);
   const deal = mainDoc(docs.filter((d) => !copies.includes(d)));
 
@@ -94,12 +133,20 @@ export function makePlan(docs, preset, { encoder = false } = {}) {
     if (d.facts.some((f) => f.type === 'money' && f.role === 'part' && f.pct && f.partOf !== 'penalty')) add('parts', [d], `Calculate the parts of the price in the ${n}`, 'A part of the price is given as a percent and as an amount.', { base: main && main !== d ? main.file : null });
     if (totalsOf(d).length > 1 && ['contract', 'purchase_order', 'order', 'quote', 'invoice'].includes(d.type)) add('own', [d], `Compare the totals inside the ${n}`, 'The total stands in more than one place of this document.');
   }
+  for (const d of of('contract', 'purchase_order', 'order', 'quote', 'amendment')) if (hasShares(d)) add('shares', [d], `Add up the payment parts in the ${titleOf(d)}`, 'The parts of the payment must make the whole price.', {}, d.type === 'quote' ? 1 : 0);
+  // The same document in two files: only one of them can be right.
+  const twins = [];
+  docs.forEach((a, i) => { for (const b of docs.slice(i + 1)) if (a.type !== 'invoice' && sameDocument(a, b) && !pairs.some((p) => p.includes(a) && p.includes(b))) { twins.push([a, b]); add('versions', [a, b], `Compare the two files of the ${titleOf(a)}`, 'Two files have one number. Only one of them can be signed.'); } });
   for (const [a, b] of pairs) add('languages', [a, b], `Compare the English ${titleOf(a)} with the Arabic file`, 'The two files look like one document in two languages.');
 
-  const base = mainDoc(docs.filter((d) => !copies.includes(d)), (d) => totalsOf(d).length > 0);
+  const priced = (d) => totalsOf(d).length > 0 || d.facts.some((f) => f.type === 'money' && f.per === 'month');
+  const plain0 = mainDoc(docs.filter((d) => !copies.includes(d)), priced);
+  const base = source ? mainDoc(docs.filter((d) => !copies.includes(d)), priced, source.data.prefer) : plain0;
+  const twinOf = (d) => twins.some((p) => p.includes(d));
   if (base) {
     for (const d of of(...PAIRED)) {
-      if (d === base || copies.includes(d) || d.type === base.type) continue;
+      if (d === base || copies.includes(d)) continue;
+      if (d.type === base.type) { if (!twinOf(d)) outside.push({ title: `${d.type === 'quote' ? 'The price in' : 'What stands in'} "${d.file}"`, why: d.type === 'quote' ? `It is another quotation. The other files were compared with "${base.file}".` : `It is a second ${titleOf({ ...d, number: null })}${d.number ? ` with the number ${d.number.code}` : ''}. The other files were compared with "${base.file}".` }); continue; }
       if (d.type === 'quote' && !sameSupplier(base, d)) { outside.push({ title: `The price in "${d.file}"`, why: 'This quotation is from another supplier, so its price does not have to agree with the contract.' }); continue; }
       if (!totalsOf(d).length && !d.sections.some((s) => s.kind === 'items' && s.lines.some((l) => l.amount))) { if (d.type !== 'price_schedule' || !hasQty(d)) outside.push({ title: `The total of the ${titleOf(d)}`, why: 'No total was found in this document.' }); continue; }
       add('totals', [base, d], `Compare the total of the ${titleOf(d)} with the ${titleOf(base)}`, d.type === 'invoice' ? 'The invoice must not ask for more than the deal says.' : 'Both documents give a price for one deal.', {}, { invoice: 0, price_schedule: 1, purchase_order: 2 }[d.type] ?? 3);
@@ -107,6 +154,9 @@ export function makePlan(docs, preset, { encoder = false } = {}) {
   } else if (docs.some((d) => totalsOf(d).length) && docs.length > 1 && preset !== 'languages') outside.push({ title: 'The total price', why: 'No contract, order or quotation with a total was found.' });
 
   if (deal) for (const d of of(...PAIRED)) if (d !== deal && !copies.includes(d) && d.type !== deal.type && !(d.type === 'quote' && !sameSupplier(deal, d)) && hasTerms(deal, d)) add('terms', [deal, d], `Compare the terms of the ${titleOf(d)} with the ${titleOf(deal)}`, 'The VAT rate, the payment term and the warranty must be the same.', {}, d.type === 'invoice' ? 0 : 1);
+
+  const invoices = of('invoice');
+  if (invoices.length > 1) add('invoice-sum', [...(base && base.type !== 'invoice' ? [base] : []), ...invoices], `Add up the ${invoices.length} invoices`, 'One bill can come twice, and all bills together must not be higher than the price.', { alone: !(base && base.type !== 'invoice') });
 
   // Quantities: goods against goods, and the invoice against the delivery
   const goods = docs.filter((d) => hasQty(d) && !copies.includes(d) && ![...'policy amendment'.split(' ')].includes(d.type) && !(d.type === 'quote' && base && !sameSupplier(base, d)));
@@ -122,7 +172,7 @@ export function makePlan(docs, preset, { encoder = false } = {}) {
   else for (const n of notes) {
     const other = bills.length ? bills : gBase ? [gBase] : [];
     for (const d of other) add('quantities', [d, n], `Compare the ${titleOf(d)} with what was delivered`, d.type === 'invoice' ? 'Pay for the units that came.' : 'The delivery must match the deal.');
-    if (!other.length) outside.push({ title: `The quantities in the ${titleOf(n)}`, why: 'No other document has a list of these goods.' });
+    if (!other.length) outside.push({ title: `The quantities in the ${titleOf(n)}`, why: 'No list of goods was read in the other documents, so there was nothing to compare with.' });
   }
   if (preset === 'pay' && bills.length && !notes.length) outside.push({ title: 'What was delivered', why: 'There is no delivery note in the folder.' });
   for (const d of of('contract', 'order', 'purchase_order')) if (!hasQty(d) && !copies.includes(d)) { const t = goods.find((x) => ['price_schedule', 'purchase_order'].includes(x.type)) ?? goods[0]; if (t && t !== d && t.type !== 'delivery_note') add('textqty', [d, t], `Compare the quantities in the text of the ${titleOf(d)} with the table`, 'A quantity in a sentence can differ from the table.'); }
@@ -131,6 +181,8 @@ export function makePlan(docs, preset, { encoder = false } = {}) {
   const lists = docs.filter((d) => d.list.length);
   if (counted.length && lists.length) add('headcount', [...new Set([...counted, ...lists])], 'Compare the number of people with the list', 'The text gives a number of people, and the folder has a list of names.');
   else if (counted.length && preset !== 'languages') outside.push({ title: 'The number of people', why: 'There is no list of names in the folder.' });
+  else if (lists.length && docs.some((d) => d.facts.some((f) => f.role === 'maybe_people'))) add('headcount', docs.filter((d) => d.list.length || d.facts.some((f) => f.role === 'maybe_people')), 'Compare the number of people with the list', 'The text gives a number that can mean people, and the folder has a list of names.');
+  else if (lists.length && of('order', 'contract', 'purchase_order').length && preset !== 'languages') outside.push({ title: 'The number of people in the list', why: 'The other documents give no number of people that the agent could read.' });
   if (lists.length) add('names', lists, lists.length > 1 ? 'Compare the names in the lists' : 'Look for a name that stands twice', lists.length > 1 ? 'The same people must stand in every list, with one spelling.' : 'One person must stand in the list one time.');
 
   if (main && docs.length > 1 && main.parties.length) add('parties', [main, ...docs.filter((d) => d !== main && d.type !== 'policy')], 'Compare the names of the parties', 'A wrong company name makes a document useless.');
@@ -141,15 +193,42 @@ export function makePlan(docs, preset, { encoder = false } = {}) {
   const plain = docs.filter((d) => !HIDE_BLANKS.includes(d.type));
   if (plain.length) add('blanks', plain, 'Look for blank places', 'A blank can be filled in after the signature.');
   const two = [...docs.filter((d) => d.bilingual).map((d) => [d]), ...pairs];
-  for (const p of two) add('meaning', p, `Compare the meaning of the clauses in the ${titleOf(p[0])}`, encoder ? 'Numbers can agree while the sentences say different things.' : 'The sentence model is not loaded, so this will be noted as not checked.');
+  for (const p of two) add('meaning', p, `Compare the meaning of the clauses in the ${titleOf(p[0])}`, encoder ? 'Numbers can agree while the sentences say different things.' : 'There is no sentence model in this version, so this will be noted as not checked.');
 
   if (preset === 'languages' && !two.length) missing.push({ key: 'need:languages', title: 'No document in two languages was found', detail: 'The goal needs a document in English and Arabic, or two files of one document.' });
   if (preset === 'pay' && !of('invoice').length) missing.push({ key: 'need:invoice', title: 'No invoice was found in the folder', detail: 'The goal needs an invoice.' });
   if (preset === 'pay' && of('invoice').length && !of('contract', 'purchase_order', 'order', 'quote').length) missing.push({ key: 'need:deal', title: 'No contract or order was found in the folder', detail: 'The invoice could not be compared with the deal.' });
-  if (preset === 'sign' && docs.length && !of('contract', 'purchase_order', 'order', 'amendment', 'quote', 'letter').length) missing.push({ key: 'need:contract', title: 'No contract or order was found in the folder', detail: 'The agent did not find the document to sign.' });
+  if (preset === 'sign' && docs.length && !of('contract', 'purchase_order', 'order', 'amendment', 'quote', 'letter', 'purchase_request').length) missing.push({ key: 'need:contract', title: 'No contract or order was found in the folder', detail: 'The agent did not find the document to sign.' });
   for (const d of of('unknown')) outside.push({ title: `What "${d.file}" is`, why: d.typeReason || 'Its title and its structure do not say what it is.' });
   if (preset === 'languages') outside.push({ title: 'Totals, dates and names between the documents', why: 'The goal is about the two languages. Choose "Ready to sign?" to check the whole folder.' });
-  return { tasks: tasks.filter((t, i) => tasks.findIndex((x) => x.key === t.key) === i).sort((a, b) => b.weight - a.weight), outside, missing };
+  for (const d of docs) if (d.unread?.length) outside.push({ title: `${plural(d.unread.length, 'number')} in "${d.file}"`, why: 'A number with more than 15 digits is not compared.' });
+
+  // What the text of the goal asks for
+  const topic = (t) => Object.keys(PARTS).find((k) => PARTS[k].tools.includes(t.tool));
+  const wanted = (t) => { const k = topic(t); return !(goal.avoid ?? []).includes(k) && (!goal.only?.length || goal.only.includes(k)); };
+  const left = tasks.filter((t) => !wanted(t));
+  if (left.length) outside.unshift({ title: `${plural(left.length, 'check')} of other parts`, why: `You asked for a part of the check. Left out: ${list([...new Set(left.map((t) => t.title[0].toLowerCase() + t.title.slice(1)))].slice(0, 6))}${left.length > 6 ? ' and more' : ''}.` });
+  const kept = tasks.filter(wanted);
+
+  // Saved rules that fit this folder. The step that a rule belongs to says so.
+  const used = [];
+  const use = (r, tools, how, short = 'is used here') => {
+    const mine = kept.filter((t) => tools.includes(t.tool));
+    if (!mine.length) return;
+    used.push({ id: r.id, text: r.text, how });
+    for (const t of mine) if (!t.rules?.includes(r.id)) { (t.rules ||= []).push(r.id); t.why += ` Your rule ${r.id} ${short}.`; }
+  };
+  const says = (name) => docs.some((d) => findText(d, name) || d.people.some((p) => p.name === name) || d.list.some((l) => l.rows.some((x) => x.name === name)));
+  for (const r of rules) {
+    const d = r.data;
+    if (r === source) use(r, ['totals', 'invoice-sum'], base !== plain0 ? `the other documents are compared with the ${titleOf(base)}` : 'it answers when two totals differ', 'answers when two totals differ');
+    else if (r.kind === 'source' && d.topic === 'amount') use(r, ['words', 'languages', 'own'], 'it answers when two amounts differ', 'answers when two amounts differ');
+    else if (r.kind === 'date-order' && docs.some((x) => x.facts.some((f) => f.type === 'date' && f.ambiguous))) use(r, ['dates', 'languages'], `dates are read with the ${d.order === 'dmy' ? 'day' : 'month'} first`);
+    else if (r.kind === 'same-name' && (says(d.a) || says(d.b))) use(r, ['names', 'parties'], 'the two spellings are taken as one name');
+    else if (r.kind === 'policy-exception' && deal && exceptionFits(r, { rule: d.rule, a: d.value, supplier: deal.parties.find((p) => p.role === 'supplier' && p.lang !== 'ar')?.name ?? deal.parties.find((p) => p.role === 'supplier')?.name ?? null, where: deal.number?.code ?? deal.file })) use(r, ['policy'], 'the exception is known');
+    else if (r.kind === 'dismiss' && d.where && docs.some((x) => d.where.split('|').includes(whereOf(x)))) used.push({ id: r.id, text: r.text, how: 'this point is not asked again' });
+  }
+  return { tasks: kept.filter((t, i) => kept.findIndex((x) => x.key === t.key) === i).sort((a, b) => b.weight - a.weight), outside, missing, used };
 }
 
 // ---------- Re-plan ----------
@@ -172,12 +251,20 @@ export function react(task, res, docs, plan) {
       push({ tool: 'find-amendment', key: `find-amendment:${a.file}|${b.file}`, title: 'Look for an amendment that explains the difference', why: 'The price can be changed by a later document.', files: [a.file, b.file, ...amendments.map((d) => d.file)], args: { parent: bad[0].key }, weight: 200 });
     }
   }
-  if (task.tool === 'totals' && res.lower) {
-    const bills = docs.filter((d) => d.type === 'invoice');
-    if (bills.length > 1) { why.push(`There are ${bills.length} invoices, and each one is lower than the contract. Together they can be the price.`); push({ tool: 'invoice-sum', key: `invoice-sum:${task.files[0]}`, title: `Add up the ${bills.length} invoices`, why: 'The price can be paid in parts.', files: [task.files[0], ...bills.map((d) => d.file)], args: {}, weight: 199 }); }
+  // A letter or a note in the folder can explain a difference.
+  const letters = docs.filter((d) => !task.files.includes(d.file) && isLetter(d));
+  const open = bad.filter((f) => ['price', 'quantity', 'total', 'date', 'term'].includes(f.kind));
+  if (['totals', 'quantities', 'dates', 'terms', 'find-amendment'].includes(task.tool) && letters.length && open.length && !add.some((t) => t.tool === 'find-amendment')) {
+    why.push(`${open.length === 1 ? 'One difference is' : `${open.length} differences are`} not explained yet. ${letters.length === 1 ? `"${letters[0].file}" speaks` : `${letters.length} other files speak`} of a change.`);
+    push({ tool: 'find-letter', key: `find-letter:${task.key}`, title: `Look in ${letters.length === 1 ? `"${letters[0].file}"` : `${letters.length} letters and notes`} for the new value`, why: 'A price, a quantity or a date can be changed by a letter.', files: [...task.files.slice(0, 2), ...letters.map((d) => d.file)], args: { parents: open.map((f) => f.key), letters: letters.map((d) => d.file) }, weight: 201 });
   }
-  if (task.tool === 'quantities' && res.higher && amendments.length && !task.args.amended && !task.files.some((f) => get(f)?.type === 'delivery_note')) {
-    why.push('A quantity is higher than in the contract. An amendment can explain this.');
+  if (task.tool === 'headcount' && bad.length) for (const f of bad) {
+    if (typeof f.data.count !== 'number' || docs.length < 3) continue;
+    why.push('The text and the list give two numbers of people. Another document can show which one was meant.');
+    push({ tool: 'support', key: `support:${f.key}`, title: 'Look for the number of people in a third place', why: 'If one of the two numbers stands in other documents too, it is easier to decide.', files: docs.filter((d) => d.type !== 'policy').map((d) => d.file), args: { parent: f.key, values: [f.data.names, f.data.count] }, weight: 197 });
+  }
+  if (task.tool === 'quantities' && (res.higher || bad.some((f) => f.key.includes(':only:'))) && amendments.length && !task.args.amended && !task.files.some((f) => get(f)?.type === 'delivery_note')) {
+    why.push('The goods are not the ones of the contract. An amendment can explain this.');
     push({ tool: 'quantities', key: `${task.key}+amendment`, title: `${task.title}, with the amendment`, why: 'The amendment can change the quantities.', files: [...task.files, ...amendments.map((d) => d.file)], args: { ...task.args, amended: true, child: true }, weight: 198 });
   }
   // Two values, and nothing says which one is right: look for a third place.

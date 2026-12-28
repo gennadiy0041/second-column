@@ -7,10 +7,14 @@ import { readFile } from './read.js';
 import { takeFacts, evidence, totalsOf } from './facts.js';
 import { crc32 } from './zip.js';
 import * as C from './checks.js';
+import { checkPolicy } from './policy.js';
 import { TYPES } from './doctype.js';
 import { getEncoder } from './meaning.js';
-import { createMemory, signOf } from './memory.js';
-import { GOALS, readGoal, makePlan, react, planText } from './plan.js';
+import { createMemory, signOf, placesOf } from './memory.js';
+import { GOALS, readGoal, goalLimits, makePlan, react, planText } from './plan.js';
+import { compareShares } from './shares.js';
+import { compareVersions } from './versions.js';
+import { findLetter, totalsAfter } from './letters.js';
 import { questionFor, decidedByRule } from './decide.js';
 import { correctedCopy } from './writer.js';
 import { letterOf, letterText, letterDocx, signSheet, sheetDocx } from './sheet.js';
@@ -22,7 +26,8 @@ const plain = (x) => JSON.parse(JSON.stringify(x));
 const copyOf = (state) => ({ ...plain({ ...state, docs: null, past: null }), docs: state.docs.slice(), past: state.past.slice() });
 const correctedName = (n) => n.replace(/(\.[^.]+)$/, ' (corrected)$1');
 
-export function openDesk({ files = [], memory = null, encoder = null, now = null, limit = LIMIT } = {}) {
+// left: names of files that the page did not take, because the folder has too many. The sheet must name them.
+export function openDesk({ files = [], left = [], memory = null, encoder = null, now = null, limit = LIMIT } = {}) {
   const bytes = new Map(); // name of the input file -> bytes that are read now (the corrected copy after a fix)
   const outputs = new Map(); // id -> { name, bytes }
   const originals = new Map();
@@ -47,7 +52,7 @@ export function openDesk({ files = [], memory = null, encoder = null, now = null
     return {
       v: 1, goal: { ...readGoal(goal), asked: typeof goal === 'string' ? goal : goal?.text ?? '' }, today: time().slice(0, 10), phase: 'goal', step: 0, limit, done: false, stopped: null, waiting: null,
       files: names.map((name) => ({ name, status: 'waiting', stage: 0, rev: 0, current: null, kind: null, size: null, print: null, reason: null })),
-      docs: [], past: [], plan: [], outside: [], findings: [], questions: [], fixes: [], outputs: [], rules: [], inbox: [], seen: [], asked: [], log: [], dateOrder: null, sheet: null,
+      docs: [], past: [], plan: [], outside: [], findings: [], questions: [], fixes: [], outputs: [], rules: [], inbox: [], seen: [], asked: [], log: [], dateOrder: null, sheet: null, left: left.map((x) => (typeof x === 'string' ? x : x.name)), aside: [], used: [],
     };
   }
 
@@ -86,12 +91,24 @@ export function openDesk({ files = [], memory = null, encoder = null, now = null
     const g = s.goal;
     const G = GOALS[g.preset];
     const how = { preset: 'You chose this goal.', words: `The word "${g.word}" in your text shows the goal.`, default: g.asked ? 'The text does not name a known goal, so the agent checks if the folder is ready to sign.' : 'No goal was given, so the agent checks if the folder is ready to sign.' }[g.how];
-    return { type: 'goal', tool: 'understand the goal', title: G.text, why: how, input: g.asked || g.text, result: `${G.says} ${plural(s.files.length, 'file is', 'files are')} in the folder.` };
+    const part = goalLimits(g);
+    return { type: 'goal', tool: 'understand the goal', title: G.text, why: how, input: g.asked || g.text, result: `${G.says}${part ? ` ${part}` : ''} ${plural(s.files.length, 'file is', 'files are')} in the folder.` };
   }
 
+  // A file that breaks the reader must not stop the other files, and it must not look as if it was read.
   async function lookStep(s) {
     const f = s.files.find((x) => x.status !== 'unreadable' && x.stage < 3);
     if (!f) { s.phase = 'plan'; return null; }
+    try {
+      return await lookAt(s, f);
+    } catch (err) {
+      f.status = 'unreadable'; f.stage = 3; f.reason = `The agent could not read the facts in this file (${String(err?.message ?? err).slice(0, 120)}).`;
+      s.docs = s.docs.filter((d) => d.file !== f.name);
+      const x = upsert(s, null, { key: `file:${f.name}`, kind: 'file', status: S.unchecked, title: `"${f.name}" was not read`, detail: f.reason, evidence: [], data: { doc: f.name } });
+      return { type: 'look', tool: 'open file', title: `Open "${f.name}"`, why: 'The agent reads every file in the folder.', input: f.name, result: f.reason, findings: [x.id], file: f.name };
+    }
+  }
+  async function lookAt(s, f) {
     if (f.stage === 0) {
       const d = await readFile({ name: f.name, bytes: bytes.get(f.name) });
       f.kind = d.kind; f.size = d.size;
@@ -124,16 +141,21 @@ export function openDesk({ files = [], memory = null, encoder = null, now = null
   }
   const languages = (d) => { const l = new Set(d.passages.map((g) => (g.lang === 'none' ? null : g.lang)).filter(Boolean)); return l.has('mixed') || (l.has('en') && l.has('ar')) ? 'Languages: English and Arabic.' : l.has('ar') ? 'Language: Arabic.' : l.has('en') ? 'Language: English.' : 'It has numbers and no words.'; };
 
+  const live = (s) => s.docs.filter((d) => !s.aside.includes(d.file));
+  const planOf = (s) => makePlan(live(s), s.goal.preset, { encoder: !!model(), rules: mem.list(), goal: s.goal });
+
   function planStep(s) {
     s.phase = 'act';
-    const p = makePlan(s.docs, s.goal.preset, { encoder: !!model() });
+    const p = planOf(s);
     s.outside = p.outside;
+    s.used = p.used;
     s.rules = mem.list();
     const order = s.rules.find((r) => r.kind === 'date-order');
     if (order) s.dateOrder = order.data.order;
     for (const t of p.tasks) addTask(s, t, 'plan');
     const missing = p.missing.map((m) => upsert(s, null, { ...m, kind: 'document', status: S.missing, needed: true, evidence: [], data: {} }).id);
-    const used = s.rules.length ? ` ${plural(s.rules.length, 'saved rule is', 'saved rules are')} used: ${s.rules.map((r) => r.text).join(' ')}` : '';
+    if (s.left.length) missing.push(upsert(s, null, { key: 'left-out', kind: 'file', status: S.unchecked, title: `${plural(s.left.length, 'file of the folder was', 'files of the folder were')} not read`, detail: `The folder has more files than the agent takes at one time. Not read: ${list(s.left.slice(0, 8).map((n) => `"${n}"`))}${s.left.length > 8 ? ` and ${s.left.length - 8} more` : ''}.`, evidence: [], data: { doc: list(s.left.slice(0, 3)), many: s.left.length } }).id);
+    const used = p.used.length ? ` ${plural(p.used.length, 'saved rule fits', 'saved rules fit')} this folder: ${p.used.map((r) => `${r.id}, "${r.text}" (${r.how})`).join('; ')}.` : s.rules.length ? ` ${s.rules.length === 1 ? 'Your saved rule does' : `Your ${s.rules.length} saved rules do`} not change the plan for this folder.` : '';
     return { type: 'plan', tool: 'make a plan', title: `Plan: ${plural(p.tasks.length, 'check')}`, why: `The plan follows from the goal and from what is in the folder.${used}`, input: s.docs.map((d) => C.titleOf(d)).join(', ') || 'no documents', result: planText(p.tasks, p.outside), findings: missing, added: p.tasks.map((t) => t.title) };
   }
 
@@ -150,7 +172,7 @@ export function openDesk({ files = [], memory = null, encoder = null, now = null
       const { why, add, drop, task } = s.next;
       s.next = null;
       const added = add.map((t) => addTask(s, t, task));
-      for (const d of drop) { const t = s.plan.find((x) => x.key === d.key && x.state === 'waiting'); if (t) { t.state = 'dropped'; t.result = d.why; } }
+      for (const d of drop) { const t = s.plan.find((x) => x.key === d.key && x.state !== 'dropped'); if (t) { t.state = 'dropped'; t.result = d.why; } }
       return { type: 'replan', tool: 'change the plan', title: added.length ? `New step: ${list(added.map((t) => t.title[0].toLowerCase() + t.title.slice(1)))}` : `${plural(drop.length, 'step')} dropped`, why, input: s.plan.find((t) => t.id === task)?.title ?? '', result: `${plural(s.plan.filter((t) => t.state === 'waiting').length, 'check')} left.`, added: added.map((t) => t.title), dropped: drop.map((d) => s.plan.find((x) => x.key === d.key)?.title ?? d.key), task };
     }
     const t = s.plan.filter((x) => x.state === 'waiting').sort((a, b) => b.weight - a.weight || Number(a.id.slice(1)) - Number(b.id.slice(1)))[0];
@@ -182,7 +204,7 @@ export function openDesk({ files = [], memory = null, encoder = null, now = null
       if (wasOpen || f.pending) f.settled = t.because ? { how: 'answer', text: t.because } : { how: 'fix', text: fixedText(s, f) };
       f.pending = null;
     }
-    const plan = react(t, res, s.docs, s.plan);
+    const plan = react(t, res, live(s), s.plan);
     if (plan) s.next = { ...plain(plan), task: t.id };
     const ev = res.evidence ?? res.findings.filter((f) => f.status !== S.agrees).concat(res.findings.filter((f) => f.status === S.agrees)).flatMap((f) => f.evidence).slice(0, 8);
     return { type: t.again ? 'check' : 'act', tool: TOOL[t.tool], title: t.title, why: t.again ? t.because ?? 'The file was corrected, so the check is made again on the new copy.' : t.why, input: list(t.files), result: res.result, evidence: ev, findings: ids, task: t.id, again: t.again };
@@ -205,9 +227,18 @@ export function openDesk({ files = [], memory = null, encoder = null, now = null
       case 'table': return C.recomputeTable(d[0]);
       case 'parts': return C.recomputeParts(d[0], s.docs.find((x) => x.file === t.args.base) ?? null);
       case 'own': return C.compareOwnTotals(d[0]);
+      case 'shares': return compareShares(d[0]);
+      case 'versions': return compareVersions(d[0], d[1]);
+      case 'find-letter': {
+        const open = t.args.parents.map((k) => byKey(s, k)).filter((f) => f && [S.disagrees, S.look].includes(f.status) && !f.settled);
+        const r = findLetter(open, d.filter((x) => t.args.letters.includes(x.file)));
+        const more = totalsAfter(r.out, s.findings.filter((f) => !f.gone && !f.settled));
+        const all = [...r.out, ...more].map((f) => ({ key: f.key, kind: f.kind, status: f.status, title: f.title, detail: f.detail, calc: f.calc, explainedBy: f.explainedBy, evidence: f.evidence, data: f.data }));
+        return { result: all.length ? `${plural(all.length, 'difference is', 'differences are')} explained by ${list([...new Set(r.seen.map((x) => `"${x.file}"`))])}.` : 'The new value stands in none of these files.', findings: all };
+      }
       case 'totals': return C.compareTotals(d[0], d[1]);
-      case 'terms': return C.compareTerms(d[0], d[1], { amendments: s.docs.filter((x) => x.type === 'amendment') });
-      case 'invoice-sum': return C.compareInvoiceSum(d[0], d.slice(1));
+      case 'terms': return C.compareTerms(d[0], d[1], { amendments: live(s).filter((x) => x.type === 'amendment') });
+      case 'invoice-sum': return t.args.alone ? C.compareInvoiceSum(null, d) : C.compareInvoiceSum(d[0], d.slice(1));
       case 'find-amendment': { const p = byKey(s, t.args.parent); return p ? C.findAmendment(d[0], d[1], d.slice(2).filter((x) => x.type === 'amendment'), p) : { result: 'The difference is gone.', findings: [] }; }
       case 'amendment': return C.checkAmendment(d[0], d[1]);
       case 'quantities': return C.compareQuantities(d[0], d[1], { mode: t.args.mode, more: t.args.notes ? d.slice(2) : [], amendments: t.args.amended ? d.slice(2) : [] });
@@ -217,7 +248,7 @@ export function openDesk({ files = [], memory = null, encoder = null, now = null
       case 'parties': return C.compareParties(d, d[0], rules);
       case 'dates': return C.checkDates(d, { order: s.dateOrder });
       case 'references': return C.compareReferences(d);
-      case 'policy': return C.checkPolicy(d[0], s.docs, d[1], { rules });
+      case 'policy': return checkPolicy(d[0], live(s), d[1], { rules });
       case 'blanks': return C.findBlanks(d);
       case 'support': {
         const p = byKey(s, t.args.parent);
@@ -236,9 +267,10 @@ export function openDesk({ files = [], memory = null, encoder = null, now = null
     const x = { id: old?.id ?? `F${s.findings.length + 1}`, detail: '', calc: null, ...plain(f), task: task?.id ?? null, step: s.step + 1, settled: null, pending: null, gone: false };
     const wants = f.status === S.disagrees || f.status === S.look || (f.status === S.missing && f.needed) || f.kind === 'file';
     x.open = wants;
+    x.where = placesOf(x, s.docs);
     const sign = signOf(x);
     if (old && signOf(old) === sign) { x.support = old.support; if (old.settled && old.settled.how !== 'fix' && wants) { x.settled = old.settled; x.open = false; } if (wants && (old.failedFix || old.pending)) x.failedFix = true; }
-    const rule = wants && !x.settled && mem.list().find((r) => r.kind === 'dismiss' && r.data.sign === sign);
+    const rule = wants && !x.settled && mem.list().find((r) => r.kind === 'dismiss' && r.data.sign === sign && r.data.where === x.where);
     if (rule) { x.open = false; x.settled = { how: 'rule', rule: rule.id, text: `Not a problem, by your rule ${rule.id}: ${rule.text}` }; }
     if (old) {
       if (old.open && !wants && x.status !== S.unchecked && f.status === S.agrees) x.settled = { how: 'fix', text: fixedText(s, old) };
@@ -249,7 +281,7 @@ export function openDesk({ files = [], memory = null, encoder = null, now = null
 
   // ---------- Ask and fix ----------
 
-  const ORDER = ['document', 'file', 'date-order', 'language-amount', 'words', 'own-total', 'total', 'delivery', 'quantity', 'price', 'arithmetic', 'part', 'policy', 'headcount', 'clause-alone', 'language-value'];
+  const ORDER = ['versions', 'document', 'file', 'date-order', 'language-amount', 'words', 'own-total', 'invoice-twice', 'total', 'delivery', 'quantity', 'price', 'arithmetic', 'part', 'policy', 'headcount', 'clause-alone', 'language-value', 'language-wording', 'shares'];
   const rank = (f) => (ORDER.indexOf(f.kind) + 1 || 50) + (f.status === S.disagrees ? 0 : 0.5);
 
   async function fixStep(s) {
@@ -300,8 +332,23 @@ export function openDesk({ files = [], memory = null, encoder = null, now = null
       s.dateOrder = o.effect.order;
       for (const t of s.plan) if (['dates', 'languages'].includes(t.tool) && t.state === 'done') { t.state = 'waiting'; t.again = true; t.because = 'You said how the dates are written, so the dates are checked again.'; }
       s.phase = 'act';
+    } else if (kind === 'version') {
+      f.open = false; f.settled = { how: 'answer', text: `You decided: "${o.effect.keep}" is the right file. "${o.effect.drop}" was put aside.` };
+      putAside(s, o.effect.keep, o.effect.drop, f.task);
     } else f.self = true;
     return o;
+  }
+
+  // One of two versions is not the document to sign: the plan is made again without it.
+  function putAside(s, keep, name, task) {
+    s.aside.push(name);
+    const out = s.plan.filter((t) => t.files.includes(name) && t.state !== 'dropped' && t.tool !== 'versions');
+    for (const f of s.findings) if (!f.settled && out.some((t) => t.id === f.task)) { f.gone = true; f.open = false; f.pending = null; }
+    const p = planOf(s);
+    s.outside = p.outside;
+    const have = new Set(s.plan.filter((t) => t.state !== 'dropped' && !out.includes(t)).map((t) => t.key));
+    s.next = plain({ why: `"${keep}" is the right file, so the checks with "${name}" are made again without it.`, add: p.tasks.filter((t) => !have.has(t.key)), drop: out.map((t) => ({ key: t.key, why: `"${name}" was put aside.` })), task });
+    s.phase = 'act';
   }
 
   function makeFixes(s) {
@@ -381,7 +428,7 @@ export function openDesk({ files = [], memory = null, encoder = null, now = null
     for (const t of again) {
       // Steps that another step had called are called again when they are needed.
       if (t.tool === 'meaning' && !model()) continue; // nothing new to learn without the model
-      if (t.tool === 'support' || t.tool === 'find-amendment' || t.args.child) { t.state = 'dropped'; t.key += `#${f.rev}`; } else { t.state = 'waiting'; t.again = true; t.because = null; }
+      if (['support', 'find-amendment', 'find-letter'].includes(t.tool) || t.args.child) { t.state = 'dropped'; t.key += `#${f.rev}`; } else { t.state = 'waiting'; t.again = true; t.because = null; }
     }
     const fix = s.fixes.find((x) => x.output && x.file === f.name && x.status === 'written' && !x.checked);
     let back = '';
@@ -459,9 +506,9 @@ export function openDesk({ files = [], memory = null, encoder = null, now = null
       x.questions = []; // the other answers go into a new proposal
     }
     if (remember) {
-      const r = mem.add({ kind: 'dismiss', text: `${f.title}. ${reason || 'Not a problem.'}`, data: { sign: signOf(f) }, made: s.today });
+      const r = mem.add({ kind: 'dismiss', text: `${f.title}. ${reason || 'Not a problem.'}`, data: { sign: signOf(f), where: placesOf(f, s.docs) }, made: s.today });
       s.rules = mem.list();
-      s.inbox.push({ type: 'remember', tool: 'save a rule', title: `Rule ${r.id} is saved`, why: 'You marked this point as not a problem. The same values will not be shown as a problem again.', input: f.title, result: r.text, findings: [f.id] });
+      s.inbox.push({ type: 'remember', tool: 'save a rule', title: `Rule ${r.id} is saved`, why: 'You marked this point as not a problem. In the same documents, with the same values, it will not be asked again.', input: f.title, result: r.text, findings: [f.id] });
     }
     if (s.done) { s.done = false; s.phase = 'fix'; }
     return s;
@@ -498,6 +545,7 @@ export function docOf(state, e) {
 
 const TOOL = {
   words: 'compare figures and words', languages: 'compare both languages', meaning: 'compare the meaning', table: 'recompute a table', parts: 'recompute parts of the price', own: 'compare totals inside a document', totals: 'compare totals between documents', terms: 'compare the terms', 'invoice-sum': 'add up the invoices',
+  shares: 'add up the payment parts', versions: 'compare two versions', 'find-letter': 'look for a letter',
   'find-amendment': 'look for an amendment', amendment: 'check the amendment', quantities: 'compare quantities', textqty: 'compare text with a table', headcount: 'compare headcount with the list', names: 'compare names', parties: 'compare names of the parties', dates: 'check dates', references: 'compare references', policy: 'check against the policy', blanks: 'find blanks', support: 'look for a third place',
 };
 export { TOOL as TOOLS };

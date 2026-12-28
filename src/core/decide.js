@@ -8,6 +8,7 @@ import { round2, findValues } from './values.js';
 import { sayDate } from './dates.js';
 import { normal, low } from './normal.js';
 import { titleOf } from './checks.js';
+import { shareGroups } from './shares.js';
 import { TYPES } from './doctype.js';
 import { sayMoney, sayNumber, sayPct, short } from './say.js';
 
@@ -29,13 +30,13 @@ export function figureLike(old, value) {
   return out;
 }
 
-export function wordsLike(old, value, next = '') {
+export function wordsLike(old, value, next = '', more = {}) {
   if (!Number.isInteger(value)) return null;
   if (/[\u0621-\u064A]/.test(old)) {
     const w = normal(old).n;
     const f = {
       gender: /(?:^|\s|و)(?:ثلاث|اربع|خمس|ست|سبع|ثماني|تسع)(?!ه|ون|ين|م|ي)(?:\s|$)/.test(w.replace(/(?:ثلاث|اربع|خمس|ست|سبع|ثماني|تسع)\s+(?:ميه|مايه)/g, '')) || /وحد|سن[هو]|نسخ|دفع|دقيق|ساع|قطع|طالبات/.test(normal(next).n.slice(0, 12)) ? 'f' : 'm',
-      obl: /(?:عشرين|ثلاثين|اربعين|خمسين|ستين|سبعين|ثمانين|تسعين|الفين|ميتين|مايتين|اثنين)/.test(w), alif: /مائ/.test(old.replace(/[\u064B-\u065F]/g, '')), joined: !/(?:ثلاث|اربع|خمس|ست|سبع|ثماني?|تسع)\s+(?:ميه|مايه)/.test(w), noun: /^\s*[\u0621-\u064A]/.test(next),
+      obl: /(?:عشرين|ثلاثين|اربعين|خمسين|ستين|سبعين|ثمانين|تسعين|الفين|ميتين|مايتين|اثنين)/.test(w), alif: /مائ/.test(old.replace(/[\u064B-\u065F]/g, '')), joined: !/(?:ثلاث|اربع|خمس|ست|سبع|ثماني?|تسع)\s+(?:ميه|مايه)/.test(w), noun: /^\s*[\u0621-\u064A]/.test(next), ...more,
     };
     return wordsAr(value, f);
   }
@@ -66,8 +67,127 @@ function unitOf(old, now) {
   return [1000, 1e6, 1e9].find((k) => raw && Math.abs(raw * k - now) < k / 1000) ?? 1;
 }
 
+// Every edit is tried on the text first: the new text must read as the new value. If it does not, there is no edit, and a person gets a letter.
 export function editsFor(doc, place, value, why) {
   const g = passageOf(doc, place.at);
+  const period = typeof value === 'object' && value !== null;
+  let out = place.type === 'duration' ? periodEdits(doc, g, place, period ? value : { value, unit: place.unit, working: place.working }, why) : valueEdits(doc, g, place, value, why);
+  if (out?.length && ['count', 'number'].includes(place.type) && typeof value === 'number') out = withNoun(g.text, place, out, value);
+  return out?.length && proves(g.text, out, place, value) ? out : [];
+}
+
+function proves(text, edits, place, value) {
+  let t = text;
+  for (const e of [...edits].sort((a, b) => b.s - a.s)) t = t.slice(0, e.s) + e.new + t.slice(e.e);
+  const s = Math.min(...edits.map((e) => e.s));
+  const e = Math.max(...edits.map((x) => x.e)) + t.length - text.length;
+  const want = typeof value === 'object' ? value.value : value;
+  const is = (v) => {
+    if (typeof want === 'string') return v.iso === want || (v.alts ?? []).includes(want);
+    if (typeof value === 'object' && (v.unit !== value.unit || !!v.working !== !!value.working)) return false;
+    if (v.odd || v.twin?.odd || (place.form === 'both' && !v.twin) || (v.twin && Math.abs(v.twin.value - want) > 0.005)) return false;
+    return [v.value, ...(v.alts ?? [])].some((x) => typeof x === 'number' && [1, 1000, 1e6, 1e9].some((k) => Math.abs(x * k - want) < 0.005 * k));
+  };
+  return [false, true].some((cell) => findValues(t, { cell }).some((v) => v.s < e && v.e > s && is(v)));
+}
+
+// ---------- Periods and counted nouns ----------
+
+// one, 11-99, 3-10, two (nominative), two (after a preposition)
+const AR_UNIT = {
+  day: ['يوم', 'يوماً', 'أيام', 'يومان', 'يومين'], week: ['أسبوع', 'أسبوعاً', 'أسابيع', 'أسبوعان', 'أسبوعين'], month: ['شهر', 'شهراً', 'أشهر', 'شهران', 'شهرين'],
+  year: ['سنة', 'سنة', 'سنوات', 'سنتان', 'سنتين'], aam: ['عام', 'عاماً', 'أعوام', 'عامان', 'عامين'],
+  hour: ['ساعة', 'ساعة', 'ساعات', 'ساعتان', 'ساعتين'],
+};
+const AR_PEOPLE = [
+  ['طالب', 'طالباً', 'طلاب', 'طالبان', 'طالبين'], ['موظف', 'موظفاً', 'موظفين', 'موظفان', 'موظفين'], ['شخص', 'شخصاً', 'أشخاص', 'شخصان', 'شخصين'], ['مشارك', 'مشاركاً', 'مشاركين', 'مشاركان', 'مشاركين'],
+  ['عامل', 'عاملاً', 'عمال', 'عاملان', 'عاملين'], ['متدرب', 'متدرباً', 'متدربين', 'متدربان', 'متدربين'], ['مهندس', 'مهندساً', 'مهندسين', 'مهندسان', 'مهندسين'], ['معلم', 'معلماً', 'معلمين', 'معلمان', 'معلمين'],
+  ['سائق', 'سائقاً', 'سائقين', 'سائقان', 'سائقين'], ['ضيف', 'ضيفاً', 'ضيوف', 'ضيفان', 'ضيفين'], ['طبيب', 'طبيباً', 'أطباء', 'طبيبان', 'طبيبين'], ['فني', 'فنياً', 'فنيين', 'فنيان', 'فنيين'], ['ممرض', 'ممرضاً', 'ممرضين', 'ممرضان', 'ممرضين'],
+];
+const group = (n) => (n === 1 ? 'one' : n === 2 ? 'two' : n % 100 >= 3 && n % 100 <= 10 ? 'few' : n % 100 >= 11 ? 'many' : 'hundred');
+const nounFor = (n, f) => ({ few: f[2], many: f[1], hundred: f[0] })[group(n)];
+const isArabic = (t) => /[\u0621-\u064A]/.test(t);
+const PREP = /(?:^|\s)[وف]?(?:خلال|بعد|قبل|لمده|بمده|مده|في|من|الي|عن|علي|كل|حتي|بعد مرور|اقصاه\S?)\s*[(]?$/;
+
+// "24 months" in the place of "ثلاث سنوات": the number, the noun and its form change together.
+function periodEdits(doc, g, place, to, why) {
+  const [ws, we] = place.whole ?? [place.s, place.e];
+  const whole = g.text.slice(ws, we);
+  if (!Number.isInteger(to.value) || to.value < 1) return null;
+  const spans = place.form === 'both' ? [place.fig, place.twin].map((x) => x.core ?? [x.s, x.e]).sort((a, b) => a[0] - b[0]) : place.dual || place.single ? [] : [place.core ?? [place.s, place.e]];
+  const isNum = spans.length && spans.every(([a, b]) => a >= ws && b <= we && b > a);
+  const last = isNum ? spans[spans.length - 1][1] : ws;
+  const noun = g.text.slice(last, we);
+  const form = (i) => (place.form === 'both' ? (spans[i][0] === (place.fig.core ?? [place.fig.s])[0] ? 'figures' : 'words') : place.form);
+  const ar = isArabic(whole) || (!/[a-z]/i.test(whole) && place.lang === 'ar');
+  let neu;
+  if (ar) {
+    const names = to.unit === 'year' && /عام|اعوام/.test(normal(whole).n) ? AR_UNIT.aam : AR_UNIT[to.unit];
+    if (!names) return null;
+    const numbers = normal(isNum ? g.text.slice(spans[0][0], last) : whole).n;
+    const obl = /ين(?:\s|$|\))/.test(numbers) || (!/(?:ون|ان)(?:\s|$|\))/.test(numbers) && PREP.test(low(g.text.slice(Math.max(0, ws - 24), ws))));
+    const work = to.working ? ' عمل' : '';
+    const more = { gender: (to.unit === 'year' && names !== AR_UNIT.aam) || to.unit === 'hour' ? 'f' : 'm', obl, noun: true };
+    if (to.value <= 2) {
+      if (place.form === 'both') return null;
+      const dual = names[obl ? 4 : 3];
+      neu = to.value === 1 ? `${names[0]}${to.working ? ' عمل' : ''} ${more.gender === 'f' ? 'واحدة' : 'واحد'}` : work ? `${dual.replace(/ن$/, '')}${work}` : dual;
+    } else {
+      const name = (work ? { few: names[2], many: names[0], hundred: names[0] }[group(to.value)] : nounFor(to.value, names)) + work;
+      if (!isNum) neu = `${wordsAr(to.value, more)} ${name}`;
+      else {
+        const nums = spans.map(([a, b], i) => (form(i) === 'words' ? wordsLike(g.text.slice(a, b), to.value, ` ${name}`, more) : figureLike(g.text.slice(a, b), to.value)));
+        const lead = /^[\s)\u00A0-]*/.exec(noun)[0] || ' ';
+        neu = join(g.text, spans, nums, ws, last) + (noun.trim() ? lead + name : '');
+        if (!noun.trim() && to.unit !== place.unit) return null; // the noun stands somewhere else
+      }
+    }
+  } else {
+    const adj = to.working ? (/business/i.test(whole) ? 'business ' : 'working ') : /calendar/i.test(whole) ? 'calendar ' : '';
+    const hyphen = /^\s*\)?-/.test(noun);
+    const name = `${adj}${to.unit}${to.value === 1 || hyphen ? '' : 's'}`;
+    if (!isNum) neu = `${wordsEn(to.value, { hyphen: true })} ${name}`;
+    else {
+      if (!noun.trim() && (to.unit !== place.unit || to.working !== !!place.working)) return null;
+      const nums = spans.map(([a, b], i) => (form(i) === 'words' ? wordsLike(g.text.slice(a, b), to.value) : figureLike(g.text.slice(a, b), to.value)));
+      const lead = /^[\s)\u00A0-]*/.exec(noun)[0] || ' ';
+      const upper = noun.trim() && noun === noun.toUpperCase() ? name.toUpperCase() : name;
+      neu = join(g.text, spans, nums, ws, last) + (noun.trim() ? lead + upper : '');
+    }
+  }
+  if (!neu || neu === whole) return null;
+  // When only the number changes, only the number is replaced.
+  if (isNum && neu.endsWith(noun) && spans.length === 1) {
+    const [a, b] = spans[0];
+    const old = g.text.slice(a, b);
+    const now = neu.slice(a - ws, neu.length - (we - b));
+    return [{ file: doc.file, at: place.at, s: a, e: b, old, new: now, shown: [old, now], why }];
+  }
+  return [{ file: doc.file, at: place.at, s: ws, e: we, old: whole, new: neu, shown: [whole, neu], why }];
+}
+function join(text, spans, nums, from, to) {
+  let out = '';
+  let pos = from;
+  spans.forEach(([a, b], i) => { out += text.slice(pos, a) + nums[i]; pos = b; });
+  return out + text.slice(pos, to);
+}
+
+// "9 طلاب" -> "11 طالباً", "9 students" -> "1 student": without a known noun there is no edit.
+function withNoun(text, place, edits, value) {
+  const end = place.form === 'both' ? Math.max(place.fig.e, place.twin.e) : (place.core ?? [place.s, place.e])[1];
+  const old = place.form === 'both' ? place.fig.value : place.value;
+  const m = /^([\s)\u00A0]*)([\p{L}\u064B-\u0652]+)/u.exec(text.slice(end));
+  if (!m) return edits;
+  if (!isArabic(m[2])) return (value === 1) !== (old === 1) && /s$/i.test(m[2]) ? null : edits;
+  if (group(old) === group(value) || typeof old !== 'number') return edits;
+  const forms = AR_PEOPLE.find((f) => f.some((x) => normal(x).n === normal(m[2]).n));
+  const neu = forms && value > 2 ? nounFor(value, forms) : null;
+  if (!neu) return null;
+  const s = end + m[1].length;
+  return neu === m[2] ? edits : [...edits, { file: edits[0].file, at: edits[0].at, s, e: s + m[2].length, old: m[2], new: neu, shown: [m[2], neu], why: edits[0].why }];
+}
+
+function valueEdits(doc, g, place, value, why) {
   const out = [];
   const add = (span, form, now) => {
     if (!span) return;
@@ -79,9 +199,17 @@ export function editsFor(doc, place, value, why) {
     const pct = /^\s?[%\u066A]/.test(g.text.slice(span[1])) ? '%' : '';
     out.push({ file: doc.file, at: place.at, s: span[0], e: span[1], old, new: neu, shown: [old + pct, neu + pct], why });
   };
-  if (place.form === 'both' && place.fig && place.twin) {
+  if (place.fraction) {
+    // "half of the price" -> "30% of the price"
+    const [s, e] = place.core ?? [place.s, place.e];
+    const old = g.text.slice(s, e);
+    const ar = isArabic(old);
+    const after = low(g.text.slice(e, e + 8));
+    const neu = `${sayPct(value)}${ar ? (/^\s*من(?:\s|$)/.test(after) ? '' : ' من') : /^\s*of\b/.test(after) ? '' : ' of'}`;
+    out.push({ file: doc.file, at: place.at, s, e, old, new: neu, shown: [old, neu], why });
+  } else if (place.form === 'both' && place.fig && place.twin) {
     if (Math.abs(place.fig.value - value) > 0.005) add(place.fig.core ?? [place.fig.s, place.fig.e], 'figures', place.fig.value);
-    if (Math.abs(place.twin.value - value) > 0.005) add(place.twin.core ?? [place.twin.s, place.twin.e], 'words');
+    if (place.twin.odd || Math.abs(place.twin.value - value) > 0.005) add(place.twin.core ?? [place.twin.s, place.twin.e], 'words');
   } else add(place.core ?? [place.s, place.e], place.form, place.value);
   return out;
 }
@@ -115,6 +243,7 @@ export function questionFor(finding, docs, support = null) {
   const S = support?.lead ?? null;
   const also = (side) => (support?.[side]?.length ? `, as in the ${[...new Set(support[side].map((e) => e.doc))].slice(0, 2).join(' and the ')}` : '');
   const accept = (label, rule = null) => ({ id: 'accept', label, effect: { type: 'accept' }, rule });
+  const ask = (doc, label, text) => ({ id: 'letter', label, effect: letter(doc, text) });
   const supportRule = (side) => (S === side ? { kind: 'source', text: 'When two amounts in one contract differ, the one that also stands in the other documents is right.', data: { topic: 'amount', prefer: 'support' } } : null);
 
   switch (d.ambiguous && finding.status !== 'could not check' ? 'date-order' : finding.kind) {
@@ -122,6 +251,14 @@ export function questionFor(finding, docs, support = null) {
       const doc = fileOf(docs, d.doc);
       if (d.a === undefined) break;
       const say = (x) => (d.type === 'money' ? sayMoney(x, d.currency) : sayNumber(x));
+      // Words that cannot be read are not offered as an answer.
+      if (d.b === null) {
+        const good = d.a !== null;
+        const edits = good && d.twin ? editsFor(doc, d.fig ? place(d) : { form: 'words', at: d.at, s: d.twin.s, e: d.twin.e, core: d.twin.core }, d.a, `The words must say ${say(d.a)}.`) : [];
+        return { text: good ? `The figures say ${say(d.a)}. The words "${short(d.odd, 80)}" cannot be read as an amount. What should happen?` : `${finding.title}. What should happen?`, options: [
+          ...(good ? [{ id: 'a', label: `${say(d.a)} is right${also('a')}. Write the words again`, effect: correct(doc, edits, `The amount in words, "${d.odd}", has a mistake. Please write ${say(d.a)} in words again.`) }] : []),
+          ask(doc, 'Ask the author which amount is right', `The amount in words, "${d.odd}", cannot be read.${good ? ` The figures say ${say(d.a)}.` : ''} Please confirm the amount and write it again in figures and in words.`), SELF], suggest: good && d.type === 'money' && S !== 'b' && /spelling/.test(finding.title) ? 'a' : null };
+      }
       const fix = (v) => correct(doc, d.fig || d.twin ? editsFor(doc, d.fig ? place(d) : { form: 'words', at: d.at, s: d.twin.s, e: d.twin.e, core: d.twin.core }, v, `The right value is ${say(v)}.`) : [], `Please correct the amount to ${say(v)} in figures and in words.`);
       return { text: `Which value is right: ${say(d.a)} (figures) or ${say(d.b)} (words)?`, options: [{ id: 'a', label: `${say(d.a)}, the figures${also('a')}`, effect: fix(d.a), rule: supportRule('a') }, { id: 'b', label: `${say(d.b)}, the words${also('b')}`, effect: fix(d.b), rule: supportRule('b') }, SELF], suggest: S };
     }
@@ -130,14 +267,18 @@ export function questionFor(finding, docs, support = null) {
       if (!d.sideA || !d.sideB || d.a === undefined) break;
       const doc = fileOf(docs, d.sideA.file);
       const docB = fileOf(docs, d.sideB.file);
-      const say = (x) => (d.cls === 'money' ? sayMoney(x, d.currency) : d.cls === 'percent' ? sayPct(x) : d.cls === 'date' ? sayDate(x) : sayNumber(x));
-      if (d.a === null || d.b === null || d.a === d.b || d.cls === 'code') break;
+      const period = d.cls === 'duration' && d.sideA.unit && d.sideB.unit;
+      const term = (x) => ({ value: x.value, unit: x.unit, working: !!x.working });
+      const say = (x) => (period ? `${sayNumber(x.value)} ${x.working ? 'working ' : ''}${x.unit}${x.value === 1 ? '' : 's'}` : d.cls === 'money' ? sayMoney(x, d.currency) : d.cls === 'percent' ? sayPct(x) : d.cls === 'date' ? sayDate(x) : sayNumber(x));
+      if (d.a === null || d.b === null || d.cls === 'code') break;
+      const [va, vb] = period ? [term(d.sideA), term(d.sideB)] : [d.a, d.b];
+      if (say(va) === say(vb)) break;
       const why = (v) => `Both languages must say ${say(v)}.`;
       return {
-        text: `The English text says ${say(d.a)} and the Arabic text says ${say(d.b)}. Which one is right?`,
+        text: `The English text says ${say(va)} and the Arabic text says ${say(vb)}. Which one is right?`,
         options: [
-          { id: 'a', label: `${say(d.a)}, the English text${also('a')}`, effect: correct(docB, editsFor(docB, d.sideB, d.a, why(d.a)), `Please correct the Arabic text to ${say(d.a)}.`), rule: supportRule('a') },
-          { id: 'b', label: `${say(d.b)}, the Arabic text${also('b')}`, effect: correct(doc, editsFor(doc, d.sideA, d.b, why(d.b)), `Please correct the English text to ${say(d.b)}.`), rule: supportRule('b') }, SELF],
+          { id: 'a', label: `${say(va)}, the English text${also('a')}`, effect: correct(docB, editsFor(docB, d.sideB, va, why(va)), `Please correct the Arabic text to ${say(va)}.`), rule: supportRule('a') },
+          { id: 'b', label: `${say(vb)}, the Arabic text${also('b')}`, effect: correct(doc, editsFor(doc, d.sideA, vb, why(vb)), `Please correct the English text to ${say(vb)}.`), rule: supportRule('b') }, SELF],
         suggest: S,
       };
     }
@@ -149,7 +290,19 @@ export function questionFor(finding, docs, support = null) {
         { id: 'b', label: `${say(d.b)}${also('b')}`, effect: correct(doc, totalEdits(doc, d.a, d.b, `The right total is ${say(d.b)}.`), `Please correct the total to ${say(d.b)}.`), rule: supportRule('b') },
         accept('Both are right: they are two different amounts'), SELF], suggest: S };
     }
+    case 'versions': {
+      const [x, y] = [fileOf(docs, d.a), fileOf(docs, d.b)];
+      if (!x || !y) break;
+      const keep = (id, a, b) => ({ id, label: `"${a.file}"${id === 'a' ? also('a') : also('b')}. Put the other file aside`, effect: { type: 'version', keep: a.file, drop: b.file } });
+      return { text: `Two files are the ${d.name}, and they do not say the same. Which one is the right one?`, options: [keep('a', x, y), keep('b', y, x), accept('Both are right: they are two different documents'), SELF], suggest: null };
+    }
+    case 'invoice-twice':
+      return { text: `${finding.title}. What should happen?`, options: [ask(fileOf(docs, d.b), 'Write to the supplier', `Two invoices have the number ${d.code}: "${d.a}" and "${d.b}". Please confirm that this is one invoice and that only one must be paid.`), accept('It is one invoice in two files. Only one will be paid'), SELF], suggest: null };
     case 'total': {
+      if (d.sum) {
+        const inv = docs.find((x) => x.type === 'invoice');
+        return { text: `${finding.title}. Is this right?`, options: [ask(inv, 'No, write to the supplier', `Your invoices together ask for ${sayMoney(d.vb, d.currency)}. The ${titleOf(fileOf(docs, d.a))} gives a price of ${sayMoney(d.va, d.currency)}. Please say which invoice is right.`), accept('Yes, all of them must be paid'), SELF], suggest: null };
+      }
       const A = fileOf(docs, d.a);
       const B = fileOf(docs, d.b);
       if (!A || !B || d.va === undefined) break;
@@ -195,8 +348,8 @@ export function questionFor(finding, docs, support = null) {
       const B = fileOf(docs, d.b);
       const n = d.names;
       return { text: `The ${titleOf(A)} says ${sayNumber(d.count)} people, the list has ${sayNumber(n)} names. Which is right?`, options: [
-        { id: 'a', label: `${sayNumber(n)}, the list`, effect: correct(A, editsFor(A, d.fact, n, `The list has ${sayNumber(n)} names.`), `Please correct the number of people to ${sayNumber(n)}.`) },
-        { id: 'b', label: `${sayNumber(d.count)}, the ${titleOf(A)}`, effect: letter(B, `The ${titleOf(A)} says ${sayNumber(d.count)} people, and the list "${d.b}" has ${sayNumber(n)} names. Please send the right list.`) }, SELF], suggest: null };
+        { id: 'a', label: `${sayNumber(n)}, the list${also('a')}`, effect: correct(A, editsFor(A, d.fact, n, `The list has ${sayNumber(n)} names.`), `Please correct the number of people to ${sayNumber(n)}.`) },
+        { id: 'b', label: `${sayNumber(d.count)}, the ${titleOf(A)}${also('b')}`, effect: letter(B, `The ${titleOf(A)} says ${sayNumber(d.count)} people, and the list "${d.b}" has ${sayNumber(n)} names. Please send the right list.`) }, SELF], suggest: S };
     }
     case 'name-spelling':
     case 'party': {
@@ -214,11 +367,10 @@ export function questionFor(finding, docs, support = null) {
       if (!main || d.a === undefined || d.limit === undefined) {
         return { text: `${finding.title}. What should happen?`, options: [{ id: 'letter', label: 'Write to the author of the contract', effect: { type: 'letter', to: 'author', file: null, text: `${finding.title}.` } }, accept('I have it in another place'), SELF], suggest: null };
       }
-      const edits = policyEdits(main, d);
-      const opts = [];
-      if (canEdit(main) && edits.length) opts.push({ id: 'edit', label: `Change it to ${sayPct(d.limit)} in a corrected copy`, effect: { type: 'edit', file: main.file, edits } });
+      const plans = canEdit(main) ? policyPlans(main, d) : [];
+      const opts = plans.map((p, i) => ({ id: i ? `edit-${i + 1}` : 'edit', label: `Change it to ${sayPct(d.limit)}${p.text ? `, and ${p.text},` : ''} in a corrected copy`, effect: { type: 'edit', file: main.file, edits: p.edits } }));
       opts.push({ id: 'letter', label: `Write to the supplier and ask for ${sayPct(d.limit)}`, effect: { type: 'letter', to: 'supplier', file: main.file, text: `The ${d.rule === 'prepayment' ? 'advance payment' : d.rule} in the ${titleOf(main)} is ${sayPct(d.a)}. Our purchase policy allows ${sayPct(d.limit)}. Please confirm that it can be changed to ${sayPct(d.limit)}.` } });
-      opts.push(accept('An exception was approved', { kind: 'policy-exception', text: `${sayPct(d.a)} ${d.rule === 'prepayment' ? 'advance payment' : d.rule} is approved${d.supplier ? ` for ${d.supplier}` : ''}.`, data: { rule: d.rule, value: d.a, supplier: d.supplier } }), SELF);
+      opts.push(accept('An exception was approved', { kind: 'policy-exception', text: `${sayPct(d.a)} ${d.rule === 'prepayment' ? 'advance payment' : d.rule} is approved for ${d.supplier ?? `the ${titleOf(main)}`}.`, data: { rule: d.rule, value: d.a, supplier: d.supplier, ...(d.supplier ? {} : { where: d.where }) } }), SELF);
       return { text: `${finding.title}. What should happen?`, options: opts, suggest: null };
     }
     case 'clause-alone': {
@@ -255,34 +407,69 @@ export function questionFor(finding, docs, support = null) {
     case 'blank':
       return { text: `${finding.title}. What should happen?`, options: [{ id: 'letter', label: 'Ask the author to fill it in', effect: letter(fileOf(docs, d.doc), `A place in "${d.doc}" is not filled in: "${short(e1.quote, 160)}". Please fill it in.`) }, accept('It is empty on purpose'), SELF], suggest: null };
     case 'file':
-      return { text: `"${d.doc}" was not read. Did you check it yourself?`, options: [accept('Yes, I read it myself'), SELF], suggest: null };
+      return d.many ? { text: `${finding.title}. Did you check ${d.many === 1 ? 'it' : 'them'} yourself?`, options: [accept(`Yes, I read ${d.many === 1 ? 'it' : 'them'} myself`), SELF], suggest: null }
+        : { text: `"${d.doc}" was not read. Did you check it yourself?`, options: [accept('Yes, I read it myself'), SELF], suggest: null };
     default:
   }
   const doc = fileOf(docs, d.doc ?? d.b ?? d.docB ?? e1?.file);
   return { text: `${finding.title}. What should happen?`, options: [{ id: 'letter', label: doc && OUTSIDE.has(doc.type) ? 'Write to the supplier' : 'Write to the author', effect: letter(doc, `${finding.title}. Please check and correct it.`) }, accept('This is right as it is'), SELF], suggest: null };
 }
 
-// 40% -> 30% in both languages, with the amounts that follow from it, and the rest of the price.
-function policyEdits(doc, d) {
-  const out = [];
+// 40% -> 30% in the whole document: the percent in both languages, the amounts that follow from it, and the part that takes over the rest.
+// With several later payments a person chooses which one grows. No plan is offered when the rest cannot be calculated.
+// -> [{ text, edits }]
+function policyPlans(doc, d) {
+  if (!d.facts?.length) return [];
   const why = `The policy limit is ${sayPct(d.limit)}.`;
-  const T = totalsOf(doc).filter((t) => t.kind !== 'grand');
-  const totalFor = (f) => T.find((t) => Math.abs((t.value * f.pct) / 100 - f.value) < 0.51)?.value;
-  const rest = 100 - d.a;
-  const next = 100 - d.limit;
-  for (const p of d.facts) {
-    out.push(...editsFor(doc, p, d.limit, why));
-    // The other parts in the same clause: "The remaining 60%"
-    const pcts = doc.facts.filter((f) => f.type === 'percent' && f.at === p.at && f.role !== 'vat' && f.s !== p.s);
-    const other = pcts.filter((f) => f.value === rest);
-    const parts = doc.facts.filter((f) => f.type === 'money' && f.at === p.at && f.role === 'part');
-    for (const f of parts) if (f.pct === d.a) { const t = totalFor(f); if (t) out.push(...editsFor(doc, f, round2((t * d.limit) / 100), why)); }
-    if (other.length === 1 && pcts.filter((f) => f.role === null || f.role === 'stage').length === 1) {
-      out.push(...editsFor(doc, other[0], next, `The rest of the price is now ${sayPct(next)}.`));
-      for (const f of parts) if (f.pct === rest) { const t = totalFor(f); if (t) out.push(...editsFor(doc, f, round2((t * next) / 100), `${sayPct(next)} of the price.`)); }
-    }
+  const once = (l) => l.filter((e, i) => l.findIndex((x) => x.at === e.at && x.s === e.s) === i);
+  const need = []; // every place must get its edit, or the copy would contradict itself
+  const put = (place, value, text) => { const e = editsFor(doc, place, value, text); need.push(e.length > 0); return e; };
+  const all = (l) => { const ok = need.every(Boolean); need.length = 0; return ok ? once(l) : []; };
+  const plan = (text, edits) => (edits.length ? [{ text, edits }] : []);
+  const percents = () => d.facts.flatMap((p) => put({ ...p, type: 'percent' }, d.limit, why));
+  if (d.rule !== 'prepayment' || d.a <= d.limit) {
+    if (doc.facts.some((f) => f.type === 'money' && f.role === 'part' && f.pct === d.a && f.partOf === d.rule)) return [];
+    return plan('', all(percents()));
   }
-  return out.filter((e, i) => out.findIndex((x) => x.at === e.at && x.s === e.s) === i);
+  const near = (a, b) => Math.abs(a - b) < 0.51;
+  // A table of payments has its own rows and totals: it is not changed by code.
+  if (doc.sections.some((s) => s.lines.some((l) => l.share && Math.abs(l.share.value - d.a) < 0.01))) return [];
+  const cut = round2(d.a - d.limit);
+  const T = totalsOf(doc).filter((t) => t.kind !== 'grand');
+  const money = doc.facts.filter((f) => f.type === 'money' && !f.limit && ['part', 'prepayment', 'stage'].includes(f.role));
+  const totalFor = (v, pct) => T.find((t) => near((t.value * pct) / 100, v))?.value;
+  const groups = shareGroups(doc).filter((b) => b.type === 'percent' && b.facts.some((f) => f.role === 'prepayment' && f.value === d.a));
+  const later = groups.map((b) => b.facts.filter((f) => !(f.role === 'prepayment' && f.value === d.a)));
+  const values = (l) => l.map((f) => f.value).join();
+  if (later.some((l) => values(l) !== values(later[0]))) return [];
+  const stages = later[0] ?? [];
+  if (stages.length && Math.abs(d.a + stages.reduce((x, f) => x + f.value, 0) - 100) > 0.01) return [];
+  // The amounts of the advance, in every clause: also "returns the advance of AED 10,000"
+  const sums = [];
+  for (const f of money.filter((x) => (x.role === 'prepayment' && !x.pct) || (x.role === 'part' && x.pct === d.a && x.partOf === 'prepayment'))) {
+    const t = totalFor(f.value, d.a);
+    if (!t) { if (f.role === 'part') return []; continue; }
+    sums.push([f, round2((t * d.limit) / 100)]);
+  }
+  const first = () => [...percents(), ...sums.flatMap(([f, v]) => put(f, v, why))];
+  if (!stages.length) return plan('', all(first()));
+  const out = [];
+  stages.forEach((st, i) => {
+    const now = round2(st.value + cut);
+    const says = `The rest of the price is now ${sayPct(now)}.`;
+    const mine = stages.length === 1 ? doc.facts.filter((f) => f.type === 'percent' && f.role === 'stage' && f.value === st.value && !f.inGrid && !f.limit) : later.map((l) => l[i]);
+    const edits = [...first(), ...mine.flatMap((f) => put(f, now, says))];
+    for (const f of money) {
+      const linked = f.pct === st.value && (f.pctAt ? mine.some((x) => x.at === f.at && x.s < f.pctAt[1] && x.e > f.pctAt[0]) : stages.length === 1);
+      const t = totalFor(f.value, st.value);
+      if (linked && !t) { need.push(false); continue; }
+      if (linked || (f.role === 'stage' && !f.pct && t && stages.filter((x) => x.value === st.value).length === 1)) edits.push(...put(f, round2((t * now) / 100), `${sayPct(now)} of the price.`));
+    }
+    const g = passageOf(doc, st.at);
+    const about = g.lang === 'ar' ? '' : /^\s*((?:on|after|upon|at|within|before|with)\b[^,.;:%]{2,40}?)(?=\s+and\b|[,.;:]|$)/i.exec(g.text.slice(st.e))?.[1] ?? '';
+    out.push(...plan(stages.length > 1 ? `the ${sayPct(st.value)}${about ? ` ${about}` : ''} to ${sayPct(now)}` : '', all(edits)));
+  });
+  return out;
 }
 
 // Does a saved rule answer the question? -> { option, rule } or null

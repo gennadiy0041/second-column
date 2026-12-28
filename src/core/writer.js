@@ -110,12 +110,29 @@ const STYLES = `${HEAD}<w:styles ${NS}><w:docDefaults><w:rPrDefault><w:rPr><w:rF
 
 const COLOR = { bad: 'C8321A', good: '1E6B4A', muted: '56645D', blue: '1B3FA8' };
 
+// "Corrected: خمسة أيام is now ...": Word needs its own right-to-left run for the Arabic words inside an English line, and the other way round.
+const AR_PART = /[\u0600-\u06FF\u0750-\u077F\uFB50-\uFDFF\uFE70-\uFEFC]+(?:[^\p{L}\n"“”]{0,8}[\u0600-\u06FF\u0750-\u077F\uFB50-\uFDFF\uFE70-\uFEFC]+)*/gu;
+const LATIN_PART = /[A-Za-z][A-Za-z0-9]*(?:[-/.&' _]{1,2}[A-Za-z0-9]+)*/g;
+export function byScript(text, rtl) {
+  const out = [];
+  let at = 0;
+  for (const m of text.matchAll(rtl ? LATIN_PART : AR_PART)) {
+    if (m.index > at) out.push({ text: text.slice(at, m.index), rtl });
+    out.push({ text: m[0], rtl: !rtl });
+    at = m.index + m[0].length;
+  }
+  if (at < text.length || !out.length) out.push({ text: text.slice(at), rtl });
+  return out;
+}
 function runs(b) {
   const parts = b.runs ?? [{ text: b.text ?? '' }];
   return parts.map((r) => {
     const rtl = (r.dir ?? b.dir) === 'rtl';
-    const pr = `${r.bold ?? b.bold ? '<w:b/><w:bCs/>' : ''}${r.color ?? b.color ? `<w:color w:val="${COLOR[r.color ?? b.color]}"/>` : ''}${rtl ? '<w:rtl/><w:lang w:bidi="ar-AE"/>' : ''}`;
-    return r.text.split('\n').map((t, i) => `<w:r>${pr ? `<w:rPr>${pr}</w:rPr>` : ''}${i ? '<w:br/>' : ''}<w:t xml:space="preserve">${escapeXml(t)}</w:t></w:r>`).join('');
+    const look = `${r.bold ?? b.bold ? '<w:b/><w:bCs/>' : ''}${r.color ?? b.color ? `<w:color w:val="${COLOR[r.color ?? b.color]}"/>` : ''}`;
+    return r.text.split('\n').map((t, i) => byScript(t, rtl).map((x, k) => {
+      const pr = `${look}${x.rtl ? '<w:rtl/><w:lang w:bidi="ar-AE"/>' : ''}`;
+      return `<w:r>${pr ? `<w:rPr>${pr}</w:rPr>` : ''}${i && !k ? '<w:br/>' : ''}<w:t xml:space="preserve">${escapeXml(x.text)}</w:t></w:r>`;
+    }).join('')).join('');
   }).join('');
 }
 function para(b) {

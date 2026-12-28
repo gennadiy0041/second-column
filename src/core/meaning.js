@@ -11,7 +11,7 @@ export function setEncoder(e) {
 export const getEncoder = () => encoder;
 export const hasEncoder = () => !!encoder;
 
-export const NOT_LOADED = 'The sentence model is not loaded, so the meaning could not be checked.';
+export const NOT_LOADED = 'There is no sentence model in this version, so the meaning could not be checked.';
 
 export function cosine(a, b) {
   let d = 0;

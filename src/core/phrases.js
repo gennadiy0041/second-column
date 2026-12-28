@@ -1,0 +1,66 @@
+// Words that change the sense of a clause while every number stays the same: who pays, must or may, before or after,
+// for each day or for each week. Compared only when each language has exactly one reading in the clause.
+
+import { normal } from './normal.js';
+
+const BUYER = 'buyer|purchaser|client|customer|employer|tenant|lessee';
+const SELLER = 'supplier|seller|vendor|contractor|provider|consultant|landlord|lessor';
+const BUYER_AR = 'مشتري|عميل|زبون|مستاجر|صاحب العمل';
+const SELLER_AR = 'مورد|بايع|مقاول|متعهد|مزود|موجر|مستشار';
+const EN = `(?:(${BUYER})|(${SELLER})|(first party)|(second party))`;
+const AR = `(?:(?:ال)?(?:(${BUYER_AR})|(${SELLER_AR}))|(?:ال)?طرف (?:(الاول)|(الثاني)))(?![\\p{L}])`;
+const WHO = ['buyer', 'supplier', 'first party', 'second party'];
+const AGAINST = { buyer: 'supplier', supplier: 'buyer', 'first party': 'second party', 'second party': 'first party' };
+
+const PAY_EN = [
+  new RegExp(`\\b${EN}\\s+(?:(?:shall|must|will|should|may|has to|is to|agrees to)\\s+)?(?:(?:also|alone|then)\\s+)?(?:pays?|bears?|covers?|settles?|reimburses?)\\b`, 'giu'),
+  new RegExp(`\\b(?:paid|borne|covered|settled)\\s+by\\s+(?:the\\s+)?${EN}`, 'giu'),
+  new RegExp(`\\bat\\s+the\\s+(?:expense|cost)\\s+of\\s+(?:the\\s+)?${EN}|\\bat\\s+the\\s+${EN}['’]s\\s+(?:own\\s+)?(?:expense|cost)`, 'giu'),
+];
+const PAY_AR = [
+  new RegExp(`(?<![\\p{L}])(?:و)?(?:ي|ت)(?:دفع|سدد|تحمل|غطي)\\s+${AR}`, 'gu'),
+  new RegExp(`(?:يلتزم|يقوم|يتعهد)\\s+${AR}\\s+ب(?:دفع|سداد|تحمل)`, 'gu'),
+  new RegExp(`(?<![\\p{L}])${AR}\\s+(?:هو من\\s+|وحده\\s+)?(?:ي|ت)(?:دفع|سدد|تحمل)`, 'gu'),
+  new RegExp(`علي\\s+(?:نفقه|حساب|عاتق)\\s+${AR}`, 'gu'),
+];
+const party = (m) => WHO[(m.slice(1).findIndex((x) => x !== undefined)) % 4];
+
+const plain = (say) => () => say;
+const KINDS = [
+  { kind: 'payer', en: PAY_EN.map((re) => [re, party]), ar: PAY_AR.map((re) => [re, party]), clash: (a, b) => AGAINST[a] === b,
+    say: (a, b) => `English says that the ${a} pays, Arabic says that the ${b} pays` },
+  { kind: 'duty',
+    en: [[/\b(?:may|must|shall|can)\s+not\b|\bcannot\b|\bis\s+not\s+(?:allowed|permitted|entitled)\b|\bprohibited\b/gi, plain('must not')], [/\b(?:must|shall|has\s+to|have\s+to|is\s+obliged\s+to|is\s+required\s+to)\b(?!\s+not)/gi, plain('must')], [/\bmay\b(?!\s+not)|\bis\s+entitled\s+to\b|\bhas\s+the\s+right\s+to\b/gi, plain('may')]],
+    ar: [[/لا\s+(?:يجوز|يحق|يمكن|يسمح)|(?<![\p{L}])(?:يحظر|يمنع)|يجب\s+(?:الا|عدم)|ليس\s+له/gu, plain('must not')], [/(?<!لا\s)(?<![\p{L}])(?:يجب(?!\s+(?:الا|عدم))|يلتزم|يتعين|يلزم|يتعهد)/gu, plain('must')], [/(?<!لا\s)(?<![\p{L}])(?:يجوز|يحق|يمكن|له\s+الحق|بامكان)/gu, plain('may')]],
+    clash: (a, b) => a !== b, say: (a, b) => `English says "${a}", Arabic says "${b}"` },
+  { kind: 'order', alone: /\b(?:not|until|unless|no|never)\b|(?<![\p{L}])(?:لا|لن|الا|ما لم)(?![\p{L}])/iu,
+    en: [[/\bbefore\b|\bprior\s+to\b/gi, plain('before')], [/\bafter\b/gi, plain('after')]],
+    ar: [[/(?<!من\s)(?<![\p{L}])قبل(?![\p{L}])/gu, plain('before')], [/(?<![\p{L}])بعد(?![\p{L}])/gu, plain('after')]],
+    clash: (a, b) => a !== b, say: (a, b) => `English says "${a}", Arabic says "${b}"` },
+  { kind: 'rate',
+    en: [[/\b(?:per|each|every)\s+(?:(?:calendar|working|full|started|additional)\s+)?(?:(day)|(week)|(month)|(year))\b|\b(?:(daily)|(weekly)|(monthly)|(yearly|annual(?:ly)?))\b/gi, (m) => ['day', 'week', 'month', 'year'][m.slice(1).findIndex((x) => x !== undefined) % 4]]],
+    ar: [[/(?<![\p{L}])(?:ل)?كل\s+(?:(يوم)|(اسبوع)|(شهر)|(سنه|عام))(?![\p{L}])|(?<![\p{L}])(?:ال)?(?:(يومي\S{0,2})|(اسبوعي\S{0,2})|(شهري\S{0,2})|(سنوي\S{0,2}))(?![\p{L}])/gu, (m) => ['day', 'week', 'month', 'year'][m.slice(1).findIndex((x) => x !== undefined) % 4]]],
+    clash: (a, b) => a !== b, say: (a, b) => `English says for each ${a}, Arabic says for each ${b}` },
+];
+
+function read(text, list) {
+  const N = normal(text);
+  const hits = [];
+  for (const [re, name] of list) for (const m of N.n.matchAll(re)) { const [s, e] = N.span(m.index, m.index + m[0].length); hits.push({ is: name(m), s, e }); }
+  return { hits, one: new Set(hits.map((h) => h.is)).size === 1 ? hits[0] : null, n: N.n };
+}
+
+// { same: [[a, b]], differ: [{ kind, a, b, say }] }; a and b are { is, s, e } in the two texts
+export function compareWording(en, ar) {
+  const same = [];
+  const differ = [];
+  for (const k of KINDS) {
+    const a = read(en, k.en);
+    const b = read(ar, k.ar);
+    if (!a.one || !b.one) continue;
+    if (k.alone && (k.alone.test(a.n) || k.alone.test(b.n))) continue; // "not before" and "only after" can say one thing
+    if (a.one.is === b.one.is) same.push([a.one, b.one]);
+    else if (k.clash(a.one.is, b.one.is)) differ.push({ kind: k.kind, a: a.one, b: b.one, say: k.say(a.one.is, b.one.is) });
+  }
+  return { same, differ };
+}

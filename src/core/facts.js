@@ -2,7 +2,7 @@
 // table lines and totals, people, parties, document numbers, references and blanks.
 
 import { normal, low, fold } from './normal.js';
-import { findValues, cents } from './values.js';
+import { findValues, cents, round2 } from './values.js';
 import { compareDates } from './dates.js';
 import { analyseTable, labelPairs, vatIn, currencyIn, scaleIn } from './tables.js';
 import { documentType } from './doctype.js';
@@ -11,19 +11,23 @@ import { passageOf } from './read.js';
 
 // ---------- Places and quotes ----------
 
-const ABBR = /(?:^|[\s(])(?:no|nos|dr|mr|mrs|ms|st|co|ltd|dhs?|ref|art|approx|inc|p\.o|u\.a\.e|e\.g|i\.e|l\.l\.c|ذ\.م|ص|د|م)$/i;
+const ABBR = /(?:^|[\s(])(?:no|nos|dr|mr|mrs|ms|st|co|ltd|max|min|dhs?|ref|art|approx|inc|p\.o|u\.a\.e|e\.g|i\.e|l\.l\.c|ذ\.م|ص|د|م)$/i;
+const lead = (text, i) => text.slice(Math.max(0, i - 24), i); // enough for an abbreviation or a clause number
 export function sentenceAt(text, s, e) {
-  let a = 0;
-  let b = text.length;
-  for (let i = s - 1; i >= 0; i--) {
+  // A "sentence" without an end is cut: 1,500 characters on each side are more than any rule reads.
+  const from = Math.max(0, s - 1500);
+  const to = Math.min(text.length, Math.max(e, s) + 1500);
+  let a = from;
+  let b = to;
+  for (let i = s - 1; i >= from; i--) {
     const c = text[i];
     if (c === '\n') { a = i + 1; break; }
-    if ((c === '.' || c === ';' || c === '؛' || c === '!' || c === '?' || c === '؟') && /\s/.test(text[i + 1] ?? ' ') && !(c === '.' && (ABBR.test(text.slice(0, i)) || /(?:^|\n)\s*\(?[\d٠-٩]{1,2}(?:[.\-][\d٠-٩]+)*$/.test(text.slice(0, i))))) { a = i + 1; break; }
+    if ((c === '.' || c === ';' || c === '؛' || c === '!' || c === '?' || c === '؟') && /\s/.test(text[i + 1] ?? ' ') && !(c === '.' && (ABBR.test(lead(text, i)) || /(?:^|\n)\s*\(?[\d٠-٩]{1,2}(?:[.\-][\d٠-٩]+)*$/.test(lead(text, i))))) { a = i + 1; break; }
   }
-  for (let i = Math.max(e - 1, s); i < text.length; i++) {
+  for (let i = Math.max(e - 1, s); i < to; i++) {
     const c = text[i];
     if (c === '\n') { b = i; break; }
-    if (i >= e && (c === '.' || c === ';' || c === '؛' || c === '؟' || c === '!') && /\s|$/.test(text[i + 1] ?? '') && !(c === '.' && ABBR.test(text.slice(0, i)))) { b = i + 1; break; }
+    if (i >= e && (c === '.' || c === ';' || c === '؛' || c === '؟' || c === '!') && /\s|$/.test(text[i + 1] ?? '') && !(c === '.' && ABBR.test(lead(text, i)))) { b = i + 1; break; }
   }
   while (a < s && /\s/.test(text[a])) a++;
   while (b > e && /\s/.test(text[b - 1])) b--;
@@ -49,9 +53,11 @@ export function evidence(doc, at, s = 0, e = null, more = {}) {
 
 const VAT_WORDS = /(?:exclu\w*|excl\.?|exclusive(?: of)?|without|before|net of|(?:does|do) not include|not includ\w+|includ\w*|incl\.?|inclusive(?: of)?|with|plus)\s+(?:the\s+)?(?:\d+(?:\.\d+)?\s?%\s+)?(?:vat|value added tax|tax)\b|(?:غير\s+)?(?:شامل\S*|لا تشمل|لا يشمل|تشمل|يشمل|بدون|دون|قبل|مع|متضمن\S*|متضمنا)\s+(?:ال)?ضريبه(?:\s+القيمه المضافه)?/g;
 
+// Money that is paid before the goods come, also when the text does not say "advance": "60% on signature".
+const PRE = /advance|pre-?\s?payments?|prepaid|down ?-?payment|deposit|up-?front|mobili[sz]ation|(?:on|upon|at|after|following) (?:the )?(?:contract )?(?:signature|signing)|(?:with|on) (?:the )?(?:purchase )?order\b(?! no)|before (?:the )?(?:delivery|shipment|dispatch)|دفعه مقدمه|الدفعه المقدمه|دفعه اولي|الدفعه الاولي|عربون|سلفه|مقدما|(?:عند|بعد|فور) (?:ال)?توقيع|قبل (?:ال)?(?:تسليم|توريد|شحن)/g;
 const MONEY = [
   ['vat', /\bvat\b|value added tax|\btax\b|ضريبه/g],
-  ['prepayment', /advance|pre-?\s?payment|prepaid|down ?-?payment|deposit|up-?front|mobili[sz]ation|دفعه مقدمه|الدفعه المقدمه|دفعه اولي|الدفعه الاولي|عربون|سلفه|مقدما/g],
+  ['prepayment', PRE],
   ['retention', /retention|retain\w*|withh\w+|\bkeeps?\b|محتجز|يحتجز|تحتجز|احتجاز|استقطاع|ضمان حسن/g],
   ['penalty', /penalt\w+|liquidated damages|damages|\bdelay\w*|\blate\b|\bfines?\b|غرامه|غرامات|تاخير|جزاء|تاخر/g],
   ['guarantee', /guarantee|\bbond\b|insurance|deductible|insured|ضمان بنكي|خطاب ضمان|كفاله|تامين/g],
@@ -62,7 +68,7 @@ const MONEY = [
   ['contract_total', /contract\s+(?:price|value|sum|amount|total|cost|fee)|(?:price|value|cost|amount|sum) of (?:the|this) (?:contract|agreement)|(?:قيمه|ثمن|سعر|مبلغ|اجمالي) (?:هذا |هذه )?(?:ال)?(?:عقد|اتفاقيه)|(?:القيمه|السعر|المبلغ|الثمن) الاجمالي\S? (?:ل|من )?(?:هذا |هذه )?(?:ل?ل?)?(?:عقد|اتفاقيه)/g],
   ['subtotal', /sub-?\s?total|net (?:total|amount)|المجموع الفرعي/g],
   ['grand', /grand total|total (?:amount )?(?:due|payable)|amount (?:due|payable)|balance due|invoice total|net payable|المبلغ المستحق|الاجمالي المستحق|المجموع الكلي|الاجمالي العام|اجمالي الفاتوره|المبلغ الاجمالي المستحق/g],
-  ['stage', /instal?ments?|milestone|\bstages?\b|\bphases?\b|\bbalance\b|remaining|remainder|\brest\b|second payment|third payment|final payment|first payment|(?:on|upon|after) (?:the )?(?:delivery|completion|acceptance|signature|signing)|قسط|(?:ال)?دفعه|المتبقي\S?|الرصيد|الباقي|النسبه المتبقيه|عند (?:ال)?(?:تسليم|توقيع|انجاز)/g],
+  ['stage', /instal?ments?|milestone|\bstages?\b|\bphases?\b|\bbalance\b|remaining|remainder|\brest\b|second payment|third payment|final payment|first payment|(?:on|upon|after|at) (?:the )?(?:delivery|completion|acceptance|signature|signing|hand-?over|installation|commissioning|approval|opening|testing|receipt)|قسط|(?:ال)?دفعه|المتبقي\S?|الرصيد|الباقي|النسبه المتبقيه|(?:عند|بعد) (?:ال)?(?:تسليم|توقيع|انجاز|استلام|قبول|تركيب|اكتمال)/g],
   ['unit_price', /unit (?:price|rate|cost)|(?:price|rate|cost|fee) (?:for|of) (?:one|each|every|an? (?:single )?)\s*(?:unit|piece|guest|person|student|participant|hour|day|month|copy|set|item|visit|seat|licen[cs]e)\w*|(?:price|rate|cost|fee) per|per unit|\bmonthly\b|\bdaily\b|\bhourly\b|سعر الوحده|للوحده|شهري\S*|يومي\S*/g],
   ['total', /\btotals?\b|overall|aggregate|altogether|\bin all\b|\bprice\b|consideration|اجمالي\S?|الاجمالي\S?|المجموع|مجموع|الثمن|\bالسعر\b/g],
 ];
@@ -105,6 +111,7 @@ function percentRole(text, a, b, v, values) {
 }
 
 const REF_TYPES = [
+  ['purchase_request', '(?:purchase|procurement|material|internal) (?:request|requisition)|(?:request|requisition)(?: form)?|p\\.?r\\.?|طلب (?:ال)?شراء'],
   ['amendment', 'amendment|addendum|(?:ال)?تعديل|(?:ال)?ملحق'],
   ['purchase_order', 'purchase order|p\\.?\\s?o\\.?|l\\.?p\\.?o\\.?|امر (?:ال)?شراء'],
   ['delivery_note', 'delivery note|d\\.?n\\.?|سند (?:ال)?تسليم|اذن (?:ال)?تسليم'],
@@ -117,8 +124,11 @@ const REF_TYPES = [
 const REF_BEFORE = REF_TYPES.map(([t, r]) => [t, new RegExp(`(?:^|[^\\p{L}])(?:ل|ب|ال)?(?:${r})\\s*(?:\\/\\s*[^:/]{2,20})?(?:(?:ref(?:erence)?|no|nos|number|رقم)\\s*[.:]?|#)?\\s*[:.(#-]*\\s*$`, 'iu')]);
 const REF_LABEL = REF_TYPES.map(([t, r]) => [t, new RegExp(`^(?:رقم )?(?:our |your |the )?(?:${r})(?: (?:ref(?:erence)?|no|number|رقم))?$`, 'iu')]);
 
+// "Annex No. 1 to the contract", وملحق العقد رقم 1: the number belongs to the annex.
+const ANNEX_OF = /(?:^|[^\p{L}])(?:و)?(?:annex(?:es)?|appendix|schedule|attachment|(?:ال)?ملحق\S*|(?:ال)?مرفق\S*)\s+(?:(?:to|of) )?(?:the |this )?(?:ال)?(?:contract|agreement|order|عقد|اتفاقيه|امر)?\s*(?:(?:no|number|رقم)\s*[.:]?)?\s*$/iu;
+
 const DATE_ROLES = [
-  ['delivery', /deliver\w*|hand(?:ed)? ?over|\bsuppl(?:y|ies) (?:by|before)|install\w* (?:by|before|on)|completion|complete[sd]?\b|تسليم|يسلم|تسلم|يورد|توريد/g],
+  ['delivery', /deliver\w*|(?:needed|required|wanted) (?:by|before|on|not later than)|مطلوب (?:قبل|في|بحلول)|hand(?:ed)? ?over|\bsuppl(?:y|ies) (?:by|before)|install\w* (?:by|before|on)|completion|complete[sd]?\b|تسليم|يسلم|تسلم|يورد|توريد/g],
   ['due', /\bdue\b(?: date| on| by)?|pay(?:ment|able|s)?\b(?:[^.]{0,30}?(?:by|before|on|until))?|استحقاق|يستحق|تستحق|الدفع|يدفع/g],
   ['valid', /valid\w*|offer (?:expires|ends)|صالح\S*|صلاحيه|يسري هذا العرض|ساري\S*/g],
   ['end', /\bends?\b|\bending\b|expir\w+|\buntil\b|\btill\b|terminat\w+|through|\bup to\b|closes?|ينتهي|تنتهي|حتي|لغايه|الانتهاء|انتهاء|نهايه/g],
@@ -135,11 +145,15 @@ const PEOPLE_ROW = /^\s*(?:\(?\d{1,3}\)?[.)\-:\t]?\s*)?([^\d,;:(\t|]{5,60}?)\s*(
 const BLANK = [
   /_{3,}(?:[ /.]*_{2,})*/g, /\.{6,}|…{2,}/g,
   /\[(?:\s*|[●•.…*]+|(?:insert|enter|add|date|name|amount|number|tbd|tbc|to be|please|xx|اسم|تاريخ|مبلغ|رقم|ادخل|يحدد)[^\]\n]{0,50})\]/giu,
+  // "[cost centre]", "[delivery address]": words in square brackets are a place to fill in, except the notes of a copy or a translation.
+  /\[(?!\s*(?:signed|sic|stamp\w*|seal\w*|copy|original|end|blank|translat\w+|notes?|confidential|draft|page|logo|signature|initials?|annex|appendix|clause|schedule|table|figure|see|ref|picture|image|illegible|omitted|continued|emphasis|توقيع|ختم|صوره|ترجمه|شعار|موقع)(?![\p{L}]))\s*\p{L}[\p{L}'’&/ -]{2,40}\]/giu,
   /<(?:insert|enter|date|name|amount|number|tbd)[^>\n]{0,40}>/gi, /(?<![A-Za-z])(?:TBD|TBC|T\.B\.D\.?)(?![A-Za-z])/g, /\bto be (?:confirmed|determined|agreed|advised|completed|filled in)\b/gi,
   /(?<![\p{L}\p{N}])[xX]{2,}(?:[-/.][xX]{2,}){0,3}(?![\p{L}\p{N}])/gu, /\b(?:dd|mm)[/.-](?:mm|dd)[/.-]yy(?:yy)?\b/gi, /يحدد لاحقا|سيتم تحديده|●{1,}/g,
 ];
+const FOR_PARTY = /^[\s\d.)]*(?:for |on behalf of |عن )?(?:the )?(?:buyer|purchaser|seller|supplier|vendor|client|customer|contractor|provider|consultant|lessor|lessee|landlord|tenant|employer|employee|company|university|school|(?:first|second) party|party [ab12]|name|title|position|job title|place|(?:ال)?(?:مشتري|بايع|مورد|عميل|مقاول|اسم|صفه|وظيفه|مكان|جامعه)|الطرف (?:ال)?(?:اول|ثاني))\s*[:.]?\s*$/i;
+const BLANK_AFTER = /^\s*(?:%|per ?cent|(?:working |calendar )?(?:days?|weeks?|months?|years?)\b|aed\b|usd\b|eur\b|dhs?\b|dirhams?|january|february|march|april|may\b|june|july|august|september|october|november|december|20\d\d|[/.-]\s*(?:\d|x)|درهم|يوم|ايام|شهر|اشهر|سنه|سنوات|يناير|فبراير|مارس|ابريل|مايو|يونيو|يوليو|اغسطس|سبتمبر|اكتوبر|نوفمبر|ديسمبر)/i;
 const SIGN_LINE = /\bsign(?:ature|ed|atory)?\b|stamp|\bseal\b|witness|initials?|on behalf|(?:received|delivered|approved|prepared|checked|accepted|authori[sz]ed|issued) by|توقيع|ختم|الشاهد|المستلم|استلمه|اعتمده|عن (?:ال)?(?:مشتري|مورد|طرف)/i;
-const VALUE_WORD = /price|amount|total|deliver|quantity|\bfee\b|percent|penalt|\bdue\b|start|\bend\b|period|السعر|المبلغ|الكميه|التسليم|القيمه|المده/i;
+export const VALUE_WORD = /price|amount|total|deliver|quantity|\bfee\b|percent|penalt|\bdue\b|start|\bend\b|period|السعر|المبلغ|الكميه|التسليم|القيمه|المده/i;
 
 // The last clause, table of goods or long paragraph: what stands after it is the place for signatures.
 function lastText(doc) {
@@ -162,14 +176,18 @@ function blanksIn(doc) {
       for (const m of g.text.matchAll(re)) {
         const s = m.index;
         const e = s + m[0].length;
-        if (/^[xX]+$/.test(m[0]) && (m[0].length === 2 ? /(?:article|chapter|part|size|section|annex|no\.?)\s*$/i.test(g.text.slice(0, s)) || !/[:/]\s*$|(?:aed|usd|eur|kzt|sar|dated?|of)\s*$/i.test(g.text.slice(0, s)) : false)) continue;
+        if (/^[xX]+$/.test(m[0]) && m[0].length === 2) {
+          const [pre, post] = [g.text.slice(Math.max(0, s - 40), s), low(g.text.slice(e, e + 20))];
+          if (/(?:article|chapter|part|size|section|annex|no\.?)\s*$/i.test(pre) || !(/[:/]\s*$|(?:aed|usd|eur|kzt|sar|dated?|of|درهم)\s*$/i.test(pre) || BLANK_AFTER.test(post))) continue;
+        }
         if (out.some((x) => x.at === g.id && s < x.e && e > x.s)) continue;
         const [a] = sentenceAt(g.text, s, e);
         const line = low(g.text.slice(a, s));
         const drawn = /^_|^\.|^…/.test(m[0]);
         if (drawn && /^\s*\d{1,3}\s*$/.test(g.text.slice(e).split('\n')[0]) && /^\./.test(m[0])) continue; // a table of contents
         // A line for a signature is meant to stay empty until the signature.
-        const sign = drawn && (SIGN_LINE.test(line.slice(-60)) || signBlock(doc, g, s) || (order.get(g.id) > tail && !VALUE_WORD.test(line.slice(-40))));
+        const own = drawn && low(g.text.slice(g.text.lastIndexOf('\n', s - 1) + 1, s).split(/[_.…]{3,}|\t/).pop());
+        const sign = drawn && (SIGN_LINE.test(line.slice(-60)) || signBlock(doc, g, s) || (own.trim() && FOR_PARTY.test(own) && !VALUE_WORD.test(own)) || (order.get(g.id) > tail && !VALUE_WORD.test(line.slice(-40))));
         out.push({ at: g.id, s, e, text: m[0], sign });
       }
     }
@@ -222,6 +240,7 @@ export function takeFacts(doc) {
   const parties = [];
   const people = [];
   const approvers = [];
+  const unread = []; // numbers that the agent cannot read
 
   for (const g of doc.passages) {
     const tab = g.table ? tableOf[g.table] : null;
@@ -229,6 +248,9 @@ export function takeFacts(doc) {
     const rowIndex = tr ? (tr.rowNo ? tr.rowNo.indexOf(g.r) : g.r - 1) : -1;
     const inGrid = tab && tab.skip.has(rowIndex);
     const label = labels.get(g.id) ?? '';
+    // "Delivery note No." at the head of a column of a goods table
+    const colHead = inGrid ? (() => { const sec = sections.filter((s) => s.table === g.table && s.head < rowIndex).pop(); const id = sec && tr.rows[sec.head][(g.c ?? 0) - 1]; const h = id && passageOf(doc, id); return h && h.c === g.c && h.text.length < 40 ? fold(h.text.split(/\s*\/\s*/)[0]) : ''; })() : '';
+    const refLabel = (t) => { const l = t ?? (label ? fold(label.split(/\s*\/\s*/)[0]) : colHead); return l ? REF_LABEL.find(([, re]) => re.test(l))?.[0] ?? null : null; };
     for (const p of partiesIn(g.text, inGrid ? '' : label)) if (g.part !== 'footer') parties.push({ ...p, at: g.id, lang: g.lang, labelled: true });
     for (const p of peopleIn(g.text)) people.push({ ...p, at: g.id });
     if (label && /^(?:name|full name|signed by|represented by|contact|الاسم)/i.test(low(label)) && looksLikeName(g.text.trim())) people.push({ name: g.text.trim(), s: 0, e: g.text.length, at: g.id });
@@ -242,6 +264,7 @@ export function takeFacts(doc) {
     for (const v of values) if (v.currency) curCount[v.currency] = (curCount[v.currency] || 0) + 1;
 
     values.forEach((v, i) => {
+      if (v.type === 'toolong') { unread.push({ at: g.id, s: v.s, e: v.e }); return; }
       if (['link', 'phone', 'id', 'time', 'label', 'clause', 'ordinal', 'minor'].includes(v.type)) return;
       const [a, b] = sentenceAt(g.text, v.s, v.e);
       const prev = values.slice(0, i).reverse().find((x) => x.type === 'money' && x.e <= v.s);
@@ -253,16 +276,24 @@ export function takeFacts(doc) {
       if (v.fig) { f.fig = v.fig; f.twin = v.twin; f.oneCurrency = v.oneCurrency; }
       if (v.alts) f.alts = v.alts;
       if (v.core) f.core = v.core;
+      if (v.odd) f.odd = v.odd;
       // "Amount in words: ..."
       if (v.form === 'words' && (/in words|كتابه|بالحروف/.test(own) || /^[\s,.]*(?:only\b|فقط)/.test(low(g.text.slice(v.e, v.e + 20))) || /فقط\s*$/.test(own))) f.inWords = true;
 
-      if (v.type === 'code' || v.type === 'year') {
+      if (v.type === 'oddwords') { if (f.inWords || /(?:in words|كتابه|بالحروف)/.test(low(label))) { f.inWords = true; add(f); } return; }
+      // "Delivery note No. | 118": a cell that holds one plain number, next to the name of a document
+      const plain = v.type === 'number' && v.form === 'figures' && !v.grouped && Number.isInteger(v.value) && v.value > 0 && !v.noun && !v.like;
+      const plainRef = !plain ? null : g.text.trim() === g.text.slice(v.s, v.e).trim() ? refLabel()
+        // "Delivery note: 118" in a line of text
+        : /(?:[:#]|(?:no|nos|number|رقم)\.?)\s*$/i.test(normal(g.text.slice(Math.max(0, v.s - 14), v.s)).n) && /^\s*(?:$|[.,;)\n،؛]|dated\b|of\b|بتاريخ)/i.test(normal(g.text.slice(v.e, v.e + 12)).n) ? REF_BEFORE.find(([, re]) => re.test(normal(g.text.slice(Math.max(a, v.s - 70), v.s)).n))?.[0] ?? null : null;
+      if (v.type === 'code' || v.type === 'year' || plainRef) {
         if (v.type === 'year') return;
         const near = g.text.slice(Math.max(a, v.s - 70), v.s);
         const nb = normal(near).n;
-        let t = null;
-        for (const [k, re] of REF_BEFORE) if (re.test(nb)) { t = k; break; }
-        if (!t && label) { const l = fold(label.split(/\s*\/\s*/)[0]); for (const [k, re] of REF_LABEL) if (re.test(l)) { t = k; break; } }
+        if (ANNEX_OF.test(nb) && /^\D*\d{1,2}\D*$/.test(v.code ?? '')) return;
+        let t = plainRef;
+        if (!t) for (const [k, re] of REF_BEFORE) if (re.test(nb)) { t = k; break; }
+        if (!t) t = refLabel();
         const generic = !t && (/(?:^|[\s(])(?:ref(?:erence)?|no|number|رقم|المرجع)\s*[.:#]*\s*$/i.test(nb) || (label && /^(?:ref(?:erence)?|no|number|document no|رقم|المرجع)\b/i.test(low(label))));
         if (t || generic) refs.push({ type: t, code: v.code ?? g.text.slice(v.s, v.e), at: g.id, s: v.s, e: v.e, order: refs.length, strong: !!t });
         return;
@@ -291,8 +322,13 @@ export function takeFacts(doc) {
           f.pctAt = pv ? [pv.s, pv.e] : null;
           f.strong = true;
         } else {
-          const n = nearest(MONEY, before, after.replace(VAT_WORDS, ' '));
-          if (n) {
+          // "AED 10,000 on signature and AED 10,000 on delivery": the second amount has its own words after it.
+          const tail = prev && prev.e > a && prev.type === 'money' ? from.slice(Math.max(0, ...[...from.matchAll(/\band\b|[,;،]|(?:^|\s)و(?=\s|$|\S)/g)].map((m) => m.index))) : null;
+          const next2 = tail !== null && !nearest(MONEY, tail, '') ? nearest(MONEY.filter(([k]) => ['prepayment', 'stage', 'retention'].includes(k)), '', to, 45) : null;
+          const n = next2 ?? nearest(MONEY, before, after.replace(VAT_WORDS, ' '));
+          // "Sum: AED 32,570.00", "Estimated amount | 9,400": the amount of the whole offer or request
+          const whole = /^[\s\d.)(-]*(?:the\s+)?(?:(?:total|full|offer(?:ed)?|quoted|estimated|requested|approved|expected|proposed|purchase|agreed|our)\s+)*(?:sum|amount|price|cost|value|offer|budget)(?:\s+(?:requested|estimated|approved|of (?:the |this )?(?:offer|purchase|request|goods)))?(?:\s+(?:is|of|for)\b[^\d.:]{0,60})?\s*[:=-]?\s*$|^[\s\d.)(-]*(?:ال)?(?:مبلغ|قيمه|سعر|تكلفه|ثمن)(?:\s+(?:ال)?(?:مطلوب\S?|تقديري\S?|مقدر\S?|اجمالي\S?|عرض|طلب|شراء))*\s*[:=-]?\s*$/.test(before);
+          if (whole && !PER.test(after) && !['vat', 'prepayment', 'retention', 'penalty', 'guarantee', 'discount', 'stage'].includes(n && !n.after ? n.role : null)) { f.role = n && !n.after && ['contract_total', 'subtotal', 'grand', 'new_total'].includes(n.role) ? n.role : 'total'; f.word = 'amount'; f.strong = true; } else if (n) {
             f.role = n.role;
             f.word = n.word.trim();
             f.strong = !n.after || n.dist < 30;
@@ -300,6 +336,9 @@ export function takeFacts(doc) {
             if (['total', 'contract_total', 'subtotal', 'grand'].includes(n.role) && PER.test(after) && !YEARLY.test(after)) f.role = 'unit_price';
             if (n.role === 'total' && /\bprice\b|السعر/.test(n.word) && PER.test(after)) f.role = YEARLY.test(after) ? 'total' : 'unit_price';
           } else if (PER.test(after)) { f.role = 'unit_price'; f.strong = true; }
+          // A price for each month is not the price of the contract.
+          const month = /^\s*\)?\s*(?:per month\b|(?:a|each|every) month\b|\/\s*month|monthly|شهريا|(?:لكل|عن كل|كل|في) (?:ال)?شهر)/.test(after) || /\bmonthly\b[^.\d]{0,40}$|\b(?:per|each|every) month\b[^.\d]{0,40}$|شهري\S*[^.\d]{0,40}$/.test(before) || /monthly|per month|شهري/.test(low(label));
+          if (month && ['total', 'contract_total', 'unit_price', null].includes(f.role)) { f.role = 'unit_price'; f.per = 'month'; f.strong = true; }
         }
         // "from AED 127,000.00 to AED 146,050.00"
         if (/\bfrom\s*$|(?:^|\s)من\s*$|بدلا من\s*$|instead of\s*$/.test(before) && next && /^[^.]{0,80}?\b(?:to|becomes?)\b|^[^.]{0,80}?(?:الي|ليصبح|لتصبح)/.test(after)) { f.role = 'old_total'; f.strong = true; }
@@ -314,8 +353,7 @@ export function takeFacts(doc) {
         const n = percentRole(g.text, a, b, v, values);
         f.role = /^\s*\)?\s*(?:vat|value added|tax|ضريبه)/.test(after) ? 'vat' : n?.role ?? null;
         const capText = low(g.text.slice(a, v.s));
-        f.limit = /(?:not exceed\w*|may not be (?:more|higher|greater) than|not (?:be )?(?:more|higher|greater) than|no more than|at most|up to|maximum(?: of)?|limited to|below|under|limit(?: is| of)?|لا يتجاوز|لا تتجاوز|لا يزيد علي|لا يزيد عن|لا تزيد عن|لا تزيد علي|بحد اقصي|الحد الاقصي)[^.%]{0,40}$/.test(capText) ? 'max'
-          : /(?:at least|not less than|no less than|minimum(?: of)?|لا يقل عن|لا تقل عن|بحد ادني|الحد الادني)[^.%]{0,40}$/.test(capText) ? 'min' : null;
+        f.limit = limitOf(capText, after);
         if (!f.limit && /^\s*(?:or less|maximum|at most|كحد اقصي)/.test(after)) f.limit = 'max';
         if (!f.limit && /^\s*(?:or more|at least|minimum|كحد ادني)/.test(after)) f.limit = 'min';
         add(f);
@@ -327,7 +365,7 @@ export function takeFacts(doc) {
         const cited = values.slice(0, i).reverse().find((x) => x.type === 'code');
         const l = low(label);
         if (cited && cited.s >= a && /^[\s,)(]*(?:dated|of|date|signed(?: on)?|المورخ\S?|بتاريخ|تاريخ|في)\s*(?:the\s+)?$/.test(low(g.text.slice(cited.e, v.s)))) { f.role = 'ref_date'; f.refCode = cited.code; f.strong = true; } else if (label) {
-          f.role = /due|استحقاق/.test(l) ? 'due' : /deliver|تسليم|توريد/.test(l) ? 'delivery' : /start|commence|begin|effective|from|بدء|بدايه/.test(l) ? 'start' : /end|expir|until|finish|انتهاء|نهايه/.test(l) ? 'end' : /valid|صلاحي/.test(l) ? 'valid' : /date|dated|issued|تاريخ/.test(l) ? 'issue' : null;
+          f.role = /due|استحقاق/.test(l) ? 'due' : /deliver|(?:need|requir|want)ed\b|تسليم|توريد|مطلوب/.test(l) ? 'delivery' : /start|commence|begin|effective|from|بدء|بدايه/.test(l) ? 'start' : /end|expir|until|finish|انتهاء|نهايه/.test(l) ? 'end' : /valid|صلاحي/.test(l) ? 'valid' : /date|dated|issued|تاريخ/.test(l) ? 'issue' : null;
           f.strong = !!f.role;
         }
         if (!f.role) {
@@ -349,8 +387,12 @@ export function takeFacts(doc) {
         const all = `${low(label)} ${low(g.text.slice(a, b))}`;
         const near = low(g.text.slice(a, v.s));
         // "Due date: 18 March 2027 (30 days)", "Payment terms: 30 days"
+        // "Payment: 90 days after the delivery.", "net 90", "The Buyer pays within 90 days". Not an advance, a refund or a delay.
+        const payLine = `${low(label)} ${near}`;
+        const pays = (/\b(?:pay(?:ment|s|able|ing)?|paid|settles?|settled|credit|net)\b|(?:^|\s)(?:ال)?(?:دفع|سداد)|(?:ي|ت)(?:دفع|سدد)/.test(payLine) || /^\s*\)?\s*(?:net|credit)\b/.test(low(g.text.slice(v.e, b))))
+          && !/advance|pre-?pay|prepaid|deposit|retention|retain|guarantee|refund|return|reimburs|penalt|\blate\b|delay|overdue|fail|\bnot pay|does not|terminat|suspend|interest|warrant|instal?ment|\bstage\b|\bfirst\b|\bsecond\b|deliver\w*\s+(?:is\s+)?(?:within|in)|\d\s?%|مقدم|محتجز|ضمان|غرام|تاخ|فسخ|رد |اعاد/.test(payLine);
         const dueBefore = type.type === 'invoice' && values.slice(0, i).some((x) => x.type === 'date' && x.s >= a && /^\s*[(,;-]\s*(?:net\s*)?$/.test(low(g.text.slice(x.e, v.s)))) && /\bdue\b|pay|استحقاق|الدفع|السداد/.test(near);
-        f.role = dueBefore || /(?:payment|credit|settlement) (?:terms?|period|days)\b|^\s*terms\s*:|شروط (?:ال)?(?:دفع|سداد)|مده (?:ال)?(?:دفع|سداد)/.test(all) && !/deliver|warrant|penalt/.test(near) || /(?:invoice|فاتوره)/.test(all) && /pay|due|دفع|تسدد|سداد|يستحق|credit|net\b/.test(all) ? 'payment_days'
+        f.role = dueBefore || pays || /(?:payment|credit|settlement) (?:terms?|period|days)\b|^\s*terms\s*:|شروط (?:ال)?(?:دفع|سداد)|مده (?:ال)?(?:دفع|سداد)/.test(all) && !/deliver|warrant|penalt/.test(near) || /(?:invoice|فاتوره)/.test(all) && /pay|due|دفع|تسدد|سداد|يستحق|credit|net\b/.test(all) ? 'payment_days'
           : /warrant|guarantee|ضمان/.test(all) ? 'warranty' : /penalt|delay|late|غرام|تاخ/.test(near) ? 'penalty' : /deliver|تسليم|توريد/.test(near) ? 'delivery_days'
             : /valid|صالح|سار/.test(all) ? 'validity' : /notice|اشعار/.test(all) ? 'notice' : /(?:term|period|duration|valid for|for a|for)\b|مده/.test(near) ? 'term' : null;
         f.from = /(?:from|after|of|following)\s+(?:the\s+)?(?:date\s+(?:of|on)\s+)?(?:the\s+|an?\s+|this\s+|each\s+)*(?:tax\s+)?invoice|invoice date|من (?:تاريخ )?(?:ال)?(?:فاتوره|اصدار)/.test(low(g.text.slice(v.e, b))) ? 'invoice'
@@ -363,6 +405,9 @@ export function takeFacts(doc) {
           f.type = 'count'; f.role = 'headcount'; f.noun = v.nounText;
           f.limit = PEOPLE_LIMIT.test(low(g.text.slice(a, v.s))) || /^\s*(?:or more|or fewer|maximum|minimum|per\b|each\b|in each|لكل)/.test(after) || /\bquorum|capacity|maximum|يتسع/.test(low(g.text.slice(a, v.s)).slice(-40));
           f.strong = !f.limit && f.value > 1;
+        } else if (v.like && !label) {
+          // "nine surveyors": a noun that is built like a profession. It counts only when the folder has a list of names.
+          f.type = 'count'; f.role = 'maybe_people'; f.noun = v.like; f.limit = PEOPLE_LIMIT.test(low(g.text.slice(a, v.s)));
         } else if (v.noun === 'unit') { f.type = 'count'; f.role = 'quantity'; f.noun = v.nounText; f.limit = PEOPLE_LIMIT.test(low(g.text.slice(a, v.s))); f.strong = !f.limit; } else f.role = null;
         const lab = fold(label);
         if (label && /number of (?:the )?(?:students?|participants?|employees?|people|persons|trainees?|attendees?|staff)|^(?:students?|participants?|headcount|total (?:students?|participants?|number))$|عدد (?:ال)?(?:طلاب|طلبه|مشاركين|موظفين|اشخاص|متدربين)/.test(lab)) { f.type = 'count'; f.role = 'headcount'; f.strong = true; }
@@ -388,11 +433,49 @@ export function takeFacts(doc) {
   if (sellers.length === 2 && !parties.some((x) => x.role === 'buyer')) for (const x of parties) if (x.name === sellers[0]) x.role = 'buyer';
 
   // Names that stand in the document without a label: a letterhead is matched later against the parties of the contract.
-  const out = { ...doc, type: type.type, typeSure: type.sure, typeReason: type.reason, typeAt: type.at, currency, vatBasis, facts, sections, pairs, parties, refs, people, approvers, blanks: blanksIn(D), bilingual: Object.values(tableOf).some((t) => t.bilingual) || twoLanguages(doc) };
+  if (type.type === 'delivery_note' && !sections.some((s) => s.kind === 'items')) { const s = goodsInText(doc); if (s) sections.push(s); }
+  const out = { ...doc, type: type.type, typeSure: type.sure, typeReason: type.reason, typeAt: type.at, currency, vatBasis, facts, sections, pairs, parties, refs, people, approvers, unread, blanks: blanksIn(D), bilingual: Object.values(tableOf).some((t) => t.bilingual) || twoLanguages(doc) };
   out.list = peopleList(out);
   out.number = ownNumber(out);
   out.issued = facts.find((f) => f.type === 'date' && f.role === 'issue' && !f.partial && !f.hijri && f.part !== 'footer') ?? facts.find((f) => f.type === 'date' && f.role === 'signed') ?? null;
   return out;
+}
+
+// The words around a percent or a period in a rule: "not more than", "at least", "above 20% are not allowed".
+export function limitOf(before, after) {
+  if (/(?:not (?:to )?exceed\w*|may not be (?:more|higher|greater|longer) than|not (?:be )?(?:more|higher|greater|longer|above|over) (?:than)?|no (?:more|longer|higher) than|at most|up to|\bmax(?:imum)?\b\.?(?: of)?|limited to|limit(?: is| of)?|لا يتجاوز|لا تتجاوز|الا (?:ي|ت)(?:تجاوز|زيد)|لا يجوز ان (?:ي|ت)(?:تجاوز|زيد)|لا يزيد علي|لا يزيد عن|لا تزيد عن|لا تزيد علي|بحد اقصي|الحد الاقصي|حد اقصي)[^.%]{0,40}$/.test(before)) return 'max';
+  if (/(?:at least|not (?:be )?(?:less|shorter|lower|below|under) (?:than)?|no (?:less|shorter|lower) than|\bmin(?:imum)?\b\.?(?: of)?|لا يقل عن|لا تقل عن|الا (?:ي|ت)قل عن|بحد ادني|الحد الادني|حد ادني)[^.%]{0,40}$/.test(before)) return 'min';
+  const no = /^[^.;]{0,60}?(?:(?:is|are) (?:not|never) (?:allowed|permitted|accepted|possible)|(?:is|are) (?:prohibited|forbidden|refused)|(?:must|may|shall|can) not|not allowed|غير (?:مسموح|جايز|مقبول)|(?:ممنوع|محظور))|^[^.;]{0,40}?(?:needs?|requires?|must be approved|يحتاج|تحتاج|يتطلب|تتطلب)/;
+  if (/(?:above|over|more than|exceeding|higher than|greater than|longer than|تزيد (?:عن|علي)|يزيد (?:عن|علي)|تتجاوز|يتجاوز|اكثر من|فوق)\s*$/.test(before) && (no.test(after) || /(?:^|\s)(?:no|not allowed|forbidden|prohibited|يمنع|يحظر|لا يجوز|لا يسمح|لا تقبل|لا يقبل)\s/.test(before))) return 'max';
+  if (/(?:below|under|less than|shorter than|lower than|تقل عن|يقل عن|اقل من)\s*$/.test(before) && (no.test(after) || /(?:^|\s)(?:no|يمنع|يحظر|لا يجوز|لا يسمح|لا تقبل|لا يقبل)\s/.test(before))) return 'min';
+  if (/(?:\bbelow|\bunder)[^.%]{0,40}$/.test(before)) return 'max';
+  if (/^\s*(?:or less|maximum|max\b|at most|كحد اقصي)/.test(after)) return 'max';
+  if (/^\s*(?:or more|at least|minimum|min\b|كحد ادني)/.test(after)) return 'min';
+  return null;
+}
+
+// Goods in the lines of a text file: "21 x Monitor 24 inch", "Monitor 24 inch: 21 pcs", "- Monitor - 21".
+const COUNT_FIRST = /^\s*(?:[-*•]\s*|\d{1,2}[.)]\s+)?(\d{1,5})\s*(?:(?:x|×|\*)\s*|(?:pcs|pieces?|units?|nos?|sets?|boxes|قطعه|قطع|وحده|وحدات)\b\.?\s*(?:of\s+|من\s+)?|\s)(\p{L}[^:;]{2,80}?)\s*\.?$/iu;
+const COUNT_LAST = /^\s*(?:[-*•]\s*|\d{1,2}[.)]\s+)?(\p{L}.{2,80}?)\s*(?:[:|\t,–—x×]|\s-)\s*(\d{1,5})\s*(?:pcs|pieces?|units?|nos?|ea|sets?|boxes|قطعه|قطع|وحده|وحدات)?\.?\s*(?:delivered|received)?\.?$/iu;
+const NOT_GOODS = /\b(?:date|no|number|note|contract|order|invoice|tel|phone|page|total|vehicle|box|ref|time|address|p\.?o)\b|تاريخ|رقم|هاتف|العقد|المجموع/i;
+function goodsInText(doc) {
+  const lines = [];
+  for (const g of doc.passages) {
+    if (g.table || g.part !== 'body' || g.text.includes('\n')) continue;
+    const N = normal(g.text);
+    if (findValues(g.text).some((v) => ['date', 'money', 'percent', 'phone', 'time'].includes(v.type))) continue;
+    const a = COUNT_FIRST.exec(N.n);
+    const b = a ? null : COUNT_LAST.exec(N.n);
+    if (!a && !b) continue;
+    const [qty, desc] = a ? [a[1], a[2]] : [b[2], b[1]];
+    if (NOT_GOODS.test(low(desc)) || desc.split(/\s+/).length > 10) continue;
+    const i = N.n.indexOf(desc);
+    const [s, e] = N.span(i, i + desc.length);
+    lines.push({ r: lines.length, cancelled: false, desc: g.text.slice(s, e), code: '', descAt: g.id, lead: g.text, qtyDelivered: { value: Number(qty), at: g.id }, name: '', nameAt: null, pid: '', pidAt: null, cells: 1 });
+  }
+  if (!lines.length) return null;
+  const none = Object.fromEntries(['no', 'code', 'desc', 'qty', 'qtyOld', 'qtyNew', 'qtyDelta', 'qtyOrdered', 'qtyDelivered', 'price', 'amount', 'vat', 'incl', 'discount', 'share', 'name', 'pid', 'status', 'approver', 'date'].map((k) => [k, -1]));
+  return { table: null, kind: 'items', head: -1, cols: {}, at: none, lines, sums: [] };
 }
 
 // Which columns hold English and Arabic text of the same clauses. null when the table is not such a table.
@@ -400,6 +483,7 @@ export function bilingualColumns(doc, t) {
   const score = {};
   let rows = 0;
   let chars = 0;
+  let longest = 0;
   for (const row of t.rows) {
     const cells = row.map((id, c) => [c, id ? passageOf(doc, id) : null]).filter(([, g]) => g && g.text.trim());
     const en = cells.filter(([, g]) => g.lang === 'en');
@@ -409,6 +493,7 @@ export function bilingualColumns(doc, t) {
     const E = en.sort((a, b) => b[1].text.length - a[1].text.length)[0];
     const A = ar.sort((a, b) => b[1].text.length - a[1].text.length)[0];
     chars += E[1].text.length;
+    longest = Math.max(longest, E[1].text.length);
     const k = `${E[0]}|${A[0]}`;
     score[k] = (score[k] || 0) + 1;
   }
@@ -416,7 +501,9 @@ export function bilingualColumns(doc, t) {
   if (!best || best[1] < Math.max(1, rows * 0.6) || best[1] < t.rows.length * 0.4) return null;
   const an = analyseKinds(doc, t);
   if (an.has('qty') || an.has('unitPrice') || an.has('amount') || an.has('name')) return null;
-  if (chars / rows < 25) return null;
+  // Short cells are labels ("Buyer | المشتري"), unless the heading says that the columns are two languages.
+  const head = low(t.rows[0].map((id) => (id ? passageOf(doc, id).text : '')).join(' | '));
+  if (chars / rows < 25 && !(longest >= 25 && /english|الانجليزي|الانكليزي/.test(head) && /arabic|العربيه/.test(head))) return null;
   const [en, ar] = best[0].split('|').map(Number);
   return { en, ar };
 }
@@ -434,7 +521,7 @@ function peopleList(doc) {
   const lists = [];
   for (const s of doc.sections) {
     if (s.kind !== 'people') continue;
-    const rows = s.lines.filter((l) => l.name && !/^\d+$/.test(l.name)).map((l) => ({ name: l.name, id: l.pid, at: l.nameAt, idAt: l.pidAt, r: l.r, cancelled: l.cancelled, amount: l.amount }));
+    const rows = s.lines.filter((l) => l.name && !/^\d+$/.test(l.name)).map((l) => ({ name: l.name, id: l.pid, at: l.nameAt, idAt: l.pidAt, r: l.r, cancelled: l.cancelled, amount: l.amount, ...(ESCORT.test(low(`${l.group ?? ''} / ${l.about ?? ''}`)) ? { escort: true } : {}) }));
     if (rows.length) lists.push({ table: s.table, rows, sums: s.sums });
   }
   // Names in numbered paragraphs
@@ -453,10 +540,46 @@ function peopleList(doc) {
     }
   }
   flush();
+  if (!lists.length) { const rows = namesInText(doc); if (rows.length >= 3) lists.push({ table: null, rows, sums: [], text: true }); }
   return lists;
 }
+// People who go with the group and are not a part of its number
+const ESCORT = /supervis|accompan|chaperon|escort|group leader|head of (?:the )?group|مشرف|مرافق|رييس المجموعه/;
 
-const OWN = { contract: ['contract'], amendment: ['amendment'], invoice: ['invoice'], quote: ['quote'], purchase_order: ['purchase_order', 'order'], order: ['order'], delivery_note: ['delivery_note'], policy: ['policy'] };
+// "Sales: Maryam Saif Alnoor, Omar Khalid Zayed. Finance: Huda Salem Karim."
+const PEOPLE_WORD = /participant|employee|student|\bstaff\b|\bnames?\b|attend|\bteam\b|delegat|\bpersons?\b|\bpeople\b|trainee|members?\b|candidate|travel|مشارك|موظف|اسماء|طلاب|طلبه|متدرب|فريق|حضور|يحضر|يسافر/;
+const ROLE_LABEL = /sign|approved|prepared|contact|represent|attention|attn|buyer|supplier|client|seller|vendor|contractor|dean|director|manager|توقيع|يمثل|المشتري|المورد|المدير/;
+const WAW_NAMES = /^(?:وليد|وايل|وسام|وفاء|وداد|وجدان|وسيم|وهيب|وحيد|ورده|وجيه|وضحي)$/;
+function namesInText(doc) {
+  const rows = [];
+  const body = doc.passages.filter((g) => g.part === 'body' && !g.table);
+  body.forEach((g, i) => {
+    if (!PEOPLE_WORD.test(low([body[i - 2]?.text, body[i - 1]?.text, g.text].filter(Boolean).join('\n').slice(-1500)))) return;
+    for (const m of g.text.matchAll(/[^\n;؛]+?(?:[.](?=\s|$)|[;؛\n]|$)/g)) {
+      const seg = m[0].replace(/[.;؛\n]+$/, '');
+      const colon = seg.lastIndexOf(':');
+      const label = colon >= 0 ? seg.slice(0, colon) : '';
+      if (colon < 0 || (label.length < 60 && ROLE_LABEL.test(low(label)))) continue;
+      let pos = m.index + colon + 1;
+      const parts = [];
+      for (const piece of seg.slice(colon + 1).split(/([,،]\s*(?:and\s+)?|\s+and\s+|\s+(?=و\p{L}{2}))/u)) {
+        const t = piece.replace(/\([^)]*\)/g, (x) => ' '.repeat(x.length));
+        const name = t.trim();
+        if (name && !/^(?:[,،]|and$)/.test(name)) {
+          const lead2 = /^و(?=\p{L}{2})/u.test(name) && !WAW_NAMES.test(name.split(/\s+/)[0]) && parts.length ? 1 : 0;
+          const s = pos + t.indexOf(name) + lead2;
+          parts.push({ name: name.slice(lead2), s, e: s + name.length - lead2 });
+        }
+        pos += piece.length;
+      }
+      if (!parts.length || !parts.every((p) => looksLikeName(p.name)) || (parts.length < 2 && label.length > 30)) continue;
+      for (const p of parts) rows.push({ name: p.name, id: '', at: g.id, s: p.s, e: p.e, cancelled: false });
+    }
+  });
+  return rows;
+}
+
+const OWN = { contract: ['contract'], purchase_request: ['purchase_request'], amendment: ['amendment'], invoice: ['invoice'], quote: ['quote'], purchase_order: ['purchase_order', 'order'], order: ['order'], delivery_note: ['delivery_note'], policy: ['policy'] };
 function ownNumber(doc) {
   const want = OWN[doc.type];
   if (!want) return null;
@@ -495,7 +618,7 @@ export function totalsOf(doc) {
     });
   }
   // A table with one row needs no total: the row is the total.
-  if (!out.length && ['quote', 'price_schedule', 'invoice', 'purchase_order'].includes(doc.type)) {
+  if (!out.length && ['quote', 'price_schedule', 'invoice', 'purchase_order', 'purchase_request'].includes(doc.type)) {
     const goods = doc.sections.filter((s) => s.kind === 'items' && s.lines.some((l) => l.amount));
     const live = goods.length === 1 ? goods[0].lines.filter((l) => l.amount && !l.cancelled) : [];
     if (live.length === 1) { const { amount: m } = live[0]; const g = passageOf(doc, m.at); out.push({ value: m.value, alts: m.alts, currency: m.currency ?? doc.currency, vat: goods[0].cols[goods[0].at.amount]?.vat ?? null, kind: 'total', exact: false, table: goods[0].table, at: m.at, s: 0, e: g.text.length, lang: g.lang, form: 'figures', strong: false, last: true }); }
@@ -512,4 +635,4 @@ export function vatRate(doc) {
   return null;
 }
 
-export { compareDates };
+export { compareDates, round2 };

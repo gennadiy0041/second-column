@@ -1,6 +1,7 @@
 // Short plain sentences for the log and the sheet.
 
 export function sayNumber(x, dec = null) {
+  if (typeof x !== 'number' || !Number.isFinite(x)) return '(not a number)';
   const d = dec ?? (Number.isInteger(x) ? 0 : 2);
   return x.toLocaleString('en-US', { minimumFractionDigits: d, maximumFractionDigits: Math.max(d, 2) });
 }

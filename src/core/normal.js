@@ -8,11 +8,21 @@ const MAP = {
 };
 const SKIP = /[\u064B-\u065F\u0670\u0610-\u061A\u06D6-\u06ED\u0640\u200B-\u200F\u202A-\u202E\u2060-\u2069\uFEFF\u00AD]/;
 
+// Many checks ask for the same long paragraph, so the last ones are kept. The result is never changed.
+const kept = new Map();
 export function normal(text) {
+  if (text.length < 40) return make(text);
+  let x = kept.get(text);
+  if (!x) { if (kept.size >= 400) kept.clear(); x = make(text); kept.set(text, x); }
+  return x;
+}
+function make(text) {
   let n = '';
   const at = [];
+  let blank = 0; // a long run of spaces is kept as 8: it means nothing more, and patterns get slow on it
   for (let i = 0; i < text.length; i++) {
     let c = text[i];
+    if (c === ' ' || c === '\u00A0' || c === '\t' || c === '\n' || c === '\r') { if (++blank > 8) continue; } else blank = 0;
     const code = c.charCodeAt(0);
     if (code > 127) {
       if (SKIP.test(c)) continue;
@@ -39,7 +49,7 @@ export function normal(text) {
 }
 
 export const norm = (text) => normal(text).n;
-export const low = (text) => normal(text).n.toLowerCase();
+export const low = (text) => { const x = normal(text); return (x.lower ??= x.n.toLowerCase()); };
 
 // Folded form for comparing labels and descriptions.
 export const fold = (text) => low(text).replace(/[^\p{L}\p{N}]+/gu, ' ').trim();

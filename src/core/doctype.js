@@ -4,7 +4,7 @@ import { low, fold } from './normal.js';
 
 export const TYPES = {
   contract: 'contract', amendment: 'amendment', price_schedule: 'price schedule', quote: 'quotation', invoice: 'invoice', delivery_note: 'delivery note',
-  purchase_order: 'purchase order', order: 'order', people_list: 'list of people', payment_table: 'payment table', policy: 'policy', letter: 'letter', annex: 'annex', unknown: 'unknown document',
+  purchase_order: 'purchase order', purchase_request: 'purchase request', order: 'order', people_list: 'list of people', payment_table: 'payment table', policy: 'policy', letter: 'letter', annex: 'annex', unknown: 'unknown document',
 };
 
 // Narrow types stand before wide ones: an amendment to a contract is an amendment.
@@ -14,8 +14,9 @@ const TITLE = [
   ['invoice', /\b(?:tax |commercial |proforma |pro forma |sales |advance |final )*invoice\b|\bbill\b(?! to| of quantit)|فاتوره/],
   ['price_schedule', /\b(?:price|pricing|rate|cost|payment) (?:schedule|list|table|annex|breakdown)\b|\bschedule of (?:prices|rates)\b|\bbill of quantities\b|\bboq\b|\bcost breakdown\b|جدول (?:ال)?(?:اسعار|كميات)|قايمه (?:ال)?اسعار|ملحق (?:ال)?اسعار/],
   ['quote', /\b(?:quotation|quote|price offer|commercial offer|proposal|offer (?:no|ref|number)|estimate|bid)\b|^offer\b|عرض (?:ال)?(?:سعر|اسعار|مالي|فني)|(?:ال)?عرض السعر/],
-  ['purchase_order', /\bpurchase order\b|\blocal purchase order\b|\bl\.?p\.?o\b|\bp\.?o\.? (?:no|number|#)|امر (?:ال)?شراء|طلب (?:ال)?شراء/],
-  ['policy', /\b(?:policy|policies|regulations?|rules|guidelines|manual|procedures?|delegation of authority|authority matrix|approval matrix)\b|سياسه|لايحه|(?:ال)?ضوابط|قواعد|دليل (?:ال)?(?:مشتريات|اجراءات)|مصفوفه (?:ال)?صلاحيات/],
+  ['purchase_order', /\bpurchase order\b|\blocal purchase order\b|\bl\.?p\.?o\b|\bp\.?o\.? (?:no|number|#)|امر (?:ال)?شراء/],
+  ['purchase_request', /\b(?:purchase|procurement|material|internal|supply) (?:request|requisition)\b|\brequest (?:for|to) purchase\b|\b(?:purchase |spending |expense )?approval (?:form|request)\b|^(?:request|requisition)(?: form)?(?: (?:no|number)\b.*)?$|طلب (?:ال)?شراء|نموذج (?:ال)?(?:اعتماد|موافقه)/],
+  ['policy', /\b(?:policy|policies|regulations?|rules|guidelines|manual|procedures?|delegation of authority|authority matrix|approval matrix|(?:approval|signing|signature|authority|purchas\w+|spending|financial) limits?|limits of (?:authority|approval))\b|حدود (?:ال)?(?:صلاحيات|اعتماد|موافقه|شراء|صرف)|(?:ال)?صلاحيات (?:ال)?(?:ماليه|شراء)|سياسه|لايحه|(?:ال)?ضوابط|قواعد|دليل (?:ال)?(?:مشتريات|اجراءات)|مصفوفه (?:ال)?صلاحيات/],
   ['payment_table', /\b(?:scholarship|stipend|payroll|salary|allowance|grant|payment)s? (?:table|list|schedule|sheet|register)\b|جدول (?:ال)?(?:منح|مكافات|رواتب|مخصصات|بدلات)|كشف (?:ال)?(?:رواتب|مكافات|منح)/],
   ['people_list', /\b(?:list|register|roster) of (?:the )?(?:students?|participants?|employees?|names|trainees?|attendees?|staff|delegates?|candidates?|persons)\b|\b(?:students?|participants?|employees?|staff|names?|trainees?|attend(?:ees?|ance)|delegates?|candidates?|passengers?) (?:list|register|roster)\b|(?:قايمه|كشف|جدول|بيان) (?:ب?(?:ال)?)?(?:اسماء|طلاب|طلبه|طالبات|مشاركين|موظفين|متدربين)|قايمه باسماء/],
   ['order', /^(?:university |rector'?s |dean'?s |internal |administrative )*(?:order|decision|decree|directive|resolution)\b|\b(?:order|decision) (?:no|number|#)|^(?:قرار|امر)(?: اداري| جامعي)?(?:$|\s)|قرار رقم|امر رقم|امر اداري/],
@@ -42,7 +43,9 @@ export function documentType(doc) {
       // Sentences are not titles.
       if (/[.;]\s+\S/.test(t.replace(/\b(?:no|nos|ref|dr|mr|ms|st|co|ltd|annex)\./g, '')) || (t.length > 90 && !g.bold && !g.heading)) continue;
       const loud = g.bold || g.heading || line === line.toUpperCase();
-      const cited = (CITES.test(t) || UNDER.test(t) || (CITES_PLAIN.test(t) && !loud)) && !(g.bold && i === 0);
+      // "DELIVERY NOTE No. DN-118" as the first line of a text file is its title.
+      const shout = (i === 0 && !g.table) || /^[^\p{Ll}]*\p{Lu}{4}[^\p{Ll}]*(?:\s(?:No|Nr|Ref)\b|$)/u.test(line.trim());
+      const cited = (CITES.test(t) || UNDER.test(t) || (CITES_PLAIN.test(t) && !loud && !shout)) && !(g.bold && i === 0);
       for (const [type, re] of TITLE) {
         const m = re.exec(t);
         if (!m) continue;
@@ -70,11 +73,13 @@ export function documentType(doc) {
 
   // Structure
   const S = doc.sections || [];
+  const limits = S.find((s) => s.kind === 'rules');
   const people = S.find((s) => s.kind === 'people');
   const goods = S.find((s) => s.kind === 'items');
   const text = low(doc.passages.slice(0, 400).map((g) => g.text).join('\n'));
   const count = (re) => (text.match(re) || []).length;
   const structure = [];
+  if (limits && !S.some((s) => s.kind === 'items')) structure.push(['policy', 3, 'its table says who may approve an amount']);
   if (goods?.at.qtyDelivered >= 0) structure.push(['delivery_note', 3, 'its table has a column for delivered quantities']);
   if (people && people.at.amount >= 0) structure.push(['payment_table', 3, 'its table has names and amounts']);
   else if (people) structure.push(['people_list', 3, 'its table is a list of names']);

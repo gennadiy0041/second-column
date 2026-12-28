@@ -27,11 +27,17 @@ export function wordsEn(n, { and = true, hyphen = true } = {}) {
 const EN = new Map();
 UNITS.forEach((w, i) => EN.set(w, i === 0 ? ['zero', 0] : i < 10 ? ['unit', i] : ['teen', i]));
 TENS.forEach((w, i) => { if (w) EN.set(w, ['tens', i * 10]); });
-for (const [w, x] of [['fourty', ['tens', 40]], ['ninty', ['tens', 90]], ['fourteen', ['teen', 14]], ['hundred', ['hundred', 100]], ['thousand', ['scale', 1e3]], ['lakh', ['scale', 1e5]], ['lac', ['scale', 1e5]], ['lakhs', ['scale', 1e5]], ['million', ['scale', 1e6]], ['crore', ['scale', 1e7]], ['crores', ['scale', 1e7]], ['billion', ['scale', 1e9]]]) EN.set(w, x);
+for (const [w, x] of [['fourty', ['tens', 40]], ['ninty', ['tens', 90]], ['fourteen', ['teen', 14]], ['hundred', ['hundred', 100]], ['thousand', ['scale', 1e3]], ['lakh', ['scale', 1e5]], ['lac', ['scale', 1e5]], ['lakhs', ['scale', 1e5]], ['million', ['scale', 1e6]], ['crore', ['scale', 1e7]], ['crores', ['scale', 1e7]], ['billion', ['scale', 1e9]], ['hundreds', ['hundred', 100]], ['thousands', ['scale', 1e3]], ['millions', ['scale', 1e6]]]) EN.set(w, x);
 const ORDINAL = /^(?:first|second|third|fourth|fifth|sixth|seventh|eighth|ninth|tenth|eleventh|twelfth|thirteenth|fourteenth|fifteenth|sixteenth|seventeenth|eighteenth|nineteenth|(?:twen|thir|for|fif|six|seven|eigh|nine)tieth|hundredth|thousandth)s?$/;
 
 // Reads the longest number that starts at token i. Returns { value, next } or null.
 function readEn(T, i, src) {
+  // "half a million", "a quarter of a million"
+  const part = T[i].w === 'half' ? 0.5 : T[i].w === 'quarter' ? 0.25 : 0;
+  if (part) {
+    const m = /^ (?:of )?(?:an? )?(thousand|million|billion)$/.exec(T.slice(i + 1, i + 4).reduce((a, t, k) => (/ (?:thousand|million|billion)$/.test(a) || !/^\s+$/.test(src.slice(T[i + k].e, t.s)) ? a : `${a} ${t.w}`), ''));
+    return m ? { value: part * EN.get(m[1])[1], next: i + 1 + m[0].trim().split(' ').length } : null;
+  }
   let total = 0;
   let cur = 0;
   let last = Infinity;
@@ -188,6 +194,12 @@ function lookAr(w, start) {
 }
 
 function readAr(T, i, src, orig) {
+  // نصف مليون, ربع مليون
+  const part = { 'نصف': 0.5, 'ربع': 0.25, 'ونصف': 0.5, 'وربع': 0.25 }[T[i].w];
+  if (part) {
+    const k = T[i + 1] && /^\s+$/.test(src.slice(T[i].e, T[i + 1].s)) ? AR.get(T[i + 1].w.replace(/^ال/, '')) : null;
+    return k?.kind === 'scale' && k.form === 'one' && !(T[i].w[0] === 'و' && i && AR.has(T[i - 1].w)) ? { value: part * k.v, next: i + 2, prefix: 0 } : null;
+  }
   let total = 0;
   let h = 0; let u = 0; let t = 0;
   let last = Infinity;
@@ -203,8 +215,11 @@ function readAr(T, i, src, orig) {
     let at = j;
     if (T[j].w === 'و' && end >= 0 && T[j + 1] && gap(j, j + 1)) { waw = true; at = j + 1; k = lookAr(T[at].w, false); } else k = lookAr(T[j].w, end < 0);
     if (!k) {
-      const half = /^و?نصف$/.exec(T[at].w);
-      if (half && hadScale && !h && !u && !t && (waw || T[at].w[0] === 'و')) { total += last / 2; end = at; }
+      const half = /^و?(نصف|ربع)$/.exec(T[at].w);
+      if (half && hadScale && !h && !u && !t && (waw || T[at].w[0] === 'و')) {
+        // مليون ونصف, مليون وربع المليون, مليون وربع مليون
+        total += last / (half[1] === 'نصف' ? 2 : 4); end = at;
+        if (T[at + 1] && gap(at, at + 1) && T[at + 1].w === [...AR].find(([, x]) => x.v === last && x.form === 'one')?.[0]) end = at + 1; else if (T[at + 1] && gap(at, at + 1) && AR.get(T[at + 1].w.replace(/^ال/, ''))?.v === last && /^ال/.test(T[at + 1].w)) end = at + 1; }
       break;
     }
     waw ||= k.waw;
@@ -254,7 +269,79 @@ function readAr(T, i, src, orig) {
   return { value: total + h + u + t, next: end + 1, prefix };
 }
 
-// All numbers in words: [{ value, s, e, ns, ne, lang, words }] ; s,e in the original text, ns,ne in the normal form.
+// ---------- Misspelled number words ----------
+
+// "twenty-fife thousand": a word that is almost a number word, inside a number. The number is read with the
+// nearest word, or its value is null, and the strange words are kept in .odd. It is never read as "twenty".
+const KNOWN_EN = [...EN.keys()].filter((w) => !['zero', 'lac', 'lakh', 'lakhs', 'crore', 'crores', 'fourty', 'ninty', 'hundreds', 'thousands', 'millions'].includes(w));
+const KNOWN_AR = [...AR.keys()].filter((w) => w.length > 2);
+const PLAIN_EN = new Set(['then', 'than', 'them', 'even', 'seen', 'over', 'more', 'night', 'nights', 'light', 'right', 'line', 'lines', 'fine', 'nice', 'mine', 'none', 'live', 'life', 'give', 'five', 'fire', 'file', 'size', 'site', 'sites', 'there', 'three', 'tree', 'event', 'forth', 'four', 'fours', 'hour', 'hours', 'your', 'tons', 'tens', 'tent', 'tents', 'ones', 'once', 'fourth', 'fifth', 'sixth', 'ninth', 'eighth', 'tenth', 'seventh', 'text', 'items', 'nine', 'tender']);
+const PLAIN_AR = /^و?(?:نصف|ربع|ثلث)$|^و?(?:ال|لل|ب|ل)?(?:اول|ثاني|ثالث|رابع|خامس|سادس|سابع|ثامن|تاسع|عاشر|حادي)ه?$|^(?:ال)?(?:مبلغ|ايام|اشهر|شهور|سنوات|سنين|دراهم|درهم|درهما|ثانيه|اثناء|عامين|يومين|شهرين|سنتين|سته|سنه|اسبوع|ثلاثاء|اربعاء|خميس|الاف)$/;
+const AFTER = /^\s*(?:[)\]]|(?:and\s+\S{2,8}\s?\/\s?100|aed|dhs?|dirhams?|uae|emirati|usd|us|dollars?|eur|euros?|riyals?|saudi|tenge|fils|only|درهم|درهما|دراهم|دولار|دولارا|ريال|ريالا|يورو|تنغه|فقط|اماراتي)(?![\p{L}]))/iu;
+
+// Edits between two words; two letters that changed places are one edit.
+function wordGap(a, b, max) {
+  if (Math.abs(a.length - b.length) > max) return max + 1;
+  const d = Array.from({ length: a.length + 1 }, (_, i) => [i, ...Array(b.length).fill(0)]);
+  for (let j = 0; j <= b.length; j++) d[0][j] = j;
+  for (let i = 1; i <= a.length; i++) for (let j = 1; j <= b.length; j++) {
+    d[i][j] = Math.min(d[i - 1][j] + 1, d[i][j - 1] + 1, d[i - 1][j - 1] + (a[i - 1] === b[j - 1] ? 0 : 1));
+    if (i > 1 && j > 1 && a[i - 1] === b[j - 2] && a[i - 2] === b[j - 1]) d[i][j] = Math.min(d[i][j], d[i - 2][j - 2] + 1);
+  }
+  return d[a.length][b.length];
+}
+// -> null (not like a number word), '' (like several of them) or the nearest number word
+function nearWord(w, ar, joined = false) {
+  const waw = ar && w.length > 4 && w[0] === 'و' ? 'و' : '';
+  const x = w.slice(waw.length);
+  if (x.length < (joined ? 3 : 4) || (ar ? PLAIN_AR.test(x) : PLAIN_EN.has(x) || ORDINAL.test(x))) return null;
+  const max = !ar && x.length >= 7 ? 2 : 1;
+  let best = max + 1;
+  let hits = [];
+  for (const k of ar ? KNOWN_AR : KNOWN_EN) {
+    const n = wordGap(x, k, max);
+    if (n > max || n > best) continue;
+    if (n < best) { best = n; hits = []; }
+    hits.push(k);
+  }
+  if (!hits.length) return null;
+  const values = new Set(hits.map((k) => (ar ? AR.get(k).v : EN.get(k)[1])));
+  return values.size === 1 ? waw + hits[0] : '';
+}
+
+function mend(T, i, src, text, ar) {
+  const exact = (j) => T[j] && (ar ? !!lookAr(T[j].w, false) || (j === i && !!lookAr(T[j].w, true)) : EN.has(T[j].w));
+  const gap = (a) => T[a + 1] && (ar ? /^\s*$/ : /^(?:\s+|\s*-\s*|,\s+)$/).test(src.slice(T[a].e, T[a + 1].s));
+  const near = new Map();
+  if (!exact(i)) {
+    if (!gap(i) || !exact(i + 1)) return null;
+    const w = nearWord(T[i].w, ar);
+    if (w === null) return null;
+    near.set(i, w);
+  }
+  let end = i;
+  while (end - i < 24 && gap(end)) {
+    const j = end + 1;
+    if (exact(j)) { end = j; continue; }
+    if (T[j].w === (ar ? 'و' : 'and') && gap(j) && (exact(j + 1) || nearWord(T[j + 1].w, ar) !== null)) { end = j; continue; }
+    const w = nearWord(T[j].w, ar, /-/.test(src.slice(T[end].e, T[j].s)));
+    if (w === null) break;
+    near.set(j, w);
+    end = j;
+  }
+  // A strange last word counts only when the amount goes on after it: a currency, "only" or a closing bracket.
+  while (end > i && (near.has(end) || T[end].w === (ar ? 'و' : 'and')) && !(near.has(end) && AFTER.test(src.slice(T[end].e, T[end].e + 40)))) { near.delete(end); end--; }
+  if (!near.size) return null;
+  const fixed = T.slice(0, end + 1).map((t, j) => (near.get(j) ? { ...t, w: near.get(j) } : t));
+  const known = [...near.values()].every(Boolean);
+  const r = known ? (ar ? readAr(fixed, i, src, text) : readEn(fixed, i, src)) : null;
+  const whole = r && r.value !== null && r.next === end + 1;
+  if (!whole && near.has(i)) return null; // "even five hundred" is not a number with a mistake
+  return { value: whole ? r.value : null, next: end + 1, prefix: 0, odd: [...near.keys()].map((j) => text.slice(T[j].os, T[j].oe)) };
+}
+
+// All numbers in words: [{ value, s, e, ns, ne, lang, words, odd? }] ; s,e in the original text, ns,ne in the normal form.
+// value is null when the words are almost a number and cannot be read.
 export function findWords(text, N = normal(text)) {
   const src = N.n;
   const out = [];
@@ -265,13 +352,13 @@ export function findWords(text, N = normal(text)) {
   }
   for (let i = 0; i < T.length;) {
     const ar = T[i].w.charCodeAt(0) > 0x600;
-    const r = ar ? readAr(T, i, src, text) : readEn(T, i, src);
+    const r = mend(T, i, src, text, ar) ?? (ar ? readAr(T, i, src, text) : readEn(T, i, src));
     if (!r) { i++; continue; }
-    if (r.value !== null) {
+    if (r.value !== null || r.odd) {
       const ns = T[i].s + (r.prefix || 0);
       const ne = T[r.next - 1].e;
       const [s, e] = N.span(ns, ne);
-      out.push({ value: r.value, s, e, ns, ne, lang: ar ? 'ar' : 'en', words: r.next - i });
+      out.push({ value: r.value, s, e, ns, ne, lang: ar ? 'ar' : 'en', words: r.next - i, ...(r.odd ? { odd: r.odd } : {}) });
     }
     i = Math.max(i + 1, r.next);
   }

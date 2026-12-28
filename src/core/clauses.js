@@ -2,7 +2,7 @@
 // Also the comparison of every value in two paired texts.
 
 import { passageOf } from './read.js';
-import { normal } from './normal.js';
+import { low, normal } from './normal.js';
 import { findValues } from './values.js';
 import { bilingualColumns } from './facts.js';
 import { langOf } from './lang.js';
@@ -39,10 +39,61 @@ export function partsOf(g) {
   return out;
 }
 
+// Topics of clauses in both languages
+export const GLOSSARY = [
+  [/penalt|liquidated|late deliver|delay/, /غرام|جزاء|تاخير|تاخر/], [/confidential/, /سري/], [/warrant|guarantee|\bbond\b/, /ضمان|كفال/], [/terminat|end the contract/, /انهاء|فسخ/], [/force majeure/, /قوه القاهره|القوه القاهره/],
+  [/governing law|applicable law|jurisdiction|court/, /القانون|قانون|المحاكم|محاكم/], [/insur/, /تامين/], [/dispute|arbitrat/, /نزاع|خلاف|تحكيم/], [/intellectual property|copyright/, /ملكيه فكريه|الملكيه الفكريه/], [/subcontract/, /الباطن/], [/retention/, /محتجز|يحتجز/], [/inspect|accept/, /فحص|يفحص|قبول/], [/training/, /تدريب/], [/notice/, /اشعار|اخطار/], [/assign/, /تنازل/],
+];
+const TOPICS = [...GLOSSARY, [/\bpay|\bpaid\b|invoice/, /دفع|سداد|يسدد|فاتور/], [/deliver/, /تسليم|يسلم|تسلم|توريد|يورد/], [/install/, /تركيب|يركب/], [/price|\bfee\b/, /سعر|ثمن|قيمه/], [/\bterm\b|commence|valid from|in force/, /مده (?:ال)?(?:عقد|اتفاقيه)|يسري|ساري/], [/maintenance|repair/, /صيانه|اصلاح/], [/amend|change of/, /تعديل/], [/language/, /لغه|باللغ/]];
+
 const longEnough = (p) => normal(p.text).n.replace(/[^\p{L}]/gu, '').length >= 20;
 const flip = (n) => n.split('.').reverse().join('.');
 
+const VAL = ['money', 'percent', 'date', 'duration', 'number', 'code'];
+function features(p) {
+  const t = low(p.text);
+  const i = p.lang === 'ar' ? 1 : 0;
+  return { topics: TOPICS.map((x) => x[i].test(t)), vals: findValues(p.text).filter((v) => VAL.includes(v.type) && !v.soft && !(v.type === 'number' && v.value <= 1)) };
+}
+function alike(a, b) {
+  let s = 0;
+  a.topics.forEach((x, i) => { if (x && b.topics[i]) s += 1; else if (x !== b.topics[i]) s -= 0.5; });
+  const left = b.vals.slice();
+  let miss = 0;
+  for (const v of a.vals) { const i = left.findIndex((w) => match(v, w)); if (i >= 0) { left.splice(i, 1); s += 1; } else miss++; }
+  return s - 0.4 * Math.min(4, miss + left.length);
+}
+// One language lost a clause and counts on without it: clause 6 stands next to clause 5. The content shows the pairs.
+function shifted(E, A, got) {
+  const e = E.filter((p) => p.num);
+  const a = A.filter((p) => p.num);
+  if (e.length === a.length || Math.abs(e.length - a.length) > 3 || Math.min(e.length, a.length) < 3 || e.length > 150 || a.length > 150) return null;
+  const fe = e.map(features);
+  const fa = a.map(features);
+  const score = (i, j) => alike(fe[i], fa[j]);
+  const now = got.pairs.reduce((s, x) => s + score(e.indexOf(x.en), a.indexOf(x.ar)), 0);
+  const T = Array.from({ length: e.length + 1 }, () => new Array(a.length + 1).fill(0));
+  const B = Array.from({ length: e.length + 1 }, () => new Array(a.length + 1).fill(0));
+  for (let i = 1; i <= e.length; i++) B[i][0] = 1;
+  for (let j = 1; j <= a.length; j++) B[0][j] = 2;
+  for (let i = 1; i <= e.length; i++) for (let j = 1; j <= a.length; j++) {
+    const d = T[i - 1][j - 1] + score(i - 1, j - 1) + 0.6; // a small push to keep neighbours together
+    const best = Math.max(d, T[i - 1][j], T[i][j - 1]);
+    T[i][j] = best;
+    B[i][j] = best === d ? 0 : best === T[i - 1][j] ? 1 : 2;
+  }
+  const pairs = [];
+  let real = 0;
+  for (let i = e.length, j = a.length; i || j;) { if (B[i][j] === 0 && i && j) { real += score(i - 1, j - 1); pairs.unshift({ en: e[--i], ar: a[--j], how: 'content' }); } else if (B[i][j] === 1) i--; else j--; }
+  if (real < now + 2 || pairs.length < Math.min(e.length, a.length) - 1) return null;
+  return { pairs, enAlone: E.filter((p) => !pairs.some((x) => x.en === p)), arAlone: A.filter((p) => !pairs.some((x) => x.ar === p)), shifted: true };
+}
+
 function byNumber(E, A) {
+  const got = numbered(E, A);
+  return shifted(E, A, got) ?? got;
+}
+function numbered(E, A) {
   // Arabic numbers can be typed as 1-4 for clause 4.1. Take the reading that fits the English numbers better.
   const en = new Set(E.map((p) => p.num).filter(Boolean));
   const fit = (f) => A.filter((p) => p.num && en.has(f(p.num))).length;
@@ -117,8 +168,24 @@ function gridCell(doc, g) {
   return !!s && s.kind !== 'other';
 }
 
+// Clause 4 with its 4.1, 4.2 and its paragraphs without a number, as one text. The parts keep their own places.
+function heads(L) {
+  const out = [];
+  for (const p of L) {
+    const h = p.num ? p.num.split('.')[0] : null;
+    const last = out[out.length - 1];
+    if (h && (!last || last.num !== h)) out.push({ num: h, text: p.text, at: p.at, s: p.s, e: p.e, lang: p.lang, file: p.file, parts: [p] });
+    else if (last) { last.parts.push(p); last.text += '\n' + p.text; }
+  }
+  return out;
+}
+
 // Paragraphs outside a table: by number, else one after the other.
 function loose(E, A, out, all = null) {
+  // One file numbers the parts of a clause and the other only the clauses: whole clauses are compared.
+  const subs = (L) => L.filter((p) => p.num?.includes('.')).length;
+  const [se, sa] = [subs(E), subs(A)];
+  if (Math.max(se, sa) >= 2 && Math.min(se, sa) <= Math.max(se, sa) * 0.2 && [E, A].every((L) => new Set(L.filter((p) => p.num).map((p) => p.num.split('.')[0])).size >= 2)) { E = heads(E); A = heads(A); }
   const ne = E.filter((p) => p.num).length;
   const na = A.filter((p) => p.num).length;
   if (ne >= 2 && na >= 2) {
@@ -135,7 +202,15 @@ function loose(E, A, out, all = null) {
     let alt = 0;
     const pairs = [];
     for (let i = 0; i + 1 < long.length; i++) if (long[i].lang === 'en' && long[i + 1].lang === 'ar') { alt++; pairs.push({ en: long[i], ar: long[i + 1], how: 'order' }); i++; }
-    if (alt && alt * 2 >= long.length * 0.8) { out.how = 'order'; out.pairs = pairs; return out; }
+    if (alt && (alt * 2 >= long.length * 0.8 || (alt >= 3 && alt * 2 >= long.length * 0.7))) {
+      out.how = 'order'; out.pairs = pairs;
+      // A paragraph between the pairs that has no neighbour in the other language
+      if (alt >= 3) {
+        const used = new Set(pairs.flatMap((x) => [x.en, x.ar]));
+        for (const p of long.slice(long.indexOf(pairs[0].en), long.indexOf(pairs[alt - 1].ar))) if (!used.has(p) && ['en', 'ar'].includes(p.lang) && normal(p.text).n.replace(/[^\p{L}]/gu, '').length >= 30) (p.lang === 'en' ? out.enAlone : out.arAlone).push(p);
+      }
+      return out;
+    }
   }
   out.how = 'none';
   return out;
@@ -157,7 +232,7 @@ function span(v) {
   if (v.unit === 'hour') return ['d', v.value / 24];
   return ['d', v.value];
 }
-const numbers = (v) => [v.value, ...(v.alts && v.type !== 'date' ? v.alts : []), ...(v.twin ? [v.twin.value] : [])];
+const numbers = (v) => [v.value, ...(v.alts && v.type !== 'date' ? v.alts : []), ...(v.twin && !v.twin.odd ? [v.twin.value] : [])].filter((x) => typeof x === 'number');
 const codeKey = (c) => normal(c).n.toUpperCase().replace(/[^A-Z0-9\u0621-\u064A]/g, '');
 
 function match(a, b) {
@@ -173,7 +248,7 @@ function match(a, b) {
 
 // Compares all values. Returns { same: [[a, b]], differ: [{ a, b, cls, why }], one: [{ v, side, cls }], left: number of small words not compared }
 export function compareValues(en, ar, { order = null } = {}) {
-  const take = (p) => findValues(p.text).filter((v) => CLASS[v.type]).map((v) => ({ ...(v.type === 'date' ? resolve(v, order) : v), s: v.s + p.s, e: v.e + p.s }));
+  const take = (all) => (all.parts ?? [all]).flatMap((p) => findValues(p.text).filter((v) => CLASS[v.type]).map((v) => ({ ...(v.type === 'date' ? resolve(v, order) : v), s: v.s + p.s, e: v.e + p.s, at: p.at, off: p.s })));
   const E = take(en);
   const A = take(ar);
   const same = [];
@@ -220,5 +295,15 @@ export function compareValues(en, ar, { order = null } = {}) {
   }
   // A duration written as one word on the other side: "one month" and شهر
   const softs = [...E, ...A].filter((v) => v.soft && !usedE.has(v) && !usedA.has(v));
-  return { same, differ, one: one.filter((x) => !(x.cls === 'duration' && softs.length)), values: E.length + A.length };
+  // "25% in advance and the rest" and "25% مقدما و75% عند التسليم" say the same.
+  const rest = (x) => {
+    if (x.cls !== 'percent') return false;
+    const [here, there, used] = x.side === 'en' ? [E, ar, usedE] : [A, en, usedA];
+    const others = here.filter((v) => v.type === 'percent' && v !== x.v && used.has(v)).map((v) => v.value);
+    const sums = [others.reduce((a, b) => a + b, 0), ...others];
+    return /remain|balance|\brest\b|الباقي|باقي|المتبقي|متبقي|الرصيد/.test(low(there.text)) && sums.some((s) => s > 0 && Math.abs(100 - s - x.v.value) < 0.01);
+  };
+  // A Hijri date next to the same date of the Gregorian calendar
+  const twinDate = (x) => x.v.hijri && (x.side === 'en' ? E : A).some((v) => v.type === 'date' && !v.hijri && v.at === x.v.at && (x.side === 'en' ? usedE : usedA).has(v));
+  return { same, differ, one: one.filter((x) => !(x.cls === 'duration' && softs.length) && !rest(x) && !twinDate(x)), values: E.length + A.length };
 }
