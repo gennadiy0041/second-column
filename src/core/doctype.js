@@ -37,14 +37,14 @@ const UNDER = /^(?:to|under|as per|ref|reference|according to|annex \d+ to|pursu
 
 // "Payments under Order No. 7", "List to Contract No. 5", "محضر أعمال للعقد رقم 5": the words before the citation name the
 // document, the number belongs to another one. Returns the words before the citation, or null when nothing is cited.
-const CITED_EN = /^(.*?\p{L}{3}.*?)[\s,;:(-]+(?:to|under|for|per|with|from|by|on|of|against|according to|pursuant to|(?:attached|enclosed|related|relating|belonging|annexed) (?:to|with)|in respect of)\s+(?:the |our |your |this )?(?:(?!(?:to|under|for|per|with|from|by|on|of|against)\b)[a-z][a-z-]* ){0,3}?(?:contract|agreement|order|decision|decree|resolution|invoice|lease|p\.?o\.?)(?=[^\p{L}]*(?:(?:no|nos|number|ref|dated|of) ?[.:#]?\s*\S*\d|\S*\d))/iu;
+const CITED_EN = /^(.*?\p{L}{3}.*?)[\s,;:(-]+(?:to|under|for|per|with|from|by|on|of|against|according to|pursuant to|(?:attached|enclosed|related|relating|belonging|annexed) (?:to|with)|in respect of)\s+(?:the |our |your |this )?(?:(?!(?:to|under|for|per|with|from|by|on|of|against)\b)[a-z][a-z-]* ){0,3}?(?:contract|agreement|order|decision|decree|resolution|invoice|lease|p\.?o\.?)(?=[^\p{L}]*(?:(?:no|nos|nr|number|ref|dated|of) ?[.:#]?\s*\S*\d|\S*\d))/iu;
 const CITED_AR = /^(.*?\p{L}{3}.*?)(?:[\s,،:(-]+(?:وفق|وفقا|بموجب|بشان|بخصوص|بناء|حسب|طبقا|استنادا|الي|تابعه?|التابعه?|المرفقه?|مرفقه?|الملحقه?|ملحقه?|الخاصه?|خاصه?|ضمن|علي|عن|من)\s+(?:علي |ل)?|\s+(?=لل?\p{L}|ب)|\s*[،,:(-]\s*(?=ال))(?:ل|لل|ب|بال|ال)?(?:عقد|قرار|امر|اتفاقيه)(?!\p{L})[^\d]{0,40}?(?:رقم|المورخ|بتاريخ|\d)/u;
 export function beforeCitation(line) {
   const t = low(line).trim();
   const m = CITED_EN.exec(t) ?? CITED_AR.exec(t);
   if (m) return m[1].trim();
   // "Deliveries in March 2027, contract WD-5"
-  const c = /^(\p{L}{4,}[^,;:]{4,60})[,;]\s*(?:the )?(?:\p{L}+ ){0,2}(?:contract|agreement|(?:purchase )?order|عقد|(?:ال)?اتفاقيه|(?:ال)?عقد)\s*(?:(?:no|number|رقم)\.?\s*)?\S*\d\S*$/u.exec(t);
+  const c = /^(\p{L}{4,}[^,;:]{4,60})[,;]\s*(?:the )?(?:[\p{L}'’]+ ){0,2}(?:contract|agreement|(?:purchase )?order|عقد|(?:ال)?اتفاقيه|(?:ال)?عقد)\s*(?:(?:no|nr|number|رقم)\.?\s*)?\S*\d\S*(?:\s+(?:of|dated|from|بتاريخ)\s+.{4,24})?$/u.exec(t);
   return c && !/contract|agreement|order|invoice|عقد|اتفاقيه|امر|قرار|فاتوره/.test(c[1]) ? c[1].trim() : null;
 }
 // "العقد رقم 5" with the article is "the contract No. 5", said about another document. A title has no article.
@@ -75,7 +75,7 @@ export function documentType(doc) {
       const t = low(line).trim().replace(/^(?:annex|appendix|attachment|schedule|enclosure|(?:ال)?ملحق|مرفق)\s*(?:no\.?|رقم)?\s*(?:\(?[\p{L}\d]{1,3}\)?\s*)?(?:to|of|ل|ب)\s*.*?\d\S*?[.,:;-]?(?:\s+(?=[-–:]?\s*\p{L}{3})|$)/u, '');
       if (!t || t.length > 130) continue;
       // Sentences are not titles.
-      if (/[.;]\s+\S/.test(t.replace(/\b(?:no|nos|ref|dr|mr|ms|st|co|ltd|annex)\./g, '')) || (t.length > 90 && !g.bold && !g.heading)) continue;
+      if (/[.;]\s+\S/.test(t.replace(/\b(?:no|nos|nr|ref|dr|prof|eng|mr|mrs|ms|st|co|ltd|annex)\./g, '')) || (t.length > 90 && !g.bold && !g.heading)) continue;
       const loud = g.bold || g.heading || line === line.toUpperCase();
       // "DELIVERY NOTE No. DN-118" as the first line of a text file is its title.
       const shout = (i === 0 && !g.table) || /^[^\p{Ll}]*\p{Lu}{4}[^\p{Ll}]*(?:\s(?:No|Nr|Ref)\b|$)/u.test(line.trim());

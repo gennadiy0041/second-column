@@ -51,7 +51,7 @@ const HEAD = [
   ['vatAmt', /^(?:vat|tax|value added tax)(?: \d+)?(?: amount)?$|^(?:amount of )?vat$|^(?:ضريبه القيمه المضافه|الضريبه|مبلغ الضريبه|قيمه الضريبه)(?: \d+)?$/],
   ['discount', /discount|rebate|^disc$|خصم/],
   ['unitPrice', /^per (?!cent$|centage$|annum$)[a-z]{2,}$/],
-  ['qty', /^(?:q ty|qty|quantity|quantities|qnty|units?|pcs|pieces|packs?|packages|packets|boxes|cartons|crates|bags|bottles|rolls|sheets|pairs|sets|pallets|litres|liters|kg|kgs|tons|tonnes|metres|meters|count|number of units|no of units|الكميه|كميه|العدد|عدد|عدد الوحدات)$|^(?:qty|quantity)\b|^الكميه/],
+  ['qty', /^(?:q ty|qty|quantity|quantities|qnty|units?|pcs|pieces|packs?|packages|packets|boxes|cartons|crates|bags|bottles|rolls|sheets|pairs|sets|pallets|litres|liters|kg|kgs|tons|tonnes|metres|meters|count|number of units|no of units|الكميه|كميه|العدد|عدد|عدد الوحدات)$|^(?:qty|quantity)\b|^الكميه|^total (?:number|pcs|pieces|units|qty|quantity)$|^(?:pcs|pieces|units) (?:in )?total$/],
   ['qtyTime', /^(?:(?:number|no) of |total )?(?:hours?|days?|nights?|weeks?|months?|visits?|sessions?|copies|seats|licen[cs]es|trips?|pages)(?: worked)?$|^(?:عدد )?(?:ال)?(?:ساعات|ايام|ليالي|اسابيع|اشهر|شهور|زيارات|جلسات|نسخ|تراخيص|مقاعد)$/],
   ['qtyTime', /^(?:number|no) of (?!(?:items|lines|rows|positions|products|pages)$)[a-z]{3,}(?: [a-z]+)?$|^عدد (?!(?:الاصناف|البنود|الاسطر)$)\p{L}{3,}(?: \p{L}+)?$/u],
   ['qtyTime', /^(?:net |gross |total )?weight(?: (?:in )?(?:kgs?|g|t|tons?|tonnes|kilograms?))?$|^(?:ال)?وزن(?: (?:ال)?(?:صافي|كلي))?(?: (?:كغ|كجم|طن|كيلوغرام|كيلو))?$/],
@@ -212,6 +212,24 @@ export function analyseTable(doc, t) {
       const lim = by < 0 ? -1 : t.rows[r].findIndex((_, c) => c !== by && LIMIT_COL.test(low(text(r, c))));
       if (lim >= 0) { known += (kinds[by] ? 0 : 1) + (kinds[lim] ? 0 : 1); kinds[by] = 'approver'; kinds[lim] = 'amount'; }
     }
+    const under = (c) => t.rows.slice(r + 1).map((_, i) => cell(r + 1 + i, c)).filter((g) => g && g.text.trim());
+    const top = !heads.length && !numbers && !long && filled > 2 && filled === t.rows[r].length && R - r > 2 && t.rows.slice(0, r).every((x, i) => x.filter((_, c) => text(i, c)).length <= 1);
+    // "Part | Type | Number": 84, 2, 112 are numbers of pieces. 1, 2, 3 would be the numbers of the rows.
+    if (top && known === 1 && Object.values(kinds)[0] === 'desc') {
+      const c = t.rows[r].findIndex((_, q) => /^(?:number|no|nos|العدد)$/.test(fold(text(r, q))));
+      const v = c < 0 ? [] : under(c).map((g) => cellNumber(g)?.value);
+      if (c > Number(Object.keys(kinds)[0]) && v.length > 1 && v.every((x) => Number.isInteger(x) && x > 0) && !v.every((x, i) => i === 0 || x === v[i - 1] + 1)) { kinds[c] = 'qty'; known = filled; }
+    }
+    // "Reviewer | University | Theses | Sum": one column of amounts, and words in the first column
+    if (top && known === 1 && Object.values(kinds)[0] === 'amount' && !kinds[0]) {
+      const c = Number(Object.keys(kinds)[0]);
+      const v = under(0);
+      if (v.length > 1 && v.every((g) => !cellNumber(g) && !g.date && g.text.length < 90 && /\p{L}{2}/u.test(g.text)) && under(c).length >= v.length && under(c).every((g) => cellNumber(g) && !g.date)) {
+        const people = v.filter((g) => !sumKind(g.text));
+        kinds[0] = people.length > 1 && people.every((g) => looksLikeName(g.text.trim())) && !/item|work|service|البند|الخدمه/.test(fold(text(r, 0))) ? 'name' : 'desc';
+        known = filled;
+      }
+    }
     const uniq = new Set(Object.values(kinds));
     if (known >= 2 && uniq.size >= 2 && !numbers && !long && known >= filled * 0.5) heads.push({ r, kinds });
     // "No | Name | Mon | Tue": a register of people
@@ -299,6 +317,12 @@ export function analyseTable(doc, t) {
         const fit = rows.filter(([q, p, a]) => q > 1 && Math.abs(q * p - a) < 0.02 * Math.max(1, q)).length;
         if (fit && fit >= rows.length * 0.5) { cols[c] = { kind: 'qty', label: text(h.r, c), currency: null, scale: 1, vat: null }; cols[M[0]].kind = 'unitPrice'; break; }
       }
+    }
+    // "Part | Type | Number": 84, 2, 112 are numbers of pieces. 1, 2, 3 would be the numbers of the rows.
+    if (!Object.values(cols).some((x) => ['qty', 'qtyTime', 'qtyDelivered', 'qtyNew', 'qtyOrdered'].includes(x.kind))) for (let c = 1; c < (t.rows[h.r]?.length ?? 0); c++) {
+      if (!/^(?:number|no|nos|العدد)$/.test(fold(text(h.r, c))) || !Object.keys(cols).some((k) => Number(k) < c && ['desc', 'code'].includes(cols[k].kind))) continue;
+      const v = values(c).map((g) => cellNumber(g)?.value);
+      if (v.length > 1 && v.every((x) => Number.isInteger(x) && x > 0) && !v.every((x, i) => i === 0 || x === v[i - 1] + 1)) cols[c] = { kind: 'qty', label: text(h.r, c), currency: null, scale: 1, vat: null };
     }
     // "Mask | 10 | 92 | 920" under "Article | Qty | AED | Sum": the first amount times the quantity is the second one.
     const moneyCols = Object.keys(cols).map(Number).filter((c) => cols[c].kind === 'amount');

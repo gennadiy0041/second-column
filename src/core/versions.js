@@ -26,6 +26,8 @@ export function alikeText(a, b) {
   let n = 0;
   for (const x of A) if (B.has(x)) n++;
   const title = (d) => (d.typeAt ? fold(d.passages.find((g) => g.id === d.typeAt)?.text ?? '') : '');
+  // A short list repeats the names and amounts of the order. Two versions of one text have about the same length.
+  if (Math.min(A.size, B.size) < Math.max(A.size, B.size) * 0.45 && title(a) !== title(b)) return false;
   return n / Math.min(A.size, B.size) >= 0.4 || (title(a).length > 8 && title(a) === title(b) && n / Math.min(A.size, B.size) >= 0.2);
 }
 

@@ -86,7 +86,7 @@ const CODE = /(?<![\p{L}\p{N}])(?=[A-Z0-9\u0621-\u064A/._-]*\d)(?=[A-Z0-9\u0621-
 const MODEL = /(?<![\p{L}\p{N}])(?=[A-Z0-9]*\d)(?=[A-Z0-9]*[A-Z])[A-Z0-9]{2,14}(?![\p{L}\p{N}])/gu;
 // AED500, 5KG, 3M are values written without a space, not model numbers.
 const STUCK = /^(?:AED|DHS?|USD|EUR|SAR|KZT|GBP|QAR|OMR)\d+$|^\d+(?:AED|DHS?|USD|EUR|SAR|KZT|KG|KM|M|K|MM|CM|PCS|GB|TB|W|KW)$/;
-const NUMBERED = /(?<![\p{L}])(?:(?:no|nos|number|ref(?:erence)?|رقم|الرقم|المرجع)\s*[.:#]*|#)\s*:?\s*\(?\s*(\d[\d\-/]*)/giu;
+const NUMBERED = /(?<![\p{L}])(?:(?:no|nos|nr|number|ref(?:erence)?|رقم|الرقم|المرجع)\s*[.:#]*|#)\s*:?\s*\(?\s*(\d[\d\-/]*)/giu;
 // "Order: 4500123", "Invoice 2027-311", "DN 88120": a number after the name of a document.
 const NAMED = new RegExp(`(?<![\\p{L}])(?:contract|agreement|order|invoice|quotation|quote|delivery\\s+note|p\\.?o\\.?|l\\.?p\\.?o\\.?|d\\.?n\\.?|inv|عقد|العقد|فاتوره|الفاتوره|امر\\s+(?:ال)?شراء|سند\\s+(?:ال)?تسليم|(?:offer|tender|request)(?=[^\\d\\p{L}]*(?:no|number|ref)?[^\\d\\p{L}]*\\d+[-/]\\d))\\s*(?:(?:no|number|ref|id|رقم)\\s*\\.?)?\\s*[:#-]?\\s*(\\d[\\d/-]{2,14}\\d)(?![\\d]|[.,]\\d|\\s*(?:%|days?|(?:${CUR_SRC})))`, 'giu');
 // "Payment: net 90", "terms net 30"

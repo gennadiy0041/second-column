@@ -11,7 +11,7 @@ import { passageOf } from './read.js';
 
 // ---------- Places and quotes ----------
 
-const ABBR = /(?:^|[\s(])(?:no|nos|dr|mr|mrs|ms|st|co|ltd|max|min|dhs?|ref|art|approx|inc|incl|excl|qty|est|p\.o|u\.a\.e|e\.g|i\.e|l\.l\.c|ذ\.م|ص|د|م)$/i;
+const ABBR = /(?:^|[\s(])(?:no|nos|nr|dr|prof|eng|mr|mrs|ms|st|co|ltd|max|min|dhs?|ref|art|approx|inc|incl|excl|qty|est|p\.o|u\.a\.e|e\.g|i\.e|l\.l\.c|ذ\.م|ص|د|م)$/i;
 const lead = (text, i) => text.slice(Math.max(0, i - 24), i); // enough for an abbreviation or a clause number
 export function sentenceAt(text, s, e) {
   // A "sentence" without an end is cut: 1,500 characters on each side are more than any rule reads.
@@ -65,7 +65,7 @@ const MONEY = [
   ['limit', /liabilit\w+|not exceed\w*|exceed\w*|\blimit\w*|\bcap(?:ped)?\b|maximum|at most|threshold|\babove\b|\bbelow\b|up to|more than|less than|\bover\b|at least|minimum|لا يتجاوز|لا تتجاوز|تتجاوز|يتجاوز|الحد الاقصي|الحد الادني|يزيد عن|يزيد علي|تزيد|سقف|مسووليه|اكثر من|اقل من/g],
   ['change', /(?:increas\w+|decreas\w+|reduc\w+|rais\w+)[^.]{0,40}? by|additional (?:amount|sum|cost|price|value|payment)|increment|(?:يزداد|تزداد|زياده|بزياده|تزيد|يخفض|تخفيض)[^.]{0,30}?(?:بمقدار|بمبلغ|قدرها|مقدارها)|بمبلغ اضافي|مبلغ اضافي/g],
   ['new_total', /(?:new|revised|amended|adjusted|updated)\s+(?:total\s+)?(?:contract\s+)?(?:price|value|total|amount|sum)|becomes?|(?:changed|increased|reduced|raised|amended|revised|from[^.]{3,60}?)\s+to|ليصبح|لتصبح|يصبح|تصبح|(?:القيمه|السعر|المبلغ|الثمن) (?:المعدل\S?|الجديد\S?)/g],
-  ['contract_total', /contract\s+(?:price|value|sum|amount|total|cost|fee)|(?:price|value|cost|amount|sum) of (?:the|this) (?:contract|agreement)|(?:قيمه|ثمن|سعر|مبلغ|اجمالي) (?:هذا |هذه )?(?:ال)?(?:عقد|اتفاقيه)|(?:القيمه|السعر|المبلغ|الثمن) الاجمالي\S? (?:ل|من )?(?:هذا |هذه )?(?:ل?ل?)?(?:عقد|اتفاقيه)/g],
+  ['contract_total', /contract\s+(?:price|value|sum|amount|total|cost|fee)|(?:price|value|cost|amount|sum) of (?:the|this) (?:contract|agreement)|(?:ال)?مقابل (?:ال)?(?:مالي|نقدي|اجمالي)|(?:قيمه|ثمن|سعر|مبلغ|اجمالي) (?:هذا |هذه )?(?:ال)?(?:عقد|اتفاقيه)|(?:القيمه|السعر|المبلغ|الثمن) الاجمالي\S? (?:ل|من )?(?:هذا |هذه )?(?:ل?ل?)?(?:عقد|اتفاقيه)/g],
   ['subtotal', /sub-?\s?total|net (?:total|amount)|المجموع الفرعي/g],
   ['grand', /grand total|(?:amount|sum) to (?:pay|be paid)|\bplease (?:pay|transfer|remit)\b|total (?:amount )?(?:due|payable)|amount (?:due|payable)|balance due|invoice total|net payable|المبلغ المستحق|الاجمالي المستحق|المجموع الكلي|الاجمالي العام|اجمالي الفاتوره|المبلغ الاجمالي المستحق/g],
   ['stage', /instal?ments?|milestone|\bstages?\b|\bphases?\b|\bbalance\b|remaining|remainder|\brest\b|second payment|third payment|final payment|first payment|(?:on|upon|after|at) (?:the )?(?:delivery|completion|acceptance|signature|signing|hand-?over|installation|commissioning|approval|opening|testing|receipt)|قسط|(?:ال)?دفعه|المتبقي\S?|الرصيد|الباقي|النسبه المتبقيه|(?:عند|بعد) (?:ال)?(?:تسليم|توقيع|انجاز|استلام|قبول|تركيب|اكتمال)/g],
@@ -126,8 +126,8 @@ const REF_TYPES = [
   ['order', 'order(?: form| confirmation| acknowledge?ment)?|decision|decree|(?:ال)?قرار(?: (?!رقم)\\p{L}+){0,3}(?= رقم)|(?:ال)?قرار|(?:ال)?امر(?: (?:ال)?اداري)?'],
   ['policy', 'policy'],
 ];
-const REF_BEFORE = REF_TYPES.map(([t, r]) => [t, new RegExp(`(?:^|[^\\p{L}])(?:ل|ب|ال)?(?:${r})\\s*(?:\\/\\s*[^:/]{2,20})?(?:(?:ref(?:erence)?|no|nos|number|رقم)\\s*[.:]?|#)?\\s*[:.(#-]*\\s*$`, 'iu')]);
-const REF_LABEL = REF_TYPES.map(([t, r]) => [t, new RegExp(`^(?:رقم )?(?:our |your |the )?(?:${r})(?: (?:ref(?:erence)?|no|number|رقم))?$`, 'iu')]);
+const REF_BEFORE = REF_TYPES.map(([t, r]) => [t, new RegExp(`(?:^|[^\\p{L}])(?:ل|ب|ال)?(?:${r})\\s*(?:\\/\\s*[^:/]{2,20})?(?:(?:ref(?:erence)?|no|nos|nr|number|رقم)\\s*[.:]?|#)?\\s*[:.(#-]*\\s*$`, 'iu')]);
+const REF_LABEL = REF_TYPES.map(([t, r]) => [t, new RegExp(`^(?:رقم )?(?:our |your |the )?(?:${r})(?: (?:ref(?:erence)?|no|nr|number|رقم))?$`, 'iu')]);
 
 // "delivery notes 7001 and 7016", "سندات التسليم رقم 12 و15": one word for several papers
 const MANY = [['delivery_note', 'delivery notes|goods (?:received|delivery) notes|سندات (?:ال)?(?:تسليم|استلام)'], ['invoice', '(?:tax )?invoices|(?:ال)?فواتير'], ['quote', 'quotations|quotes|offers|عروض (?:ال)?(?:سعر|اسعار)|(?:ال)?عروض'], ['contract', 'contracts|agreements|(?:ال)?عقود'], ['purchase_order', 'purchase orders|pos|اوامر (?:ال)?شراء']]
@@ -324,7 +324,7 @@ export function takeFacts(doc) {
       const titled = plain && !g.table && g.part === 'body' && doc.passages.indexOf(g) < 5 && /^\s*(?:$|[,(]|[-–|]\s*\d{1,2}[ ./]|of\b|dated\b|from\b|بتاريخ)/i.test(g.text.slice(v.e, le)) ? refLabel(fold(g.text.slice(ls, v.s))) : null;
       const plainRef = titled ? titled : !plain ? null : g.text.trim() === g.text.slice(v.s, v.e).trim() ? refLabel()
         // "Delivery note: 118" in a line of text
-        : /(?:[:#]|(?:no|nos|number|رقم)\.?)\s*$/i.test(normal(g.text.slice(Math.max(0, v.s - 14), v.s)).n) && /^\s*(?:$|[.,;)\n،؛]|dated\b|of\b|بتاريخ)/i.test(normal(g.text.slice(v.e, v.e + 12)).n) ? REF_BEFORE.find(([, re]) => re.test(normal(g.text.slice(Math.max(a, v.s - 70), v.s)).n))?.[0] ?? null : null;
+        : /(?:[:#]|(?:no|nos|nr|number|رقم)\.?)\s*$/i.test(normal(g.text.slice(Math.max(0, v.s - 14), v.s)).n) && /^\s*(?:$|[.,;)\n،؛]|dated\b|of\b|بتاريخ)/i.test(normal(g.text.slice(v.e, v.e + 12)).n) ? REF_BEFORE.find(([, re]) => re.test(normal(g.text.slice(Math.max(a, v.s - 70), v.s)).n))?.[0] ?? null : null;
       if (v.type === 'code' || v.type === 'year' || plainRef) {
         if (v.type === 'year') return;
         const near = g.text.slice(Math.max(a, v.s - 70), v.s);
@@ -337,7 +337,7 @@ export function takeFacts(doc) {
         // "AC-551, 12 October 2027" as a line of its own under the title
         const ln = g.text.lastIndexOf('\n', v.s - 1) + 1;
         const lone = v.type === 'code' && !g.table && g.part === 'body' && doc.passages.filter((x) => x.part === 'body' && x.text.trim()).slice(0, 5).includes(g) && !g.text.slice(ln, v.s).trim() && (() => { const rest = (g.text + '\n').slice(v.e, (g.text + '\n').indexOf('\n', v.e)); const d = values.find((x) => x.type === 'date' && x.s >= v.e); return /\d/.test(v.code ?? '') && (!rest.trim() || (d && /^[\s,،/|–-]*(?:of|dated|date|from|بتاريخ)?\s*[:.]?\s*$/i.test(g.text.slice(v.e, d.s)) && !(g.text + '\n').slice(d.e, (g.text + '\n').indexOf('\n', d.e)).trim())); })();
-        const generic = !t && (lone || /(?:^|[\s(])(?:ref(?:erence)?|no|number|رقم|الرقم|المرجع)\s*[.:#]*\s*$/i.test(nb) || (label && /^(?:ref(?:erence)?|no|number|document no|رقم|المرجع)\b/i.test(low(label))));
+        const generic = !t && (lone || /(?:^|[\s(])(?:ref(?:erence)?|no|nr|number|رقم|الرقم|المرجع)\s*[.:#]*\s*$/i.test(nb) || (label && /^(?:ref(?:erence)?|no|number|document no|رقم|المرجع)\b/i.test(low(label))));
         if (t || generic) refs.push({ type: t, code: v.code ?? g.text.slice(v.s, v.e), at: g.id, s: v.s, e: v.e, order: refs.length, strong: !!t });
         return;
       }
@@ -448,6 +448,8 @@ export function takeFacts(doc) {
             const p = facts.find((x) => x.type === 'date' && x.at === g.id && x.s === pd.s);
             if (p && (!p.role || p.role === 'start' || (p.role === 'end' && !p.strong))) { p.role = 'start'; p.strong = true; }
           }
+          // "The work starts on 5 July 2027, and is ready on 20 August 2027."
+          if (/\b(?:ready|finished|completed|complete|done) (?:on|by|before)\s*(?:the\s+)?$/.test(nb) && /\b(?:starts?|begins?|started)\b/.test(low(g.text.slice(a, v.s)))) { f.role = 'end'; f.strong = true; }
           // "from 7 to 10 November 2027": this is the last day
           // "60 days from the invoice date, that is 11 July 2027"
           const dur = values.slice(0, i).reverse().find((x) => x.type === 'duration' && x.s >= a);

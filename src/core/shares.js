@@ -3,7 +3,7 @@
 import { evidence, totalsOf } from './facts.js';
 import { passageOf } from './read.js';
 import { low } from './normal.js';
-import { round2 } from './values.js';
+import { findValues, round2 } from './values.js';
 import { STATUS, titleOf } from './checks.js';
 import { sayMoney, sayNumber, sayPct } from './say.js';
 
@@ -26,6 +26,11 @@ export function shareGroups(doc) {
       if (type === 'money' && !facts.length && /\bpa(?:y|ys|id|yable|yment)\b|(?:^|\s)(?:و?[يت]?دفع|تسدد|يسدد)/.test(low(g.text))) {
         const dated = mine.filter((f) => [null, 'total', 'stage'].includes(f.role) && /^\s*\)?\s*(?:(?:is|are|will be) (?:paid|payable|due) )?(?:by|on|until|before|not later than|no later than|في|قبل|بتاريخ|حتي)\s+(?:the\s+)?\d/.test(low(g.text.slice(f.e, f.e + 60))));
         if (dated.length > 1) facts.push(...dated);
+        // "It is paid in three parts: AED 44,100 when the contract is signed, AED 73,500 when ..."
+        const parts = /(?:\bin(?:to)?|علي)\s+(\p{L}+|\d{1,2})\s+(?:equal )?(?:parts|instal?ments|stages|steps|payments|دفعات|اقساط|مراحل)[^:.]{0,30}:/u.exec(low(g.text));
+        const n = parts && findValues(parts[1]).find((v) => v.type === 'number')?.value;
+        const rest = parts ? mine.filter((f) => f.s >= parts.index + parts[0].length && ![...facts].includes(f)) : [];
+        if (n > 1 && !facts.length && rest.length === n) facts.push(...rest);
       }
       // "25% when the roof is closed": a part of the payment in words that the agent does not know
       if (type === 'percent' && (facts.length || block)) facts.push(...mine.filter((f) => f.role === null).map((f) => ({ ...f, unsure: true })));

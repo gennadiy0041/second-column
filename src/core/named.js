@@ -19,7 +19,7 @@ const NAMES = [
   ['transport', /\btransport(?:ation)?(?: allowance)?$|(?:بدل )?(?:ال)?(?:نقل|مواصلات)$/, true],
   ['monthly salary', /\b(?:monthly |gross |total |full )+salary(?: per month)?$|\bsalary(?: per month)?$|(?:ال)?راتب (?:ال)?(?:شهري|اجمالي)$/, true],
   ['monthly rent', /\bmonthly rent$|\brent per month$|(?:ال)?ايجار (?:ال)?شهري$/, false],
-  ['amount of one cheque', /\b(?:cheques|checks)$|(?:^|\s)(?:ال)?شيكات$|(?:^|\s)(?:قيمه )?كل شيك$/, false],
+  ['amount of one cheque', /\b(?:cheques|checks)$|(?:^|\s)(?:ال)?شيكات$|\b(?:each|every|one) (?:cheque|check)$|(?:^|\s)(?:قيمه )?كل شيك$/, false],
   ['security deposit', /\bsecurity deposit$|\bdeposit$|(?:مبلغ )?(?:ال)?تامين$|تامين مسترد$/, false],
 ];
 const JOIN = /\s*(?:\((?:aed|usd|eur|sar|kzt)\)|(?<!\p{L})(?:of the \p{L}+|is|are|of|will be|amounts to|equals|هو|هي|يبلغ|تبلغ|قدره|قدرها|بمبلغ|بقيمه|aed|usd|eur|sar|kzt)|[:=–-])\s*$/u;

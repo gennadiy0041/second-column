@@ -91,7 +91,30 @@ export function readTxt(text, L = LIMITS) {
     prev = { id: `p${i + 1}`, label: `line ${i + 1}`, text: t, lang, dir: lang === 'ar' ? 'rtl' : 'ltr', part: 'body', last: t.length };
     passages.push(prev);
   });
-  return { passages: passages.map(({ last, ...g }) => g), tables: [], notes: [] };
+  const notes = columnsIn(lines).map(([a, b]) => `Lines ${a} to ${b} look like a table. In a text file the columns are not read as a table, so its rows were not compared with other documents.`);
+  return { passages: passages.map(({ last, ...g }) => g), tables: [], notes };
+}
+
+// "Desk | 12 | 900.00": three or more lines, one below the other, with the same number of columns and with numbers.
+function columnsIn(lines) {
+  const cells = (t) => {
+    const by = [/\s*\|\s*/, /\t+/, / {3,}/].find((re) => re.test(t.trim().replace(/^\||\|$/g, '')));
+    return by ? t.trim().replace(/^\||\|$/g, '').split(by) : [];
+  };
+  const out = [];
+  let run = null;
+  const close = () => { if (run && run.b - run.a >= 2 && run.numbers >= 2) out.push([run.a, run.b]); run = null; };
+  lines.forEach((t, i) => {
+    const c = cells(t);
+    if (/^[\s|:+=-]*$/.test(t) && t.trim()) { if (run) run.b = i + 1; return; } // a ruled line
+    if (c.length < 2 || c.some((x) => x.length > 80)) return close();
+    if (run && run.n !== c.length) close();
+    run ??= { a: i + 1, b: i + 1, n: c.length, numbers: 0 };
+    run.b = i + 1;
+    if (c.some((x) => /^\D{0,5}[\d٠-٩][\d٠-٩.,٫٬ ]*\D{0,5}$/.test(x.trim()))) run.numbers++;
+  });
+  close();
+  return out;
 }
 
 export function parseCsv(text) {

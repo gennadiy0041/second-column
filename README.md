@@ -25,7 +25,7 @@ The agent works in a loop.
 4. **Act.** It makes one check at a time. Each step shows its reason, its result and the exact words in the documents.
 5. **Re-plan.** A result adds or drops steps. When an invoice is higher than the contract, it looks for an amendment before it calls that a mistake.
 6. **Ask.** When two documents disagree and nothing decides, it shows both passages and asks one question.
-   A doubt that is not a clear difference asks nothing. It becomes a note, with its quotes, and you read it on the sign sheet.
+   A small doubt, for example an offer that is named but is not in the folder, asks nothing. It becomes a note, with its quotes, and you read it on the sign sheet.
 7. **Fix.** It writes a corrected copy with tracked changes, or a letter. You approve each one. The original file is not changed.
 8. **Check again.** It reads the new file and repeats the checks.
 9. **Remember.** If you tick the box, it keeps your answer as a rule in this browser. In the next folder the rule answers the same question.

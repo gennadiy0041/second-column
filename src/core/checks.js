@@ -567,7 +567,7 @@ export function ratesIn(doc) {
     // "insured up to AED 250,000 for each trip", "a fine of AED 50 for each day": not a price
     if (/up to|at most|maximum|not more than|insur|damage|penalt|\bfine\b|\bdelay|تامين|غرامه|كحد اقصي/.test(low(g.text.slice(Math.max(0, f.s - 70), f.s)).split(/[.;](?=\s)/).pop())) continue;
     const m = ONE_OF.exec(after) ?? ONE_OF.exec(before) ?? ONE_AR.exec(before);
-    if (m && !NOT_UNIT.test(m[1])) out.push({ f, unit: m[1].replace(/s$/, '') });
+    if (m && !NOT_UNIT.test(m[1])) out.push({ f, unit: m[1].replace(/(?<![si])s$/, '') });
   }
   return out;
 }
@@ -1160,7 +1160,8 @@ export function compareQuantities(docA, docB, { amendments = [], mode = 'equal',
       if (full || same(y.qty.value, x.qty.value)) { good.push(E(docA, x, 'qty'), ...(full ? [evidence(full.d, full.at)] : from)); pairsOk++; continue; }
       const d = round2(x.qty.value - y.qty.value);
       const money = x.price ? round2(d * x.price.value) : null;
-      findings.push({ key: `${key}:${fold(x.desc)}`, kind: 'delivery', status: d > 0 ? S.disagrees : S.look, soft: true, title: d > 0 ? `"${short(x.desc)}": ${sayNumber(x.qty.value)} in the ${titleOf(docA)}, ${sayNumber(y.qty.value)} delivered. ${plural(d, 'unit')} fewer` : `"${short(x.desc)}": ${sayNumber(y.qty.value)} delivered, ${sayNumber(x.qty.value)} in the ${titleOf(docA)}`, detail: `${plural(y.parts.length, 'delivery note')} added up.${d > 0 && money ? ` The ${plural(d, 'unit')} not delivered cost ${sayMoney(money, x.price.currency ?? docA.currency)} without VAT.` : ''}`, calc: `${sum}; ${sayNumber(x.qty.value)} - ${sayNumber(y.qty.value)} = ${sayNumber(d)}`, evidence: [E(docA, x, 'qty'), ...from], data: { a: docA.file, b: docB.file, item: x.desc, billed: x.qty.value, got: y.qty.value, short: d, money, currency: x.price?.currency ?? docA.currency } });
+      // More than ordered: somebody must decide whether the rest is kept. More than billed can be a bill for a part.
+      findings.push({ key: `${key}:${fold(x.desc)}`, kind: 'delivery', status: d > 0 ? S.disagrees : S.look, soft: docA.type === 'invoice', title: d > 0 ? `"${short(x.desc)}": ${sayNumber(x.qty.value)} in the ${titleOf(docA)}, ${sayNumber(y.qty.value)} delivered. ${plural(d, 'unit')} fewer` : `"${short(x.desc)}": ${sayNumber(y.qty.value)} delivered, ${sayNumber(x.qty.value)} in the ${titleOf(docA)}`, detail: `${plural(y.parts.length, 'delivery note')} added up.${d > 0 && money ? ` The ${plural(d, 'unit')} not delivered cost ${sayMoney(money, x.price.currency ?? docA.currency)} without VAT.` : ''}`, calc: `${sum}; ${sayNumber(x.qty.value)} - ${sayNumber(y.qty.value)} = ${sayNumber(d)}`, evidence: [E(docA, x, 'qty'), ...from], data: { a: docA.file, b: docB.file, item: x.desc, billed: x.qty.value, got: y.qty.value, short: d, money, currency: x.price?.currency ?? docA.currency } });
       continue;
     }
     if (notes) { const one = y.parts?.[0]; if (one) { docB = one.d; note = one.d; } }
@@ -1202,7 +1203,7 @@ export function compareQuantities(docA, docB, { amendments = [], mode = 'equal',
       const d = round2(billed - got);
       const money = p ? round2(d * p.value) : null;
       findings.push({
-        key: `${key}:${fold(x.desc)}`, kind: 'delivery', status: d > 0 ? S.disagrees : S.look, soft: true, title: d > 0 ? `"${short(i.desc)}": ${sayNumber(billed)} in the ${titleOf(bill)}, ${sayNumber(got)} delivered. ${plural(d, 'unit')} fewer` : `"${short(i.desc)}": ${sayNumber(got)} delivered, ${sayNumber(billed)} in the ${titleOf(bill)}`,
+        key: `${key}:${fold(x.desc)}`, kind: 'delivery', status: d > 0 ? S.disagrees : S.look, soft: bill.type === 'invoice', title: d > 0 ? `"${short(i.desc)}": ${sayNumber(billed)} in the ${titleOf(bill)}, ${sayNumber(got)} delivered. ${plural(d, 'unit')} fewer` : `"${short(i.desc)}": ${sayNumber(got)} delivered, ${sayNumber(billed)} in the ${titleOf(bill)}`,
         detail: d > 0 && money ? `The ${plural(d, 'unit')} not delivered cost ${sayMoney(money, p.currency ?? bill.currency)} without VAT.` : 'The delivery note and the other document give different quantities.',
         calc: `${sayNumber(billed)} - ${sayNumber(got)} = ${sayNumber(d)}${money && d > 0 ? `; ${sayNumber(d)} x ${sayNumber(p.value, 2)} = ${sayNumber(money, 2)}` : ''}`, evidence: [E(bill, i, 'qty'), E(note, n, 'qty')], data: { a: bill.file, b: note.file, item: i.desc, billed, got, short: d, money, currency: p?.currency ?? bill.currency },
       });
@@ -1353,7 +1354,10 @@ export function compareHeadcount(docs) {
     const maybe = mine.length ? [] : d.facts.filter((f) => f.role === 'maybe_people' && !f.limit && !f.inGrid && f.value > 2).map((f) => ({ ...f, unsure: true }));
     // "two students, Marko Petrov and Yara Salem, will come": the number belongs to the names behind it, not to the whole list.
     const own = (f) => !d.list.length && /^[^.;:\n]{0,30}?[,:(]\s*(?:(?:mr|ms|mrs|dr|السيد|السيده)\.?\s*)?(?:\p{Lu}[\p{L}'’-]+\s+\p{Lu}[\p{L}'’-]+)/u.test(passageOf(d, f.at).text.slice(f.e, f.e + 90));
-    for (const f of [...mine, ...maybe]) if (!own(f)) counts.push({ d, f });
+    // "140 people have registered" next to a list of three speakers: another group
+    const longest = Math.max(0, ...docs.flatMap((x) => x.list.map((l) => l.rows.length)));
+    const crowd = (f) => kindOfPeople(f.noun ?? '') === 'person' && longest > 0 && f.value > Math.max(20, longest * 5);
+    for (const f of [...mine, ...maybe]) if (!own(f) && !crowd(f)) counts.push({ d, f });
   }
   // "9 students and 1 supervisor": the list can hold all ten.
   const single = (d) => d.facts.filter((f) => f.role === 'headcount' && f.value === 1 && !f.limit && !f.inGrid && counts.some((c) => c.d === d && c.f.at === f.at && Math.abs(c.f.s - f.s) < 80)).map((f) => f.value);

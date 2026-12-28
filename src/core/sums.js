@@ -8,7 +8,7 @@ import { passageOf } from './read.js';
 import { findValues, round2 } from './values.js';
 import { cellNumber } from './tables.js';
 import { sentences } from './changes.js';
-import { STATUS as S, titleOf } from './checks.js';
+import { STATUS as S, titleOf, ratesIn } from './checks.js';
 import { sayMoney, sayNumber } from './say.js';
 
 const near = (a, b, tol = 0.011) => Math.abs(a - b) <= tol;
@@ -164,6 +164,32 @@ export function textSums(doc) {
       const want = round2(v.value * o.f.value);
       out.push({ ok: near(want, f.value, 0.02), sure: true, want, was: f.value, currency: f.currency, calc: `${sayNumber(v.value)} x ${say(o.f.value)} = ${say(want)}`, at: f.at, s: f.s, e: f.e, more: [E(o.f)] });
     }
+  }
+  // "AED 450 for each thesis" over a table "Reviewer | Theses | Sum"
+  const one = (w) => low(w).replace(/^ال(?=\p{L}{3})/u, '').replace(/ses$/, 'sis').replace(/ies$/, 'y').replace(/s$/, '');
+  for (const { f, unit } of ratesIn(doc)) {
+    for (const s of doc.sections.filter((x) => ['items', 'people'].includes(x.kind) && x.at.amount >= 0 && x.at.price < 0)) {
+      const t = doc.tables.find((x) => x.id === s.table);
+      const col = (t?.rows[s.head] ?? []).findIndex((id) => id && passageOf(doc, id).text.trim().split(/\s+/).some((w) => one(w) === one(unit)));
+      if (col < 0 || col === s.at.amount) continue;
+      const L = s.lines.filter((l) => l.amount && !l.cancelled).map((l) => ({ l, n: t.rows[l.r]?.[col] ? findValues(passageOf(doc, t.rows[l.r][col]).text, { cell: true }).find((v) => ['number', 'count'].includes(v.type))?.value : null })).filter((x) => x.n > 0);
+      if (L.length < 2) continue;
+      const rate1 = [...new Set(L.map((x) => round2(x.l.amount.value / x.n)))].map((v) => ({ v, k: L.filter((x) => near(x.n * v, x.l.amount.value, 0.02)).length })).sort((a, b) => b.k - a.k)[0];
+      if (rate1.k <= L.length / 2) continue;
+      out.push({ ok: near(rate1.v, f.value, 0.02), sure: true, want: rate1.v, was: f.value, currency: f.currency, calc: `${say(L[0].l.amount.value)} / ${sayNumber(L[0].n)} = ${say(rate1.v)}`, at: f.at, s: f.s, e: f.e, more: [evidence(doc, L[0].l.amount.at)] });
+    }
+  }
+  // "Three reviewers have read 13 theses. The price for one thesis is AED 450. We ask you to pay AED 5,850 in total."
+  for (const g of doc.passages) {
+    if (g.table) continue;
+    const mine = money.filter((f) => f.at === g.id && !f.limit);
+    const R = ratesIn(doc).filter((r) => r.f.at === g.id);
+    const T = mine.filter((f) => f !== R[0]?.f && (/^\s*\)?\s*(?:in total|in all|altogether)\b/.test(low(g.text.slice(f.e, f.e + 20))) || /\b(?:in total|in all|altogether)\s*(?:[a-z]{3}\s*)?$/.test(low(g.text.slice(0, f.s)))));
+    if (R.length !== 1 || T.length !== 1 || mine.length !== 2) continue;
+    const N1 = [...new Set(doc.facts.filter((f) => ['number', 'count'].includes(f.type) && !f.inGrid && !f.limit && f.value > 1 && low(passageOf(doc, f.at).text.slice(f.core?.[1] ?? f.e)).split(/[.,;:\d]/)[0].trim().split(/\s+/).slice(0, 3).some((w) => w !== R[0].unit && one(w) === one(R[0].unit))).map((f) => f.value))];
+    if (N1.length !== 1 || out.some((x) => x.at === T[0].at && x.s === T[0].s)) continue;
+    const want = round2(N1[0] * R[0].f.value);
+    out.push({ ok: [1, 1 + (rate ?? 5) / 100].some((k) => near(want * k, T[0].value, 0.02)), sure: true, want, was: T[0].value, currency: T[0].currency, calc: `${sayNumber(N1[0])} x ${say(R[0].f.value)} = ${say(want)}`, at: T[0].at, s: T[0].s, e: T[0].e, more: [E(R[0].f)] });
   }
   // "Waiting, 3 h x 120 | 360" in one row of a table
   for (const s of doc.sections.filter((x) => x.kind === 'items')) for (const l of s.lines) {
