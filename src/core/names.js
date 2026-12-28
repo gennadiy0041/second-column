@@ -129,7 +129,7 @@ export function compareOrgs(a, b) {
 // ---------- Reading parties ----------
 
 const BUYER = "buyer|purchaser|client|customer|employer|bill(?:ed)?\\s+to|sold\\s+to|deliver(?:ed)?\\s+to|ship\\s+to|consignee|owner|lessee|tenant|المشتري|العميل|الزبون|صاحب العمل|المستاجر|فاتوره الي|تسليم الي";
-const SELLER = "supplier|seller|vendor|contractor|service\\s+provider|provider|consultant|lessor|landlord|المورد|البايع|المقاول|مقدم الخدمه|المتعهد|المزود|الموجر";
+const SELLER = "supplier|employee|seller|vendor|contractor|service\\s+provider|provider|consultant|lessor|landlord|الموظف|الموظفه|المورد|البايع|المقاول|مقدم الخدمه|المتعهد|المزود|الموجر";
 const FIRST = 'first\\s+party|الطرف الاول';
 const SECOND = 'second\\s+party|الطرف الثاني';
 // Other words for the two sides of a deal. They count only where a paper names its sides with them.

@@ -99,7 +99,7 @@ export function ownSides(pairs, whole = null, rows = []) {
     if (!T.length) return [];
     const w = `(${T.map(esc).join('|')})`;
     const out = [];
-    for (const re of [new RegExp(`(?<![\\p{L}])${w}\\s+${MAY}${PAY}(?![\\p{L}])`, 'giu'), new RegExp(`(?<![\\p{L}])${PAY_DONE}\\s+(?:in full\\s+)?by\\s+(?:the\\s+)?${w}(?![\\p{L}])`, 'giu'), new RegExp(`\\bat\\s+the\\s+(?:expense|cost)\\s+of\\s+(?:the\\s+)?${w}(?![\\p{L}])|\\bat\\s+the\\s+${w}['’]s\\s+(?:own\\s+)?(?:expense|cost)`, 'giu')]) {
+    for (const re of [new RegExp(`(?<![\\p{L}])${w}\\s+${MAY}${PAY}(?![\\p{L}])`, 'giu'), new RegExp(`(?<![\\p{L}])${PAY_DONE}\\s+(?:in full\\s+)?by\\s+(?:the\\s+)?${w}(?![\\p{L}])`, 'giu'), new RegExp(`\\bat\\s+the\\s+(?:expense|cost)\\s+of\\s+(?:the\\s+)?${w}(?![\\p{L}])|\\bat\\s+the\\s+${w}['’]s\\s+(?:own\\s+)?(?:expense|cost)`, 'giu'), new RegExp(`(?<![\\p{L}])${w}\\s+${MAY}(?!${PAY}\\b)[a-z]+(?:(?!${w})[^.;\\n]){0,120}?\\bat\\s+(?:its|his|her|their)\\s+(?:own\\s+)?(?:expense|cost)\\b`, 'giu')]) {
       for (const m of EN[i].matchAll(re)) out.push({ is: squash((m[1] ?? m[2]).toLowerCase()), s: m.index, e: m.index + m[0].length });
     }
     return out.sort((a, b) => a.s - b.s);
@@ -108,13 +108,13 @@ export function ownSides(pairs, whole = null, rows = []) {
     if (!U.length) return [];
     const w = `(${U.map(esc).join('|')})`;
     const out = [];
-    for (const re of [new RegExp(`(?<![\\p{L}])(?:و|ف)?(?:س)?(?:ي|ت)(?:دفع|سدد|تحمل|غطي)\\s+${w}(?![\\p{L}])`, 'gu'), new RegExp(`(?:ي|ت)(?:لتزم|قوم|تعهد)\\s+${w}\\s+ب(?:دفع|سداد|تحمل)`, 'gu'), new RegExp(`(?<![\\p{L}])(?:و)?${w}\\s+(?:هو من\\s+|هي من\\s+|وحده\\s+|وحدها\\s+)?(?:ي|ت)(?:دفع|سدد|تحمل)(?![\\p{L}])`, 'gu'), new RegExp(`علي\\s+(?:نفقه|حساب|عاتق)\\s+${w}(?![\\p{L}])`, 'gu'), new RegExp(`${COST}[^.;؛\\n]{0,40}?\\s+علي\\s+${w}(?![\\p{L}])`, 'gu')]) {
+    for (const re of [new RegExp(`(?<![\\p{L}])(?:و|ف)?(?:س)?(?:ي|ت)(?:دفع|سدد|تحمل|غطي)\\s+${w}(?![\\p{L}])`, 'gu'), new RegExp(`(?:ي|ت)(?:لتزم|قوم|تعهد)\\s+${w}\\s+ب(?:دفع|سداد|تحمل)`, 'gu'), new RegExp(`(?<![\\p{L}])(?:و)?${w}\\s+(?:هو من\\s+|هي من\\s+|وحده\\s+|وحدها\\s+)?(?:ي|ت)(?:دفع|سدد|تحمل)(?![\\p{L}])`, 'gu'), new RegExp(`علي\\s+(?:نفقه|حساب|عاتق)\\s+${w}(?![\\p{L}])`, 'gu'), new RegExp(`${COST}[^.;؛\\n]{0,40}?\\s+علي\\s+${w}(?![\\p{L}])`, 'gu'), new RegExp(`(?<![\\p{L}])(?:و|ف)?(?:س)?(?!(?:ي|ت)(?:دفع|سدد|تحمل|غطي))(?:ي|ت)[\\u0621-\\u064A]{2,}\\s+${w}(?![\\p{L}])(?:(?!${w})[^.;؛\\n]){0,120}?علي\\s+(?:نفقته|نفقتها|حسابه|حسابها)(?![\\p{L}])`, 'gu')]) {
       for (const m of AR[i].matchAll(re)) if (!out.some((x) => m.index < x.e && m.index + m[0].length > x.s)) out.push({ is: squash(m[1]), s: m.index, e: m.index + m[0].length });
     }
     return out.sort((a, b) => a.s - b.s);
   };
-  const says = (i) => new RegExp(`\\b[Tt]he\\s+(?:${NOUN})\\s+${MAY}${PAY}\\b|\\b${PAY_DONE}\\s+by\\s+[Tt]he\\s+(?:${NOUN})|\\bat\\s+the\\s+(?:expense|cost)\\s+of\\b`, 'u').test(EN[i])
-    && /(?<![\p{L}])(?:و|ف)?(?:س)?(?:ي|ت)(?:دفع|سدد|تحمل|غطي)(?![\p{L}])|علي\s+(?:نفقه|حساب|عاتق)(?![\p{L}])/u.test(AR[i]);
+  const says = (i) => new RegExp(`\\b[Tt]he\\s+(?:${NOUN})\\s+${MAY}${PAY}\\b|\\b${PAY_DONE}\\s+by\\s+[Tt]he\\s+(?:${NOUN})|\\bat\\s+(?:the|its|their|his)\\s+(?:own\\s+)?(?:expense|cost)\\b`, 'u').test(EN[i])
+    && /(?<![\p{L}])(?:و|ف)?(?:س)?(?:ي|ت)(?:دفع|سدد|تحمل|غطي)(?![\p{L}])|علي\s+(?:نفقه|نفقته|نفقتها|حساب|حسابه|حسابها|عاتق)(?![\p{L}])/u.test(AR[i]);
   return {
     read(i) {
       const a = payersEn(i);

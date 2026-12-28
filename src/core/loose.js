@@ -1,0 +1,281 @@
+// The last look before the end. A value of another paper ("Notice for both sides: 30 days") that no check has put next to the
+// contract, and that the contract does not have anywhere, is compared with the one value of the contract that has the same meaning.
+// Both values must be alone: when the other paper has the value of the contract somewhere, or the other way round, nothing is said.
+
+import { evidence } from './facts.js';
+import { low, fold } from './normal.js';
+import { passageOf } from './read.js';
+import { round2 } from './values.js';
+import { cellNumber } from './tables.js';
+import { STATUS as S, titleOf, itemsOf, ratesIn } from './checks.js';
+import { stemOf } from './rates.js';
+import { saySaid, notNow } from './said.js';
+import { countsAt } from './counts.js';
+import { sayMoney, sayNumber } from './say.js';
+
+const near = (a, b) => Math.abs(a - b) < 0.006;
+// What a value is about. The nearest meaning before or after the value counts.
+const MEANS = {
+  duration: [
+    ['probation period', /probation|trial period|on trial|(?:ال)?تجرب/], ['notice period', /\bnotice\b|اخطار|اشعار|مهله (?:ال)?(?:انهاء|فسخ)/],
+    ['paid leave', /(?:annual|yearly|paid|vacation|calendar days of|working days of|days of) (?:leave|holiday)|\bleave\s*(?::|is\b|of\b|per\b|-)|\bvacation|اجازه/],
+    ['warranty', /warrant|guarantee|\bdefects?\b|\bfaults?\b|repairs?\b[^.]{0,60}\bfree\b|\bfree\b[^.]{0,30}\brepair|ضمان|كفاله|عيوب|(?:ي|ت)صلح/],
+    ['time to replace', /\breplac|\bexchang|(?:ي|ت)ستبدل|استبدال/], ['time to answer', /\brespon[ds]|\breact|\breaches the|\bcomes? (?:to the|within)|استجابه|(?:ي|ت)حضر|(?:ي|ت)صل الفني/],
+    ['payment term', /\bpa(?:y|ys|id|yable|yments?)\b|\binvoices?\b|\bsettle|\bbills?\b|(?:ي|ت|ن)دفع|دفع|سداد|(?:ي|ت)سدد|فاتوره|فواتير/],
+    ['delivery time', /deliver|\barriv|hand(?:ed|s)? over|lead time|\bready\b|\bship|تسليم|توريد|(?:ي|ت|ن)سلم|(?:ي|ت|ن)ورد|وصول/],
+    ['length of the contract', /\bterm\b|\bruns?\b|\blasts?\b|\bin force\b|\bvalid\b|made for|signed for|مده|(?:ي|ت)سري|ساري/],
+    ['hours of work', /\bhours? (?:a|per|each|every) (?:week|day)|working (?:week|hours|time)|ساعات (?:ال)?عمل|ساعه (?:في|اسبوعيا|يوميا)/],
+  ],
+  percent: [
+    ['advance payment', /advance|prepay|deposit|\bdown payment|on sign|at sign|(?:with|after) the signature|before (?:the )?(?:start|work|deliver)|up ?front|first (?:part|payment|instal?ment)|مقدم|عند (?:ال)?توقيع|عربون|الدفعه الاولي/],
+    ['retention', /retention|retain|hold back|keeps?\b|محتجز|(?:ي|ت)حتجز/], ['penalty', /\bdelay|\blate\b|penalt|\bfine\b|تاخير|غرام/], ['discount', /discount|rebate|خصم|تخفيض/],
+    ['commission', /commission|brokerage|عموله/], ['performance guarantee', /guarantee|\bbond\b|ضمان|كفاله/], ['interest', /interest|فايده/], ['share', /\bshare\b|حصه|نسبه/],
+  ],
+  date: [
+    ['start date', /\bstarts?\b|\bbegins?\b|\bcommenc|\bfirst (?:working )?day\b|\bjoins?\b|\bopens?\b|(?:ي|ت|ن)بدا|بدء|بدايه|(?:ي|ت)باشر|مباشره|اول يوم/],
+    ['end date', /\bends?\b|\buntil\b|\bexpir|\blast day\b|\bcloses?\b|(?:ي|ت)نتهي|نهايه|انتهاء|اخر يوم/],
+    ['delivery date', /deliver|\barriv|hand(?:ed|s)? over|\breceiv|\bready\b|\bship|\bneeds? (?:it|them|the|all|\d)|\bneeded\b|تسليم|توريد|(?:ي|ت|ن)سلم|(?:ي|ت|ن)ورد|وصول|(?:ي|ت|ن)ستلم|نحتاج|جاهز/],
+    ['date of the work', /\bdate of the (?:work|event|visit|job)|\btakes? place|\bwill be (?:held|on)|(?:ي|ت)قام|موعد/],
+  ],
+  money: [
+    ['basic salary', /\bbasic\b|(?:ال)?(?:راتب|اجر) (?:ال)?اساسي/], ['housing allowance', /housing|accommodation|(?:ال)?سكن/], ['transport allowance', /transport(?:ation)? allowance|\btransport(?:ation)?\b[^.]{0,12}$|بدل (?:ال)?(?:نقل|مواصلات)/],
+    ['whole salary', /(?:whole|total|gross|full|all)\b[^.]{0,20}\b(?:salary|pay|wages?)\b|\b(?:monthly|month's) (?:pay|salary|wages?)\b|(?:اجمالي|مجموع|كامل) (?:ال)?(?:راتب|اجر)|(?:راتب|اجر) (?:ال)?(?:شهري|اجمالي)/],
+    ['deposit', /\bdeposit\b|\bbond\b|مبلغ (?:ال)?(?:تامين|ضمان)|عربون|تامين (?:مسترد|نقدي)/], ['price of a delivery', /\bdelivery (?:costs?|charge|fee|price)|(?:اجره|رسوم|سعر) (?:ال)?(?:توصيل|نقل)/],
+  ],
+};
+// Dates that belong to something else than the deal
+const ELSEWHERE = /\b(?:offer|quotation|valid|answer|reply|school|holiday|exam|visa|passport|licen[cs]e|meeting|invoice|trade|insur\w*|last year|budget|fair|exhibition|ramadan|eid)\b|عرض|صلاحي|ساري|الدراسه|مدرس|عطله|اجتماع|رخصه|جواز|فاتوره|رمضان|عيد|الرد/;
+const GENERIC = new Set('contract agreement order party parties side both either this that these those with from until after before within each every will shall must have has been more than less only other their they them when which price amount total sum cost aed usd eur sar dirham dirhams vat day days week weeks month months year years date time number first last next later earlier please dear yes and the for are our your his her its not all per one two three four five six the one عقد اتفاقيه طرف طرفين خلال بعد قبل من الي حتي كل يوم ايام شهر اشهر سنه سعر مبلغ درهم قيمه اجمالي تاريخ رقم علي في عن مع هذا هذه التي الذي ثم او ان لا'.split(' ').map((w) => stemOf(fold(w))));
+
+// The words that belong to a value: its part of the sentence, up to the values of the same kind beside it
+function clauseOf(doc, f) {
+  const g = passageOf(doc, f.at);
+  const t = g.text;
+  const cuts = [...t.matchAll(/[.;؛!?؟](?=\s|$)|\n/g)].map((m) => m.index + 1);
+  const a = Math.max(0, ...cuts.filter((i) => i <= f.s));
+  const b = Math.min(t.length, ...cuts.filter((i) => i >= f.e));
+  const kin = doc.facts.filter((x) => x !== f && x.at === f.at && x.type === f.type && x.s >= a && x.e <= b);
+  const left = Math.max(a, ...kin.filter((x) => x.e <= f.s).map((x) => x.e));
+  const right = Math.min(b, ...kin.filter((x) => x.s >= f.e).map((x) => x.s));
+  let before = low(t.slice(left, f.s));
+  // A small table with a label and a value
+  if (g.table && t.length < 60) { const row = doc.passages.filter((y) => y.table === g.table && y.r === g.r && y.c < g.c).map((y) => y.text).join(' '); const head = doc.passages.find((y) => y.table === g.table && y.c === g.c && y.r < g.r)?.text ?? ''; before = low(`${head} : ${row} : ${before}`); }
+  return { before, after: low(t.slice(f.e, right)), sentence: low(t.slice(a, b)), a, b };
+}
+// The nearest meaning: first the words right beside the value, then the words before it, then the words after it
+// "within 10 days after the delivery": the delivery is only the day from which the days are counted.
+const ANCHOR = /^[\s)\u00a0]*(?:working |calendar |business )?(?:days?|weeks?|months?|years?)?\s*(?:after|from|following|before|since|of (?:the )?(?:date|receipt|day|delivery|invoice|signature|signing|acceptance|completion)|من|بعد|قبل|عن|تاريخ)(?=\s)[^,،:]*/;
+const FITS = { 'payment term': (f, c) => ['day', 'week'].includes(f.unit) || (f.unit === 'month' && f.value <= 3 && /(?:within|after|in|خلال|بعد)\s*$/.test(c.before)), 'delivery time': (f) => f.unit !== 'year' && f.unit !== 'hour', 'paid leave': (f) => ['day', 'week'].includes(f.unit), 'hours of work': (f) => f.unit === 'hour', warranty: (f) => ['month', 'year'].includes(f.unit) || (f.unit === 'day' && f.value >= 30), 'length of the contract': (f) => ['month', 'year'].includes(f.unit), 'probation period': (f) => f.unit !== 'hour', 'notice period': (f) => f.unit !== 'year' };
+function meaning(f, c0) {
+  const type = f.type;
+  const c = type === 'duration' ? { ...c0, after: c0.after.replace(ANCHOR, ' ') } : c0;
+  const hits = [];
+  for (const [name, re] of MEANS[type] ?? []) {
+    const R = new RegExp(re.source, 'gu');
+    const b = [...c.before.matchAll(R)].pop();
+    const x = c.after.search(re);
+    const d = Math.min(b ? c.before.length - b.index - b[0].length : 1e9, x >= 0 ? x * 1.2 : 1e9);
+    if (d < 1e9) hits.push([name, d]);
+  }
+  hits.sort((p, q) => p[1] - q[1]);
+  // "The goods are delivered at a time not later than ...": the time of the work is only a guess
+  if (hits.length > 1) { const i = hits.findIndex((h) => h[0] === 'date of the work'); if (i >= 0) hits.splice(i, 1); }
+  return hits.map((h) => h[0]).filter((n) => !FITS[n] || type !== 'duration' || FITS[n](f, c0));
+}
+const wordsIn = (c, names) => new Set(fold(`${c.before} ${c.after}`).split(' ').filter((w) => w.length > 2 && !/\d/.test(w)).map(stemOf).filter((w) => w.length > 2 && !GENERIC.has(w) && !names.has(w)));
+const DAYS = { day: 1, week: 7, month: 30, year: 365, hour: 1 / 24 };
+const size = (f) => (f.unit === 'year' ? f.value * 360 : f.value * (DAYS[f.unit] ?? 1));
+const same = (a, b) => (a.type === 'date' ? a.iso === b.iso : a.type === 'duration' ? near(size(a), size(b)) || near(a.value * (DAYS[a.unit] ?? 1), b.value * (DAYS[b.unit] ?? 1)) : near(a.value, b.value));
+// "if the delivery is more than 15 days late", "no lessons from 22 February"
+const NOT_A_TERM = /(?:more than|over|exceed\w*|longer than|اكثر من|تتجاوز|يتجاوز|تزيد عن|يزيد عن)\s*$/;
+const LATE = /^[\s)]*(?:days?|weeks?|months?|يوما|ايام)?\s*(?:late|overdue|of (?:the )?delay|تاخير)/;
+const BREAK = /\bno (?:lessons?|classes|work|deliver\w*|visits?|service)\b|\bbreak\b|\bclosed\b|\bpause|\bexcept|(?:^|\s)(?:لا|بدون) (?:دروس|عمل|حصص|تسليم|زيارات|توجد)|توقف|عطله/;
+const SKIP = new Set(['issue', 'signed', 'ref_date', 'vat', 'due', 'valid']);
+
+function valuesOf(doc) {
+  return doc.facts.filter((f) => ['duration', 'percent', 'date', 'money'].includes(f.type) && f.part !== 'footer' && !f.hijri && !f.invalid && !f.partial && !f.ambiguous && !SKIP.has(f.role) && !f.refCode && (f.type === 'date' ? f.iso : Number.isFinite(f.value)) && !(f.type === 'percent' && f.role === 'vat'));
+}
+// The very value: 30 days and one month are alike when they mean one thing, but "once a month" is not a notice of 30 days.
+const exact = (a, b) => (a.type !== 'duration' ? same(a, b) : a.unit === b.unit ? near(a.value, b.value) : ['month', 'year'].includes(a.unit) === ['month', 'year'].includes(b.unit) && near(size(a), size(b)));
+const has = (doc, f) => doc.facts.some((x) => x.type === f.type && (x.type === 'date' ? x.iso === f.iso || x.alts?.includes(f.iso) : exact(x, f))) || (f.type === 'money' && doc.passages.some((g) => g.table && near(cellNumber(g)?.value ?? NaN, f.value))) || (f.type === 'date' && doc.passages.some((g) => g.date && String(g.date).slice(0, 10) === f.iso));
+
+// The same word in one and in many: "children", "orders" and "order", "طقم" and "أطقم"
+const bone = (w) => { const s = stemOf(fold(w)); if (!/^[\u0621-\u064A]/.test(s)) return s === 'child' ? 'children' : s === 'person' ? 'people' : s; const b = s.replace(/^ال/, '').replace(/[اويهءىئؤ]/g, ''); return b.length >= 3 ? b : s; };
+// "85 children", "320 طقما": every number with the thing it counts
+const NOT_THING = /^(?:hour|day|week|month|year|minute|time|percent|party|copy|page|annex|clause|room|floor|phase|stage|part|payment|instal?ment|visit|metre|meter|km|kg|ton|litre|ساعه|يوم|شهر|سنه|مره|نسخه|صفحه|بند|ملحق|دفعه|متر|زياره)s?$/;
+function thingsIn(doc) {
+  const out = [];
+  for (const f of [...countsAt(doc).map((f) => ({ ...f, noun: f.head })), ...doc.facts.filter((f) => f.role === 'headcount' && f.noun && !f.limit && !f.inGrid && !f.unsure && !f.job)]) {
+    const word = String(f.noun).trim().split(/\s+/).pop();
+    if (!Number.isInteger(f.value) || f.value < 2 || NOT_THING.test(stemOf(fold(word))) || passageOf(doc, f.at).table && passageOf(doc, f.at).text.length < 24) continue;
+    if (out.some((x) => x.f.at === f.at && x.f.s === f.s)) continue;
+    const g = passageOf(doc, f.at).text;
+    out.push({ f: { ...f, type: 'count' }, b: bone(word), said: g.slice(f.s, f.e + 40).match(/^[\d.,٠-٩]+\s*[\p{L}\u064B-\u0652]+/u)?.[0] ?? sayNumber(f.value) });
+  }
+  return out;
+}
+// A column of numbers under a word: "Group | Children"
+const TOTAL_ROW = /\btotal\b|\bsum\b|\ball\b|مجموع|اجمالي/;
+function columnsOf(doc) {
+  const out = [];
+  for (const t of doc.tables ?? []) {
+    const text = (r, c) => (t.rows[r]?.[c] ? passageOf(doc, t.rows[r][c])?.text.trim() ?? '' : '');
+    const wide = Math.max(0, ...t.rows.map((r) => r.length));
+    const head = t.rows.findIndex((r, i) => r.filter((id, c) => id && /\p{L}{3}/u.test(text(i, c)) && !cellNumber(passageOf(doc, id))).length >= Math.min(2, wide));
+    if (head < 0 || head > 3) continue;
+    for (let c = 0; c < wide; c++) {
+      const h = text(head, c);
+      if (!h || h.length > 50 || /price|amount|cost|\brate|\baed|\busd|salary|\bfee|\btotal|سعر|مبلغ|قيمه|درهم|راتب|اجمالي|%/.test(low(h).split(/\bper\b|لكل/)[0]) || /\bper\b|\/|لكل/.test(low(h)) || /\b(?:no|nr|id|code|phone|age|room|grade)\b\.?|^#|رقم|عمر|هاتف/.test(low(h))) continue;
+      const cells = [];
+      for (let r = head + 1; r < t.rows.length; r++) {
+        const id = t.rows[r]?.[c];
+        const g = id && passageOf(doc, id);
+        const n = g && !g.date ? cellNumber(g) : null;
+        if (!n || n.percent || n.currency || !Number.isInteger(n.value) || n.value < 0) { if (g && g.text.trim() && !/^[-–]$/.test(g.text.trim())) { cells.length = 0; cells.bad = true; break; } continue; }
+        const label = low(t.rows[r].filter((_, k) => k !== c).map((x) => (x ? passageOf(doc, x).text : '')).join(' '));
+        const sum = cells.reduce((s, x) => s + x.value, 0);
+        if (cells.length > 1 && near(sum, n.value) && (TOTAL_ROW.test(label) || !label.trim())) continue;
+        if (TOTAL_ROW.test(label)) continue;
+        cells.push({ id, value: n.value });
+      }
+      if (cells.bad || !cells.length || (cells.length > 2 && cells.every((x, i) => x.value === cells[0].value + i))) continue;
+      out.push({ head: h, bones: fold(h).split(' ').filter((w) => w.length > 2).map(bone), cells, total: round2(cells.reduce((s, x) => s + x.value, 0)) });
+    }
+  }
+  return out;
+}
+
+// The prices in the rows of a table, with the words of the row and of the heading: "Hot lunch | Price per child and day | AED 14.00"
+const PRICE_HEAD = /price|\brate|\bcost|\bfee|tariff|charge|سعر|اجر|تكلفه|تعرفه|رسوم/;
+const SUM_HEAD = /\btotal|\bamount|\bsum\b|اجمالي|مجموع|المبلغ/;
+function priceRows(doc) {
+  const out = itemsOf(doc).filter((x) => x.price && !x.cancelled).map((x) => ({ value: x.price.value, at: x.price.at, currency: x.price.currency ?? doc.currency, words: fold(`${x.desc ?? ''} ${x.alt ?? ''}`).split(' '), name: x.desc ?? '' }));
+  for (const t of doc.tables ?? []) {
+    if (doc.sections.some((s) => s.table === t.id && s.kind !== 'other')) continue;
+    const text = (r, c) => (t.rows[r]?.[c] ? passageOf(doc, t.rows[r][c])?.text.trim() ?? '' : '');
+    for (let c = 0; c < Math.max(0, ...t.rows.map((r) => r.length)); c++) {
+      const h = low(text(0, c));
+      if (!PRICE_HEAD.test(h) || SUM_HEAD.test(h)) continue;
+      for (let r = 1; r < t.rows.length; r++) {
+        const g = t.rows[r]?.[c] && passageOf(doc, t.rows[r][c]);
+        const n = g && cellNumber(g);
+        const name = t.rows[r].filter((_, k) => k !== c).map((id) => (id ? passageOf(doc, id).text : '')).find((x) => /\p{L}{3}/u.test(x)) ?? '';
+        if (n && !n.percent && n.value > 0 && !TOTAL_ROW.test(low(name))) out.push({ value: n.value, at: g.id, currency: n.currency ?? doc.currency, words: [...fold(name).split(' '), ...fold(h.split(/\bper\b|لكل/)[1] ?? '').split(' ')], name });
+      }
+    }
+  }
+  return out;
+}
+// "One lunch costs AED 16" and "AED 16 for each lunch"
+const saidPrices = (doc) => ratesIn(doc).filter((r) => !r.f.inGrid && !r.f.limit && !r.f.soft).map((r) => ({ f: r.f, unit: bone(r.unit), word: r.unit }));
+
+const PAPERS = ['quote', 'letter', 'record', 'purchase_request', 'other', 'unknown', 'order', 'price_schedule', 'annex'];
+export const isLoose = (deal, d) => (PAPERS.includes(d.type) || d.type === 'people_list') && (columnsOf(d).length > 0 || thingsIn(d).length > 0) && thingsIn(deal).length > 0 || PAPERS.includes(d.type) && ((priceRows(d).length > 0 && saidPrices(deal).length > 0) || (priceRows(deal).length > 0 && saidPrices(d).length > 0)) || PAPERS.includes(d.type) && valuesOf(d).some((f) => !has(deal, f)) && valuesOf(deal).some((f) => !has(d, f));
+export function compareLoose(deal, docs, { findings = [], signed = false } = {}) {
+  const out = [];
+  const good = [];
+  const names = new Set([deal, ...docs].flatMap((d) => (d.parties ?? []).flatMap((p) => fold(p.name).split(' ').map(stemOf))));
+  const live = findings.filter((f) => !f.gone && ![S.unchecked, S.missing].includes(f.status));
+  // A value that a check has already put next to another paper, or into a question
+  const met = (doc, f) => live.some((x) => (x.status !== S.agrees || new Set((x.evidence ?? []).map((e) => e.file)).size > 1) && !['date-ok', 'blanks-ok'].includes(x.key) && (x.evidence ?? []).some((e) => e.file === doc.file && e.at === f.at && (e.s === undefined || e.s === null || (e.s < f.e && f.s < (e.e ?? 1e9)))));
+  const cache = new Map();
+  const readAll = (doc) => {
+    if (!cache.has(doc)) cache.set(doc, valuesOf(doc).map((f) => { const c = clauseOf(doc, f); return { f, c, m: meaning(f, c), w: wordsIn(c, names) }; }).filter((x) => !(x.f.type === 'duration' && (NOT_A_TERM.test(x.c.before) || LATE.test(x.c.after))) && !(x.f.type === 'date' && BREAK.test(x.c.sentence))));
+    return cache.get(doc);
+  };
+  // A second value with this meaning, also when it was compared: then nobody knows which one is meant.
+  const single = (doc, x) => !readAll(doc).some((y) => y !== x && y.f.type === x.f.type && y.m[0] === x.m[0] && !same(y.f, x.f));
+  const read = (doc, other) => readAll(doc).filter((x) => !has(other, x.f) && !met(doc, x.f) && (!x.m.length || single(doc, x)));
+  // Numbers of things: in two texts, and in a text and a column
+  const mine = thingsIn(deal);
+  const alone = (l, b) => new Set(l.filter((x) => x.b === b).map((x) => x.f.value)).size === 1;
+  const numbers = (doc) => new Set([...doc.facts.filter((f) => ['number', 'count'].includes(f.type)).map((f) => f.value), ...doc.passages.filter((g) => g.table).map((g) => cellNumber(g)?.value)]);
+  const close = (a, b) => Math.max(a, b) <= 2 * Math.min(a, b);
+  // A newer paper has the number of the contract, or a paper has both numbers: "The number is now 218 pupils and not 212."
+  const newer = (x, d, y) => docs.find((o) => o !== deal && o !== d && o.type !== 'policy' && (thingsIn(o).some((z) => z.b === x.b && z.f.value === x.f.value) || columnsOf(o).some((c) => c.bones.includes(x.b) && near(c.total, x.f.value))) && (numbers(o).has(y) || (o.type !== 'quote' && !!o.issued?.iso && !!d.issued?.iso && o.issued.iso >= d.issued.iso)));
+  const settle = (x, d, y, f) => { const o = newer(x, d, y); out.push(o ? { ...f, status: S.explained, detail: `Explained by "${o.file}": it has the number of the ${titleOf(deal)}.`, explainedBy: [o.file] } : f); };
+  for (const d of docs) {
+    if (d === deal || !(PAPERS.includes(d.type) || d.type === 'people_list')) continue;
+    const yours = thingsIn(d);
+    const cols = columnsOf(d);
+    for (const x of mine.filter((z, i) => alone(mine, z.b) && mine.findIndex((q) => q.b === z.b) === i && !met(deal, z.f))) {
+      const where = ['letter', 'unknown', 'other', 'people_list'].includes(d.type) ? `"${d.file}"` : `the ${titleOf(d)}`;
+      const E1 = evidence(deal, x.f.at, x.f.s, x.f.e, { value: x.f.value });
+      const base = { key: `loose:${deal.file}|${d.file}:n:${x.b}`, kind: 'quantity', data: { a: deal.file, b: d.file, item: x.said } };
+      const c = cols.filter((z) => z.bones.includes(x.b));
+      if (c.length === 1) {
+        const E2 = c[0].cells.slice(0, 4).map((z) => evidence(d, z.id, 0, null, { value: z.value }));
+        const calc = c[0].cells.length > 1 ? `${c[0].cells.slice(0, 8).map((z) => sayNumber(z.value)).join(' + ')}${c[0].cells.length > 8 ? ' + ...' : ''} = ${sayNumber(c[0].total)}` : null;
+        if (near(c[0].total, x.f.value)) good.push(E1, ...E2.slice(0, 2));
+        else if (close(c[0].total, x.f.value) && !c[0].cells.some((z) => near(z.value, x.f.value)) && !yours.some((y) => y.b === x.b && near(y.f.value, x.f.value)) && !(c[0].cells.length > 1 && c[0].cells.some((z) => met(d, { at: z.id, s: 0, e: 1 })))) settle(x, d, c[0].total, { ...base, status: S.disagrees, title: `The ${titleOf(deal)} says ${x.said}, the column "${c[0].head}" in ${where} ${c[0].cells.length > 1 ? 'adds up to' : 'has'} ${sayNumber(c[0].total)}`, detail: 'The number in the text and the number in the table must be the same.', calc, evidence: [E1, ...E2] });
+        continue;
+      }
+      const y = yours.find((z) => z.b === x.b);
+      if (!y || !alone(yours, x.b) || met(d, y.f) || near(x.f.value, y.f.value) || !close(x.f.value, y.f.value) || numbers(d).has(x.f.value) || numbers(deal).has(y.f.value) || notNow(d, deal, y.f, clauseOf(d, y.f))) continue;
+      settle(x, d, y.f.value, { ...base, status: S.disagrees, title: `The ${titleOf(deal)} says ${x.said}, ${where} says ${y.said}`, detail: 'Both papers speak of one deal.', evidence: [E1, evidence(d, y.f.at, y.f.s, y.f.e, { value: y.f.value })] });
+    }
+  }
+  // The price for one thing in the text of one paper and in the table of the other one
+  for (const d of docs) {
+    if (d === deal || !['quote', 'price_schedule', 'letter', 'record', 'order', 'annex', 'unknown', 'other', 'purchase_request'].includes(d.type)) continue;
+    for (const [p, q] of [[deal, d], [d, deal]]) {
+      const rows = priceRows(q);
+      if (!rows.length) continue;
+      const said = saidPrices(p).filter((x) => x.unit.length > 2 && !NOT_THING.test(x.unit));
+      for (const x of said) {
+        if (met(p, x.f) || said.some((y) => y.unit === x.unit && y.f.value !== x.f.value)) continue;
+        const l = rows.filter((r) => r.words.map(bone).includes(x.unit));
+        if (!l.length || new Set(l.map((r) => r.value)).size !== 1 || !close(l[0].value, x.f.value) || (x.f.currency && l[0].currency && x.f.currency !== l[0].currency)) continue;
+        if (p === d && notNow(d, deal, x.f, clauseOf(d, x.f))) continue;
+        const [A1, B1] = [evidence(p, x.f.at, x.f.s, x.f.e, { value: x.f.value }), evidence(q, l[0].at, 0, null, { value: l[0].value })];
+        if (near(l[0].value, x.f.value)) { good.push(A1, B1); continue; }
+        if (met(q, { at: l[0].at, s: 0, e: 1 }) || priceRows(q).some((r) => near(r.value, x.f.value)) || has(q, x.f)) continue;
+        out.push({ key: `loose:${deal.file}|${d.file}:p:${x.unit}`, kind: 'price', status: S.disagrees, title: `The price for one ${/[a-z]/.test(x.word) ? x.word : `unit (${x.word})`} is ${sayMoney(x.f.value, x.f.currency ?? p.currency)} in the ${titleOf(p)} and ${sayMoney(l[0].value, l[0].currency)} in the ${titleOf(q)}`, detail: 'The text gives one price and the table another one.', evidence: p === deal ? [A1, B1] : [B1, A1], data: { a: deal.file, b: d.file } });
+      }
+    }
+  }
+  if (good.length) out.push({ key: `loose-ok:${deal.file}`, kind: 'quantity', status: S.agrees, title: `The numbers in the text of the ${titleOf(deal)} are the numbers in the tables of the other papers`, detail: '', evidence: good.slice(0, 6), data: { a: deal.file } });
+  for (const d of docs) {
+    if (d === deal || !PAPERS.includes(d.type)) continue;
+    const A = read(deal, d);
+    const B = read(d, deal).filter((x) => !notNow(d, deal, x.f, x.c));
+    if (!A.length || !B.length) continue;
+    if (globalThis.DBG) for (const [n, L] of [['A', readAll(deal)], ['B', readAll(d)]]) for (const x of L) console.log(n, d.file, x.f.type, x.f.iso ?? x.f.value, x.f.unit ?? '', x.m.join('/'), [...x.w].join(' '), '| has', has(n === 'A' ? d : deal, x.f), 'met', met(n === 'A' ? deal : d, x.f), 'one', single(n === 'A' ? deal : d, x), 'not', n === 'B' && notNow(d, deal, x.f, x.c));
+    const pairs = [];
+    for (const y of B) {
+      const l = A.filter((x) => x.f.type === y.f.type && !!x.f.limit === !!y.f.limit && (x.f.type !== 'duration' || !x.f.working === !y.f.working || x.m[0] === y.m[0])).map((x) => {
+        const shared = [...x.w].filter((w) => y.w.has(w)).length;
+        const one = x.m[0] && x.m[0] === y.m[0];
+        if ((x.m.length && y.m.length && !one) || same(x.f, y.f)) return null;
+        if (y.f.type === 'date' && (ELSEWHERE.test(y.c.before) || ELSEWHERE.test(x.c.before) || (x.f.role && y.f.role && x.f.role !== y.f.role))) return null;
+        if (y.f.type === 'money' && !one) return null;
+        const part = shared / Math.max(1, Math.min(x.w.size, y.w.size));
+        const score = (one ? 3 : 0) + shared;
+        return one || (shared >= 3 && part >= 0.5) || (shared >= 2 && part >= 0.67) ? { x, y, score, what: one ? x.m[0] : null } : null;
+      }).filter(Boolean).sort((p, q) => q.score - p.score);
+      if (!l.length) continue;
+      const top = l.filter((p) => p.score === l[0].score);
+      if (new Set(top.map((p) => p.x.f.iso ?? size(p.x.f))).size > 1) continue;
+      pairs.push(top[0]);
+    }
+    for (const p of pairs) {
+      // Two values of the other paper with one meaning: nobody knows which one is meant.
+      if (pairs.some((q) => q !== p && q.x.f.type === p.x.f.type && (q.what ? q.what === p.what : q.x === p.x) && !same(q.y.f, p.y.f))) continue;
+      if (out.some((f) => f.data.b === d.file && f.data.key1 === `${p.x.f.at}:${p.x.f.s}`)) continue;
+      const what = p.what ?? 'value';
+      const later = signed && deal.issued?.iso && d.issued?.iso > deal.issued.iso;
+      const kind = p.x.f.type === 'date' ? 'date' : p.x.f.type === 'money' ? 'price' : 'term';
+      const where = ['letter', 'unknown', 'other'].includes(d.type) ? `"${d.file}"` : `the ${titleOf(d)}`;
+      const places = A.filter((z) => z.f.type === p.x.f.type && same(z.f, p.x.f) && (z === p.x || (p.what && z.m[0] === p.what))).map((z) => z.f);
+      out.push({
+        key: `loose:${deal.file}|${d.file}:${p.x.f.at}:${p.x.f.s}`, kind, status: later ? S.explained : S.disagrees,
+        title: p.what ? `The ${what} is ${saySaid(p.x.f)} in the ${titleOf(deal)} and ${saySaid(p.y.f)} in ${where}` : `The ${titleOf(deal)} says ${saySaid(p.x.f)}, ${where} says ${saySaid(p.y.f)}`,
+        detail: later ? `The paper is newer than the ${titleOf(deal)}.` : 'The two sentences speak of one thing. Read them side by side.', ...(later ? { explainedBy: [d.file] } : {}),
+        evidence: [evidence(deal, p.x.f.at, p.x.f.s, p.x.f.e, { value: p.x.f.iso ?? p.x.f.value }), evidence(d, p.y.f.at, p.y.f.s, p.y.f.e, { value: p.y.f.iso ?? p.y.f.value })],
+        data: { a: deal.file, b: d.file, said: what, what, key1: `${p.x.f.at}:${p.x.f.s}`, va: p.x.f.iso ?? p.x.f.value, vb: p.y.f.iso ?? p.y.f.value, places, now: p.y.f },
+      });
+    }
+  }
+  const bad = out.filter((f) => f.status === S.disagrees);
+  return { result: bad.length ? `${bad.map((f) => f.title).join('; ')}.` : 'No single value of the other papers is against the contract.', findings: out, none: !out.length };
+}

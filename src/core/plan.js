@@ -10,6 +10,7 @@ import { isLetter } from './letters.js';
 import { hasNamed, hasFinal, finalCount } from './named.js';
 import { explainRow, turned } from './changes.js';
 import { agreedPrice, hasSaid, isPaper } from './said.js';
+import { isLoose } from './loose.js';
 import { exceptionFits } from './policy.js';
 import { whereOf } from './memory.js';
 import { columnSums, plainSums } from './tables.js';
@@ -134,8 +135,8 @@ export function mainDoc(docs, test = () => true, prefer = null) {
 // ---------- Tasks ----------
 
 const WEIGHT = {
-  sign: { versions: 110, rates: 73.8, shares: 79, 'invoice-sum': 89, words: 100, languages: 96, own: 92, totals: 88, policy: 84, table: 80, sums: 79, offers: 77, named: 74, payments: 75, works: 75, terms: 76, said: 75.5, parts: 78, quantities: 74, textqty: 73, counts: 73, log: 73.5, loads: 72.5, each: 71, trip: 57, price: 76.5, mandate: 83, insurance: 58, labels: 51, headcount: 72, names: 70, parties: 60, dates: 56, references: 52, amendment: 50, blanks: 46, meaning: 20 },
-  pay: { priced: 0.5, versions: 110, rates: 95, 'invoice-sum': 101, shares: 65, totals: 100, quantities: 96, table: 92, sums: 90, offers: 60, named: 62, payments: 93, works: 94, words: 88, references: 84, dates: 80, parties: 76, terms: 74, said: 73, amendment: 72, own: 70, parts: 66, languages: 62, policy: 58, textqty: 54, counts: 91, log: 95, loads: 91.5, each: 92.5, trip: 82, price: 73.5, mandate: 57, insurance: 44, labels: 45, headcount: 50, names: 46, blanks: 40, meaning: 10 },
+  sign: { loose: 0.6, versions: 110, rates: 73.8, shares: 79, 'invoice-sum': 89, words: 100, languages: 96, own: 92, totals: 88, policy: 84, table: 80, sums: 79, offers: 77, named: 74, payments: 75, works: 75, terms: 76, said: 75.5, parts: 78, quantities: 74, textqty: 73, counts: 73, log: 73.5, loads: 72.5, each: 71, trip: 57, price: 76.5, mandate: 83, insurance: 58, labels: 51, headcount: 72, names: 70, parties: 60, dates: 56, references: 52, amendment: 50, blanks: 46, meaning: 20 },
+  pay: { loose: 0.6, priced: 0.5, versions: 110, rates: 95, 'invoice-sum': 101, shares: 65, totals: 100, quantities: 96, table: 92, sums: 90, offers: 60, named: 62, payments: 93, works: 94, words: 88, references: 84, dates: 80, parties: 76, terms: 74, said: 73, amendment: 72, own: 70, parts: 66, languages: 62, policy: 58, textqty: 54, counts: 91, log: 95, loads: 91.5, each: 92.5, trip: 82, price: 73.5, mandate: 57, insurance: 44, labels: 45, headcount: 50, names: 46, blanks: 40, meaning: 10 },
   languages: { versions: 110, languages: 100, words: 90, meaning: 80 },
 };
 
@@ -218,6 +219,9 @@ export function makePlan(docs, preset, { encoder = false, rules = [], goal = {} 
 
   if (deal) for (const d of docs) if (!copies.includes(d) && hasMandate(deal, d)) add('mandate', [deal, d], `Compare the right to sign in "${d.file}" with the ${titleOf(deal)}`, 'The person who signs must be allowed to sign this sum on this day.');
   if (deal) for (const d of docs) if (!copies.includes(d) && hasInsurance(deal, d)) add('insurance', [deal, d], `Compare the insurance in "${d.file}" with the ${titleOf(deal)}`, 'The insured sum must be high enough, and the insurance must last to the end.');
+  // At the end: a value that no check has met, against the value of the contract with the same meaning
+  const rest1 = deal && ['contract', 'purchase_order', 'order'].includes(deal.type) ? docs.filter((d) => d !== deal && !copies.includes(d) && isLoose(deal, d) && !(d.type === 'quote' && otherFirm(deal, d))) : [];
+  if (rest1.length) add('loose', [deal, ...rest1], `Look at the values that no other step has compared with the ${titleOf(deal)}`, 'Two papers can say one thing with other words.', { signed: inForce });
   // One label in two papers of the deal: "Transit time: 26 days"
   const near2 = hub ? docs.filter((d) => d !== hub && !copies.includes(d) && !['policy', 'amendment', 'credit_note', 'people_list'].includes(d.type) && !(d.type === 'quote' && otherFirm(hub, d)) && (hasLabels(hub, d) || hasEventDay(hub, d) || hasSerials(hub, d) || hasAccounts(hub, d))) : [];
   if (near2.length) add('labels', [hub, ...near2], `Compare the values with the same name in the ${titleOf(hub)} and in ${near2.length === 1 ? `"${near2[0].file}"` : `${near2.length} other papers`}`, 'One name in two papers of one deal must have one value.');

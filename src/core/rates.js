@@ -1,6 +1,7 @@
 // A price in a sentence against the rows of a bill: "AED 1,600 per interpreter per day" and a row "Interpreters | 6 | 1,600".
 // The words of the sentence say which row it is about.
 
+import { daysCharged } from './trips.js';
 import { STATUS as S, itemsOf, titleOf, same } from './checks.js';
 import { evidence, PER, totalsOf } from './facts.js';
 import { asksPayment } from './doctype.js';
@@ -11,7 +12,7 @@ import { list, plural, sayMoney, sayNumber, sayPct, short } from './say.js';
 
 const SMALL = new Set('the and for with without per each every one price rate cost costs charge charges fee aed usd eur sar dhs dirham dirhams vat not from into that this are was will shall must pay pays paid agreed total amount sum net day days hour hours week weeks month months year years unit units piece pieces item items number working our your its their all any more than over under after before between service services work works supply contract order invoice offer quotation supplier buyer customer client التي الذي من الي علي في عن مع هذا هذه كل لكل سعر السعر درهم درهما دراهم ضريبه القيمه المضافه بدون دون شامل يوم ايام ساعه ساعات شهر اشهر سنه اسبوع واحد واحده الواحد الواحده وحده الوحده قطعه عقد العقد خدمه الخدمه عمل العمل مبلغ المبلغ اجر رسوم يدفع بسعر'.split(' ').map((w) => fold(w)));
 const TIME = [['hour', /^(?:hours?|hourly|hrs?|ساع(?:ه|ات)|للساعه|بالساعه)$/], ['day', /^(?:days?|daily|يوم|ايام|يوميا|لليوم|اليوم)$/], ['night', /^(?:nights?|ليله|ليالي)$/], ['week', /^(?:weeks?|weekly|اسبوع|اسابيع|اسبوعيا)$/], ['month', /^(?:months?|monthly|شهر|اشهر|شهور|شهريا|الشهر)$/], ['trip', /^(?:trips?|رحله|رحلات)$/], ['visit', /^(?:visits?|زياره|زيارات)$/], ['page', /^(?:pages?|صفحه|صفحات)$/], ['km', /^(?:kms?|kilomet(?:re|er)s?|كم|كيلومتر\S*)$/]];
-const stemOf = (w) => (/^[\u0621-\u064A]/.test(w) ? w.replace(/^(?:و|ف)?(?:ال|لل|بال)(?=\p{L}{3})/u, '').replace(/(?:ات|ون|ين|ان|ه|ا)$/u, (m, i) => (i >= 3 ? '' : m)) : w.replace(/ies$/, 'y').replace(/(?<=s|x|z|ch|sh)es$/, '').replace(/(?<![siu])s$/, '').replace(/ing$/, ''));
+export const stemOf = (w) => (/^[\u0621-\u064A]/.test(w) ? w.replace(/^(?:و|ف)?(?:ال|لل|بال)(?=\p{L}{3})/u, '').replace(/(?:ات|ون|ين|ان|ه|ا)$/u, (m, i) => (i >= 3 ? '' : m)) : w.replace(/ies$/, 'y').replace(/(?<=s|x|z|ch|sh)es$/, '').replace(/(?<![siu])s$/, '').replace(/ing$/, ''));
 const wordsOf = (t) => [...new Set(fold(t).split(' ').filter((w) => w.length > 2 && !/\d/.test(w) && !SMALL.has(w)).map(stemOf).filter((w) => w.length > 2))];
 const timesOf = (t) => new Set(fold(t).split(' ').map((w) => TIME.find(([, re]) => re.test(w.replace(/^لل(?=\p{L}{3})/u, '')))?.[0]).filter(Boolean));
 
@@ -104,6 +105,7 @@ export function comparePriced(bills, docs, findings) {
   const out = [];
   for (const bill of bills) {
     const all = unpriced(bill, docs, findings).total && findings.some((f) => !f.gone && f.kind === 'total' && [S.agrees, S.explained].includes(f.status) && (f.evidence ?? []).some((e) => e.file === bill.file));
+    out.push(...daysCharged(bill, docs));
     // The whole sum is the agreed one: then the charges in it are agreed, too.
     out.push(...compareExtras(bill, docs).filter((f) => !all || f.status !== S.look));
     const u = unpriced(bill, docs, findings);

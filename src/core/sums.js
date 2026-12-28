@@ -10,6 +10,7 @@ import { cellNumber } from './tables.js';
 import { sentences } from './changes.js';
 import { STATUS as S, titleOf, ratesIn } from './checks.js';
 import { stayOf } from './trips.js';
+import { spanSums } from './spans.js';
 import { dayDiff } from './dates.js';
 import { sayMoney, sayNumber } from './say.js';
 
@@ -411,6 +412,7 @@ export function textSums(doc) {
   // "USD 1,190 per month" and "USD 3,570 per quarter"
   const quarterly = [...new Map(money.filter((f) => f.per === 'quarter' && !f.limit).map((f) => [f.value, f])).values()];
   if (quarterly.length === 1 && monthlyIn.length === 1) { const want = round2(3 * monthlyIn[0].value); const y = quarterly[0]; out.push({ ok: near(want, y.value, 0.51), sure: true, want, was: y.value, currency: y.currency, calc: `3 x ${say(monthlyIn[0].value)} = ${say(want)}`, at: y.at, s: y.s, e: y.e, more: [E(monthlyIn[0])] }); }
+  if (doc.type !== 'invoice') out.push(...spanSums(doc, { rate, done: out, E }));
   // A bill with one calculation and one total: the two must be the same.
   if (doc.type === 'invoice' && formulas.length === 1 && formulas[0].ok) {
     const T1 = totalsOf(doc).filter((t) => !t.table && !(t.at === formulas[0].at && t.s < formulas[0].e && t.e > formulas[0].s));

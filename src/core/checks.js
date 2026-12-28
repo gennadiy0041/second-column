@@ -1071,6 +1071,37 @@ export function compareOwnTotals(doc) {
   return { result: findings.length ? findings.map((f) => f.title).join('; ') + '.' : good.length ? 'The total is the same in every place.' : T.length ? 'The document gives one total.' : 'No total was found in this document.', findings, none: !findings.length };
 }
 
+// How the paper calls its two sides: in a lease the buyer is the tenant, in a work contract the employer.
+const sideOf = (doc, role) => {
+  const t = low(doc.passages.slice(0, 6).map((g) => g.text).join('\n'));
+  if (/employment|\bemployee\b|عقد عمل|الموظف/.test(t)) return { buyer: 'employer', supplier: 'employee' }[role] ?? role;
+  if (/\blease\b|tenancy|\btenant\b|\blessee\b|عقد (?:ال)?ايجار|المستاجر/.test(t)) return { buyer: 'tenant', supplier: 'landlord' }[role] ?? role;
+  return role;
+};
+// "Dear Samira Nouri," or the signature "Samira Nouri": a line that is a person with the first name of this one and another family name
+const GREETS = /^\s*(?:dear|to|for|attn\.?|name|employee|tenant|عزيزي|عزيزتي|الي|السيد|السيده|الانسه|الاستاذ|الاستاذه|الاسم)?\s*[:,]?\s*(?:mr|ms|mrs|miss|dr|eng)?\.?\s*$/i;
+function sameFirst(d, name) {
+  const w = (t) => fold(t).split(' ').filter(Boolean);
+  const own = w(name);
+  if (own.length < 2 || own.length > 4 || /^(?:the|a|an|our)$/.test(own[0]) || own[0].length < 3) return null;
+  for (const g of d.passages) {
+    if (g.text.length > 400 || (g.table && g.text.length < 60)) continue;
+    let at = 0;
+    for (const line of g.text.split('\n')) {
+      const m = /(\p{L}[\p{L}'’-]+(?: \p{L}[\p{L}'’-]+){1,3})\s*[,،.]?\s*$/u.exec(line);
+      for (let n = 4; m && n >= 2; n--) {
+        const l = m[1].split(' ').slice(-n);
+        if (l.length < n) continue;
+        const s = line.lastIndexOf(l.join(' '), m.index + m[1].length);
+        const x = w(l.join(' '));
+        if (x.length === own.length && x[0] === own[0] && x[x.length - 1] !== own[own.length - 1] && GREETS.test(low(line.slice(0, s))) && (/[\u0621-\u064A]/.test(line) || l.every((z) => /^\p{Lu}/u.test(z)))) return { name: l.join(' '), at: g.id, s: at + s, e: at + s + l.join(' ').length };
+      }
+      at += line.length + 1;
+    }
+  }
+  return null;
+}
+
 // ---------- 4b. Terms: percents and periods with one role in both documents ----------
 
 const LISTED1 = /\b(?:listed|as (?:per|in)|according to|see) (?:in )?(?:the )?(?:list|annex|appendix|schedule|attached|enclosed)|\b(?:annex|appendix|schedule) (?:no\.? ?)?[\da-z]\b|(?:ال)?(?:ملحق|جدول|كشف|قايمه) (?:رقم|المرفق|رقم)/;
@@ -1863,7 +1894,7 @@ export function compareParties(docs, main, rules = []) {
         // The right name is there, and another line of the same document spells it in another way.
         const odd = (bySide[k.role] ?? []).find((p) => compareOrgs(k.name, p.name) === 'spelling' && !sameBy(k.name, p.name)) ?? (() => { const l = nearLine(d, k.name); return l?.c === 'spelling' && !sameBy(k.name, l.p.name) ? l.p : null; })();
         if (!odd) { good.push(ev(main, k), at); continue; }
-        findings.push({ key: `party:${d.file}:${k.role}`, kind: 'party', status: S.look, title: `The ${k.role} is written in two ways: "${k.name}" and "${odd.name}"`, detail: 'It may be one company with a typing mistake, or two companies.', evidence: [ev(main, k), ev(d, odd)], data: { a: k.name, b: odd.name, docA: main.file, docB: d.file, role: k.role } });
+        findings.push({ key: `party:${d.file}:${k.role}`, kind: 'party', status: S.look, title: `The ${sideOf(main, k.role)} is written in two ways: "${k.name}" and "${odd.name}"`, detail: 'It may be one company with a typing mistake, or two companies.', evidence: [ev(main, k), ev(d, odd)], data: { a: k.name, b: odd.name, docA: main.file, docB: d.file, role: k.role } });
         continue;
       }
       // "Client: Mira Santos    Contractor: Fadi Khoury" at the end: the people who sign for the two sides
@@ -1873,12 +1904,14 @@ export function compareParties(docs, main, rules = []) {
       const rest = cand.filter((x) => x.c !== 'other-script');
       let best = rest.sort((a, b) => ['spelling', 'close', 'different'].indexOf(a.c) - ['spelling', 'close', 'different'].indexOf(b.c))[0];
       if (!best || best.c === 'different') { const l = nearLine(d, k.name); if (l) best = l; }
+      // A person as a side of the deal: "Dear Samira Nouri" in the offer, "Samira Naoum" in the contract
+      if (!best && !isCompany(k.name)) { const l = sameFirst(d, k.name); if (l && !known.some((o) => fold(o.name) === fold(l.name))) { findings.push({ key: `party:${d.file}:${k.role}`, kind: 'party', status: S.disagrees, title: `"${k.name}" in the ${titleOf(main)} is "${l.name}" in ${['letter', 'unknown', 'other'].includes(d.type) ? `"${d.file}"` : `the ${titleOf(d)}`}`, detail: 'The first name is the same and the family name is not.', evidence: [ev(main, k), evidence(d, l.at, l.s, l.e)], data: { a: k.name, b: l.name, docA: main.file, docB: d.file, role: k.role } }); continue; } }
       if (!best || sameBy(k.name, best.p.name)) continue;
       // The label can stand for the other side of the deal: check that the name is not the other party.
       if (best.c === 'different' && known.some((o) => o !== k && compareOrgs(o.name, best.p.name) !== 'different')) continue;
       const base = { key: `party:${d.file}:${k.role}`, kind: 'party', evidence: [ev(main, k), ev(d, best.p)], data: { a: k.name, b: best.p.name, docA: main.file, docB: d.file, role: k.role } };
-      if (best.c === 'different') findings.push({ ...base, status: S.disagrees, title: `The ${k.role} is "${k.name}" in the ${titleOf(main)} and "${best.p.name}" in the ${titleOf(d)}`, detail: 'The two names have nothing in common.' });
-      else findings.push({ ...base, status: S.look, title: `The ${k.role} is written in two ways: "${k.name}" and "${best.p.name}"`, detail: 'It may be one company with a typing mistake, or two companies.' });
+      if (best.c === 'different') findings.push({ ...base, status: S.disagrees, title: `The ${sideOf(main, k.role)} is "${k.name}" in the ${titleOf(main)} and "${best.p.name}" in the ${titleOf(d)}`, detail: 'The two names have nothing in common.' });
+      else findings.push({ ...base, status: S.look, title: `The ${sideOf(main, k.role)} is written in two ways: "${k.name}" and "${best.p.name}"`, detail: 'It may be one company with a typing mistake, or two companies.' });
     }
   }
   // Signatories and contact persons

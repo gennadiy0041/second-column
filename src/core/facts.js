@@ -435,7 +435,7 @@ export function takeFacts(doc) {
           // "AED 11,400 per bus per month for 10 months, which is AED 570,000 for the school year"
           if (f.role === null && !PER.test(after) && prev?.type === 'money' && prev.e > a && facts.some((x) => x.at === g.id && x.s === prev.s && x.role === 'unit_price') && /\b(?:which|that|this) (?:is|makes|gives|comes to)\s*(?:[a-z]{3}\s*)?$|(?:^|[\s،])(?:اي|بما يعادل|ما مجموعه|وهو ما يعادل)\s*$/.test(before)) { f.role = 'total'; f.strong = true; }
           // "SAR 3,600 in total"
-          if (/^\s*\)?\s*(?:in total|in all|altogether|in sum|اجمالا|في المجموع|بالمجموع)(?![\p{L}])/u.test(after) && [null, 'unit_price', 'total'].includes(f.role)) { f.role = 'total'; f.strong = true; f.per = undefined; }
+          if (/^\s*\)?\s*(?:in total|in all|altogether|in sum|اجمالا|في المجموع|بالمجموع)(?![\p{L}])/u.test(after) && [null, 'unit_price', 'total'].includes(f.role)) { const extra = /\b(?:transport\w*|deliver\w*|freight|shipping|install\w*|fuel|insurance|training|set-?up|clean-?up|cleaning after|parking|packing)\b(?:(?!\bprice|\bcontract|\bwork)[^.;])*$|(?:^|\s)و?(?:ال)?(?:نقل|توصيل|شحن|تركيب|تامين|تدريب|تغليف)(?!\p{L})[^.;]*$/u.test(before); f.role = extra ? 'unit_price' : 'total'; f.strong = true; f.per = undefined; }
           else if (again && (['total', 'contract_total', 'unit_price', null].includes(f.role) || (f.role === 'prepayment' && PERIOD_AFTER.test(after)))) { f.role = 'unit_price'; f.per = again; f.strong = true; }
         }
         // "The rent for 24 months is AED 228,000", "AED 75,600 for the 12 months": the price of the whole time
@@ -536,7 +536,11 @@ export function takeFacts(doc) {
         // "Advance 25%, the rest 30 days after the delivery": the last words before the days say what is paid.
         const restOf = /(?:\bbalance|\brest|\bremaining|\bremainder|(?:ال)?باقي|(?:ال)?متبقي)(?:[^.;\d]*)$/.exec(near)?.[0];
         const payLine = restOf ? `payment ${restOf}` : `${low(label)} ${near}`;
-        const pays = (/\b(?:pay(?:ment|s|able|ing)?|paid|settles?|settled|credit|net)\b|(?:^|\s)(?:ال)?(?:دفع|سداد)|(?:ي|ت)(?:دفع|سدد)/.test(payLine) || /^\s*\)?\s*(?:net|credit)\b/.test(low(g.text.slice(v.e, b))))
+        // "once a month", "every three months", "cancels one day before": how often, or another act, and not a time to pay
+        const often = /\b(?:once|twice|times?|visits?|payments?)\s*$/.test(near) && /^(?:a|an|per|each|every)\s/i.test(g.text.slice(v.s, v.e)) || /^(?:each|every)\s/i.test(g.text.slice(v.s, v.e)) || /\b(?:every|each)\s*$|(?:^|\s)كل\s*$/.test(near);
+        const otherAct = /\b(?:cancel\w*|tells?|told|informs?|orders?|asks?|calls?|notif\w*|chang\w*|books?|visits?)\b[^.;,،\d]{0,28}$|(?:يلغي|تلغي|الغاء|يخبر|تخبر|يبلغ|تبلغ|يطلب|تطلب)(?!\p{L})[^.;,،\d]{0,28}$/u.test(near) && !/\b(?:pay|invoice)\w*[^.;,،\d]{0,28}$/.test(near);
+        if (often && !/^\s*\)?\s*(?:after|from|following|of the|once|بعد|من)(?!\p{L})/u.test(low(g.text.slice(v.e, b)))) { f.soft = true; add(f); return; }
+        const pays = !otherAct && (/\b(?:pay(?:ment|s|able|ing)?|paid|settles?|settled|credit|net)\b|(?:^|\s)(?:ال)?(?:دفع|سداد)|(?:ي|ت)(?:دفع|سدد)/.test(payLine) || /^\s*\)?\s*(?:net|credit)\b/.test(low(g.text.slice(v.e, b))))
           && !/advance|pre-?pay|prepaid|deposit|retention|retain|guarantee|refund|return|reimburs|penalt|\blate\b|delay|overdue|fail|\bnot pay|does not|terminat|suspend|interest|warrant|instal?ment|\bstage\b|\bfirst\b|\bsecond\b|deliver\w*\s+(?:is\s+)?(?:within|in)|\d\s?%|مقدم|محتجز|ضمان|غرام|تاخ|فسخ|رد |اعاد/.test(payLine);
         // "Pay a daily allowance for 4 days": the time that is paid for
         const paidFor = /\bfor (?:the )?(?:first |next |all )?$/.test(near) && !/invoice|deliver|فاتور/.test(low(g.text.slice(v.e, b)));
@@ -545,7 +549,7 @@ export function takeFacts(doc) {
         const lateBy = /penalt|delay|\blate\b|overdue|غرام|تاخ/.test(near) || /^\s*\)?\s*(?:late\b|overdue|(?:of|in) (?:the )?(?:delay|arrears)|behind|past (?:the )?(?:due|deliver)|after the (?:agreed |due )?(?:delivery )?(?:date|deadline)|(?:من )?(?:ال)?تاخ)/.test(post);
         const comes = /deliver|lead time|تسليم|توريد/.test(near) && !/(?:after|upon|on|from|following|of) (?:the )?(?:date of )?(?:delivery|receipt)|cancel|terminat|withdraw|reject|\breturn|inspect|claim|complain|notif|بعد (?:ال)?(?:تسليم|توريد|استلام)|من (?:تاريخ )?(?:ال)?(?:تسليم|استلام|توريد)|الغاء|يلغي|فسخ|رفض|فحص|اشعار|اخطار|اعتراض/.test(near);
         // "During the warranty the Supplier repairs a fault within 5 days": the 5 days are not the warranty.
-        const defects = ['month', 'year'].includes(v.unit) && /\bdefects? (?:(?:liability|notification|correction|repair) )?(?:period|time)\b|\b(?:repairs?|corrects?|fix(?:es)?|makes? good) (?:all |any |the |his |its )*(?:defects|faults)\b|(?:ي|ت)?صلح (?:ال)?عيوب|اصلاح (?:ال)?عيوب|المسووليه عن العيوب/.test(all);
+        const defects = ['month', 'year'].includes(v.unit) && /\bdefects? (?:(?:liability|notification|correction|repair) )?(?:period|time)\b|\b(?:repairs?|corrects?|fix(?:es)?|makes? good|mends?|puts? right) (?:(?!within|in\b)[a-z]+ ){0,4}(?:defects?|faults?|breakages?|seams)\b[^.;\d]{0,50}$|(?:ي|ت)?صلح (?:\S+ ){0,3}(?:ال)?عيوب|اصلاح (?:\S+ )?(?:ال)?عيوب|المسووليه عن العيوب/.test(all);
         const guarantee = defects || /warrant|guarantee|ضمان/.test(all) && (['month', 'year'].includes(v.unit) || /(?:warrant\w*|guarantee|ضمان)[^.,;،]{0,24}$/.test(payLine));
         const dueBefore = type.type === 'invoice' && values.slice(0, i).some((x) => x.type === 'date' && x.s >= a && /^\s*[(,;-]\s*(?:net\s*)?$/.test(low(g.text.slice(x.e, v.s)))) && /\bdue\b|pay|استحقاق|الدفع|السداد/.test(near);
         const trial = /(?:\bprobation(?:ary)?|\btrial period|فتره (?:ال)?(?:تجربه|اختبار))(?:(?!notice|اشعار|اخطار)[^.;,،\d]){0,40}$/.test(near) || /^\s*\)?\s*(?:of |as (?:a )?)?(?:probation|trial period)/.test(post);

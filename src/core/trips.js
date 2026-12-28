@@ -15,6 +15,31 @@ const OUT = /check(?:ing)?[- ]?out\b|\bdepart\w*|\bleaving\b|تسجيل (?:ال)
 const LEAVE = /\bleav\w*|\bdepart\w*|\boutbound\b|\bout\b|\boutward\b|travels? (?:on|out)|(?:ال)?(?:سفر|ذهاب|مغادره|انطلاق)(?!\p{L})/u;
 const BACK = /\breturn\w*|\bback\b|\binbound\b|\bhomeward\b|(?:ال)?(?:عوده|اياب|رجوع)(?!\p{L})/u;
 const HOTEL = /hotel|\bresort\b|\broom\b|\bstay\b|\bguest ?house\b|accommodation|lodging|hostel|apartment|check-?\s?in|فندق|غرف|اقامه|نزل/;
+// ---------- Days on a bill ----------
+// The bill charges 7 days of a generator. The contract runs from 10 to 15 February, or the machine came back on 14 February: that is less.
+const GIVEN = /\b(?:given|handed (?:over|out)|handover|picked up|collected|delivered|out|from|start\w*|received by)\b|تسليم|استلم|من|بدايه/;
+const CAME_BACK = /\b(?:returned|came back|back|return|brought back|collected on|end\w*|until)\b|اعاد|ارجاع|اعيد|حتي|نهايه/;
+export function daysCharged(bill, docs) {
+  const unit = (x) => { const l = low(`${x.line?.unit?.value ?? x.line?.unit ?? ''} ${x.line?.qtyLabel ?? ''}`); const s = bill.sections.find((z) => z.lines.includes(x.line)); const head = s && s.at?.qty >= 0 ? low(s.cols[s.at.qty]?.label ?? '') : ''; return /^(?:no\.? of |number of |عدد (?:ال)?)?(?:days?|ايام|يوم)$/.test(head.trim().replace(/^ال/, '')) || /^\s*(?:days?|ايام|يوم)\s*$/.test(l); };
+  const rows = itemsOf(bill).filter((x) => !x.cancelled && Number.isInteger(x.qty?.value) && x.qty.value > 0 && unit(x));
+  if (!rows.length) return [];
+  const top = rows.reduce((m, x) => (x.qty.value > m.qty.value ? x : m));
+  const out = [];
+  for (const d of docs) {
+    if (d === bill || ['invoice', 'credit_note', 'policy', 'quote'].includes(d.type)) continue;
+    const D = dates(d).filter((f) => !f.inGrid);
+    const one = (test) => { const l = D.filter(test); return new Set(l.map((f) => f.iso)).size === 1 ? l[0] : null; };
+    const deal = ['contract', 'purchase_order', 'order'].includes(d.type);
+    const s = one((f) => f.role === 'start') ?? (deal ? null : one((f) => GIVEN.test(lead(d, f)) && !CAME_BACK.test(lead(d, f))));
+    const e = one((f) => f.role === 'end') ?? (deal ? null : one((f) => CAME_BACK.test(lead(d, f))));
+    if (!s || !e || s === e || e.iso < s.iso || (bill.issued?.iso && s.iso > bill.issued.iso)) continue;
+    const n = dayDiff(s.iso, e.iso) + 1;
+    if (n > 366 || top.qty.value <= n) continue;
+    const text = `${sayDate(s.iso)} to ${sayDate(e.iso)}`;
+    out.push({ key: `days-charged:${bill.file}|${d.file}`, kind: 'quantity', status: S.disagrees, title: `The ${titleOf(bill)} charges ${plural(top.qty.value, 'day')}, and ${deal ? `the ${titleOf(d)}` : `"${d.file}"`} has ${plural(n, 'day')}`, detail: `From ${text}, the first and the last day counted.`, calc: `${sayNumber(top.qty.value)} - ${sayNumber(n)} = ${sayNumber(top.qty.value - n)}`, evidence: [evidence(bill, top.qty.at, 0, null, { value: top.qty.value, item: short(top.desc ?? '', 80) }), evidence(d, s.at, s.s, s.e, { value: s.iso }), evidence(d, e.at, e.s, e.e, { value: e.iso })], data: { a: bill.file, b: d.file, item: top.desc } });
+  }
+  return out;
+}
 const NIGHTS = /^\s*\)?\s*(?:hotel |room )?nights?\b|^\s*\)?\s*(?:ليال|ليله|ليالي)(?!\p{L})/u;
 
 // The words that say what a value is: the label of its cell, the head of its column, or the words before it in the line.

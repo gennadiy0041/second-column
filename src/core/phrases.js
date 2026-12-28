@@ -16,12 +16,15 @@ const PAY_EN = [
   new RegExp(`\\b${EN}\\s+(?:(?:shall|must|will|should|may|has to|is to|agrees to)\\s+)?(?:(?:also|alone|then)\\s+)?(?:pays?|bears?|covers?|settles?|reimburses?)\\b`, 'giu'),
   new RegExp(`\\b(?:paid|borne|covered|settled)\\s+by\\s+(?:the\\s+)?${EN}`, 'giu'),
   new RegExp(`\\bat\\s+the\\s+(?:expense|cost)\\s+of\\s+(?:the\\s+)?${EN}|\\bat\\s+the\\s+${EN}['’]s\\s+(?:own\\s+)?(?:expense|cost)`, 'giu'),
+  // "The Seller replaces broken pieces at its own cost"
+  new RegExp(`\\b${EN}\\s+(?:(?:shall|must|will|should|has to|is to)\\s+)?(?!pays?\\b|bears?\\b|covers?\\b)[a-z]+(?:(?!${BUYER}|${SELLER})[^.;\\n]){0,120}?\\bat\\s+(?:its|his|her|their)\\s+(?:own\\s+)?(?:expense|cost)\\b`, 'giu'),
 ];
 const PAY_AR = [
   new RegExp(`(?<![\\p{L}])(?:و)?(?:ي|ت)(?:دفع|سدد|تحمل|غطي)\\s+${AR}`, 'gu'),
   new RegExp(`(?:يلتزم|يقوم|يتعهد)\\s+${AR}\\s+ب(?:دفع|سداد|تحمل)`, 'gu'),
   new RegExp(`(?<![\\p{L}])${AR}\\s+(?:هو من\\s+|وحده\\s+)?(?:ي|ت)(?:دفع|سدد|تحمل)`, 'gu'),
   new RegExp(`علي\\s+(?:نفقه|حساب|عاتق)\\s+${AR}`, 'gu'),
+  new RegExp(`(?<![\\p{L}])(?:و)?(?:س)?(?!(?:ي|ت)(?:دفع|سدد|تحمل))(?:ي|ت)[\\u0621-\\u064A]{2,}\\s+${AR}(?:(?!${BUYER_AR}|${SELLER_AR})[^.;؛\\n]){0,120}?علي\\s+(?:نفقته|نفقتها|حسابه|حسابها)(?![\\p{L}])`, 'gu'),
 ];
 // What each kind is called on the sheet
 export const KEY_WORDS = { payer: 'who pays', duty: 'must or may', vat: 'with or without VAT', without: 'without', order: 'before or after', rate: 'for each day, week, month or year' };
