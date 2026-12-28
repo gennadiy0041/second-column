@@ -62,7 +62,7 @@ export function compareFiguresWords(doc) {
     if (hit) { good.push(ev(doc, f), ev(doc, hit)); continue; }
     if (doc.bilingual && doc.type === 'contract') continue; // the comparison of the two languages shows this
     const t = mine.filter((x) => x.kind === 'grand').pop() ?? mine[mine.length - 1];
-    findings.push({ key: `words:${doc.file}:${f.at}:${f.s}`, kind: 'words', status: S.disagrees, title: `Figures say ${sayMoney(t.value, cur(t, f))}, words say ${sayMoney(f.value, cur(f, t))}`, detail: `The total of ${the(doc)} in figures does not match the amount in words.`, calc: `${sayNumber(t.value)} - ${sayNumber(f.value)} = ${sayNumber(round2(t.value - f.value))}`, evidence: [ev(doc, t, { value: t.value }), ev(doc, f, { value: f.value })], data: { doc: doc.file, at: f.at, type: 'money', currency: cur(f, t), a: t.value, b: f.value, twin: { value: f.value, s: f.s, e: f.e }, lang: f.lang } });
+    findings.push({ key: `words:${doc.file}:${f.at}:${f.s}`, kind: 'words', status: S.disagrees, title: `Figures say ${sayMoney(t.value, cur(t, f))}, words say ${sayMoney(f.value, cur(f, t))}`, detail: `The total of ${the(doc)} in figures does not match the amount in words.`, calc: `${sayNumber(t.value)} - ${sayNumber(f.value)} = ${sayNumber(round2(t.value - f.value))}`, evidence: [ev(doc, t, { value: t.value }), ev(doc, f, { value: f.value })], data: { doc: doc.file, at: f.at, type: 'money', currency: cur(f, t), a: t.value, b: f.value, twin: { value: f.value, s: f.s, e: f.e, core: f.core }, lang: f.lang } });
   }
   if (good.length) findings.push({ key: `words-ok:${doc.file}`, kind: 'words', status: S.agrees, title: `${plural(good.length, 'value')} in figures and in words ${good.length === 1 ? 'agrees' : 'agree'} in the ${titleOf(doc)}`, detail: '', evidence: good.slice(0, 6), data: { doc: doc.file, count: good.length } });
   const bad = findings.filter((f) => f.status !== S.agrees);
@@ -266,14 +266,15 @@ export function recomputeTable(doc) {
       const withGone = gone.length && (near(add(all), x.value, tol) || vats.some((v) => near(add(all) + v, x.value, tol)));
       const withVat = vat && x.kind !== 'subtotal' && (x.kind === 'grand' || vat.r < x.r) ? vat.value : 0;
       const from = x.kind !== 'subtotal' && sub.length ? sub[sub.length - 1].value : add(col);
-      const base = from + withVat;
+      const between = mods.length && x.kind !== 'subtotal' ? s.sums.filter((y) => y.r < x.r && y.value !== null && ['discount', 'retention', 'advance', 'extra'].includes(y.kind) && y.r > (sub.length ? sub[sub.length - 1].r : 0)).reduce((a, y) => a + (y.kind === 'extra' ? y.value : -Math.abs(y.value)), 0) : 0;
+      const base = from + withVat + between;
       const missing = s.lines.filter((l) => !l.amount && !l.cancelled && (l.price || l.qty)).length;
       const small = Math.abs(base - x.value) <= 1;
       findings.push({
         key: `sum:${doc.file}:${x.at}`, kind: 'arithmetic', status: withGone || missing || mods.length || small ? S.look : S.disagrees,
         title: withGone ? `The total ${sayMoney(x.value, x.currency)} still includes a cancelled row` : `The ${x.kind === 'subtotal' ? 'subtotal' : 'total'} is ${sayMoney(round2(base), x.currency)} by calculation, and ${sayMoney(x.value, x.currency)} in the table`,
         detail: withGone ? `Without "${short(gone[0].desc || gone[0].name)}" the total is ${sayNumber(add(col), 2)}.` : small ? 'The difference is less than one. It can come from rounding.' : `${cap(where(x.r))} of ${the(doc)}.`,
-        calc: withVat ? `${sayNumber(from, 2)} + ${sayNumber(vat.value, 2)} = ${sayNumber(round2(base), 2)}` : `${plural(live.length, 'row')} = ${sayNumber(add(col), 2)}`,
+        calc: withVat || between ? `${sayNumber(from, 2)}${withVat ? ` + ${sayNumber(vat.value, 2)}` : ''}${between ? ` ${between < 0 ? '-' : '+'} ${sayNumber(Math.abs(between), 2)}` : ''} = ${sayNumber(round2(base), 2)}` : `${plural(live.length, 'row')} = ${sayNumber(add(col), 2)}`,
         evidence: [evidence(doc, x.at), ...(withGone ? [evidence(doc, gone[0].amount.at)] : live.slice(-1).map((l) => evidence(doc, l.amount.at)))], data: { doc: doc.file, at: x.at, was: x.value, right: round2(base), currency: x.currency },
       });
     }
@@ -321,7 +322,10 @@ export function recomputeParts(doc, base = null) {
     if (f.type !== 'money' || f.role !== 'part' || !f.pct || f.partOf === 'penalty') continue;
     const hit = T.find((t) => readings(t).some((v) => readings(f).some((y) => near((v * f.pct) / 100, y, 0.51))));
     if (hit) { good.push(ev(doc, f)); continue; }
-    const t = T.find((x) => x.lang === f.lang && x.kind === 'contract') ?? T.find((x) => x.kind === 'contract') ?? T[0];
+    // The price is the total that the other parts belong to, and then the biggest one.
+    const others = doc.facts.filter((x) => x !== f && x.type === 'money' && x.role === 'part' && x.pct && x.partOf !== 'penalty');
+    const fit = (x) => others.filter((o) => readings(x).some((v) => near((v * o.pct) / 100, o.value, 0.51))).length;
+    const t = [...T].sort((x, y) => fit(y) - fit(x) || (y.kind === 'contract') - (x.kind === 'contract') || (y.lang === f.lang) - (x.lang === f.lang) || y.value - x.value)[0];
     const right = round2((t.value * f.pct) / 100);
     const certain = f.lang === t.lang && ['contract', 'total', 'subtotal', 'new'].includes(t.kind);
     findings.push({ key: `part:${doc.file}:${f.at}:${f.s}`, kind: 'part', status: certain ? S.disagrees : S.look, title: `${sayPct(f.pct)} of ${sayMoney(t.value, cur(t, f))} is ${sayNumber(right, 2)}, not ${sayNumber(f.value, 2)}`, detail: `A part of the price in ${the(doc)} does not match its percent.`, calc: `${sayNumber(t.value)} x ${sayPct(f.pct)} = ${sayNumber(right, 2)}`, evidence: [ev(doc, f, { value: f.value }), ev(t.from ?? doc, t, { value: t.value })], data: { doc: doc.file, at: f.at, s: f.core?.[0] ?? f.s, e: f.core?.[1] ?? f.e, was: f.value, right } });
@@ -363,6 +367,10 @@ const isPart = (doc) => {
   return STAGE.test(low(t));
 };
 const titleText = (doc) => doc.passages.slice(0, 6).map((g) => g.text).join(' ');
+
+// "with VAT" is said when one total has the tax inside and the other has not.
+const vatBasis = (t) => (t.vat === 'incl' || t.kind === 'grand' ? 'incl' : t.vat === 'excl' || t.kind === 'subtotal' ? 'excl' : null);
+const vatWord = (t, other) => (vatBasis(t) && vatBasis(other) && vatBasis(t) !== vatBasis(other) ? (vatBasis(t) === 'incl' ? ' with VAT' : ' without VAT') : '');
 
 export function compareTotals(docA, docB) {
   const A = totalsOf(docA);
@@ -416,7 +424,7 @@ export function compareTotals(docA, docB) {
   }
   return {
     result: `The ${titleOf(docB)} is ${diff > 0 ? 'higher' : 'lower'} than the ${titleOf(docA)} by ${sayMoney(Math.abs(diff), c)}.`, higher: diff > 0, data: { ...data, diff },
-    findings: [{ key, kind: 'total', status: r.clear ? S.disagrees : S.look, title: `The ${titleOf(docA)} says ${sayMoney(r.a.value, c)}, the ${titleOf(docB)} says ${sayMoney(r.b.value, c)}`, detail: r.clear ? 'The two totals must be the same.' : 'The two totals differ. It is not certain that both mean the whole amount.', calc, evidence: both, data: { ...data, diff } }],
+    findings: [{ key, kind: 'total', status: r.clear ? S.disagrees : S.look, title: `The ${titleOf(docA)} says ${sayMoney(r.a.value, c)}${vatWord(r.a, r.b)}, the ${titleOf(docB)} says ${sayMoney(r.b.value, c)}${vatWord(r.b, r.a)}`, detail: r.clear ? 'The two totals must be the same.' : 'The two totals differ. It is not certain that both mean the whole amount.', calc, evidence: both, data: { ...data, diff } }],
   };
 }
 

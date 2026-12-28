@@ -4,7 +4,7 @@
 import { passageOf } from './read.js';
 import { totalsOf, evidence } from './facts.js';
 import { wordsEn, wordsAr } from './words.js';
-import { round2 } from './values.js';
+import { round2, findValues } from './values.js';
 import { sayDate } from './dates.js';
 import { normal, low } from './normal.js';
 import { titleOf } from './checks.js';
@@ -19,7 +19,8 @@ export function figureLike(old, value) {
   const arabic = /[\u0660-\u0669]/.test(old);
   const n = normal(old).n;
   const dec = /[.,](\d{1,2})$/.exec(n) && !/^\d{1,3}(?:,\d{3})+$/.test(n) ? /[.,](\d{1,2})$/.exec(n)[1].length : 0;
-  const decimals = Math.max(dec, Number.isInteger(value) ? 0 : dec || 2);
+  const need = [0, 1, 2, 3].find((k) => Math.abs(value * 10 ** k - Math.round(value * 10 ** k)) < 1e-6) ?? 2;
+  const decimals = Math.max(dec, need === 1 && !dec && Math.abs(value) >= 100 ? 2 : need);
   const [i, d] = value.toFixed(decimals).split('.');
   const european = /\d\.\d{3}(?:,\d{1,2})?$/.test(n) && /,\d{1,2}$|\.\d{3}\./.test(n);
   const sep = european ? '.' : /\d[\u00A0]\d{3}/.test(n) ? old.match(/[\u00A0\u202F\u2009]/)?.[0] ?? '\u00A0' : /\d \d{3}/.test(n) ? ' ' : /\d,\d{3}/.test(n) || /[.]\d{2}$/.test(n) ? ',' : n.replace(/\D/g, '').length > 3 ? '' : ',';
@@ -58,21 +59,30 @@ export function dateLike(old, iso) {
 }
 
 // Edits that put `value` in the place of one found value. place: { at, s, e, core?, form, fig?, twin?, type }
+// "AED 1.3 million", or 1,200 in a table in thousands: how many times the written figure is smaller than the value.
+function unitOf(old, now) {
+  if (typeof now !== 'number' || !now) return 1;
+  const raw = findValues(old, { cell: true }).find((x) => typeof x.value === 'number')?.value;
+  return [1000, 1e6, 1e9].find((k) => raw && Math.abs(raw * k - now) < k / 1000) ?? 1;
+}
+
 export function editsFor(doc, place, value, why) {
   const g = passageOf(doc, place.at);
   const out = [];
-  const add = (span, form) => {
+  const add = (span, form, now) => {
     if (!span) return;
     const old = g.text.slice(span[0], span[1]);
-    const neu = typeof value === 'string' ? dateLike(old, value) : form === 'words' ? wordsLike(old, value, g.text.slice(span[1], span[1] + 20)) : figureLike(old, value);
+    const unit = form === 'words' ? 1 : unitOf(old, now);
+    if (unit > 1 && Math.abs((value / unit) * 1000 - Math.round((value / unit) * 1000)) > 1e-6) return; // it cannot be written in this unit
+    const neu = typeof value === 'string' ? dateLike(old, value) : form === 'words' ? wordsLike(old, value, g.text.slice(span[1], span[1] + 20)) : figureLike(old, value / unit);
     if (neu === null || neu === old) return;
     const pct = /^\s?[%\u066A]/.test(g.text.slice(span[1])) ? '%' : '';
     out.push({ file: doc.file, at: place.at, s: span[0], e: span[1], old, new: neu, shown: [old + pct, neu + pct], why });
   };
   if (place.form === 'both' && place.fig && place.twin) {
-    if (Math.abs(place.fig.value - value) > 0.005) add(place.fig.core ?? [place.fig.s, place.fig.e], 'figures');
+    if (Math.abs(place.fig.value - value) > 0.005) add(place.fig.core ?? [place.fig.s, place.fig.e], 'figures', place.fig.value);
     if (Math.abs(place.twin.value - value) > 0.005) add(place.twin.core ?? [place.twin.s, place.twin.e], 'words');
-  } else add(place.core ?? [place.s, place.e], place.form);
+  } else add(place.core ?? [place.s, place.e], place.form, place.value);
   return out;
 }
 
@@ -145,10 +155,18 @@ export function questionFor(finding, docs, support = null) {
       if (!A || !B || d.va === undefined) break;
       const say = (x) => sayMoney(x, d.currency);
       if (d.relation === 'vat') return { text: `The two totals differ by exactly ${d.rate}% VAT. Is that right?`, options: [accept('Yes, one total is with VAT and the other is without'), { id: 'letter', label: 'No, ask the author to say it clearly', effect: letter(B, `Please say if ${say(d.vb)} is with VAT or without VAT.`) }, SELF], suggest: 'accept' };
+      // One total is with VAT and the other is without: the value is carried over with the tax.
+      const basis = (t) => (!t ? null : t.vat === 'incl' || t.kind === 'grand' ? 'incl' : t.vat === 'excl' || t.kind === 'subtotal' ? 'excl' : null);
+      const [ba, bb] = [basis(d.factA), basis(d.factB)];
+      const k = ba && bb && ba !== bb ? 1 + (d.rate ?? 5) / 100 : 1;
+      const carry = (v, from) => (k === 1 ? v : round2(from === 'excl' ? v * k : v / k));
       const va = d.amended ?? d.va;
-      const fixB = correct(OUTSIDE.has(B.type) ? null : B, OUTSIDE.has(B.type) ? [] : totalEdits(B, d.vb, va, `The ${titleOf(A)} says ${say(va)}.`), '');
+      const fixB = correct(OUTSIDE.has(B.type) ? null : B, OUTSIDE.has(B.type) ? [] : totalEdits(B, d.vb, carry(va, ba), `The ${titleOf(A)} says ${say(va)}.`), '');
       const askB = letter(B, `Please correct the total ${say(d.vb)}. The ${titleOf(A)} says ${say(va)}${d.amended ? ' with the amendment' : ''}.`);
-      const fixA = correct(A, totalEdits(A, d.va, d.vb, `The ${titleOf(B)} says ${say(d.vb)}.`), `Please correct the total ${say(d.va)}. The ${titleOf(B)} says ${say(d.vb)}.`);
+      const fixA = correct(A, totalEdits(A, d.va, carry(d.vb, bb), `The ${titleOf(B)} says ${say(d.vb)}.`), `Please correct the total ${say(d.va)}. The ${titleOf(B)} says ${say(d.vb)}.`);
+      if (B.type === 'invoice') return { text: `${finding.title}. Is the invoice right?`, options: [
+        { id: 'a', label: `No, ${say(carry(va, ba))} is right${also('a')}. Write to the supplier`, effect: askB, rule: { kind: 'source', text: `The ${TYPES[A.type]} is the source for the total.`, data: { topic: 'total', prefer: A.type } } },
+        accept(d.vb < va ? 'Yes, it is for a part of the price' : 'Yes, both amounts are right'), SELF], suggest: S === 'a' ? 'a' : null };
       const src = (doc) => ({ kind: 'source', text: `The ${TYPES[doc.type]} is the source for the total.`, data: { topic: 'total', prefer: doc.type } });
       return { text: `Which total is right: ${say(va)} in the ${titleOf(A)} or ${say(d.vb)} in the ${titleOf(B)}?`, options: [
         { id: 'a', label: `${say(va)}, the ${titleOf(A)}${also('a')}`, effect: fixB.type === 'edit' ? fixB : askB, rule: src(A) }, { id: 'b', label: `${say(d.vb)}, the ${titleOf(B)}${also('b')}`, effect: fixA, rule: src(B) }, accept('Both are right'), SELF], suggest: S };
@@ -216,7 +234,7 @@ export function questionFor(finding, docs, support = null) {
       const g = passageOf(doc, d.at);
       const n = normal(g.text).n;
       const m = d.s !== undefined ? [d.s, d.e] : (() => { const r = /[\d][\d.,'\u00A0 ]*\d|\d/.exec(n); return r ? normal(g.text).span(r.index, r.index + r[0].length) : null; })();
-      const edits = m ? editsFor(doc, { at: d.at, s: m[0], e: m[1], form: 'figures' }, d.right, 'Calculated again.') : [];
+      const edits = m ? editsFor(doc, { at: d.at, s: m[0], e: m[1], form: 'figures', value: d.was }, d.right, 'Calculated again.') : [];
       return { text: `${finding.title}. What should happen?`, options: [
         { id: 'a', label: OUTSIDE.has(doc.type) ? 'Ask the author to correct it' : `Correct it to ${sayNumber(d.right, 2)}`, effect: OUTSIDE.has(doc.type) ? letter(doc, `${finding.title}. Please correct it.`) : correct(doc, edits, `${finding.title}. Please correct it.`) }, accept('It is right as it is'), SELF], suggest: 'a' };
     }

@@ -237,7 +237,7 @@ export function openDesk({ files = [], memory = null, encoder = null, now = null
     const wants = f.status === S.disagrees || f.status === S.look || (f.status === S.missing && f.needed) || f.kind === 'file';
     x.open = wants;
     const sign = signOf(x);
-    if (old && signOf(old) === sign) { x.support = old.support; if (old.settled && old.settled.how !== 'fix' && wants) { x.settled = old.settled; x.open = false; } if (old.failedFix || old.pending) x.failedFix = true; }
+    if (old && signOf(old) === sign) { x.support = old.support; if (old.settled && old.settled.how !== 'fix' && wants) { x.settled = old.settled; x.open = false; } if (wants && (old.failedFix || old.pending)) x.failedFix = true; }
     const rule = wants && !x.settled && mem.list().find((r) => r.kind === 'dismiss' && r.data.sign === sign);
     if (rule) { x.open = false; x.settled = { how: 'rule', rule: rule.id, text: `Not a problem, by your rule ${rule.id}: ${rule.text}` }; }
     if (old) {
