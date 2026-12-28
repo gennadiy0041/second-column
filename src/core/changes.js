@@ -5,7 +5,7 @@ import { evidence } from './facts.js';
 import { fold, low } from './normal.js';
 import { findValues, round2 } from './values.js';
 
-export const CHANGE = /confirm|agree|accept|chang|\bnew\b|instead|increas|reduc|revis|amend|updat|from now|postpon|extend|replac|\brais(?:e|ed|es|ing)\b|\blower(?:s|ed)?\b|\bgoes? (?:up|down)\b|\bdrop(?:s|ped)?\b|\badd(?:s|ed|itional|ing)?\b|\balso (?:order|buy|need|take|want)|\bfurther\b|\bextra\b|\bdiscount|\bcharged?\b|\bbecomes?\b|\bis now\b|نوكد|موافق|نوافق|تعديل|يعدل|جديد|بدلا|زياد|يزاد|تزاد|يرفع|ترفع|رفع|تخفيض|يخفض|تخفض|خصم|تمديد|تاجيل|اتفق|اضاف|يضاف|تضاف|ايضا|يصبح|تصبح|ليصبح/;
+export const CHANGE = /confirm|agree|accept|chang|\bnew\b|instead|increas|reduc|revis|amend|updat|from now|postpon|extend|replac|\brais(?:e|ed|es|ing)\b|\blower(?:s|ed)?\b|\bgoes? (?:up|down)\b|\bdrop(?:s|ped)?\b|\badd(?:s|ed|itional|ing)?\b|\balso (?:order|buy|need|take|want)|\bfurther\b|\bextra\b|\bdiscount|\bcharged?\b|\bbecomes?\b|\bnow\b|نوكد|موافق|نوافق|تعديل|يعدل|جديد|بدلا|زياد|يزاد|تزاد|يرفع|ترفع|رفع|تخفيض|يخفض|تخفض|خصم|تمديد|تاجيل|اتفق|اضاف|يضاف|تضاف|ايضا|يصبح|تصبح|ليصبح/;
 
 // One side only asks: "we propose", "please confirm". Without an answer nothing is agreed.
 const ASKS = /\b(?:please|kindly|could you|can you|do you|if you)\b[^.\n]{0,40}\b(?:confirm|agree|accept|approve)|\bwe (?:propose|suggest|would like to|ask you to|ask for|request)\b|\bour proposal\b|\bpropos(?:e|al)\b|نقترح|نرجو (?:ال)?(?:موافق|تاكيد|قبول)|يرجي (?:ال)?(?:موافق|تاكيد)|نطلب (?:ال)?موافق|هل توافق/g;
@@ -131,7 +131,8 @@ export function explainRow(f, docs, others = []) {
   let asked = null;
   let other = null;
   for (const d of docs) for (const c of changesOf(d, mine, others)) {
-    if (d.type !== 'amendment' && !c.change) continue;
+    // "AED 325, not AED 340" says it with the two values.
+    if (d.type !== 'amendment' && !c.change && !(x.kind === 'price' && c.money.some((v) => near(v.value, x.from)) && c.money.length > 1) && !(c.service && agreed(d) && d.type !== 'quote')) continue;
     const v = gives(c, x);
     if (v && agreed(d)) return { ...f, status: 'explained', soft: false, detail: `Explained by "${d.file}".`, explainedBy: [d.file], evidence: [f.evidence[0], quote(c, v), ...f.evidence.slice(1)] };
     if (v) asked ??= { d, q: quote(c, v) };

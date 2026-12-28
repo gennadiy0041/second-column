@@ -9,7 +9,7 @@ import { passageOf } from './read.js';
 import { fold, low, normal } from './normal.js';
 import { findValues, round2 } from './values.js';
 import { sayDate, addDays, addMonths, dayDiff, compareDates, resolve, orderShown } from './dates.js';
-import { rowLabel } from './tables.js';
+import { rowLabel, columnSums } from './tables.js';
 import { compareNames, compareOrgs, orgKey, editDistance } from './names.js';
 import { pairClauses, compareValues, GLOSSARY } from './clauses.js';
 import { compareWording } from './phrases.js';
@@ -263,14 +263,14 @@ export function recomputeTable(doc) {
     const all = s.lines.filter((l) => l.amount).map((l) => l.amount.value);
     const add = (a) => round2(a.reduce((x, y) => x + y, 0));
     const get = (k) => s.sums.filter((x) => x.kind === k && x.value !== null && !x.cancelled);
-    const sub = get('subtotal');
+    const sub = get('subtotal').filter((x) => !x.group);
     const vat = get('vat')[0];
     const mods = [...get('discount').map((x) => -Math.abs(x.value)), ...get('retention').map((x) => -Math.abs(x.value)), ...get('advance').map((x) => -Math.abs(x.value)), ...get('extra').map((x) => x.value)];
     const inclCol = s.lines.filter((l) => l.incl && !l.cancelled).map((l) => l.incl.value);
     const vatCol = s.lines.filter((l) => l.vat && !l.vat.percent && !l.cancelled).map((l) => l.vat.value);
     const tol = 0.011 * Math.max(1, live.length);
     const mix = (base) => { let out = [base]; for (const m of mods.slice(0, 5)) out = out.flatMap((x) => [x, x + m, x - m]); return out; };
-    const bases = [add(col), ...(extra ? [round2(add(col) + extra)] : []), ...sub.map((x) => x.value)];
+    const basesOf = (x) => [add(col), ...(extra ? [round2(add(col) + extra)] : []), ...sub.filter((y) => y === x || y.r < x.r).map((y) => y.value)];
     const vats = vat ? [0, vat.value] : vatCol.length ? [0, add(vatCol)] : [0];
     for (const x of s.sums) {
       if (x.value === null || x.cancelled || ['discount', 'extra', 'retention', 'advance'].includes(x.kind)) continue;
@@ -289,15 +289,16 @@ export function recomputeTable(doc) {
       const prev = s.sums.filter((y) => y.r < x.r && ['subtotal', 'total'].includes(y.kind)).pop();
       const part = prev ? add(live.filter((l) => l.r > prev.r && l.r < x.r).map((l) => l.amount.value)) : null;
       const above = add(live.filter((l) => l.r < x.r).map((l) => l.amount.value));
-      const subsSum = add(s.sums.filter((y) => y.r < x.r && y.kind === x.kind).map((y) => y.value));
-      const cands = [...bases, above, ...(x.kind !== 'subtotal' ? [subsSum, add(sub.map((y) => y.value))] : [subsSum]), ...(part ? [part] : []), ...(inclCol.length ? [add(inclCol)] : [])].flatMap(mix).flatMap((b) => vats.map((v) => b + v));
+      const group = add(s.sums.filter((y) => y.r < x.r && y.group && y.value !== null).map((y) => y.value));
+      const subsSum = add(s.sums.filter((y) => y.r < x.r && y.kind === x.kind && !y.group).map((y) => y.value));
+      const cands = x.group ? [part ?? above].flatMap(mix) : [...basesOf(x), above, ...(group ? [group] : []), ...(x.kind !== 'subtotal' ? [subsSum, add(sub.map((y) => y.value))] : [subsSum]), ...(part ? [part] : []), ...(inclCol.length ? [add(inclCol)] : [])].flatMap(mix).flatMap((b) => vats.map((v) => b + v));
       // A total that repeats itself is not a check: remove the value of this row from the candidates.
       const honest = cands.filter((c) => !(sub.length === 1 && sub[0] === x && same(c, x.value) && !near(add(col), x.value, tol) && !mix(add(col)).some((z) => near(z, x.value, tol)) && !near(above, x.value, tol) && !(part && near(part, x.value, tol))));
       if (honest.some((c) => near(c, x.value, tol))) { good.push(evidence(doc, x.at)); continue; }
       const gone = s.lines.filter((l) => l.cancelled && l.amount);
       const withGone = gone.length && (near(add(all), x.value, tol) || vats.some((v) => near(add(all) + v, x.value, tol)));
       const withVat = vat && x.kind !== 'subtotal' && (x.kind === 'grand' || vat.r < x.r) ? vat.value : 0;
-      const from = x.kind !== 'subtotal' && sub.length ? sub[sub.length - 1].value : add(col);
+      const from = x.group ? part ?? above : x.kind !== 'subtotal' && sub.length ? sub[sub.length - 1].value : add(col);
       const between = mods.length && x.kind !== 'subtotal' ? s.sums.filter((y) => y.r < x.r && y.value !== null && ['discount', 'retention', 'advance', 'extra'].includes(y.kind) && y.r > (sub.length ? sub[sub.length - 1].r : 0)).reduce((a, y) => a + (y.kind === 'extra' ? y.value : -Math.abs(y.value)), 0) : 0;
       const base = from + withVat + between;
       const missing = s.lines.filter((l) => !l.amount && !l.cancelled && (l.price || l.qty)).length;
@@ -306,9 +307,22 @@ export function recomputeTable(doc) {
         key: `sum:${doc.file}:${x.at}`, kind: 'arithmetic', status: withGone || missing || mods.length || small ? S.look : S.disagrees, soft: small,
         title: withGone ? `The total ${sayMoney(x.value, x.currency)} still includes a cancelled row` : `The ${x.kind === 'subtotal' ? 'subtotal' : 'total'} is ${sayMoney(round2(base), x.currency)} by calculation, and ${sayMoney(x.value, x.currency)} in the table`,
         detail: withGone ? `Without "${short(gone[0].desc || gone[0].name)}" the total is ${sayNumber(add(col), 2)}.` : small ? 'The difference is less than one. It can come from rounding.' : `${cap(where(x.r))} of ${the(doc)}.`,
-        calc: withVat || between ? `${sayNumber(from, 2)}${withVat ? ` + ${sayNumber(vat.value, 2)}` : ''}${between ? ` ${between < 0 ? '-' : '+'} ${sayNumber(Math.abs(between), 2)}` : ''} = ${sayNumber(round2(base), 2)}` : `${plural(live.length, 'row')} = ${sayNumber(add(col), 2)}`,
+        calc: withVat || between ? `${sayNumber(from, 2)}${withVat ? ` + ${sayNumber(vat.value, 2)}` : ''}${between ? ` ${between < 0 ? '-' : '+'} ${sayNumber(Math.abs(between), 2)}` : ''} = ${sayNumber(round2(base), 2)}` : x.group ? `${plural(live.filter((l) => l.r > (prev?.r ?? 0) && l.r < x.r).length, 'row')} = ${sayNumber(from, 2)}` : `${plural(live.length, 'row')} = ${sayNumber(add(col), 2)}`,
         evidence: [evidence(doc, x.at), ...(withGone ? [evidence(doc, gone[0].amount.at)] : live.slice(-1).map((l) => evidence(doc, l.amount.at)))], data: { doc: doc.file, at: x.at, was: x.value, right: round2(base), currency: x.currency },
       });
+    }
+  }
+  // A comparison of offers has one column for each supplier. When the other columns add up, the odd one has a mistake.
+  for (const x of columnSums(doc)) {
+    const right = (c) => { const v = round2(c.values.reduce((a, b) => a + b, 0)); return near(v, c.total, 0.011 * c.values.length); };
+    const ok = x.cols.filter(right);
+    if (!ok.length) { if (x.main < 0) findings.push({ key: `cols:${doc.file}:${x.table}`, kind: 'arithmetic', status: S.unchecked, title: `A table of the ${titleOf(doc)} was not calculated`, detail: 'The agent does not understand how its columns add up.', evidence: [evidence(doc, x.cols[0].at)], data: { doc: doc.file } }); continue; }
+    for (const c of x.cols) {
+      if (c.c === x.main) continue; // calculated above, with the taxes and the discounts
+      sums++;
+      if (right(c)) { good.push(evidence(doc, c.at)); continue; }
+      const v = round2(c.values.reduce((a, b) => a + b, 0));
+      findings.push({ key: `sum:${doc.file}:${c.at}`, kind: 'arithmetic', status: S.disagrees, title: `The total is ${sayNumber(v, 2)} by calculation, and ${sayNumber(c.total, 2)} in the table`, detail: `${c.head ? `Column "${short(c.head, 50)}" of ` : ''}${the(doc)}. The other columns add up.`, calc: `${c.values.length > 6 ? plural(c.values.length, 'row') : c.values.map((y) => sayNumber(y, 2)).join(' + ')} = ${sayNumber(v, 2)}`, evidence: [evidence(doc, c.at), evidence(doc, c.last)], data: { doc: doc.file, at: c.at, was: c.total, right: v } });
     }
   }
   // Totals of quantities
@@ -326,7 +340,7 @@ export function recomputeTable(doc) {
     if (same(sum, q)) { good.push(evidence(doc, x.qtyAt)); continue; }
     findings.push({ key: `qtysum:${doc.file}:${x.qtyAt}`, kind: 'arithmetic', status: S.disagrees, title: `The quantities add up to ${sayNumber(sum)}, the table says ${sayNumber(q)}`, detail: `${cap(rowLabel(doc.tables.find((t) => t.id === s.table), x.r))} of ${the(doc)}.`, calc: `${rows.length > 8 ? `${rows.length} rows` : rows.map((l) => sayNumber(l[col].value)).join(' + ')} = ${sayNumber(sum)}`, evidence: [evidence(doc, x.qtyAt), evidence(doc, rows[rows.length - 1][col].at)], data: { doc: doc.file, at: x.qtyAt, was: q, right: sum } });
   }
-  const bad = findings.length;
+  const bad = findings.filter((f) => f.status !== S.unchecked).length;
   const all = lines + sums;
   if (all && good.length) findings.push({ key: `table-ok:${doc.file}`, kind: 'arithmetic', status: S.agrees, title: bad ? `${plural(all - bad, 'other calculation')} in the ${titleOf(doc)} ${all - bad === 1 ? 'is' : 'are'} right` : `${linesSums(lines, sums)} in the ${titleOf(doc)} add${lines + sums === 1 ? 's' : ''} up`, detail: `Calculated again from ${the(doc)}.`, evidence: good.slice(-5), data: { doc: doc.file, lines, sums } });
   return { result: bad ? findings.filter((f) => f.status !== S.agrees).map((f) => f.title).join('; ') + '.' : all ? `${linesSums(lines, sums)} ${lines + sums === 1 ? 'was' : 'were'} calculated again. No difference was found.` : 'There is no table with amounts to calculate.', findings, none: !findings.length };
@@ -852,7 +866,7 @@ export function compareQuantities(docA, docB, { amendments = [], mode = 'equal',
       }
     }
     if (same(x.qty.value, y.qty.value)) { good.push(E(docA, x, 'qty'), E(docB, y, 'qty')); pairsOk++; } else if (by?.hit) {
-      findings.push({ key: `${key}:${fold(x.desc)}`, kind: 'quantity', status: S.explained, title: `"${short(x.desc)}": ${sayNumber(x.qty.value)} in the ${titleOf(docA)}, ${sayNumber(y.qty.value)} in the ${titleOf(docB)}`, detail: `Explained by the ${titleOf(by.am)} ("${by.am.file}").`, explainedBy: [by.am.file], evidence: [E(docA, x, 'qty'), evidence(by.am, by.it.qty.at, 0, null, { value: by.it.qty.value, item: short(by.it.desc, 80) }), E(docB, y, 'qty')], data: { a: docA.file, b: docB.file, item: x.desc } });
+      findings.push({ key: `${key}:${fold(x.desc)}`, kind: 'quantity', status: S.explained, title: `"${short(x.desc)}": ${sayNumber(x.qty.value)} in the ${titleOf(docA)}, ${sayNumber(y.qty.value)} in the ${titleOf(docB)}`, detail: `Explained by the ${titleOf(by.am)} ("${by.am.file}").`, explainedBy: [by.am.file], evidence: [E(docA, x, 'qty'), evidence(by.am, by.it.qty.at, 0, null, { value: by.it.qty.value, item: short(by.it.desc, 80) }), E(docB, y, 'qty')], data: { a: docA.file, b: docB.file, item: x.desc, effect: x.price ? round2((y.qty.value - x.qty.value) * x.price.value) : null } });
     } else if (note) {
       const [n, i] = note === docB ? [y, x] : [x, y];
       const got = n.qty.value;

@@ -89,7 +89,7 @@ const SUM = {
   extra: /^(?:delivery|installation|packing|insurance|التوصيل|التركيب)$|shipping|freight|delivery (?:charge|fee|cost)|transport|handling|installation (?:charge|fee)|customs|rounding|^(?:رسوم |تكلفه |تكاليف |اجور |خدمه |مصاريف |قيمه )?(?:ال)?(?:شحن|نقل|توصيل)(?!\p{L})|تقريب/u,
   retention: /retention|retained|محتجز|استقطاع/,
   advance: /(?:less|minus|deduct\w*).{0,20}(?:advance|pre-?pay|paid|deposit)|(?:advance|deposit|pre-?payment)(?: payment)? (?:paid|received|deducted|invoiced|settled)|(?:already|previously) (?:paid|invoiced|received)|^(?:amount |total |sum )?(?:paid|received|settled)(?: (?:in advance|to date|on account|before|earlier|so far|by you))?\b(?! ?by\b)|^(?:advance|pre-?payment|deposit|down ?payment)$|payments? (?:received|to date|on account)|المدفوع|خصم الدفعه|(?:الدفعه|دفعه) المقدمه (?:المدفوعه|المستلمه|المخصومه)|مدفوع مقدما|سبق (?:دفعه|سداده)/,
-  total: /^(?:amount |sum |balance |total )?(?:to pay|to be paid|for payment)$|(?:^| )للدفع$|(?:المطلوب|الواجب) (?:سداده?|دفعه?)|\btotals?\b|\bsum\b|amount (?:due|payable)|balance (?:due|payable|to pay)|^balance$|^gross(?: (?:amount|total|value|price|sum))?$|\bpayable\b|المجموع|الاجمالي|اجمالي|المستحق|الكلي/,
+  total: /^(?:amount |sum |balance |total )?(?:to pay|to be paid|for payment)$|(?:^| )للدفع$|(?:المطلوب|الواجب) (?:سداده?|دفعه?)|\btotals?\b|\bsum\b|amount (?:due|payable)|balance (?:due|payable|to pay)|^balance$|(?:^| )مجموع(?= |$)|^gross(?: (?:amount|total|value|price|sum))?$|\bpayable\b|المجموع|الاجمالي|اجمالي|المستحق|الكلي/,
   grand: /grand|incl\w*|with (?:vat|tax)|\bdue\b|payable|invoice total|total (?:to pay|invoice)|gross|^balance$|to pay|شامل|الكلي|النهائي|المستحق|العام|مع الضريبه|للدفع/,
 };
 
@@ -115,6 +115,33 @@ function sumKind(label) {
 
 const ROLE_COL = /^(?:position|title|role|post|level|job title|authority|who|manager|المنصب|الوظيفه|المسمي الوظيفي|الدرجه|المستوي|الصفه)$/;
 const LIMIT_COL = /\blimit|up to|threshold|ceiling|may (?:approve|sign)|maximum|authority|(?:^|\s)(?:حد|حدود)(?:\s|$)|(?:^|\s)الحد|سقف|صلاحي/;
+
+// Columns with their own total: one column for each supplier in a comparison, "per month" next to "for the year".
+// [{ table, rows, sum, cols: [{ c, values, total, at }] }]
+export function columnSums(doc) {
+  const out = [];
+  for (const t of doc.tables) {
+    const cell = (r, c) => (t.rows[r]?.[c] ? passageOf(doc, t.rows[r][c]) : null);
+    const wide = Math.max(...t.rows.map((x) => x.length));
+    const label = (r) => { const g = [...Array(wide).keys()].map((c) => cell(r, c)).find((x) => x && x.text.trim() && !cellNumber(x)); return g ? sumKind(g.text) : null; };
+    const s = doc.sections?.find((x) => x.table === t.id && ['items', 'people'].includes(x.kind));
+    const end = t.rows.findIndex((_, r) => r > 1 && ['total', 'subtotal'].includes(label(r)));
+    if (end < 0 || (s && s.sums.some((x) => x.group))) continue;
+    const first = s ? s.head + 1 : t.rows.findIndex((_, r) => r < end && [...Array(wide).keys()].some((c) => cellNumber(cell(r, c)) && cell(r, c).text.length < 30));
+    if (first < 0 || first >= end) continue;
+    const rows = [...Array(end - first).keys()].map((i) => first + i).filter((r) => t.rows[r].some((id) => id) && !label(r) && !(cell(r, 0) && aboutRow(cell(r, 0).text)) && !(s && !s.lines.some((l) => l.r === r && !l.cancelled && !l.optional)));
+    const cols = [];
+    for (let c = 0; c < wide; c++) {
+      if (s && !['amount', 'amountIncl', 'vatAmt'].includes(s.cols[c]?.kind)) continue;
+      const total = cellNumber(cell(end, c));
+      if (!total || total.percent) continue;
+      const values = rows.map((r) => cellNumber(cell(r, c)));
+      if (values.length >= 2 && values.every((v) => v && !v.percent)) cols.push({ c, values: values.map((v) => v.value), total: total.value, at: cell(end, c).id, last: cell(rows[rows.length - 1], c).id, head: cell(first - 1, c)?.text ?? '' });
+    }
+    if (cols.length >= 2) out.push({ table: t.id, end, cols, main: s ? s.at.amount : -1 });
+  }
+  return out;
+}
 
 // The number in a cell, or null. Takes the currency from the cell itself.
 export function cellNumber(g) {
@@ -281,6 +308,19 @@ export function analyseTable(doc, t) {
         sums.push({ kind: 'total', r: end0.r, c: at.amount, label: end0.desc || end0.lead, at: end0.amount.at, labelAt: end0.descAt, cancelled: false, value: end0.amount.value, alts: end0.amount.alts, currency: end0.amount.currency, vat: null, rate: null, qty: null, formula: end0.amount.formula });
       }
     }
+    // "Subtotal A", "Total for the ground floor": the total of a group, when more goods and another total come after it.
+    const ends = sums.filter((x) => ['subtotal', 'total', 'grand'].includes(x.kind) && x.value !== null);
+    const worth = (from, to) => lines.filter((l) => l.r > from && l.r < to && l.amount && !l.cancelled && !l.optional).reduce((a, l) => a + l.amount.value, 0);
+    let last = h.r;
+    ends.forEach((x, i) => {
+      const next = ends[i + 1];
+      if (!next || x.kind === 'grand') return;
+      const rowsBelow = lines.some((l) => l.r > x.r && l.amount && !l.cancelled && !l.optional && l.r < ends[ends.length - 1].r);
+      const mine = worth(last, x.r);
+      const all = worth(h.r, x.r);
+      const closes = last > h.r && mine > 0 && Math.abs(all - x.value) > 0.011 && (Math.abs(mine - x.value) < 0.011 || !sums.some((y) => y.kind === 'vat' && y.r > x.r && y.r < next.r));
+      if (rowsBelow || closes) { x.group = true; x.was = x.kind; x.kind = 'subtotal'; last = x.r; }
+    });
     let kind = 'other';
     const has = (k) => at[k] >= 0;
     const names = lines.filter((l) => l.name);

@@ -243,7 +243,12 @@ export function openDesk({ files = [], left = [], memory = null, encoder = null,
       case 'invoice-sum': return t.args.alone ? C.compareInvoiceSum(null, d) : C.compareInvoiceSum(d[0], d.slice(1));
       case 'find-amendment': { const p = byKey(s, t.args.parent); return p ? C.findAmendment(d[0], d[1], d.slice(2).filter((x) => x.type === 'amendment'), p) : { result: 'The difference is gone.', findings: [] }; }
       case 'amendment': return C.checkAmendment(d[0], d[1]);
-      case 'quantities': return C.compareQuantities(d[0], d[1], { mode: t.args.mode, more: t.args.notes ? d.slice(2) : [], amendments: t.args.amended ? d.slice(2) : [] });
+      case 'quantities': {
+        const r = C.compareQuantities(d[0], d[1], { mode: t.args.mode, more: t.args.notes ? d.slice(2) : [], amendments: t.args.amended ? d.slice(2) : [] });
+        // The amendment changed some rows: these changes can make the difference of the totals.
+        if (t.args.amended) r.findings.push(...totalsAfter(r.findings.filter((f) => f.status === S.explained), s.findings.filter((f) => !f.gone && !f.settled)).map((f) => ({ key: f.key, kind: f.kind, status: f.status, title: f.title, detail: f.detail, calc: f.calc, explainedBy: f.explainedBy, evidence: f.evidence, data: f.data })));
+        return r;
+      }
       case 'textqty': return C.compareTextQuantities(d[0], d[1]);
       case 'headcount': return C.compareHeadcount(d);
       case 'names': return C.compareNameLists(d, rules);

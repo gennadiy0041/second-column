@@ -10,6 +10,7 @@ import { isLetter } from './letters.js';
 import { explainRow } from './changes.js';
 import { exceptionFits } from './policy.js';
 import { whereOf } from './memory.js';
+import { columnSums } from './tables.js';
 import { list, plural } from './say.js';
 
 // ---------- Goal ----------
@@ -133,7 +134,7 @@ export function makePlan(docs, preset, { encoder = false, rules = [], goal = {} 
     const n = titleOf(d);
     if (d.facts.some((f) => f.form === 'both' || (f.form === 'words' && f.inWords && f.type === 'money'))) add('words', [d], `Compare figures and words in the ${n}`, 'An amount written in figures and in words must be one amount.', {}, d === main ? 0 : 1);
     if (d.bilingual) add('languages', [d], `Compare both languages of the ${n}`, 'The document stands in English and in Arabic. Often one language is updated and the other is not.');
-    if (d.sections.some((s) => ['items', 'people'].includes(s.kind) && (s.lines.some((l) => l.amount) || s.sums.some((x) => x.qtyAt)))) add('table', [d], `Calculate the table of the ${n} again`, 'A total typed by hand can differ from its lines.', {}, d.type === 'quote' ? 2 : 0);
+    if (d.sections.some((s) => ['items', 'people'].includes(s.kind) && (s.lines.some((l) => l.amount) || s.sums.some((x) => x.qtyAt))) || columnSums(d).length) add('table', [d], `Calculate the table of the ${n} again`, 'A total typed by hand can differ from its lines.', {}, d.type === 'quote' ? 2 : 0);
     if (d.facts.some((f) => f.type === 'money' && f.role === 'part' && f.pct && f.partOf !== 'penalty')) add('parts', [d], `Calculate the parts of the price in the ${n}`, 'A part of the price is given as a percent and as an amount.', { base: main && main !== d ? main.file : null });
     if (totalsOf(d).length > 1 && ['contract', 'purchase_order', 'order', 'quote', 'invoice'].includes(d.type)) add('own', [d], `Compare the totals inside the ${n}`, 'The total stands in more than one place of this document.');
   }

@@ -45,6 +45,8 @@ export function beforeCitation(line) {
 }
 // "العقد رقم 5" with the article is "the contract No. 5", said about another document. A title has no article.
 const THE_AR = /^ال(?:عقد|قرار|امر|اتفاقيه)(?!\p{L})[^\d]{0,30}?(?:رقم|\d)/u;
+const MESSAGE = /^(from|to|cc|date|sent|subject|re|من|الي|التاريخ|الموضوع)\s*:/;
+
 // Lists and tables: what they hold says what they are.
 const LISTING = /^(?:the |monthly |annual )?(?:\p{L}[\p{L}'-]* ){0,3}?(?:list|table|register|roster|sheet|payments?|calculation|overview|statement)(?!\p{L})|^(?:ال)?(?:كشف|جدول|قايمه|بيان|المدفوعات|مدفوعات)(?!\p{L})/u;
 
@@ -56,6 +58,9 @@ export function documentType(doc) {
   const votes = [];
   const list0 = (doc.sections || []).find((s) => s.kind === 'people');
   // "Order | 75-P" in a table of facts under another title is a line about another document.
+  // "From: ... Subject: order LT-204" is a message about the order, not the order. A quotation can come as a message.
+  const top = first.flatMap((g) => (g.table ? [] : g.text.split('\n'))).slice(0, 8).map((x) => MESSAGE.exec(low(x).trim())?.[1]).filter(Boolean);
+  const message = new Set(top).size >= 2 && top.some((x) => /^(?:from|subject|re|من|الموضوع)$/.test(x));
   const pairCell = (g, i) => { if (!g.table || i < 1) return false; const next = first.find((x) => x.table === g.table && x.r === g.r && x.c > g.c); return !!next && /\d/.test(next.text) && NAMED_ONLY.test(low(g.text).trim()); };
   first.forEach((g, i) => {
     if (pairCell(g, i) && first.slice(0, i).some((x) => LISTING.test(low(x.text).trim()) || TITLE.some(([k, re]) => k !== 'letter' && re.test(low(x.text))))) return;
@@ -76,6 +81,7 @@ export function documentType(doc) {
         if (!m) continue;
         named = true;
         if (cited && type !== 'amendment') break;
+        if (message && (MESSAGE.test(t) || !loud) && !['quote', 'letter'].includes(type)) break;
         let w = 10 - Math.min(i, 9) * 0.8;
         if (loud) w += 4;
         if (g.table && i > 2) w -= 4;
@@ -134,9 +140,10 @@ export function documentType(doc) {
     const s = structure.find(([t]) => t === type);
     return { type, sure: best.w >= 7 || byName === type, reason: `The ${best.header ? 'page header' : 'title'} says "${best.line.slice(0, 90)}"${s ? ' and ' + s[2] : ''}.`, at: best.at };
   }
-  if (byName) return { type: byName, sure: false, reason: `The file name says "${name}". The text has no clear title.`, at: null };
+  if (byName && !message) return { type: byName, sure: false, reason: `The file name says "${name}". The text has no clear title.`, at: null };
   structure.sort((a, b) => b[1] - a[1]);
   if (structure.length && structure[0][1] >= 2) return { type: structure[0][0], sure: false, reason: `There is no clear title, but ${structure[0][2]}.`, at: null };
+  if (message) return { type: 'letter', sure: true, reason: 'It starts like a message, with a sender and a subject.', at: first[0].id };
   const annex = first.slice(0, 4).find((g) => ANNEX.test(low(g.text).trim()) && g.text.length < 130);
   if (annex) return { type: goods?.at.price >= 0 ? 'price_schedule' : 'annex', sure: false, reason: `The title says "${annex.text.trim().split('\n')[0].slice(0, 90)}".`, at: annex.id };
   return { type: 'unknown', sure: false, reason: 'No title and no known structure was found.', at: null };

@@ -622,7 +622,7 @@ export function totalsOf(doc) {
   for (const s of doc.sections) {
     if (s.kind !== 'items' && s.kind !== 'people') continue;
     const hasVat = s.sums.some((x) => x.kind === 'vat');
-    const ends = s.sums.filter((x) => ['subtotal', 'total', 'grand'].includes(x.kind) && x.value !== null);
+    const ends = s.sums.filter((x) => ['subtotal', 'total', 'grand'].includes(x.kind) && x.value !== null && !x.group);
     ends.forEach((x, i) => {
       const g = passageOf(doc, x.at);
       let vat = x.vat;
