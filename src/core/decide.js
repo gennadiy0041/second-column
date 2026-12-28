@@ -98,7 +98,7 @@ const letter = (doc, text) => ({ type: 'letter', to: letterTo(doc), file: doc?.f
 const place = (d) => (d.fig ? { form: 'both', at: d.at, fig: d.fig, twin: d.twin } : { form: 'words', at: d.at, s: d.twin.s, e: d.twin.e, core: d.twin.core });
 
 function correct(doc, edits, fallback) {
-  return canEdit(doc) && edits.length ? { type: 'edit', file: doc.file, edits } : letter(doc, fallback);
+  return canEdit(doc) && !OUTSIDE.has(doc.type) && edits.length ? { type: 'edit', file: doc.file, edits } : letter(doc, fallback);
 }
 
 // All places in a document where a total with this value stands
@@ -249,7 +249,7 @@ export function questionFor(finding, docs, support = null) {
       if (!doc || !e1) break;
       const own = d.a === d.b;
       return { text: own ? `Which number is right: ${d.want} or ${d.code}?` : `Which number is right in the ${titleOf(doc)}?`, options: [
-        { id: 'a', label: `${d.want}`, effect: own ? correct(doc, [{ file: doc.file, at: e2.at, s: e2.s, e: e2.e, old: e2.mark, new: d.want, shown: [e2.mark, d.want], why: 'The number of the document.' }], '') : OUTSIDE.has(doc.type) ? letter(doc, `The ${titleOf(doc)} names the number ${d.code}. The right number is ${d.want}. Please correct it.`) : correct(doc, [{ file: doc.file, at: d.at, s: d.s, e: d.e, old: e1.mark, new: d.want, shown: [e1.mark, d.want], why: 'The number of the document in the folder.' }], `Please correct the number ${d.code} to ${d.want}.`) },
+        { id: 'a', label: `${d.want}`, effect: own ? correct(doc, [{ file: doc.file, at: e2.at, s: e2.s, e: e2.e, old: e2.mark, new: d.want, shown: [e2.mark, d.want], why: 'The number of the document.' }], `The ${titleOf(doc)} has two numbers: ${d.want} and ${e2.mark}. Please correct it.`) : OUTSIDE.has(doc.type) ? letter(doc, `The ${titleOf(doc)} names the number ${d.code}. The right number is ${d.want}. Please correct it.`) : correct(doc, [{ file: doc.file, at: d.at, s: d.s, e: d.e, old: e1.mark, new: d.want, shown: [e1.mark, d.want], why: 'The number of the document in the folder.' }], `Please correct the number ${d.code} to ${d.want}.`) },
         accept(`${d.code} is right: it is another document`), SELF], suggest: 'a' };
     }
     case 'blank':
