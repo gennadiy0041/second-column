@@ -346,15 +346,35 @@ export function textSums(doc) {
     const k = ok ?? (n.length === 1 ? n[0] : n.slice().sort((a, b) => Math.abs(a * p.value - t.value) - Math.abs(b * p.value - t.value))[0]);
     out.push({ ok: !!ok, sure: true, want: round2(k * p.value), was: t.value, currency: t.currency, calc: `${sayNumber(k)} x ${say(p.value)} = ${say(round2(k * p.value))}`, at: t.at, s: t.s, e: t.e, more: [E(p)] });
   }
+  // "16,420, of which 11,700 for the allowance and 4,720 for the tickets"
+  for (const w of money) {
+    const parts = money.filter((f) => f.role === 'component' && f.at === w.at && f.whole.s === w.s);
+    if (parts.length < 2 || /\brest\b|remain|الباقي|المتبقي/.test(low(passageOf(doc, w.at).text.slice(w.e, w.e + 200).split(/[.;؛](?=\s|$)|\n/)[0]))) continue;
+    const sum = round2(parts.reduce((x, f) => x + f.value, 0));
+    out.push({ ok: near(sum, w.value, 0.02), sure: true, want: sum, was: w.value, currency: w.currency ?? parts[0].currency, calc: `${parts.map((f) => say(f.value)).join(' + ')} = ${say(sum)}`, at: w.at, s: w.s, e: w.e, more: parts.slice(0, 4).map(E) });
+  }
   // "4 buses", "6 months", "AED 4,000 for a bus per month": the whole price
-  const STEM = (w) => low(w).replace(/^(?:لل|ال|ب)/, '').replace(/(?:ies|es|s|ه|ات)$/, '').slice(0, 5);
-  const double = money.filter((f) => !f.limit && !f.inGrid).map((f) => ({ f, m: /^\s*\)?\s*(?:per|for (?:an?|one|each|every)|each|\/)\s*([a-z]{3,})\s*(?:,|and)?\s*(?:(?:per|an?|each|every|\/)\s*)?(day|night|week|month|year)\b|^\s*\)?\s*(?:لل|لكل |عن كل )(\p{L}{3,})\s+(?:في ال|لكل |كل |بال|و?ال?)(يوم|ليله|اسبوع|شهر|سنه)/u.exec(low(textOf(doc, f).slice(f.e))) })).filter((x) => x.m);
+  const STEM = (w) => low(w).replace(/^(?:لل|ال|ب)/, '').replace(/(?:ies|es|(?<![us])s|ه|ات)$/, '').slice(0, 5);
+  const TWO = [
+    /^\s*\)?\s*(?:is )?(?:per|for (?:an?|one|each|every|a single)|each|a|an|\/)\s*([a-z]{3,})\s*(?:,|and)?\s*(?:for|in|during|over)\s+(?:an?|one|each|every|the|a single)\s+(day|night|week|month|year)\b/,
+    /^\s*\)?\s*(?:per|an?|each|every|for (?:one|each|every|a)|\/)\s*(day|night|week|month|year)\s*(?:,|and)?\s*(?:per|for (?:an?|one|each|every|a single)|each|\/)\s*([a-z]{3,})/,
+    /^\s*\)?\s*(?:لل|لكل |عن كل |عن ال|ل)(\p{L}{3,})(?: ال?واحده?)?\s+(?:عن|في|لل|خلال)\s*(?:كل )?(?:ال)?(يوم|ليله|اسبوع|شهر|سنه)/u,
+    /^\s*\)?\s*(?:في ال|لكل |عن كل |كل |بال|عن ال|لل)(يوم|ليله|اسبوع|شهر|سنه)(?: ال?واحده?)?\s+(?:لل|لكل |عن كل |عن ال)(\p{L}{3,})/u,
+    /^\s*\)?\s*(شهريا|يوميا|سنويا|اسبوعيا)\s+(?:لل|لكل |عن كل |عن ال)(\p{L}{3,})/u,
+  ];
+  const LY = { شهريا: 'شهر', يوميا: 'يوم', سنويا: 'سنه', اسبوعيا: 'اسبوع' };
+  const UNITS = /^(?:day|night|week|month|year|يوم|ليله|اسبوع|شهر|سنه)$/;
+  // "for one bus for one month", "per month for each bus", "للحافلة الواحدة عن الشهر الواحد"
+  const two = (t) => { for (const re of TWO) { const m = re.exec(t); if (!m) continue; const [x, y] = [LY[m[1]] ?? m[1], m[2]]; if (UNITS.test(x) !== UNITS.test(y)) return UNITS.test(x) ? [null, y, x] : [null, x, y]; } return null; };
+  const double = money.filter((f) => !f.limit && !f.inGrid).map((f) => ({ f, m: two(low(textOf(doc, f).slice(f.e))) ?? /^\s*\)?\s*(?:per|for (?:an?|one|each|every)|each|\/)\s*([a-z]{3,})\s*(?:,|and)?\s*(?:(?:per|an?|each|every|\/)\s*)?(day|night|week|month|year)\b|^\s*\)?\s*(?:لل|لكل |عن كل )(\p{L}{3,})\s+(?:في ال|لكل |كل |بال|و?ال?)(يوم|ليله|اسبوع|شهر|سنه)/u.exec(low(textOf(doc, f).slice(f.e))) })).filter((x) => x.m);
   if (double.length && new Set(double.map((x) => x.f.value)).size === 1) {
     const { f: p, m } = double[0];
     const unit = { day: 'day', night: 'night', ليله: 'night', week: 'week', month: 'month', year: 'year', يوم: 'day', اسبوع: 'week', شهر: 'month', سنه: 'year' }[m[2] ?? m[4]];
     const noun = STEM(m[1] ?? m[3]);
-    const N1 = [...new Set(free.filter((f) => ['number', 'count'].includes(f.type) && Number.isInteger(f.value) && f.value > 0 && !f.limit && STEM(/^\s*(?:\([^)]*\)\s*)?(\p{L}+)/u.exec(low(textOf(doc, f).slice(f.core?.[1] ?? f.e)))?.[1] ?? '') === noun).map((f) => f.value))];
-    const D1 = unit === 'night' ? [...new Set([...low(doc.passages.map((g) => g.text).join('\n')).matchAll(/(?<![\d.,])(\d{1,2}) nights?\b|(?<![\d.,])(\d{1,2}) ليال/g)].map((x) => Number(x[1] ?? x[2])))] : [...new Set(free.filter((f) => f.type === 'duration' && !f.limit && (f.unit === unit || (unit === 'month' && f.unit === 'year')) && !['payment_days', 'warranty', 'delivery_days', 'penalty', 'notice'].includes(f.role)).map((f) => f.value * (f.unit === unit ? 1 : 12)))];
+    // "for one bus for one month": these two belong to the price.
+    const own = (f) => double.some(({ f: q }) => f.at === q.at && f.s >= q.e && f.s - q.e < 45);
+    const N1 = [...new Set(free.filter((f) => ['number', 'count'].includes(f.type) && Number.isInteger(f.value) && f.value > 0 && !f.limit && !own(f) && STEM(/^\s*(?:\([^)]*\)\s*)?(\p{L}+)/u.exec(low(textOf(doc, f).slice(f.core?.[1] ?? f.e)))?.[1] ?? '') === noun).map((f) => f.value))];
+    const D1 = unit === 'night' ? [...new Set([...low(doc.passages.map((g) => g.text).join('\n')).matchAll(/(?<![\d.,])(\d{1,2}) nights?\b|(?<![\d.,])(\d{1,2}) ليال/g)].map((x) => Number(x[1] ?? x[2])))] : [...new Set(free.filter((f) => f.type === 'duration' && !f.limit && !own(f) && (f.unit === unit || (unit === 'month' && f.unit === 'year')) && !['payment_days', 'warranty', 'delivery_days', 'penalty', 'notice'].includes(f.role)).map((f) => f.value * (f.unit === unit ? 1 : 12)))];
     const T = totalsOf(doc).filter((t) => !t.table);
     if (N1.length === 1 && D1.length === 1 && T.length && new Set(T.map((t) => t.value)).size === 1) {
       const want = round2(N1[0] * D1[0] * p.value);
@@ -363,7 +383,9 @@ export function textSums(doc) {
   }
   // "translates 48 pages", "The rate is AED 55 per page", "pays AED 2,640": the three stand in different clauses
   const NOUN = /^\s*\)?\s*(?:per|each|for (?:one|each|every|a)|\/)\s+([a-z]{3,})|^\s*\)?\s*(?:لل|لكل |عن كل )(\p{L}{3,})/u;
-  const priced = money.filter((f) => f.role === 'unit_price' && !f.per && !f.limit && !double.some((y) => y.f === f)).map((f) => ({ f, m: NOUN.exec(low(textOf(doc, f).slice(f.e))) })).filter((x) => x.m);
+  // A second measure that is not understood ("per camera and site"): nothing is calculated.
+  const more1 = (t, m) => /^\s*(?:,|and|x|\/)?\s*(?:(?:per|for|each|every|an?|\/|in (?:the|a|one)|over|during)\s+(?:an? |one |each |every |the |single )?[a-z]{3,}|(?:عن|في|كل|لكل|لل|خلال)\s*\p{L}{3,})/u.test(t.slice(m[0].length));
+  const priced = money.filter((f) => f.role === 'unit_price' && !f.per && !f.limit && !double.some((y) => y.f === f)).map((f) => { const t = low(textOf(doc, f).slice(f.e)); return { f, t, m: NOUN.exec(t) }; }).filter((x) => x.m && !more1(x.t, x.m));
   const TIME = /^(?:month|day|week|year|hour|quarter|person|employee|student|participant|night|شهر|يوم|اسبوع|سنه|ساعه|شخص|موظف|طالب)/;
   if (priced.length && new Set(priced.map((x) => x.f.value)).size === 1 && money.filter((f) => f.role === 'unit_price').every((f) => f.value === priced[0].f.value) && !out.some((o) => !o.ok)) {
     const p = priced[0];

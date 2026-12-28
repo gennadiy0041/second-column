@@ -320,7 +320,9 @@ function pairUp(list, src, N) {
       const counts = /^\s*$/.test(gap) && a.form === 'figures' && b.type === 'number' && !b.currency && b.value < a.value / 10 && /^\s+(?!only\b|and\b|dirhams?\b|dollars?\b|euros?\b|aed\b|usd\b|فقط|لا غير|درهم|دولار|ريال)\p{L}{3}/iu.test(src.slice(b.ne));
       // "for one lift 650 dirhams", "المصعد الواحد 650 درهما": the word counts the lifts.
       const ofOne = a.form === 'words' && a.value === 1 && b.value > 1 && /^\s*$/.test(gap);
-      if (fits && !counts && !ofOne && gap.length <= 60 && GAP.test(gap) && (STRONG_GAP.test(gap) || (type === 'money' && /^\s*$/.test(gap))) && !/\n.*\n/.test(gap)) {
+      // "at the rate of 3.67 for one US dollar: AED 31,234": two amounts, not one amount written twice
+      const apart = !oneCurrency && a.currency && b.currency && a.value !== b.value && !odd(a) && !odd(b) && !/\(/.test(gap);
+      if (fits && !counts && !ofOne && !apart && gap.length <= 60 && GAP.test(gap) && (STRONG_GAP.test(gap) || (type === 'money' && /^\s*$/.test(gap))) && !/\n.*\n/.test(gap)) {
         const fig = a.form === 'figures' ? a : b;
         const word = a.form === 'words' ? a : b;
         const main = odd(a) ? b : odd(b) ? a : a.type !== 'number' ? a : b.type !== 'number' ? b : a.noun ? a : b;

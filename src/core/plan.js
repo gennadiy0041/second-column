@@ -307,7 +307,7 @@ export function react(task, res, docs, plan) {
   const child = task.tool === 'quantities' && rows.length && amendments.length && !task.args.amended && !task.files.some((f) => get(f)?.type === 'delivery_note');
   // "Delivery is charged at AED 500": the text of the order itself can explain a row.
   const own = task.tool === 'quantities' && rows.length ? task.files.map(get).filter((d) => d && !['invoice', 'delivery_note', 'amendment'].includes(d.type) && rows.some((f) => explainRow(f, [d], [], turned(f, docs))?.explainedBy)) : [];
-  if (['totals', 'quantities', 'dates', 'terms', 'find-amendment'].includes(task.tool) && (letters.length || own.length) && open.length && !child && !add.some((t) => t.tool === 'find-amendment')) {
+  if (['totals', 'quantities', 'dates', 'terms', 'offers', 'find-amendment'].includes(task.tool) && (letters.length || own.length) && open.length && !child && !add.some((t) => t.tool === 'find-amendment')) {
     why.push(`${open.length === 1 ? 'One difference is' : `${open.length} differences are`} not explained yet. ${!letters.length ? `The text of "${own[0].file}" speaks` : letters.length === 1 ? `"${letters[0].file}" speaks` : `${letters.length} other files speak`} of a change.`);
     push({ tool: 'find-letter', key: `find-letter:${task.key}`, title: `Look in ${!letters.length ? `the text of "${own[0].file}"` : letters.length === 1 ? `"${letters[0].file}"` : `${letters.length} letters and notes`} for the new value`, why: 'A price, a quantity or a date can be changed by a letter.', files: [...task.files.slice(0, 2), ...letters.map((d) => d.file)], args: { parents: open.map((f) => f.key), letters: letters.map((d) => d.file) }, weight: 201 });
   }

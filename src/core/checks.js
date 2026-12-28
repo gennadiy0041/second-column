@@ -1367,7 +1367,11 @@ export function compareTextQuantities(doc, tableDoc) {
       const noun = stem((/^\s*([\p{L}]{4,})/u.exec(g.text.slice(f.core?.[1] ?? f.e)) ?? [])[1] ?? '');
       const heads = tableDoc.sections.filter((s) => s.kind === 'items' && s.at.qty >= 0);
       if (!noun || items.length < 2 || heads.length !== 1 || !Object.values(heads[0].cols).map((c) => c.label ?? '').concat((tableDoc.tables.find((t) => t.id === heads[0].table)?.rows[heads[0].head] ?? []).map((id) => (id ? passageOf(tableDoc, id).text : ''))).some((x) => x.split(/\s+/).some((w) => stem(w) === noun))) continue;
-      if (same(all, f.value)) good.push(q, evidence(tableDoc, items[items.length - 1].qty.at, 0, null, { value: all }));
+      // Two rows of one product, "70 seats" and "15 new seats": the text can speak of one of them.
+      const one = items.find((x) => same(x.qty.value, f.value));
+      const alike = items.every((x) => bareWords(x.desc).slice(0, 2).join(' ') === bareWords(items[0].desc).slice(0, 2).join(' '));
+      if (one && alike && !same(all, f.value)) good.push(q, evidence(tableDoc, one.qty.at, 0, null, { value: f.value }));
+      else if (same(all, f.value)) good.push(q, evidence(tableDoc, items[items.length - 1].qty.at, 0, null, { value: all }));
       else if (f.value > all * 0.5 && f.value < all * 2) findings.push({ key: `textqty-all:${doc.file}:${f.at}:${f.s}|${tableDoc.file}`, kind: 'quantity', status: S.disagrees, title: `The text says ${sayNumber(f.value)} ${low(g.text.slice(f.core?.[1] ?? f.e).trim().split(/[\s.,;]/)[0])}, the list "${tableDoc.file}" has ${sayNumber(all)}`, detail: 'All rows of the list were added up.', calc: `${items.slice(0, 8).map((x) => sayNumber(x.qty.value)).join(' + ')}${items.length > 8 ? ' + ...' : ''} = ${sayNumber(all)}`, evidence: [q, evidence(tableDoc, items[0].qty.at, 0, null, { value: items[0].qty.value, item: short(items[0].desc, 80) })], data: { doc: doc.file, b: tableDoc.file } });
       continue;
     }
@@ -1417,15 +1421,15 @@ export function compareHeadcount(docs) {
   const single = (d) => d.facts.filter((f) => f.role === 'headcount' && f.value === 1 && !f.limit && !f.inGrid && counts.some((c) => c.d === d && c.f.at === f.at && Math.abs(c.f.s - f.s) < 80)).map((f) => f.value);
   // One list can stand in two tables: they are added up when they hold different people.
   const lists = docs.filter((d) => d.list.length).flatMap((d) => {
-    const all = d.list.map((l) => ({ rows: l.rows, live: l.rows.filter((r) => !r.cancelled && !r.escort) })).filter((l) => l.live.length);
+    const all = d.list.map((l) => ({ rows: l.rows, live: l.rows.filter((r) => !r.cancelled && !r.escort && !r.spare), spares: l.rows.filter((r) => !r.cancelled && r.spare).length })).filter((l) => l.live.length);
     if (!all.length) return [];
     const again = all.length > 1 && all.slice(1).some((l) => l.live.filter((r) => all[0].live.some((x) => (x.id && x.id === r.id) || fold(x.name) === fold(r.name))).length >= l.live.length * 0.5);
-    const one = (l) => ({ d, l, live: l.live, escorts: l.rows.filter((r) => !r.cancelled && r.escort).length });
+    const one = (l) => ({ d, l, live: l.live, spares: l.spares ?? l.rows.filter((r) => !r.cancelled && r.spare).length, escorts: l.rows.filter((r) => !r.cancelled && r.escort).length });
     return all.length === 1 || again ? all.map(one) : [{ ...one({ rows: all.flatMap((l) => l.rows), live: all.flatMap((l) => l.live) }), tables: all.map((l) => l.live.length) }];
   });
   if (!counts.length || !lists.length) return { result: !lists.length ? 'There is no list of names in the folder.' : 'No number of people was found in the text.', findings: [], none: true };
   const findings = [];
-  for (const { d, l, live, escorts, tables } of lists) {
+  for (const { d, l, live, escorts, tables, spares } of lists) {
     const about = `${titleText(d)} ${d.file}`;
     const k0 = kindOfPeople(about);
     const listKind = k0 === 'job' ? 'person' : k0;
@@ -1450,7 +1454,7 @@ export function compareHeadcount(docs) {
       const listEv = (r, more) => evidence(d, r.at, r.s ?? 0, r.e ?? null, more);
       const key = `count:${cd.file}|${d.file}${l.table ? '' : ':text'}`;
       const vals = [...new Set(fs.map((f) => f.value))];
-      const hit = fs.find((f) => f.value === n || (escorts && f.value === n + escorts)) ?? (tables && tables.every((t) => vals.includes(t)) ? fs.find((f) => tables.includes(f.value)) : null);
+      const hit = fs.find((f) => f.value === n || (escorts && f.value === n + escorts) || (spares && f.value === n + spares)) ?? (tables && tables.every((t) => vals.includes(t)) ? fs.find((f) => tables.includes(f.value)) : null);
       const group = [...vals, ...single(cd).slice(0, 1)];
       const sum = (a) => (a.length > 1 ? a.reduce((x, y) => x + y, 0) : null);
       const parts = escorts ? sum(vals) === n || sum(group) === n + escorts : sum(group) === n;
@@ -1458,7 +1462,7 @@ export function compareHeadcount(docs) {
       const one1 = single(cd).reduce((x, y) => x + y, 0);
       const mixed = hit && hit.value !== n && kindOfPeople(hit.noun ?? '') === 'student' && (!one1 || hit.value + one1 !== n + escorts);
       if (mixed) { findings.push({ key, kind: 'headcount', status: one1 ? S.disagrees : S.look, title: `The ${titleOf(cd)} says ${sayNumber(hit.value)} students, the list has ${sayNumber(n)} and ${plural(escorts, 'accompanying person', 'accompanying people')}`, detail: `The number fits only when the accompanying people are counted as students. The list is in "${d.file}".`, calc: `${n} + ${escorts} = ${n + escorts}`, evidence: [ev(cd, hit, { value: hit.value }), listEv(last, { value: n })], data: { a: cd.file, b: d.file, count: hit.value, names: n, fact: hit, escorts } }); continue; }
-      if (hit || parts) { findings.push({ key, kind: 'headcount', status: S.agrees, title: `The ${titleOf(cd)} says ${hit ? sayNumber(hit.value) : `${group.map((v) => sayNumber(v)).join(' + ')} people`}, and the list has ${plural(n, 'name')}${hit && hit.value === n + escorts && escorts ? ` and ${plural(escorts, 'accompanying person', 'accompanying people')}` : ''}`, detail: `List: ${d.file}.`, evidence: [ev(cd, hit ?? fs[0], { value: n }), listEv(last, { value: n })], data: { a: cd.file, b: d.file, names: n } }); continue; }
+      if (hit || parts) { findings.push({ key, kind: 'headcount', status: S.agrees, title: `The ${titleOf(cd)} says ${hit ? sayNumber(hit.value) : `${group.map((v) => sayNumber(v)).join(' + ')} people`}, and the list has ${plural(n, 'name')}${spares ? ` and ${plural(spares, 'replacement')}` : ''}${hit && hit.value === n + escorts && escorts ? ` and ${plural(escorts, 'accompanying person', 'accompanying people')}` : ''}`, detail: `List: ${d.file}.`, evidence: [ev(cd, hit ?? fs[0], { value: n }), listEv(last, { value: n })], data: { a: cd.file, b: d.file, names: n } }); continue; }
       // "two drivers" next to a list of ten people is another group.
       const close = fs.filter((f) => !(f.unsure || f.job) || Math.abs(f.value - n) <= (f.unsure ? 1 : Math.max(3, n * 0.3)) || (f.job && fs.length === 1 && f.value > 3));
       if (!close.length) continue;
@@ -1467,7 +1471,7 @@ export function compareHeadcount(docs) {
       const gone = l.rows.filter((r) => r.cancelled).length;
       findings.push({
         key, kind: 'headcount', status: f.unsure || (f.job && fs.length > 1) ? S.look : S.disagrees, title: `The ${titleOf(cd)} says ${sayNumber(f.value)}, the list has ${plural(n, 'name')}`,
-        detail: twin ? `One name stands twice in the list: "${dup[0][1].name}". Without it the list has ${names.length}.` : `The list is in "${d.file}"${gone ? `. ${plural(gone, 'cancelled row was', 'cancelled rows were')} not counted` : ''}${escorts ? `. ${plural(escorts, 'accompanying person was', 'accompanying people were')} not counted` : ''}. The last name is "${last.name}".`,
+        detail: twin ? `One name stands twice in the list: "${dup[0][1].name}". Without it the list has ${names.length}.` : `The list is in "${d.file}"${gone ? `. ${plural(gone, 'cancelled row was', 'cancelled rows were')} not counted` : ''}${escorts ? `. ${plural(escorts, 'accompanying person was', 'accompanying people were')} not counted` : ''}${spares ? `. ${plural(spares, 'replacement was', 'replacements were')} not counted` : ''}. The last name is "${last.name}".`,
         calc: `${n} - ${f.value} = ${n - f.value}`, evidence: [ev(cd, f, { value: f.value }), twin ? listEv(dup[0][1]) : listEv(last, { value: n })], data: { a: cd.file, b: d.file, count: f.value, names: n, fact: f, twin: twin ? dup[0][1].name : null },
       });
     }

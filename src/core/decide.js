@@ -11,7 +11,7 @@ import { titleOf } from './checks.js';
 import { shareGroups } from './shares.js';
 import { saySaid } from './said.js';
 import { TYPES } from './doctype.js';
-import { sayMoney, sayNumber, sayPct, short } from './say.js';
+import { list, sayMoney, sayNumber, sayPct, short } from './say.js';
 
 // ---------- New value, old style ----------
 
@@ -237,12 +237,23 @@ function totalEdits(doc, was, right, why) {
     .flatMap((f) => { const k = `${f.at}:${f.s}`; if (seen.has(k)) return []; seen.add(k); return editsFor(doc, f, right, why); });
 }
 
+// Where else a calculated value stands: in words, in the other language, in another paper.
+function standsAlso(doc, d, fact, value, docs) {
+  const eq = (x) => typeof x === 'number' && typeof value === 'number' && Math.abs(x - value) < 0.005;
+  const out = [];
+  if (fact?.twin && eq(fact.twin.value)) out.push('in words');
+  const more = doc.facts.find((f) => f !== fact && f.type === 'money' && !f.inGrid && !(f.at === d.at && d.s !== undefined && f.s < d.e && f.e > d.s) && eq(f.value));
+  if (more) out.push(fact && more.lang !== fact.lang && doc.bilingual ? 'in the other language' : `in another place of the ${titleOf(doc)}`);
+  for (const o of docs) if (o !== doc && o.type !== 'policy' && totalsOf(o).some((t) => eq(t.value))) out.push(`in the ${titleOf(o)}`);
+  return out;
+}
+
 // finding -> { text, options: [{ id, label, effect, rule? }], suggest?, why } or null when nothing is to be decided
 export function questionFor(finding, docs, support = null) {
   const d = finding.data ?? {};
   const [e1, e2] = finding.evidence;
   const S = support?.lead ?? null;
-  const also = (side) => (support?.[side]?.length ? `, as in the ${[...new Set(support[side].map((e) => e.doc))].slice(0, 2).join(' and the ')}` : '');
+  const also = (side, own = null) => { const l = [...new Set((support?.[side] ?? []).map((e) => e.doc))].filter((n) => n !== own); return l.length ? `, as in the ${l.slice(0, 2).join(' and the ')}` : ''; };
   const accept = (label, rule = null) => ({ id: 'accept', label, effect: { type: 'accept' }, rule });
   const ask = (doc, label, text) => ({ id: 'letter', label, effect: letter(doc, text) });
   const supportRule = (side) => (S === side ? { kind: 'source', text: 'When two amounts in one contract differ, the one that also stands in the other documents is right.', data: { topic: 'amount', prefer: 'support' } } : null);
@@ -367,7 +378,8 @@ export function questionFor(finding, docs, support = null) {
       const n = d.names;
       return { text: `The ${titleOf(A)} says ${sayNumber(d.count)} people, the list has ${sayNumber(n)} names. Which is right?`, options: [
         { id: 'a', label: `${sayNumber(n)}, the list${also('a')}`, effect: correct(A, editsFor(A, d.fact, n, `The list has ${sayNumber(n)} names.`), `Please correct the number of people to ${sayNumber(n)}.`) },
-        { id: 'b', label: `${sayNumber(d.count)}, the ${titleOf(A)}${also('b')}`, effect: letter(B, `The ${titleOf(A)} says ${sayNumber(d.count)} people, and the list "${d.b}" has ${sayNumber(n)} names. Please send the right list.`) }, SELF], suggest: S };
+        { id: 'b', label: `${sayNumber(d.count)}, the ${titleOf(A)}${also('b', titleOf(A))}`, effect: letter(B, `The ${titleOf(A)} says ${sayNumber(d.count)} people, and the list "${d.b}" has ${sayNumber(n)} names. Please send the right list.`) },
+        accept('Both are right. The list and the text do not count the same people'), SELF], suggest: S };
     }
     case 'name-spelling':
     case 'party': {
@@ -404,7 +416,12 @@ export function questionFor(finding, docs, support = null) {
       const g = passageOf(doc, d.at);
       const n = normal(g.text).n;
       const m = d.s !== undefined ? [d.s, d.e] : (() => { const r = /[\d][\d.,'\u00A0 ]*\d|\d/.exec(n); return r ? normal(g.text).span(r.index, r.index + r[0].length) : null; })();
-      const edits = m ? editsFor(doc, { at: d.at, s: m[0], e: m[1], form: 'figures', value: d.was }, d.right, 'Calculated again.') : [];
+      // "352,800 (three hundred fifty-two thousand eight hundred)" is one amount: the figures and the words change together, in both languages.
+      const fact = m && d.s !== undefined ? doc.facts.find((f) => f.type === 'money' && f.at === d.at && f.s <= m[0] && f.e >= m[1]) : null;
+      const total = fact && ['contract_total', 'total', 'subtotal', 'grand', 'new_total'].includes(fact.role) ? totalEdits(doc, d.was, d.right, 'Calculated again.') : [];
+      const edits = !m ? [] : total.some((e) => e.at === d.at) ? total : editsFor(doc, fact ?? { at: d.at, s: m[0], e: m[1], form: 'figures', value: d.was }, d.right, 'Calculated again.');
+      const [here, there] = [standsAlso(doc, d, fact, d.was, docs), standsAlso(doc, d, fact, d.right, docs)];
+      if (here.length && !OUTSIDE.has(doc.type)) return { text: `${finding.title}. What should happen?`, options: [accept(`${sayNumber(d.was, 2)} is right. It also stands ${list(here.slice(0, 3))}`), { id: 'a', label: `Correct it to ${sayNumber(d.right, 2)}${there.length ? `, as ${list(there.slice(0, 2))}` : ''}`, effect: correct(doc, edits, `${finding.title}. Please correct it.`) }, SELF], suggest: null };
       return { text: `${finding.title}. What should happen?`, options: [
         { id: 'a', label: OUTSIDE.has(doc.type) ? 'Ask the author to correct it' : `Correct it to ${sayNumber(d.right, 2)}`, effect: OUTSIDE.has(doc.type) ? letter(doc, `${finding.title}. Please correct it.`) : correct(doc, edits, `${finding.title}. Please correct it.`) }, accept('It is right as it is'), SELF], suggest: 'a' };
     }

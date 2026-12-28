@@ -6,7 +6,7 @@ import { low } from './normal.js';
 import { findValues, round2 } from './values.js';
 import { STATUS, itemsOf } from './checks.js';
 import { list, sayMoney, sayNumber } from './say.js';
-import { CHANGE, agreed, explainRow, turned } from './changes.js';
+import { CHANGE, REFUSED, agreed, explainRow, turned } from './changes.js';
 import { saidIn } from './said.js';
 
 const near = (a, b, tol = 0.011) => Math.abs(a - b) <= tol;
@@ -21,6 +21,7 @@ function sides(f) {
   if (f.kind === 'total' || f.kind === 'date' || f.kind === 'term') return { type: f.kind === 'total' ? 'money' : f.kind === 'date' ? 'date' : 'duration', vals: [d.vb, d.va] };
   return null;
 }
+const sentenceOf = (t, at) => { const a = Math.max(0, ...[...t.slice(0, at).matchAll(/[.;!?؛؟]\s|\n/g)].map((m) => m.index + 1)); const b = t.slice(at).search(/[.;!?؛؟](?:\s|$)|\n/); return t.slice(a, b < 0 ? t.length : at + b); };
 const OFF = /discount|rebate|\boff\b|reduc|خصم|تخفيض/;
 
 // main: the papers that were compared. Their own text can change a row too.
@@ -55,7 +56,7 @@ export function findLetter(findings, letters, main = []) {
         // "The new total without VAT is AED 48,200" in the letter, and the total with VAT in the bill
         ?? (x.type === 'money' && /total|price|amount|sum|اجمالي|مجموع|سعر|قيمه|مبلغ/.test(t) ? vals.find((y) => ['money', 'number'].includes(y.type) && y.value > 100 && [1 + (f.data.rate ?? 5) / 100, 1 / (1 + (f.data.rate ?? 5) / 100)].some((k) => near(y.value * k, x.vals[0], 0.011))) : null)
         // "We give you a discount of 3% on the whole order."
-        ?? (x.type === 'money' && OFF.test(t) ? vals.find((y) => y.type === 'percent' && near(x.vals[1] * (1 - y.value / 100), x.vals[0], 0.02)) : null);
+        ?? (x.type === 'money' && OFF.test(t) ? vals.find((y) => y.type === 'percent' && near(x.vals[1] * (1 - y.value / 100), x.vals[0], 0.02) && !REFUSED.test(low(sentenceOf(g.text, y.s)))) : null);
       if (!v) continue;
       if (agreed(d)) hit = { d, g, v }; else asked ??= { d, g, v };
     }
@@ -74,7 +75,7 @@ function heads(f, letters, main, target) {
   const k = 1 + (f.data.rate ?? 5) / 100;
   for (const m of main) for (const p of m.facts) {
     if (p.type !== 'money' || p.role !== 'unit_price' || p.limit || !(p.value > 0)) continue;
-    const n0 = [f.data.va, f.data.vb].map((v) => v / p.value).find((n) => Number.isInteger(round2(n)) && m.facts.some((x) => x.type === 'count' && x.value === round2(n)));
+    const n0 = [f.data.va, f.data.vb].map((v) => v / p.value).find((n) => Number.isInteger(round2(n)) && n > 1.5 && (m.facts.some((x) => x.type === 'count' && x.value === round2(n)) || main.some((d) => d.sections.some((s) => s.lines.some((l) => l.price && near(l.price.value, p.value)))) || letters.some((d) => d.facts.some((x) => x.type === 'money' && near(x.value, p.value)))));
     if (n0 === undefined) continue;
     for (const d of letters) if (agreed(d)) for (const g of d.passages) for (const v of findValues(g.text)) {
       if (!['number', 'count'].includes(v.type) || !(v.value > 1) || v.value === round2(n0)) continue;

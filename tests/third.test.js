@@ -169,3 +169,74 @@ run('rows of one product and columns without a known name', [
   ['the last column has no known name', () => [sides('Reseller: Nadd Tools LLC', 'Customer: Lamar Trading LLC')('9,660', '46'), D('Quotation.docx', 'Nadd Tools LLC', { b: 'QUOTATION No. Q-8' }, '20 December 2026', [['Service', 'Units', 'AED per unit and year', 'AED per year'], ['Bench drills', '46', '210', '9,660']], 'Prices are without VAT.')]],
   ['the last column has no known name, and the contract has another sum', () => [sides('Reseller: Nadd Tools LLC', 'Customer: Lamar Trading LLC')('10,080', '46'), D('Quotation.docx', 'Nadd Tools LLC', { b: 'QUOTATION No. Q-8' }, '20 December 2026', [['Service', 'Units', 'AED per unit and year', 'AED per year'], ['Bench drills', '46', '210', '9,660']], 'Prices are without VAT.')], 'total'],
 ]);
+
+// ---------- Papers that explain a difference ----------
+
+const drills = (price, sum, o = {}) => D('Contract.docx', { b: 'SUPPLY CONTRACT No. QR-31' }, `Date: ${o.date ?? '5 January 2027'}`, 'Buyer: Lamar Trading LLC', 'Supplier: Nadd Tools LLC', [['Goods', 'Qty', 'Unit price', 'Amount'], ...(o.rows ?? [['Bench drill, 16 mm', '10', price, sum]]), ['Total without VAT', '', '', o.total ?? sum]], ...(o.more ?? []));
+const quoteOf = (...rows) => D('Quotation.docx', 'Nadd Tools LLC', { b: 'QUOTATION No. Q-8' }, '20 December 2026', [['Description', 'Qty', 'Unit price', 'Amount'], ...rows], 'Prices are without VAT.');
+const Q = () => quoteOf(['Bench drill, 16 mm', '10', '2,500.00', '25,000.00']);
+const explains = (r) => { clean(r); assert.ok(r.s.findings.some((f) => f.status === 'explained'), 'nothing is marked as explained'); };
+run('a letter or minutes explain the new price', [
+  ['a discount in the minutes', () => [drills('2,425.00', '24,250.00'), Q(), minutes('Nadd Tools LLC agreed to a discount of 3% on its offer, so the price is now AED 24,250 without VAT, that is AED 2,425 for each drill. The committee accepts the offer.')], null, 'sign', explains],
+  ['a discount in a letter of the supplier', () => [drills('2,425.00', '24,250.00'), Q(), letter('We are happy to give you a discount of 3% on our offer. The new total is AED 24,250.')], null, 'sign', explains],
+  ['an Arabic letter with the discount', () => [drills('2,425.00', '24,250.00'), Q(), rahal('نوافق على خصم 3% من عرضنا، ليصبح السعر 24,250 درهما دون ضريبة القيمة المضافة.')], null, 'sign', explains],
+  ['the old and the new price of a thing with a short name', () => [drills('2,400.00', '24,000.00'), Q(), letter('We agree: the price of one drill is AED 2,400 instead of AED 2,500.')], null, 'sign', explains],
+  ['an old machine is taken back', () => [drills('', '', { rows: [['Bench drill, 16 mm', '10', '2,500.00', '25,000.00'], ['Old press, taken back by the Supplier', '1', '-1,500.00', '-1,500.00']], total: '23,500.00' }), Q(), letter('We agree to one change: we take your old press back and pay AED 1,500 for it.')], null, 'sign', explains],
+  ['more people at the same price', () => [D('Contract.docx', { b: 'SERVICE CONTRACT No. QR-31' }, 'Date: 5 January 2027', 'Client: Lamar Trading LLC', 'Contractor: Nadd Guards LLC', 'Eight guards work at the gates. The price for one guard is AED 3,000 per month.', [['Service', 'AED per month'], ['8 guards', '24,000.00'], ['VAT 5%', '1,200.00'], ['Total per month', '25,200.00']]), D('Quotation.docx', 'Nadd Guards LLC', { b: 'QUOTATION No. Q-8' }, '20 December 2026', [['Gate', 'Guards', 'Price per guard and month', 'Amount per month'], ['North', '4', '3,000', '12,000'], ['South', '2', '3,000', '6,000'], ['Total', '6', '', '18,000']], 'Prices are without VAT.'), T('Mail.txt', 'From: Hala Rahal, Lamar Trading LLC\nTo: Nadd Guards LLC\nDate: 28 December 2026\n\nWe need two more guards at the south gate, so 8 guards instead of 6. We accept your price of AED 3,000 for one guard per month.')], null, 'sign', explains],
+  ['the letter speaks of another discount', () => [drills('2,300.00', '23,000.00'), Q(), letter('We are happy to give you a discount of 3% on our offer. The new total is AED 24,250.')], /23,000/],
+  ['the committee was refused the discount', () => [drills('2,425.00', '24,250.00'), Q(), letter('We are sorry. We cannot give you a discount of 3%. The price stays at AED 25,000.')], /24,250/],
+  ['the letter says what the offer says, and the contract is wrong', () => [drills('2,600.00', '26,000.00'), Q(), letter('We confirm the order of 10 drills for AED 25,000 without VAT.')], /26,000/],
+  ['another machine is taken back', () => [drills('', '', { rows: [['Bench drill, 16 mm', '10', '2,500.00', '25,000.00'], ['Old press, taken back by the Supplier', '1', '-1,500.00', '-1,500.00']], total: '23,500.00' }), Q(), letter('We agree to one change: we take your old press back and pay AED 1,800 for it.')], 'quantity'],
+]);
+
+// ---------- Calculations with more than one measure, and sums with parts ----------
+
+const buses = (rate, total, term = '6 months') => D('Agreement.docx', { b: 'TRANSPORT AGREEMENT No. NT-7' }, 'Date: 5 January 2027', 'Client: Lamar Trading LLC', 'Carrier: Nadd Buses LLC', '1. The Carrier provides 4 buses.', `2. The price is ${rate}.`, `3. The total contract price is ${total}, excluding VAT.`, `4. The term is ${term}, from 1 February 2027 to 31 July 2027.`);
+for (const say of ['AED 9,000 for one bus for one month', 'AED 9,000 per month for each bus', 'AED 9,000 a month per bus', 'AED 9,000 per bus per month', 'AED 9,000 for each bus in every month']) run(`the price of the whole term: ${say}`, [
+  ['right', () => [buses(say, 'AED 216,000')]],
+  ['a wrong total', () => [buses(say, 'AED 261,000')], /216,000/],
+]);
+run('the same in Arabic', ['للحافلة الواحدة عن الشهر الواحد', 'للحافلة في الشهر', 'شهريا للحافلة الواحدة', 'عن كل حافلة في الشهر'].flatMap((say) => [['216,000', null], ['261,000', /216,000/]].map(([sum, open]) => [`${say} ${sum}`, () => [D('اتفاقية.docx', { b: 'اتفاقية نقل رقم ن-7' }, 'التاريخ: 5 يناير 2027', 'العميل: شركة لمار للتجارة', 'الناقل: مؤسسة ند للنقل', 'يوفر الناقل 4 حافلات.', `السعر 9,000 درهم ${say}.`, `السعر الإجمالي للاتفاقية ${sum} درهم دون ضريبة القيمة المضافة.`, 'المدة 6 أشهر.')], open])));
+const memo = (text) => D('Order.docx', { b: 'TRAVEL ORDER No. 34' }, 'Date: 5 January 2027', 'Four employees travel to Muscat.', text);
+run('a total and what it is made of', [
+  ['of which', () => [memo('The total cost is AED 16,400, of which AED 11,700 are for the allowance and AED 4,700 for the tickets.')]],
+  ['made up of', () => [memo('The total is AED 16,400, made up of AED 11,700 for the allowance and AED 4,700 for the tickets.')]],
+  ['one part only', () => [memo('The total cost is AED 16,400, of which AED 11,700 are for the allowance.')]],
+  ['Arabic', () => [D('قرار.docx', { b: 'قرار إيفاد رقم 34' }, 'التاريخ: 5 يناير 2027', 'المبلغ الإجمالي 16,400 درهم، منه 11,700 درهم بدل سفر و4,700 درهم للتذاكر.')]],
+  ['the parts are more than the total', () => [memo('The total cost is AED 16,400, of which AED 11,700 are for the allowance and AED 7,400 for the tickets.')], 'arithmetic'],
+  ['Arabic, the parts are more than the total', () => [D('قرار.docx', { b: 'قرار إيفاد رقم 34' }, 'التاريخ: 5 يناير 2027', 'المبلغ الإجمالي 16,400 درهم، منه 11,700 درهم بدل سفر و7,400 درهم للتذاكر.')], 'arithmetic'],
+]);
+test('two currencies in one sentence are two amounts', async () => clean(await go([D('Order.docx', { b: 'ORDER FORM No. OF-3' }, 'Date: 5 January 2027', 'Reseller: Nadd Tools LLC', 'Customer: Lamar Trading LLC', [['Product', 'Seats', 'USD per seat', 'USD'], ['Plan Pro', '40', '50.00', '2,000.00'], ['Total', '', '', '2,000.00']], 'The Customer pays in dirhams at the rate of 3.6725 for one US dollar: AED 7,345.00.')])));
+test('words in another currency are still a mistake', async () => { const r = await go([contract({ price: 'AED 25,000 (twenty-five thousand US dollars)' })]); assert.ok(r.kinds.includes('words'), r.verdict); });
+
+// ---------- What the agent offers when a calculation does not fit ----------
+
+test('a value that also stands in words or in another paper is not corrected by default', async () => {
+  let q = null;
+  const wrong = () => buses('AED 9,000 for one bus for one month', 'AED 216,000 (two hundred sixteen thousand dirhams)', '5 months');
+  await go([wrong()], 'sign', { pick: (x) => { if (/calculation/.test(x.text)) q ??= x; return 'self'; } });
+  assert.ok(q, 'no question');
+  assert.equal(q.suggest ?? null, null);
+  assert.match(q.options[0].label, /216,000\.00 is right\. It also stands in words/);
+});
+test('the corrected copy changes figures and words together', async () => {
+  const r = await go([buses('AED 9,000 for one bus for one month', 'AED 261,000 (two hundred sixty-one thousand dirhams)')], 'sign', { pick: () => 'a' });
+  assert.ok(r.copy.some((x) => x.includes('AED 216,000 (two hundred sixteen thousand dirhams), excluding VAT.')), r.copy?.join('\n'));
+});
+
+// ---------- Replacements in a list of people ----------
+
+const PEOPLE = ['Faisal Rahman', 'Sunil Kumar', 'Mohammed Ayub', 'Ramesh Bahadur', 'Joseph Antony', 'Karim Sheikh', 'Imran Ali'];
+const roster = (n, spare) => D('Staff list.docx', { b: 'LIST OF THE CLEANERS' }, [['No.', 'Name', 'Shift', 'Remark'], ...PEOPLE.slice(0, n).map((x, i) => [String(i + 1), x, 'morning', '']), ...(spare ? [[String(n + 1), 'Youssef Ndaye', '', spare]] : [])]);
+const cleaners = (n) => contract({ goods: 'cleaning services', delivery: null, more: [`4. ${n} cleaners work in the building of the Buyer.`] });
+run('a person who only replaces the others', [
+  ['six and a replacement', () => [cleaners(6), roster(6, 'replacement for holidays')]],
+  ['six and a stand-by', () => [cleaners(6), roster(6, 'stand-by')]],
+  ['seven with the replacement', () => [cleaners(7), roster(6, 'reserve')]],
+  ['one more without a remark', () => [cleaners(5), roster(6)], 'headcount'],
+  ['two missing', () => [cleaners(7), roster(5, 'replacement')], 'headcount'],
+]);
+test('the person can say that both numbers are right', async () => {
+  const r = await go([cleaners(5), roster(6)], 'sign', { pick: () => 'accept' });
+  assert.equal(r.verdict, 'ready', r.open.join('\n'));
+});

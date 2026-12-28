@@ -7,13 +7,16 @@ import { findValues } from './values.js';
 import { cellNumber } from './tables.js';
 import { STATUS as S, codeKey, titleOf } from './checks.js';
 import { compareOrgs } from './names.js';
-import { plural, sayMoney } from './say.js';
+import { plural, sayMoney, sayPct } from './say.js';
+import { agreed } from './changes.js';
 
 const FIRM = /(?:\p{Lu}[\p{L}&'’.-]*\s+){1,5}(?:LLC|L\.L\.C\.?|FZE|FZCO|FZC|Ltd\.?|Limited|Inc\.?|Est\.?|GmbH|Company|Co\.?)(?![\p{L}])|(?:شركة|مؤسسة)(?:\s+\p{L}+){1,4}/gu;
 const LEGAL = /^(?:llc|l|c|fze|fzco|fzc|ltd|limited|inc|est|gmbh|company|co|the|شركه|موسسه|ذ|م|للتجاره|التجاريه)$/;
 const PRICE = /price|amount|total|\bcost\b|\bsum\b|\bvalue\b|offer(?:ed)?$|\bbid\b|aed|usd|سعر|اسعار|مبلغ|قيمه|اجمالي|تكلفه|درهم/;
 const OTHER = /\bno\b|number|ref|score|points?\b|rank|place|days|weeks|months|delivery|warranty|valid|رقم|نقاط|ترتيب|ايام|مده|ضمان|تسليم/;
 const near = (a, b) => Math.abs(a - b) <= 0.02;
+const OFF = /discount|rebate|reduc|\blower|خصم|تخفيض|حسم/;
+const NOT_OFF = /\b(?:cannot|can't|unable|refus\w*|reject\w*|declin\w*)\b[^.]{0,40}(?:discount|reduc)|رفض\S* [^.]{0,30}(?:خصم|تخفيض)|\b(?:no|without|asked for|instead of)\b[^.]{0,30}(?:discount|reduc)|(?:دون|بدون|بلا) (?:اي )?(?:خصم|تخفيض)/;
 // "مؤسسة المدى بمبلغ": the name ends before the words of the sentence
 const firmName = (m) => (m && /^(?:شركة|مؤسسة)/.test(m) ? m.split(/\s+(?=(?:ب(?:مبلغ|سعر|قيمة|قيمه|إجمالي|اجمالي)|في|على|علي|من|إلى|الى|هو|هي|رقم|قدمت|عرضت|وشركة|ومؤسسة|و|بتاريخ|لتوريد|لأن|لأنها|التي|عن)(?!\p{L}))/u)[0] : m);
 export const firmKey = (name) => fold(name).split(' ').filter((w) => !LEGAL.test(w)).slice(0, 2).join(' ');
@@ -111,6 +114,17 @@ export function compareOffers(doc, quotes) {
     if (hit) { good.push([hit, fits(hit.value), q]); continue; }
     const p = P[0];
     const t = T.find((x) => x.exact) ?? T[0];
+    // "The firm agreed to a discount of 2.5%, so the price is 140,400": the same paper explains the new price.
+    const said = doc.passages.flatMap((g) => (g.table || !OFF.test(low(g.text)) ? [] : findValues(g.text).filter((v) => !NOT_OFF.test(low(g.text.slice(Math.max(0, v.s - 40), v.s)))).map((v) => ({ ...v, at: g.id }))));
+    const why = said.find((v) => T.some((x) => (v.type === 'percent' ? near(Math.round(x.value * (100 - v.value)) / 100, p.value) : ['money', 'number'].includes(v.type) && near(x.value - v.value, p.value))));
+    if (why && agreed(doc)) {
+      findings.push({
+        key: `offer:${q.file}|${doc.file}`, kind: 'total', status: S.explained, title: `The ${titleOf(q)} says ${sayMoney(t.value, t.currency ?? q.currency)}, "${doc.file}" gives ${sayMoney(p.value, t.currency ?? q.currency)} for this offer`, detail: `Explained by the discount in "${doc.file}".`, explainedBy: [doc.file],
+        calc: why.type === 'percent' ? `${sayMoney(t.value)} - ${sayPct(why.value)} = ${sayMoney(p.value)}` : `${sayMoney(t.value)} - ${sayMoney(why.value)} = ${sayMoney(p.value)}`,
+        evidence: [evidence(q, t.at, t.s, t.e, { value: t.value }), evidence(doc, why.at, why.s, why.e, { value: why.value }), evidence(doc, p.at, p.s, p.e, { value: p.value })], data: { a: q.file, b: doc.file, va: t.value, vb: p.value, currency: t.currency ?? q.currency },
+      });
+      continue;
+    }
     const sure = P.every((x) => x.cols === 1);
     findings.push({
       key: `offer:${q.file}|${doc.file}`, kind: 'total', status: sure ? S.disagrees : S.look, title: `The ${titleOf(q)} says ${sayMoney(t.value, t.currency ?? q.currency)}, "${doc.file}" gives ${sayMoney(p.value, t.currency ?? q.currency)} for this offer`, detail: 'The price of an offer must be copied without a change.', calc: null,

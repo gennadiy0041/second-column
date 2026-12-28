@@ -366,7 +366,10 @@ export function takeFacts(doc) {
         const afterPart = /^[\s,)(-]*(?:\(?\s*)?(?:which is|equal to|equivalent to|i\.e\.|being|representing|اي|ما يعادل|وهو ما يمثل|تمثل)?[\s(]*(\d+(?:\.\d+)?)\s?%\s*(?:of|من)/.exec(after);
         // "30% advance on contract value of AED 87,150": the whole price, told in the line of its part
         const told = pctBefore && /(?:contract|agreement|order|total|full|whole)\s+(?:value|price|amount|sum)\s+of\s*(?:[a-z]{3}\s*)?$/.test(before);
-        if (told) { f.role = type.type === 'invoice' ? null : 'contract_total'; f.strong = type.type !== 'invoice'; f.told = true; } else if (wholeOf) { f.role = 'total'; f.strong = true; f.word = 'of'; } else if ((part && pctBefore) || afterPart || (pctBefore && !(prev && prev.s > pctBefore.e && !/%\s*(?:of|from|من)\s*(?:[a-z ]{0,24})?$/.test(low(g.text.slice(a, prev.s)))) && v.s - pctBefore.e < 60 && !/vat|tax|ضريبه/.test(before.slice(-90)) && !/total|contract (?:price|value)|اجمالي/.test(low(g.text.slice(pctBefore.e, v.s)).replace(/(?:of|من) .*$/, '')))) {
+        // "a discount of 2.5%, so the price is now 140,400": the new price, not a part of a price
+        const cut = pctBefore && /discount|rebate|reduc|\boff\b|\bless\b|lower|خصم|تخفيض|حسم/.test(low(g.text.slice(Math.max(a, pctBefore.s - 30), pctBefore.e + 14))) && /\b(?:so|now|becom\w*|new|final|brings?|makes?|down to|to pay|result\w*)\b|اصبح|يصبح|تصبح|ليصير|صار|الجديد|النهاي|ليكون|فيكون|بعد الخصم/.test(low(g.text.slice(pctBefore.e, v.s)));
+        const each = PER.test(after) && !YEARLY.test(after);
+        if (cut) { f.role = each ? 'unit_price' : 'total'; f.strong = true; f.word = 'new'; f.cut = pctBefore.value; } else if (told) { f.role = type.type === 'invoice' ? null : 'contract_total'; f.strong = type.type !== 'invoice'; f.told = true; } else if (wholeOf) { f.role = 'total'; f.strong = true; f.word = 'of'; } else if ((part && pctBefore) || afterPart || (pctBefore && !(prev && prev.s > pctBefore.e && !/%\s*(?:of|from|من)\s*(?:[a-z ]{0,24})?$/.test(low(g.text.slice(a, prev.s)))) && v.s - pctBefore.e < 60 && !/vat|tax|ضريبه/.test(before.slice(-90)) && !/total|contract (?:price|value)|اجمالي/.test(low(g.text.slice(pctBefore.e, v.s)).replace(/(?:of|من) .*$/, '')))) {
           const pv = pctBefore && !afterPart ? pctBefore : values.slice(i + 1).find((x) => x.type === 'percent');
           const ctx = pv ? percentRole(g.text, a, b, pv, values) : nearest(PCT, low(g.text.slice(a, v.s)).replace(VAT_WORDS, ' '), low(g.text.slice(v.e, b)), 120);
           f.role = ctx?.role === 'vat' ? 'vat' : 'part';
@@ -401,6 +404,12 @@ export function takeFacts(doc) {
           // "SAR 3,600 in total"
           if (/^\s*\)?\s*(?:in total|in all|altogether|in sum|اجمالا|في المجموع|بالمجموع)(?![\p{L}])/u.test(after) && [null, 'unit_price', 'total'].includes(f.role)) { f.role = 'total'; f.strong = true; f.per = undefined; }
           else if (again && (['total', 'contract_total', 'unit_price', null].includes(f.role) || (f.role === 'prepayment' && PERIOD_AFTER.test(after)))) { f.role = 'unit_price'; f.per = again; f.strong = true; }
+        }
+        // "16,420 in total, of which 11,700 for the allowance and 4,720 for the tickets": the later amounts are parts of the first one.
+        if ([null, 'total', 'contract_total', 'subtotal', 'grand'].includes(f.role) && !label && !inGrid) {
+          const from0 = Math.max(0, ...[...g.text.slice(0, v.s).matchAll(/\n|[.;؛]\s/g)].map((m) => m.index + m[0].length));
+          const whole0 = values.find((x) => x.type === 'money' && x.s >= from0 && x.e <= v.s && OF_WHICH.test(low(g.text.slice(x.e, v.s))));
+          if (whole0) { f.role = 'component'; f.strong = false; f.whole = { s: whole0.s, value: whole0.value }; }
         }
         // "The Sponsor takes the Gold package for USD 40,000", "We order according to your quotation for AED 6,160": the one amount of the sentence is the price.
         if (!f.role && !f.limit && !inGrid && !label && ['contract', 'purchase_order', 'order'].includes(type.type) && values.filter((x) => x.type === 'money' && x.s >= a && x.s < b).length === 1 && /\b(?:takes?|buys?|purchases?|orders?|sells?|books?|hires?|acquires?)\b[^.;]{3,110}\bfor (?:the (?:price|sum|amount) of )?(?:[a-z]{3}\s*)?$/.test(before) && !PER.test(after)) { f.role = 'total'; f.strong = true; }
@@ -698,7 +707,7 @@ function peopleList(doc) {
   const lists = [];
   for (const s of doc.sections) {
     if (s.kind !== 'people') continue;
-    const rows = s.lines.filter((l) => l.name && !/^\d+$/.test(l.name)).map((l) => ({ name: l.name, id: l.pid, at: l.nameAt, idAt: l.pidAt, r: l.r, cancelled: l.cancelled, amount: l.amount, ...(ESCORT.test(low(`${l.group ?? ''} / ${l.about ?? ''}`)) ? { escort: true } : {}) }));
+    const rows = s.lines.filter((l) => l.name && !/^\d+$/.test(l.name)).map((l) => ({ name: l.name, id: l.pid, at: l.nameAt, idAt: l.pidAt, r: l.r, cancelled: l.cancelled, amount: l.amount, ...(ESCORT.test(low(`${l.group ?? ''} / ${l.about ?? ''}`)) ? { escort: true } : {}), ...(SPARE.test(low(`${l.group ?? ''} / ${l.about ?? ''}`)) ? { spare: true } : {}) }));
     // "Marko Petrov, Yara Salem" in one cell: two people
     const split = rows.flatMap((r) => {
       const t = r.at ? passageOf(doc, r.at).text : '';
@@ -744,6 +753,10 @@ function peopleList(doc) {
   return lists;
 }
 // People who go with the group and are not a part of its number
+// "of which", "made up of", "منه"
+const OF_WHICH = /\bof (?:this|that|which|these|it)\b|\bthereof\b|\bmade up of\b|\bconsist\w* of\b|\bcompris\w*\b|\b(?:split|divided|broken down) (?:in)?to\b|(?:^|[\s،,(])و?(?:منه|منها|موزع\S*|مقسم\S*|يتكون|تتكون|يتوزع|تتوزع)(?=\s|$)/;
+// "reserve", "replaces the others on leave": this person comes only when another one does not.
+const SPARE = /\breserve\b|\bstand-?by\b|\bsubstitute\b|\breplacement\b|\breliever\b|\bback-?up\b|\bspare\b|\balternate\b|\bwaiting list\b|بديل|بدلاء|احتياط/;
 const ESCORT = /supervis|accompan|chaperon|escort|group leader|head of (?:the )?group|مشرف|مرافق|رييس المجموعه/;
 
 // "Sales: Maryam Saif Alnoor, Omar Khalid Zayed. Finance: Huda Salem Karim."
