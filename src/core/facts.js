@@ -79,7 +79,7 @@ const PCT = [
 // "The price of one lunch is ...", "Each visit costs ...", "سعر الوجبة الواحدة": the price of one unit stands before the amount.
 const ONE_BEFORE = /\b(?:price|cost|fee|rate|charge|pay)s? (?:of|for|per) (?:one|each|every|a single) (?!year)[a-z][a-z-]*(?: [a-z-]+)?(?: (?:is|are|was|of|comes to|will be|shall be))?\s*[:=]?\s*$|\b(?:each|every|one) (?!year)[a-z][a-z-]*(?: [a-z-]+)? (?:costs?|is charged at|is paid at|is priced at|at)\s*$|(?:سعر|ثمن|تكلفه|اجر|رسوم) (?:(?:ال)?\p{L}+ (?:ال)?واحد(?:ه)?|كل \p{L}+)(?: (?:هو|هي|يبلغ|تبلغ))?\s*[:=]?\s*$/u;
 const WHOLE_TERM = /(?:^|[.;:]\s+|\d[.)]\s*)(?:the\s+)?(?:(?:contract|agreement|service|lease|licen[cs]e|subscription)\s+)?(?:term|period|duration)(?:\s+of\s+(?:the\s+|this\s+)?(?:contract|agreement|lease|licen[cs]e|services?))?\s*(?:is|:|\.|=|shall be|of)?\s*(?:for\s+)?$|(?:contract|agreement|lease|licen[cs]e)\s+(?:is\s+)?(?:made|runs?|signed|concluded|valid|in force|lasts?)\s+(?:for\s+)?(?:a\s+(?:period|term)\s+of\s+)?$|(?:مده (?:ال)?(?:عقد|اتفاقيه|ترخيص|ايجار)|(?:يسري|تسري|يستمر) (?:هذا |هذه )?(?:ال)?(?:عقد|اتفاقيه) (?:لمده|مده))\s*(?:هي|:)?\s*$/;
-const PER = /^\s*\)?\s*(?:per\b|each\b|every\b|for (?:each|every|one)\b|\/\s*(?:unit|month|day|hour|pc|piece|year|kg|m)|a (?:day|week|month|year)|monthly|daily|yearly|للوحده|لكل|عن كل|شهريا|يوميا|سنويا|لل(?:وحده|قطعه))/;
+const PER = /^\s*\)?\s*(?:per\b|each\b|every\b|(?:for|to) (?:each|every|one)\b|\/\s*(?:unit|month|day|hour|pc|piece|year|kg|m)|a (?:day|week|month|year)|monthly|daily|yearly|للوحده|لكل|عن كل|شهريا|يوميا|سنويا|لل(?:وحده|قطعه))/;
 
 const YEARLY = /^\s*\)?\s*(?:per (?:year|annum)\b|a year\b|\/\s*year|yearly|annually|سنويا)/; // the price of a yearly contract
 
@@ -118,7 +118,7 @@ const REF_TYPES = [
   ['amendment', 'amendment|addendum|(?:ال)?تعديل|(?:ال)?ملحق'],
   ['purchase_order', 'purchase order|p\\.?\\s?o\\.?|l\\.?p\\.?o\\.?|امر (?:ال)?شراء'],
   ['delivery_note', 'delivery note|goods (?:received|delivery) note|d\\.?n\\.?|(?:سند|اذن|مذكره|بيان|محضر) (?:ال)?(?:تسليم|استلام)(?: (?:ال)?بضاعه)?'],
-  ['contract', '(?:[a-z]+ )?(?:contract|agreement)|(?:ال)?عقد|(?:ال)?اتفاقيه|عقد توريد(?: اثاث)?'],
+  ['contract', '(?:[a-z]+ )?(?:contract|agreement)|insurance policy|(?:وثيقه|بوليصه) (?:ال)?تامين|(?:ال)?عقد|(?:ال)?اتفاقيه|عقد توريد(?: اثاث)?'],
   ['invoice', '(?:tax )?invoice|(?:ال)?فاتوره(?: (?:ال)?ضريبيه)?'],
   ['quote', 'quotation|quote|offer|عرض (?:ال)?(?:سعر|اسعار)|(?:ال)?عرض(?=\\s+رقم)'],
   ['order', 'order|decision|decree|(?:ال)?قرار|(?:ال)?امر'],
@@ -358,7 +358,9 @@ export function takeFacts(doc) {
           // "8 pcs x 1,850.00 = 14,800.00"
           if (!f.role && /\d\s*(?:[a-z]{3}\s*)?=\s*(?:[a-z]{3}\s*)?$/.test(low(g.text.slice(a, v.s)))) { f.role = 'total'; f.strong = true; f.sum = true; }
           if (ONE_BEFORE.test(before) && ['total', 'contract_total', 'unit_price', null].includes(f.role)) { f.role = 'unit_price'; f.strong = true; }
-          if (month && ['total', 'contract_total', 'unit_price', null].includes(f.role)) { f.role = 'unit_price'; f.per = 'month'; f.strong = true; }
+          // "SAR 3,600 in total"
+          if (/^\s*\)?\s*(?:in total|in all|altogether|in sum|اجمالا|في المجموع|بالمجموع)(?![\p{L}])/u.test(after) && [null, 'unit_price', 'total'].includes(f.role)) { f.role = 'total'; f.strong = true; f.per = undefined; }
+          else if (month && ['total', 'contract_total', 'unit_price', null].includes(f.role)) { f.role = 'unit_price'; f.per = 'month'; f.strong = true; }
         }
         // "from AED 127,000.00 to AED 146,050.00"
         if (/\bfrom\s*$|(?:^|\s)من\s*$|بدلا من\s*$|instead of\s*$/.test(before) && next && /^[^.]{0,80}?\b(?:to|becomes?)\b|^[^.]{0,80}?(?:الي|ليصبح|لتصبح)/.test(after)) { f.role = 'old_total'; f.strong = true; }
@@ -413,6 +415,8 @@ export function takeFacts(doc) {
         const payLine = `${low(label)} ${near}`;
         const pays = (/\b(?:pay(?:ment|s|able|ing)?|paid|settles?|settled|credit|net)\b|(?:^|\s)(?:ال)?(?:دفع|سداد)|(?:ي|ت)(?:دفع|سدد)/.test(payLine) || /^\s*\)?\s*(?:net|credit)\b/.test(low(g.text.slice(v.e, b))))
           && !/advance|pre-?pay|prepaid|deposit|retention|retain|guarantee|refund|return|reimburs|penalt|\blate\b|delay|overdue|fail|\bnot pay|does not|terminat|suspend|interest|warrant|instal?ment|\bstage\b|\bfirst\b|\bsecond\b|deliver\w*\s+(?:is\s+)?(?:within|in)|\d\s?%|مقدم|محتجز|ضمان|غرام|تاخ|فسخ|رد |اعاد/.test(payLine);
+        // "Pay a daily allowance for 4 days": the time that is paid for
+        const paidFor = /\bfor (?:the )?(?:first |next |all )?$/.test(near) && !/invoice|deliver|فاتور/.test(low(g.text.slice(v.e, b)));
         const post = low(g.text.slice(v.e, b));
         // "more than 15 days late" is about a delay, "10 days after delivery to check the goods" is about the check: neither says when the goods come.
         const lateBy = /penalt|delay|\blate\b|overdue|غرام|تاخ/.test(near) || /^\s*\)?\s*(?:late\b|overdue|(?:of|in) (?:the )?(?:delay|arrears)|behind|past (?:the )?(?:due|deliver)|after the (?:agreed |due )?(?:delivery )?(?:date|deadline)|(?:من )?(?:ال)?تاخ)/.test(post);
@@ -420,7 +424,7 @@ export function takeFacts(doc) {
         // "During the warranty the Supplier repairs a fault within 5 days": the 5 days are not the warranty.
         const guarantee = /warrant|guarantee|ضمان/.test(all) && (['month', 'year'].includes(v.unit) || /(?:warrant\w*|guarantee|ضمان)[^.,;،]{0,24}$/.test(payLine));
         const dueBefore = type.type === 'invoice' && values.slice(0, i).some((x) => x.type === 'date' && x.s >= a && /^\s*[(,;-]\s*(?:net\s*)?$/.test(low(g.text.slice(x.e, v.s)))) && /\bdue\b|pay|استحقاق|الدفع|السداد/.test(near);
-        f.role = dueBefore || pays || /(?:payment|credit|settlement) (?:terms?|period|days)\b|^\s*terms\s*:|شروط (?:ال)?(?:دفع|سداد)|مده (?:ال)?(?:دفع|سداد)/.test(all) && !/deliver|warrant|penalt/.test(near) || /(?:invoice|فاتوره)/.test(all) && /pay|due|دفع|تسدد|سداد|يستحق|credit|net\b/.test(all) ? 'payment_days'
+        f.role = dueBefore || (pays && !paidFor) || /(?:payment|credit|settlement) (?:terms?|period|days)\b|^\s*terms\s*:|شروط (?:ال)?(?:دفع|سداد)|مده (?:ال)?(?:دفع|سداد)/.test(all) && !/deliver|warrant|penalt/.test(near) || /(?:invoice|فاتوره)/.test(all) && /pay|due|دفع|تسدد|سداد|يستحق|credit|net\b/.test(all) ? 'payment_days'
           : guarantee ? 'warranty' : lateBy ? 'penalty' : comes ? 'delivery_days'
             : /valid|صالح|سار/.test(all) ? 'validity' : /notice|اشعار/.test(all) ? 'notice' : /(?:term|period|duration|valid for|for a|for)\b|مده/.test(near) ? 'term' : null;
         // "Term: 36 months", "The contract runs for two years": how long the whole contract lasts
@@ -457,6 +461,14 @@ export function takeFacts(doc) {
   if (['contract', 'purchase_order', 'order', 'quote'].includes(type.type) && !facts.some((f) => f.type === 'money' && ['contract_total', 'total', 'grand', 'subtotal', 'new_total'].includes(f.role)) && !sections.some((s) => s.sums.some((x) => ['total', 'subtotal', 'grand'].includes(x.kind)))) {
     const full = facts.filter((f) => f.type === 'money' && f.form === 'both' && !f.inGrid && (!f.role || (f.role === 'unit_price' && /\bprice\b|fee|rent|سعر/.test(f.word ?? ''))));
     if (full.length && new Set(full.map((f) => f.value)).size === 1) for (const f of full) { f.role = 'total'; f.strong = true; f.guess = true; }
+    // "Cooling unit: 1 pc, AED 38,500 excl. VAT": the only amount of an offer is its price.
+    const all = facts.filter((f) => f.type === 'money');
+    if (!full.length && all.length && all.every((f) => !f.role && !f.limit && !f.inGrid && f.value === all[0].value && all[0].value >= 100) && !/^\s*(?:per|each|a |\/)/.test(low(passageOf(doc, all[0].at).text.slice(all[0].e)))) for (const f of all) { f.role = 'total'; f.strong = true; f.guess = true; }
+  }
+  // "Please approve the offer of X LLC for AED 38,500": the sum that a request asks for
+  if (type.type === 'purchase_request' && !facts.some((f) => f.type === 'money' && ['contract_total', 'total', 'grand', 'subtotal'].includes(f.role)) && !sections.some((s) => s.sums.length)) {
+    const asked = facts.filter((f) => f.type === 'money' && !f.role && !f.inGrid && (() => { const t = passageOf(doc, f.at).text; const [a, b] = sentenceAt(t, f.s, f.e); const lead = low(t.slice(a, f.s)); return /approv|authori[sz]|الموافقه|اعتماد|يعتمد/.test(low(t.slice(a, b))) && /(?:\bfor|\bof|\bat|amount|sum|price|بمبلغ|بقيمه|بسعر)\s*:?\s*$/.test(lead) && !facts.some((x) => x !== f && x.type === 'money' && x.at === f.at && x.s >= a && x.e <= b); })());
+    if (asked.length && new Set(asked.map((f) => f.value)).size === 1) for (const f of asked) { f.role = 'total'; f.strong = true; f.guess = true; }
   }
 
   // "Contractor: A. Supplier: B." In a subcontract the contractor is the one who buys.
@@ -625,6 +637,8 @@ function ownNumber(doc) {
   // "Terms to Order No. 7": the number after the words "to Order" belongs to the order, not to this document.
   const cited = (r) => { const t = passageOf(doc, r.at).text; const a = t.lastIndexOf('\n', r.s - 1) + 1; return beforeCitation(t.slice(a, r.e)) !== null; };
   const early = doc.refs.filter((r) => (order.get(r.at) ?? 99) < 25 && !cited(r));
+  // "Policy No. IP-70031" in an insurance policy is the number of the contract itself.
+  if (doc.type === 'contract' && !early.some((r) => want.includes(r.type)) && early.some((r) => r.type === 'policy')) return early.find((r) => r.type === 'policy');
   return early.find((r) => want.includes(r.type)) ?? (doc.type !== 'amendment' ? early.find((r) => !r.type && (order.get(r.at) ?? 99) < 8) : null) ?? null;
 }
 
@@ -644,7 +658,13 @@ export function totalsOf(doc) {
     else if (f.role === 'new_total') out.push({ ...m, kind: 'new', exact: true });
     else if (f.role === 'subtotal') out.push({ ...m, vat: m.vat ?? 'excl', kind: 'subtotal', exact: f.strong });
     else if (f.role === 'grand') out.push({ ...m, vat: m.vat ?? (doc.type === 'invoice' ? 'incl' : null), kind: 'grand', exact: f.strong });
-    else if (f.role === 'total' && f.strong) out.push({ ...m, kind: m.vat === 'incl' ? 'grand' : 'total', exact: false });
+    else if (f.role === 'total' && f.strong) {
+      // "The total amount is AED 9,500": the text says that this is the whole sum.
+      const t = passageOf(doc, f.at).text;
+      const lead = low(t.slice(t.lastIndexOf('\n', f.s - 1) + 1, f.s)).slice(-40);
+      const said = /\btotal\b(?! (?:hours|days|of the (?:month|week)))|(?:^|\s)(?:ال)?(?:مجموع|اجمالي)/.test(lead) && !/month|week|\bper\b|\beach\b|\bone\b|شهر|لكل/.test(`${lead} ${low(t.slice(f.e, f.e + 25)).split(/[.,;\n]/)[0]}`) && !/\d/.test(low(t.slice(f.e, f.e + 25)).split(/[.,;\n]/)[0]);
+      out.push({ ...m, kind: m.vat === 'incl' ? 'grand' : 'total', exact: false, said });
+    }
   }
   for (const s of doc.sections) {
     if (s.kind !== 'items' && s.kind !== 'people') continue;

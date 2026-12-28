@@ -44,7 +44,7 @@ const HEAD = [
   ['qtyOrdered', /^(?:qty |quantity )?order(?:ed)?(?: qty| quantity)?$|^(?:qty|quantity) (?:ordered|requested)|requested|الكميه المطلوبه|^المطلوب(?:ه)?$|الكميه المتعاقد عليها/],
   ['qtyDelivered', /deliver(?:ed|y)?(?: qty| quantity)?$|^(?:qty|quantity) (?:deliver|receiv|ship|suppl|accept)|^(?:received|shipped|supplied|accepted)(?: qty| quantity)?$|^(?!date|time|order|name|cash|money|amount|payment)[a-z]+ (?:received|shipped|supplied|accepted)$|الكميه (?:المسلمه|المستلمه|الموره|المورده|الموصله)|^(?:المسلم|المستلم|المسلمه|المستلمه)$/],
   ['unitPrice', /^(?!total)(?:\p{L}+ ){0,2}(?:price|rate|fee|pay|wage|salary|charge|cost)(?: \p{L}+)? (?:per|for (?:each|every|one|an?)) (?!cent)\p{L}+(?: \p{L}+)?$|^(?:ال)?(?:سعر|اجر|اجره|بدل|راتب|تكلفه|رسوم)(?: \p{L}+){0,2} (?:عن كل |لكل |لل|عن ال)\p{L}+$/u],
-  ['unitPrice', /^(?:price |rate |cost |fee |fees |pay |wage |salary |amount |charge )?(?:per|for (?:one|each)|for (?:an?|1)|a) (?:unit|piece|item|hour|day|night|week|month|visit|session|student|employee|person|participant|people|head|guest|copy|page|licen[cs]e|seat|trip|km|kg|m|sq m|m2)\b|^(?:hourly|daily|monthly|weekly) (?:rate|fee|pay|price|wage)$|^(?:سعر |اجر |قيمه |بدل )?(?:لل|لكل |عن كل |في ال)(?:ساعه|يوم|ليله|شهر|طالب|موظف|شخص|مشارك|قطعه|وحده|نسخه|زياره|جلسه)$|^(?:سعر|اجر|بدل) (?:الساعه|اليوم|الليله|الشهر|النسخه|الزياره|الجلسه|المتر|الطالب|الموظف|الشخص)|unit (?:price|rate|cost|value)|(?:price|rate|cost)(?: per| each| unit)|^(?:unit )?(?:price|rate)s?$|سعر الوحده|سعر (?:ال)?(?:قطعه|افرادي)|السعر الافرادي|^السعر$|^سعر$/],
+  ['unitPrice', /^(?:price |rate |cost |fee |fees |pay |wage |salary |amount |charge )?(?:per|for (?:one|each)|for (?:an?|1)|a) (?:unit|piece|item|hour|day|night|week|month|visit|session|student|employee|person|participant|people|head|guest|copy|page|licen[cs]e|seat|trip|km|kg|m|sq m|m2)\b|^(?:hourly|daily|monthly|weekly) (?:rent|price|fee|charge|cost|pay|wage|rate|fee|pay|price|wage)$|^(?:سعر |اجر |قيمه |بدل )?(?:لل|لكل |عن كل |في ال)(?:ساعه|يوم|ليله|شهر|طالب|موظف|شخص|مشارك|قطعه|وحده|نسخه|زياره|جلسه)$|^(?:سعر|اجر|بدل) (?:الساعه|اليوم|الليله|الشهر|النسخه|الزياره|الجلسه|المتر|الطالب|الموظف|الشخص)|unit (?:price|rate|cost|value)|(?:price|rate|cost)(?: per| each| unit)|^(?:unit )?(?:price|rate)s?$|سعر الوحده|سعر (?:ال)?(?:قطعه|افرادي)|السعر الافرادي|^السعر$|^سعر$/],
   ['vatRate', /(?:vat|tax) (?:rate|percent)|^vat$(?=%)|نسبه الضريبه/],
   ['amountIncl', /(?:total|amount|price).*(?:incl|with|including|inclusive).*(?:vat|tax)|gross|الاجمالي (?:شامل|مع)|المبلغ شامل/],
   ['vatAmt', /^(?:vat|tax|value added tax)(?: \d+)?(?: amount)?$|^(?:amount of )?vat$|^(?:ضريبه القيمه المضافه|الضريبه|مبلغ الضريبه|قيمه الضريبه)(?: \d+)?$/],
@@ -228,6 +228,8 @@ export function analyseTable(doc, t) {
     for (const c of Object.keys(cols).map(Number)) {
       if (cols[c].kind === 'qtyTime') cols[c].kind = numeric(c) ? 'qtyTime' : 'desc';
       else if (cols[c].kind === 'name' && numeric(c)) cols[c].kind = 'qtyTime';
+      // "Unit | Price" with "box", "pack", "100 pcs" below: the unit of measure
+      else if (cols[c].kind === 'qty' && /^units?$/.test(fold(cols[c].label)) && !numeric(c)) cols[c].kind = 'unit';
       // "Unit | Qty": the column "Unit" with the words "pcs" is not the quantity.
       else if (cols[c].kind === 'qty' && !numeric(c) && Object.keys(cols).some((k) => Number(k) !== c && cols[k].kind === 'qty' && numeric(Number(k)))) cols[c].kind = 'unit';
     }
@@ -242,7 +244,10 @@ export function analyseTable(doc, t) {
       const rows = [...Array(end - h.r - 1).keys()].map((i) => h.r + 1 + i).filter((r) => cellNumber(cell(r, p)) && cellNumber(cell(r, a)));
       const right = (c) => rows.filter((r) => { const q = cellNumber(cell(r, c)); return q && q.value !== 1 && Math.abs(q.value * cellNumber(cell(r, p)).value - cellNumber(cell(r, a)).value) < 0.02; }).length;
       const free = t.rows[h.r].map((_, c) => c).filter((c) => !cols[c] && text(h.r, c) && numeric(c));
-      const c = free.filter((k) => right(k) > 0);
+      // One row, or no row that fits: "Cars", "Boxes" as the only column of whole numbers is still the quantity.
+      const whole = (k) => /^\p{L}{3,}s$/u.test(fold(text(h.r, k))) && !/^(?:status|days|months|years|weeks|points|remarks|pages|rows|lines|series|class|address)$/.test(fold(text(h.r, k))) && rows.length > 0 && rows.every((r) => { const q = cellNumber(cell(r, k)); return q && Number.isInteger(q.value) && q.value > 1; });
+      const fit = free.filter((k) => right(k) > 0);
+      const c = fit.length ? fit : free.length === 1 && whole(free[0]) ? free : [];
       if (c.length === 1) cols[c[0]] = { kind: 'qty', label: text(h.r, c[0]), currency: null, scale: 1, vat: null };
     }
     const MONEY_COLS = ['amount', 'unitPrice', 'amountIncl', 'vatAmt'];

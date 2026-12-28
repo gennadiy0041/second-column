@@ -50,6 +50,17 @@ export function textSums(doc) {
       const [p, t] = [unit[0], total[0]];
       const after = low(text.slice(p.e - x.s, p.e - x.s + 40));
       const before = counts.filter((v) => x.s + v.e <= p.s);
+      // "a daily allowance of SAR 300 to each employee for 4 days": the people and the days
+      const around = `${low(text.slice(Math.max(0, p.s - x.s - 50), p.s - x.s))} ${after}`;
+      if (/\b(?:daily|per day|a day|each day)\b|يومي|عن كل يوم|في اليوم/.test(around) && /\b(?:to|for|per) (?:each|every|one)? ?(?:employee|person|participant|student|trainee|guest|delegate)|لكل (?:موظف|شخص|مشارك|طالب)/.test(around)) {
+        const days = [...new Set(vals.filter((v) => v.type === 'duration' && v.unit === 'day').map((v) => v.value))];
+        const heads = [...new Set([...people, ...doc.list.map((l) => l.rows.filter((r) => !r.cancelled).length)])];
+        if (days.length === 1 && heads.length) {
+          const ok = heads.some((n) => near(n * days[0] * p.value, t.value, 0.02));
+          if (ok || heads.length === 1) out.push({ ok, sure: true, want: round2(heads[0] * days[0] * p.value), was: t.value, currency: t.currency, calc: `${sayNumber(heads[0])} x ${sayNumber(days[0])} x ${sayNumber(p.value, 2)} = ${sayNumber(round2(heads[0] * days[0] * p.value), 2)}`, at: t.at, s: t.s, e: t.e, more: [E(p)] });
+        }
+        continue;
+      }
       const each = PERSON.test(after) && !before.length;
       const q = each ? (people.length ? people : []) : before.length === 1 && counts.length === 1 && p.s - (x.s + before[0].e) <= 60 ? [before[0].value] : [];
       const k = [1, 1 + (rate ?? 5) / 100];
@@ -74,6 +85,86 @@ export function textSums(doc) {
         if (hit || (single && (big.length || !advance))) out.push({ ok: hit, sure: true, want: round2(T[0].value / n.value), was: part.value, currency: part.currency, calc: `${sayNumber(n.value)} x ${sayNumber(part.value, 2)} = ${sayNumber(round2(n.value * part.value), 2)}, not ${sayNumber(T[0].value, 2)}`, at: part.at, s: part.s, e: part.e, more: [evidence(doc, T[0].at, T[0].s, T[0].e, { value: T[0].value })] });
       }
     }
+  }
+  const E = (f) => evidence(doc, f.at, f.s, f.e, { value: f.value });
+  const money = free.filter((f) => f.type === 'money');
+  const say = (n) => sayNumber(n, 2);
+  // "The rent for one car is AED 2,400 a month. The rent for three cars is AED 7,200 a month."
+  for (const g of doc.passages) {
+    const mine = money.filter((f) => f.at === g.id);
+    if (mine.length < 2) continue;
+    const lead = (f) => normal(g.text.slice(Math.max(0, (mine.filter((y) => y.e <= f.s).pop()?.e ?? 0)), f.s)).n;
+    const one = mine.map((f) => ({ f, m: /\b(?:one|each|every|a single)\s+([a-z]{3,})\b[^.]*$/i.exec(lead(f)) })).filter((x) => x.m);
+    for (const f of mine) {
+      const v = findValues(lead(f)).filter((x) => x.type === 'number' && x.value > 1 && Number.isInteger(x.value)).pop();
+      const noun = v && /^\s*([a-z]{3,})/i.exec(lead(f).slice(v.core?.[1] ?? v.e))?.[1];
+      const o = noun && one.find((x) => x.f !== f && noun.toLowerCase().replace(/(?:es|s)$/, '') === x.m[1].toLowerCase().replace(/e$/, '') || x.f !== f && noun.toLowerCase() === `${x.m[1].toLowerCase()}s`);
+      if (!o || (o.f.per ?? null) !== (f.per ?? null)) continue;
+      const want = round2(v.value * o.f.value);
+      out.push({ ok: near(want, f.value, 0.02), sure: true, want, was: f.value, currency: f.currency, calc: `${sayNumber(v.value)} x ${say(o.f.value)} = ${say(want)}`, at: f.at, s: f.s, e: f.e, more: [E(o.f)] });
+    }
+  }
+  // "The monthly rent is AED 3,500 and the rent for the whole period is AED 21,000" with a term of 6 months
+  const terms = [...new Set(free.filter((f) => f.type === 'duration' && f.role === 'term' && !f.limit && ['month', 'year'].includes(f.unit)).map((f) => f.value * (f.unit === 'year' ? 12 : 1)))];
+  const monthly = [...new Map(money.filter((f) => f.per === 'month' && !f.limit).map((f) => [f.value, f])).values()];
+  if (terms.length === 1 && monthly.length === 1) for (const x of sentences(doc)) {
+    const p = monthly[0];
+    const t = money.filter((f) => f.at === x.g.id && f.s >= x.s && f.e <= x.e && f !== p && f.value > p.value);
+    if (p.at !== x.g.id || p.s < x.s || p.e > x.e || t.length !== 1 || !(TOTAL.test(low(x.text)) || /whole (?:period|term|time)|entire (?:period|term)|المده كلها|كامل المده/.test(low(x.text)))) continue;
+    const want = round2(terms[0] * p.value);
+    out.push({ ok: [1, 1 + (rate ?? 5) / 100].some((k) => near(want * k, t[0].value, 0.02)), sure: true, want, was: t[0].value, currency: t[0].currency, calc: `${sayNumber(terms[0])} x ${say(p.value)} = ${say(want)}`, at: t[0].at, s: t[0].s, e: t[0].e, more: [E(p)] });
+  }
+  // Goods in lines of text: "Tomatoes, 120 kg at AED 4.75 per kg", then "Total: AED 990.00"
+  const goods = [];
+  let other = false; // an amount that is not a price, a tax or a total
+  for (const x of sentences(doc)) {
+    if (x.g.table && doc.sections.some((s) => s.table === x.g.table)) continue;
+    const mine = money.filter((f) => f.at === x.g.id && f.s >= x.s && f.e <= x.e).sort((a, b) => a.s - b.s);
+    if (!mine.length) continue;
+    const vals = findValues(x.text).filter((v) => ['number', 'count'].includes(v.type) && v.value > 0 && v.form === 'figures');
+    let from = 0;
+    for (const f of mine) {
+      const s = f.s - x.s;
+      const before = vals.filter((v) => v.s >= from && v.e <= s);
+      const at = /(?:\bat|@|\bx|بسعر|بقيمه)\s*(?:a (?:price|rate) of\s*)?$/.test(low(x.text.slice(from, s))) || f.role === 'unit_price';
+      const q = before.filter((v) => v.noun || before.length === 1);
+      if (at && q.length === 1 && s - q[0].e <= 60) goods.push({ q: q[0].value, p: f });
+      else if (at || (!['vat', 'total', 'grand', 'subtotal', 'contract_total', 'penalty', 'guarantee'].includes(f.role) && !formulas.some((y) => y.at === f.at && y.s < f.e && y.e > f.s))) other = true;
+      from = f.e - x.s;
+    }
+  }
+  const T = totalsOf(doc);
+  const tables = doc.sections.some((s) => s.kind === 'items' && s.lines.some((l) => l.amount || l.price));
+  if (goods.length && ['contract', 'purchase_order', 'order', 'quote', 'invoice', 'purchase_request'].includes(doc.type) && !other && !tables && T.length && !out.length && !free.some((f) => f.role === 'discount')) {
+    const sum = round2(goods.reduce((a, x) => a + x.q * x.p.value, 0));
+    const ok = T.some((t) => [1, 1 + (rate ?? 5) / 100].some((k) => near(sum * k, t.value, 0.02 * goods.length)));
+    const t = T.find((x) => x.kind !== 'grand') ?? T[0];
+    if (ok || new Set(T.map((x) => x.value)).size <= 2) out.push({ ok, sure: true, want: sum, was: t.value, currency: t.currency, calc: `${goods.map((x) => `${sayNumber(x.q)} x ${say(x.p.value)}`).join(' + ')} = ${say(sum)}`, at: t.at, s: t.s, e: t.e, more: goods.slice(0, 3).map((x) => E(x.p)) });
+  }
+  // "Premium: AED 8,400.00", "VAT 5%: AED 420.00", "Total: AED 8,820.00" in lines one under the other
+  const lines = [];
+  for (const g of doc.passages) {
+    if (g.table || g.part !== 'body') { lines.push(null); continue; }
+    let from = 0;
+    for (const l of g.text.split('\n')) {
+      const mine = money.filter((f) => f.at === g.id && f.s >= from && f.e <= from + l.length);
+      const end = mine.length === 1 && /^[\s.]*(?:[a-z]{3}|درهم\S*)?[\s.]*$/i.test(l.slice(mine[0].e - from));
+      if (l.trim()) lines.push(end && mine[0].role !== 'unit_price' ? { f: mine[0], t: low(l) } : null);
+      from += l.length + 1;
+    }
+  }
+  const v = lines.findIndex((x) => x && (x.f.role === 'vat' || /^(?:\S+ )?(?:vat|tax)\b|^(?:ال)?ضريبه/.test(x.t.trim())));
+  if (v > 0 && lines[v + 1] && lines[v - 1] && lines.filter((x) => x && (x.f.role === 'vat' || /^(?:\S+ )?(?:vat|tax)\b|^(?:ال)?ضريبه/.test(x.t.trim()))).length === 1 && /total|due|payable|to pay|اجمالي|المجموع|مستحق/.test(lines[v + 1].t)) {
+    let a = v - 1;
+    while (a > 0 && lines[a - 1]) a--;
+    const items = lines.slice(a, v).map((x) => x.f);
+    const bases = [round2(items.reduce((x, y) => x + y.value, 0)), items[items.length - 1].value];
+    const [tax, total] = [lines[v].f, lines[v + 1].f];
+    const ok = bases.some((b) => near(b + tax.value, total.value, 0.02));
+    const base = items[items.length - 1];
+    out.push({ ok, sure: true, want: round2(base.value + tax.value), was: total.value, currency: total.currency, calc: `${say(base.value)} + ${say(tax.value)} = ${say(round2(base.value + tax.value))}`, at: total.at, s: total.s, e: total.e, more: [E(base), E(tax)] });
+    if (ok && rate !== null) { const b = bases.find((x) => near(x + tax.value, total.value, 0.02)); if (!near((b * rate) / 100, tax.value, 0.02)) out.push({ ok: false, sure: true, want: round2((b * rate) / 100), was: tax.value, currency: tax.currency, calc: `${say(b)} x ${sayNumber(rate)}% = ${say(round2((b * rate) / 100))}`, at: tax.at, s: tax.s, e: tax.e, more: [E(base)] }); }
+    return out;
   }
   // Net + VAT = total with VAT, in lines of text
   const text = free.filter((f) => f.type === 'money' && !f.per && !['unit_price', 'part', 'stage', 'prepayment', 'retention', 'limit', 'change', 'old_total', 'new_total', 'penalty', 'guarantee'].includes(f.role));

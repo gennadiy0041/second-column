@@ -152,7 +152,7 @@ export function partiesIn(text, labelFromTable = '') {
   const add = (role, ns, ne) => {
     const raw = src.slice(ns, ne);
     const t = cleanOrg(raw);
-    if (t.length < 3 || t.length > 110 || !/\p{L}{2}/u.test(t) || ONLY_ROLE.test(t)) return;
+    if (t.length < 3 || t.length > 110 || /_{3,}|\.{5,}|…{2,}/.test(t) || !/\p{L}{2}/u.test(t) || ONLY_ROLE.test(t)) return;
     const a = ns + raw.indexOf(t);
     const [s, e] = N.span(a, a + t.length);
     if (out.some((x) => x.s === s)) return;

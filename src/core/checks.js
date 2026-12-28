@@ -376,7 +376,7 @@ export function recomputeParts(doc, base = null) {
     const fit = (x) => others.filter((o) => readings(x).some((v) => near((v * o.pct) / 100, o.value, 0.51))).length;
     const t = [...T].sort((x, y) => fit(y) - fit(x) || (y.kind === 'contract') - (x.kind === 'contract') || (y.lang === f.lang) - (x.lang === f.lang) || y.value - x.value)[0];
     const right = round2((t.value * f.pct) / 100);
-    const certain = f.lang === t.lang && ['contract', 'total', 'subtotal', 'new'].includes(t.kind);
+    const certain = f.lang === t.lang && (['contract', 'total', 'subtotal', 'new'].includes(t.kind) || new Set(T.map((x) => x.value)).size === 1);
     findings.push({ key: `part:${doc.file}:${f.at}:${f.s}`, kind: 'part', status: certain ? S.disagrees : S.look, title: `${sayPct(f.pct)} of ${sayMoney(t.value, cur(t, f))} is ${sayNumber(right, 2)}, not ${sayNumber(f.value, 2)}`, detail: `A part of the price in ${the(doc)} does not match its percent.`, calc: `${sayNumber(t.value)} x ${sayPct(f.pct)} = ${sayNumber(right, 2)}`, evidence: [ev(doc, f, { value: f.value }), ev(t.from ?? doc, t, { value: t.value })], data: { doc: doc.file, at: f.at, s: f.core?.[0] ?? f.s, e: f.core?.[1] ?? f.e, was: f.value, right } });
   }
   if (good.length) findings.push({ key: `part-ok:${doc.file}`, kind: 'part', status: S.agrees, title: `${plural(good.length, 'part')} of the price ${good.length === 1 ? 'matches its' : 'match their'} percent in the ${titleOf(doc)}`, detail: `Calculated from the contract price in ${the(doc)}.`, evidence: good.slice(0, 4), data: { doc: doc.file } });
@@ -408,7 +408,8 @@ export function alignTotals(A, B, rate = 5) {
   if (byVat) return { match: false, vatOnly: true, a: byVat.x, b: byVat.y };
   const p = pick((x, y) => basis(x) && basis(x) === basis(y) && x.exact && y.exact) ?? pick((x, y) => basis(x) && basis(x) === basis(y) && strong(x) && strong(y))
     ?? pick((x, y) => !basis(x) && !basis(y) && x.exact && y.exact) ?? pick((x, y) => (!basis(x) || !basis(y)) && x.exact && y.exact) ?? pick(() => true);
-  const clear = p.x.exact && p.y.exact && (basis(p.x) === basis(p.y) || !basis(p.x) || !basis(p.y));
+  const surely = (t) => t.exact || t.said;
+  const clear = surely(p.x) && surely(p.y) && (basis(p.x) === basis(p.y) || !basis(p.x) || !basis(p.y));
   return { match: false, a: p.x, b: p.y, clear };
 }
 
@@ -947,6 +948,8 @@ export function compareQuantities(docA, docB, { amendments = [], mode = 'equal',
     if (delivery && service(x)) continue;
     if (mode === 'within' && inDoc === docA) continue;
     if (x.optional) continue;
+    // A price list has more goods than one order takes from it.
+    if ((inDoc === docA ? A : B).every((y) => !y.qty && !y.amount) && (inDoc === docA ? B : A).some((y) => y.qty)) continue;
     // Rows without a pair on both sides can be one thing with two names. When only one side has such a row, nobody ordered it or it was forgotten.
     const twin = (notIn === docB ? m.onlyB : m.onlyA).some((y) => !y.optional);
     findings.push({ key: `${key}:only:${fold(x.desc)}`, kind: 'quantity', status: S.look, soft: twin, title: `"${short(x.desc)}" is in the ${titleOf(own(x, inDoc))} and was not found in the ${notIn === docB ? nameB : titleOf(notIn)}`, detail: twin ? 'It may have another name there.' : 'Every other row has its pair, so this row stands in one of the two lists only.', evidence: [evidence(own(x, inDoc), x.at)], data: { a: docA.file, b: docB.file, item: x.desc, alt: x.alt, only: true, qty: x.qty?.value ?? null, price: x.price?.value ?? null, amount: x.amount?.value ?? (x.qty && x.price ? round2(x.qty.value * x.price.value) : null), effect: x.amount || (x.qty && x.price) ? (inDoc === docB ? 1 : -1) * (x.amount?.value ?? round2(x.qty.value * x.price.value)) : null } });
@@ -1430,7 +1433,7 @@ export function compareReferences(docs) {
     for (const d of docs) {
       if (every.some((o) => o.mailed === d)) continue;
       const owners = every.filter((o) => o === d || type !== 'quote' || o.mailed || !strangers(d, o));
-      const cited = d.refs.filter((r) => r.strong && (r.type === type || (type === 'purchase_order' && r.type === 'order' && !docs.some((x) => x.type === 'order'))) && !(d.number && codeKey(r.code) === codeKey(d.number.code) && d.type === type));
+      const cited = d.refs.filter((r) => r.strong && (r.type === type || (type === 'contract' && r.type === 'policy' && every.some((o) => /insurance|تامين/.test(low(titleText(o))))) || (type === 'purchase_order' && r.type === 'order' && !docs.some((x) => x.type === 'order'))) && !(d.number && codeKey(r.code) === codeKey(d.number.code) && d.type === type));
       if (!cited.length || !owners.length) continue;
       if (owners.includes(d) && owners.length === 1) continue;
       const hit = cited.find((r) => owners.some((o) => o !== d && codeKey(o.number.code) === codeKey(r.code)));

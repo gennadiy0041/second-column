@@ -84,6 +84,69 @@ F.software = () => [
   D('Order form.docx', { b: 'ORDER FORM' }, 'under Software Licence Agreement No. SL-2027-6', [['Product', 'Users', 'Price per user per year, USD', 'Yearly fee, USD'], ['Desk Suite', '50', '240.00', '12,000.00']], 'Start: 1 March 2027. Term: 36 months.'),
   D('Invoice.docx', { b: 'INVOICE V-0091' }, '1 March 2027', 'Agreement No. SL-2027-6', 'Yearly licence fee, 1 March 2027 to 29 February 2028: USD 12,000.00', 'Total: USD 12,000.00', 'Due: 31 March 2027'),
 ];
+F.cars = () => [
+  D('Rental agreement.docx', { b: 'VEHICLE RENTAL AGREEMENT' }, [['Agreement number', 'VR-5506'], ['Date', '15 February 2027'], ['Lessor', 'Dune Wheels Rent a Car LLC'], ['Lessee', 'Harbour Bank PJSC']], 'Article 1. The Lessor rents three cars (Toyota Corolla) to the Lessee from 1 March 2027 to 31 May 2027.', 'Article 2. The rent for one car is AED 2,400 per month. The rent for three cars is AED 7,200 per month.', 'Article 3. The Lessee pays every month within 10 days after the invoice.', 'Article 4. Free distance: 4,000 km per month for each car. Each further kilometre costs AED 0.40.', 'Article 5. The Lessee pays a deposit of AED 3,000. The Lessor returns it within 14 days after the cars come back.'),
+  D('Invoice.docx', { b: 'INVOICE' }, [['Invoice number', 'DW-0318'], ['Date', '31 March 2027'], ['Agreement', 'VR-5506']], 'Dune Wheels Rent a Car LLC to Harbour Bank PJSC', [['Description', 'Cars', 'Monthly rent', 'Amount'], ['Toyota Corolla, March 2027', '3', '2,400.00', '7,200.00'], ['Total without VAT', '', '', '7,200.00'], ['VAT (5%)', '', '', '360.00'], ['Total with VAT', '', '', '7,560.00']]),
+];
+F.stages = () => [
+  D('Contract.docx', { b: 'CONTRACT FOR WEB DESIGN' }, 'Contract No. WD-14/2027 of 11 January 2027', 'Customer: Bright Path School', 'Designer: Pixel Pier FZE', '1. The Designer makes a new website for the Customer.', '2. The price of the contract is AED 42,000 (forty-two thousand dirhams). VAT is not included.', '3. The Customer pays in three stages:', [['Stage', 'Work', 'Share', 'Amount, AED', 'Date'], ['1', 'Design', '30%', '12,600', '15 February 2027'], ['2', 'Programming', '50%', '21,000', '30 March 2027'], ['3', 'Launch and training', '20%', '8,400', '20 April 2027'], ['', 'Total', '100%', '42,000', '']], '4. If a stage is late, the Designer pays 1% of the price of this stage for each week, but not more than 5%.'),
+  D('Act.docx', { b: 'WORK ACCEPTANCE CERTIFICATE' }, 'Stage 2 of Contract No. WD-14/2027', 'Date: 29 March 2027', 'The Customer accepts the programming of the website. There are no remarks.', 'Customer: _______________ Designer: _______________'),
+  D('Invoice.docx', { b: 'TAX INVOICE 2027-031' }, 'Pixel Pier FZE', 'Date: 31 March 2027', 'Contract No. WD-14/2027', [['No', 'Service', 'Amount'], ['1', 'Stage 2, programming', '21,000.00'], ['', 'VAT 5%', '1,050.00'], ['', 'To pay', '22,050.00']]),
+];
+F.twoNotes = () => [
+  D('Order.docx', { b: 'PURCHASE ORDER PO-6620' }, '1 June 2027', 'To: Clear Spring Water LLC', [['Product', 'Quantity ordered', 'Price per bottle', 'Total'], ['Water 5 gallon', '300', '9.00', '2,700.00'], ['Water 0.5 l, box of 24', '80', '14.50', '1,160.00'], ['Total', '', '', '3,860.00']], 'Prices without VAT. We need the goods before 25 June 2027.'),
+  D('DN 1.docx', { b: 'Delivery Note 1101' }, 'Order PO-6620', '10 June 2027', [['Product', 'Delivered'], ['Water 5 gallon', '200'], ['Water 0.5 l, box of 24', '80']]),
+  D('DN 2.docx', { b: 'Delivery Note 1144' }, 'Order PO-6620', '21 June 2027', [['Product', 'Delivered'], ['Water 5 gallon', '100']]),
+  D('Invoice.docx', { b: 'Tax Invoice CS-2290' }, '22 June 2027', 'Order PO-6620, delivery notes 1101 and 1144', [['Product', 'Qty', 'Price', 'Amount'], ['Water 5 gallon', '300', '9.00', '2,700.00'], ['Water 0.5 l, box of 24', '80', '14.50', '1,160.00'], ['Net amount', '', '', '3,860.00'], ['VAT 5%', '', '', '193.00'], ['Amount payable', '', '', '4,053.00']]),
+];
+F.extended = () => [
+  D('Contract.docx', { b: 'CONTRACT No. PK-77' }, 'on the care of the garden', '10 January 2027', 'Client: Cedar Clinic LLC', 'Gardener: Green Leaf Est.', '1. The Gardener takes care of the garden from 15 January 2027 to 14 July 2027.', '2. The Client pays AED 1,900 every month.', '3. Any change of this contract is made in writing.'),
+  D('Addendum.docx', { b: 'ADDENDUM No. 1 TO CONTRACT No. PK-77' }, '1 July 2027', '1. The parties extend the contract until 14 January 2028.', '2. The monthly price does not change.'),
+  D('Invoice.docx', { b: 'INVOICE 88' }, '14 September 2027', 'Contract No. PK-77', 'Garden care from 15 August 2027 to 14 September 2027: AED 1,900.00', 'VAT 5%: AED 95.00', 'Total: AED 1,995.00'),
+];
+F.arGrant = () => [
+  D('قرار.docx', { b: 'قرار رقم 318' }, 'بتاريخ 14 مارس 2027', 'بشأن صرف مكافآت لطلبة كلية العلوم', 'المادة 1: تصرف مكافأة شهرية لعدد 5 طلاب وفق الجدول المرفق.', 'المادة 2: المبلغ الإجمالي 9,500 درهم.', 'المادة 3: يتم الصرف قبل 30 مارس 2027.', 'العميد: ______________'),
+  D('الجدول.docx', { b: 'جدول المكافآت' }, 'مرفق بالقرار رقم 318 بتاريخ 14 مارس 2027', [['م', 'اسم الطالب', 'الرقم الجامعي', 'المبلغ بالدرهم'], ['1', 'سالم راشد المزروعي', '202301', '2,000'], ['2', 'نورة خالد الشامسي', '202315', '2,000'], ['3', 'عمر يوسف الحمادي', '202322', '1,800'], ['4', 'ليلى حسن المهيري', '202340', '1,800'], ['5', 'ماجد علي الكعبي', '202351', '1,900'], ['', 'المجموع', '', '9,500']]),
+];
+F.arCommittee = () => [
+  D('محضر.docx', { b: 'محضر اجتماع لجنة المشتريات' }, 'التاريخ: 5 أبريل 2027', 'الموضوع: شراء 20 جهاز عرض للقاعات الدراسية', 'استلمت اللجنة ثلاثة عروض:', [['المورد', 'السعر بالدرهم دون الضريبة', 'مدة التسليم'], ['شركة البيان للإلكترونيات', '58,000.00', '14 يوماً'], ['مؤسسة الضوء التجارية', '61,400.00', '10 أيام'], ['شركة الشاشة الذكية', '63,250.00', '21 يوماً']], 'أوصت اللجنة بقبول عرض شركة البيان للإلكترونيات لأنه الأقل سعراً.', 'رئيس اللجنة: د. حمد السويدي', 'الموافقة: د. مريم الزعابي، نائب المدير للشؤون المالية'),
+  D('عرض البيان.docx', { b: 'عرض سعر رقم ب-552' }, 'شركة البيان للإلكترونيات', '1 أبريل 2027', '20 جهاز عرض بسعر 2,900 درهم للجهاز الواحد.', 'الإجمالي: 58,000 درهم دون ضريبة القيمة المضافة.', 'مدة التسليم 14 يوماً. الضمان سنتان.'),
+  D('الصلاحيات.docx', { b: 'جدول الصلاحيات المالية للمشتريات' }, [['قيمة الشراء', 'صاحب الصلاحية', 'عدد العروض المطلوبة'], ['حتى 20,000 درهم', 'مدير الإدارة', '1'], ['من 20,001 إلى 100,000 درهم', 'نائب المدير للشؤون المالية', '3'], ['أكثر من 100,000 درهم', 'المدير العام', '3']]),
+];
+F.trip = () => [
+  D('Order.docx', { b: 'ORDER No. 204' }, '3 May 2027', 'About a business trip', '1. Send the following employees to the Food Expo in Riyadh from 16 May 2027 to 19 May 2027: Hana Aziz, Yusuf Karam and Dana Murad.', '2. Pay a daily allowance of SAR 300 to each employee for 4 days, SAR 3,600 in total.', '3. The travel office buys the tickets.'),
+  D('Tickets.docx', { b: 'Passenger list' }, 'Order No. 204', [['Passenger', 'Passport', 'Out', 'Back'], ['Hana Aziz', 'N4410072', '16 May 2027', '19 May 2027'], ['Yusuf Karam', 'N5120933', '16 May 2027', '19 May 2027'], ['Dana Murad', 'N3308851', '16 May 2027', '19 May 2027']]),
+];
+F.insurance = () => [
+  D('Policy.docx', { b: 'INSURANCE POLICY No. IP-70031' }, 'Insurer: Safe Harbour Insurance PSC', 'Insured: Cedar Clinic LLC', 'Period of insurance: from 1 April 2027 to 31 March 2028', 'Sum insured: AED 2,000,000', 'Premium: AED 8,400 without VAT', 'The insurer pays each claim within 30 days after it receives all documents.'),
+  D('Invoice.docx', { b: 'PREMIUM INVOICE 4471' }, '25 March 2027', 'Policy No. IP-70031', 'Premium for the period 1 April 2027 to 31 March 2028: AED 8,400.00', 'VAT 5%: AED 420.00', 'Total: AED 8,820.00'),
+];
+F.nda = () => [
+  D('NDA.docx', { b: 'NON-DISCLOSURE AGREEMENT | اتفاقية عدم إفصاح' }, [['English', 'العربية'], ['This agreement is signed on 6 March 2027 between Harbour Bank PJSC and Pixel Pier FZE.', 'وقعت هذه الاتفاقية في 6 مارس 2027 بين بنك الميناء ش.م.ع وشركة بكسل بير م.م.ح.'], ['1. Neither party may show confidential information to a third person.', '1. لا يجوز لأي من الطرفين إطلاع الغير على المعلومات السرية.'], ['2. The duty of secrecy lasts for five years after the end of the project.', '2. يستمر واجب السرية لمدة خمس سنوات بعد انتهاء المشروع.'], ['3. A party that breaks this agreement pays AED 50,000.', '3. يدفع الطرف المخل بهذه الاتفاقية مبلغ 50,000 درهم.'], ['4. Only employees who need the information for their work may see it.', '4. لا يطلع على المعلومات إلا الموظفون الذين يحتاجون إليها في عملهم.'], ['5. Disputes are decided by the courts of Dubai.', '5. تختص محاكم دبي بالفصل في المنازعات.']]),
+];
+F.kilos = () => [
+  T('order.txt', 'PURCHASE ORDER No. 7081\nDate: 12.04.2027\nBuyer: Olive Table Catering LLC\nSupplier: Farm Gate Foods LLC\n\nTomatoes, 120 kg at AED 4.75 per kg\nOnions, 200 kg at AED 2.10 per kg\nTotal: AED 990.00 without VAT\nDelivery: 14.04.2027 before 6:00'),
+  D('Invoice.docx', { b: 'TAX INVOICE No. FG/1902' }, 'Date: 14.04.2027', 'Order No. 7081', 'Supplier: Farm Gate Foods LLC', 'Buyer: Olive Table Catering LLC', [['Goods', 'Kg', 'AED per kg', 'AED'], ['Tomatoes', '120', '4.75', '570.00'], ['Onions', '200', '2.10', '420.00'], ['Total', '', '', '990.00'], ['VAT 5%', '', '', '49.50'], ['Total with VAT', '', '', '1,039.50']]),
+];
+F.requestMemo = () => [
+  D('Rules.docx', { b: 'Rules for purchases' }, 'Rule 1. A manager of a department may approve purchases up to AED 15,000.', 'Rule 2. The Chief Financial Officer approves purchases above AED 15,000 and up to AED 150,000.', 'Rule 3. The Board approves purchases above AED 150,000.', 'Rule 4. If the price is above AED 10,000, the buyer compares at least three offers.', 'Rule 5. An advance payment must not be more than 30%.'),
+  D('Memo.docx', { b: 'MEMO: request for approval of a purchase' }, 'Date: 18 May 2027', 'From: Omar Haddad, Facilities', 'To: Lina Farah, Chief Financial Officer', 'We need a new cooling unit for the server room. We compared the offers of Polar Air LLC (AED 38,500), Cool Point LLC (AED 41,000) and North Wind Trading LLC (AED 44,750). The prices do not include VAT.', 'Please approve the offer of Polar Air LLC for AED 38,500. The advance payment is 25%.', 'Approved: ____________ Lina Farah, Chief Financial Officer'),
+  D('Offer Polar.docx', { b: 'OFFER' }, 'Polar Air LLC', 'Date: 14 May 2027', 'Cooling unit PA-9: 1 pc, AED 38,500.00 excl. VAT', 'Payment: 25% in advance, 75% after the installation.', 'Delivery: 3 weeks. Warranty: 24 months.'),
+];
+F.creditTerms = () => [
+  D('Framework.docx', { b: 'FRAMEWORK AGREEMENT FA-2027-02' }, '20 January 2027', 'Buyer: Harbour Bank PJSC', 'Seller: Paper Lane LLC', '1. The Seller delivers paper when the Buyer orders it.', '2. The prices stand in Annex 1 and stay the same until 31 December 2027.', '3. The Buyer pays 45 days after the date of the invoice.', '4. The Seller delivers within 3 working days after each order.'),
+  D('Annex 1.docx', { b: 'Annex 1 to Framework Agreement FA-2027-02: Prices' }, [['Code', 'Article', 'Unit', 'Price, AED'], ['P-80', 'Copy paper 80 g', 'box', '76.00'], ['P-160', 'Card 160 g', 'pack', '31.50'], ['E-12', 'Envelope C5', '100 pcs', '18.00']]),
+  D('Order 5.docx', { b: 'ORDER No. 5' }, 'under Framework Agreement FA-2027-02', '9 March 2027', [['Code', 'Article', 'Quantity'], ['P-80', 'Copy paper 80 g', '40'], ['E-12', 'Envelope C5', '10']]),
+  D('Invoice.docx', { b: 'TAX INVOICE PL-6619' }, '12 March 2027', 'Framework Agreement FA-2027-02, Order No. 5', [['Code', 'Article', 'Quantity', 'Price', 'Sum'], ['P-80', 'Copy paper 80 g', '40', '76.00', '3,040.00'], ['E-12', 'Envelope C5', '10', '18.00', '180.00'], ['Subtotal', '', '', '', '3,220.00'], ['VAT 5%', '', '', '', '161.00'], ['Total', '', '', '', '3,381.00']], 'Payment: 45 days after the invoice date.'),
+];
+F.hall = () => [
+  D('Offer.docx', { b: 'Proposal for your event' }, 'Palm Court Hotel', 'Proposal no. EV-912, 2 February 2027', [['What', 'How many', 'Price', 'Sum'], ['Hall for one day', '2', '4,500.00', '9,000.00'], ['Lunch', '85', '95.00', '8,075.00'], ['Coffee break', '170', '28.00', '4,760.00'], ['Sum', '', '', '21,835.00'], ['Discount', '', '', '-1,835.00'], ['To pay', '', '', '20,000.00']], 'All prices include VAT and service.'),
+  D('Contract.docx', { b: 'EVENT CONTRACT' }, 'No. EV-912/C, 16 February 2027', 'Hotel: Palm Court Hotel', 'Client: Harbour Bank PJSC', '1. The Client rents the hall on 12 and 13 April 2027 for 85 guests.', '2. The price is AED 20,000, VAT included, as in the proposal EV-912.', '3. The Client pays 50% (AED 10,000) before 15 March 2027 and the rest within 7 days after the event.', '4. The Client can cancel free of charge until 20 March 2027. After this day the Hotel keeps the first payment.'),
+];
+F.arRent = () => [
+  D('عقد الإيجار.docx', { b: 'عقد إيجار معدات' }, 'رقم العقد: م-88/2027', 'التاريخ: 2 فبراير 2027', 'المؤجر: شركة الرافعات الحديثة', 'المستأجر: شركة برج السحاب العقارية', '1. يؤجر المؤجر رافعة شوكية واحدة لمدة 6 أشهر تبدأ من 10 فبراير 2027 وتنتهي في 9 أغسطس 2027.', '2. الأجرة الشهرية 3,500 درهم، وإجمالي الأجرة عن المدة كلها 21,000 درهم دون الضريبة.', '3. يسدد المستأجر الأجرة خلال 15 يوماً من تاريخ الفاتورة.', '4. لا يجوز للمستأجر نقل الرافعة إلى موقع آخر إلا بموافقة خطية.', 'المؤجر: ____________    المستأجر: ____________'),
+  D('فاتورة.docx', { b: 'فاتورة رقم 417' }, 'التاريخ: 10 مارس 2027', 'العقد رقم م-88/2027', 'أجرة رافعة شوكية من 10 فبراير 2027 إلى 9 مارس 2027: 3,500.00 درهم', 'ضريبة 5%: 175.00 درهم', 'الإجمالي: 3,675.00 درهم', 'الدفع خلال 15 يوماً.'),
+];
 
 // [folder, file, right value, wrong value]
 const FAULTS = [
@@ -148,6 +211,57 @@ const FAULTS = [
   ['software', 'Licence.docx', 'twelve thousand', 'twenty thousand'],
   ['software', 'Order form.docx', 'Term: 36 months', 'Term: 24 months'],
   ['software', 'Invoice.docx', 'SL-2027-6', 'SL-2027-9'],
+  ['cars', 'Invoice.docx', '2,400.00', '2,600.00'],
+  ['cars', 'Invoice.docx', '7,560.00', '7,650.00'],
+  ['cars', 'Rental agreement.docx', 'AED 7,200 per month', 'AED 7,800 per month'],
+  ['cars', 'Invoice.docx', 'VR-5506', 'VR-5560'],
+  ['stages', 'Contract.docx', '21,000', '22,000'],
+  ['stages', 'Contract.docx', 'forty-two thousand', 'forty-four thousand'],
+  ['stages', 'Invoice.docx', '21,000.00', '20,000.00'],
+  ['stages', 'Contract.docx', '50%', '55%'],
+  ['twoNotes', 'DN 2.docx', '100', '90'],
+  ['twoNotes', 'Invoice.docx', '14.50', '15.40'],
+  ['twoNotes', 'Invoice.docx', '4,053.00', '4,035.00'],
+  ['twoNotes', 'DN 1.docx', 'PO-6620', 'PO-6602'],
+  ['extended', 'Addendum.docx', 'No. PK-77', 'No. PK-71'],
+  ['extended', 'Invoice.docx', 'AED 1,900.00', 'AED 2,900.00'],
+  ['extended', 'Invoice.docx', 'AED 1,995.00', 'AED 1,959.00'],
+  ['arGrant', 'قرار.docx', '5 طلاب', '6 طلاب'],
+  ['arGrant', 'قرار.docx', '9,500 درهم', '9,800 درهم'],
+  ['arGrant', 'الجدول.docx', 'بتاريخ 14 مارس', 'بتاريخ 24 مارس'],
+  ['arGrant', 'الجدول.docx', '1,900', '1,700'],
+  ['arCommittee', 'محضر.docx', '58,000.00', '56,000.00'],
+  ['arCommittee', 'محضر.docx', 'نائب المدير للشؤون المالية', 'مدير الإدارة'],
+  ['arCommittee', 'عرض البيان.docx', '2,900 درهم', '2,950 درهم'],
+  ['trip', 'Order.docx', 'SAR 3,600', 'SAR 3,900'],
+  ['trip', 'Tickets.docx', 'Yusuf Karam', 'Yousef Karem'],
+  ['trip', 'Order.docx', 'to 19 May 2027', 'to 14 May 2027'],
+  ['trip', 'Tickets.docx', 'Order No. 204', 'Order No. 240'],
+  ['insurance', 'Invoice.docx', 'IP-70031', 'IP-70013'],
+  ['insurance', 'Invoice.docx', 'AED 8,820.00', 'AED 8,280.00'],
+  ['insurance', 'Invoice.docx', 'AED 8,400.00', 'AED 9,400.00'],
+  ['nda', 'NDA.docx', 'five years', 'three years'],
+  ['nda', 'NDA.docx', 'AED 50,000', 'AED 15,000'],
+  ['nda', 'NDA.docx', '1. لا يجوز', '1. يجوز'],
+  ['nda', 'NDA.docx', '6 مارس 2027', '9 مارس 2027'],
+  ['kilos', 'Invoice.docx', '4.75', '4.95'],
+  ['kilos', 'order.txt', 'AED 990.00', 'AED 909.00'],
+  ['kilos', 'Invoice.docx', 'Order No. 7081', 'Order No. 7018'],
+  ['requestMemo', 'Memo.docx', 'advance payment is 25%', 'advance payment is 40%'],
+  ['requestMemo', 'Memo.docx', 'Polar Air LLC (AED 38,500)', 'Polar Air LLC (AED 35,800)'],
+  ['requestMemo', 'Memo.docx', '____________ Lina Farah, Chief Financial Officer', '____________ Omar Haddad, Facilities Manager'],
+  ['requestMemo', 'Memo.docx', ' and North Wind Trading LLC (AED 44,750)', ''],
+  ['creditTerms', 'Invoice.docx', '76.00', '78.00'],
+  ['creditTerms', 'Invoice.docx', 'Payment: 45 days', 'Payment: 30 days'],
+  ['creditTerms', 'Invoice.docx', 'Order No. 5', 'Order No. 6'],
+  ['creditTerms', 'Invoice.docx', '40', '44'],
+  ['hall', 'Contract.docx', 'AED 20,000', 'AED 21,000'],
+  ['hall', 'Contract.docx', 'AED 10,000', 'AED 12,000'],
+  ['hall', 'Offer.docx', '8,075.00', '8,750.00'],
+  ['arRent', 'عقد الإيجار.docx', '21,000 درهم', '24,000 درهم'],
+  ['arRent', 'فاتورة.docx', '3,500.00', '3,800.00'],
+  ['arRent', 'عقد الإيجار.docx', '9 أغسطس 2027', '9 يوليو 2027'],
+  ['arRent', 'فاتورة.docx', 'م-88/2027', 'م-83/2027'],
 ];
 
 test('correct folders of an office are ready', async (t) => {
