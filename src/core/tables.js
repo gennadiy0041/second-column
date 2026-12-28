@@ -99,7 +99,8 @@ export function cellNumber(g) {
   if (!/\d/.test(t) || t.length > 60) return null;
   if (/^[-–—]$/.test(t)) return null;
   const neg = /^\(.*\)$|^-\s*\d/.test(t);
-  const v = findValues(g.text, { cell: true });
+  const lead = /^[\s(]*[-\u2212\u2013\u2014]\s*/.exec(g.text)?.[0].length ?? 0; // "-25 920.00"
+  const v = findValues(g.text.slice(lead), { cell: true }).map((x) => ({ ...x, s: x.s + lead, e: x.e + lead }));
   const n = v.filter((x) => ['money', 'number', 'percent', 'year'].includes(x.type));
   if (n.length !== 1 || v.some((x) => ['date', 'code', 'phone', 'id'].includes(x.type))) return null;
   const x = n[0];

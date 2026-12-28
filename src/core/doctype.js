@@ -22,6 +22,7 @@ const TITLE = [
   ['letter', /^(?:dear\b|subject:|re:|(?:letter|invitation)\b|(?:cover|official|guarantee) letter)|^(?:الموضوع|تحيه طيبه|السيد)/],
   ['contract', /\b(?:contract|agreement|memorandum of understanding|terms and conditions|lease)\b|(?:^|\s)(?:ال)?(?:عقد|اتفاقيه|مذكره تفاهم)/],
 ];
+const CHANGE = /\b(?:is|are|shall be) (?:replaced|amended|changed|increased|reduced|extended)\b|\binstead of\b|\bagree(?:d)? to (?:change|extend|increase|reduce|amend)|\b(?:increase|reduce|raise)[sd]? (?:the )?(?:contract )?(?:price|value|amount)|\bis read as\b|تعدل|يعدل|تعديل|بدلا من|زياده قيمه|تمديد|يستبدل|ليصبح|لتصبح/;
 const ANNEX = /^(?:annex|appendix|attachment|enclosure|schedule)\b|^(?:ال)?(?:ملحق|مرفق)(?![\p{L}])/u;
 // "Contract No.: 14" inside an invoice names another document. It is not a title.
 const NAMED = '(?:(?:the )?(?:contract|agreement|order|purchase order|po|p\\.o\\.|invoice|quotation|quote|amendment|delivery note|policy|ref(?:erence)?|our ref|your ref)\\s*(?:no\\.?|number|ref\\.?|date|#)?|(?:رقم|تاريخ|مرجع) (?:ال)?\\S+)';
@@ -56,6 +57,9 @@ export function documentType(doc) {
       }
     }
   });
+  // "ملحق رقم 1 للعقد" and "Annex 2 to the contract" can be a list of prices or a change of the contract. The words of a change decide.
+  const under = first.slice(0, 5).find((g) => ANNEX.test(low(g.text).trim()) && /contract|agreement|عقد|اتفاقيه/.test(low(g.text)) && g.text.length < 130);
+  if (under && CHANGE.test(low(doc.passages.slice(0, 60).map((g) => g.text).join('\n')))) votes.push({ type: 'amendment', w: 13, line: under.text.trim().split('\n')[0], at: under.id });
   for (const g of head) {
     const t = low(g.text);
     for (const [type, re] of TITLE) if (re.test(t)) { if (!CITES.test(t) && !UNDER.test(t) && !CITES_PLAIN.test(t)) votes.push({ type, w: 4, line: g.text.trim().split('\n')[0], at: g.id, header: true }); break; }

@@ -277,7 +277,7 @@ export function takeFacts(doc) {
         if (sc > 1 && !v.scaled) { f.value *= sc; f.scale = sc; }
         const from = prev && prev.e > a ? low(g.text.slice(prev.e, v.s)) : own;
         const to = next && next.s < b ? low(g.text.slice(v.e, next.s)) : after;
-        f.vat = vatIn(label) ?? vatIn(from) ?? (/^[\s,)("']*(?:\([^)]*\))?[\s,)]*(?:and\s+)?(?:exclu|excl|incl|without|before|plus|net of|with\b|غير شامل|شامل|لا تشمل|لا يشمل|تشمل|بدون|دون|قبل|مضاف)/.test(to) ? vatIn(to.slice(0, 60)) : null);
+        f.vat = vatIn(label) ?? vatIn(from) ?? (/^[\s,)("']*(?:\([^)]*\))?[\s,)]*(?:and\s+)?(?:exclu|excl|incl|without|before|plus|\+|vat\b|not incl|net of|with\b|غير شامل|شامل|لا تشمل|لا يشمل|تشمل|بدون|دون|قبل|مضاف)/.test(to) ? vatIn(to.slice(0, 60)) : null);
         // "40% of the contract price, AED 154,400" is a part, not the contract price.
         const part = /(\d+(?:\.\d+)?)\s?%[^%]{0,70}?\b(?:of|from)\b[^%]{0,70}$|(\d+(?:\.\d+)?)\s?%[^%]{0,40}?(?:من|قيمه|لقيمه)[^%]{0,70}$/.exec(before);
         const pctBefore = values.slice(0, i).reverse().find((x) => x.type === 'percent' && x.e <= v.s && x.s >= a);
