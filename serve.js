@@ -8,12 +8,21 @@ const root = resolve(fileURLToPath(new URL('.', import.meta.url)));
 const port = Number(process.argv[2]) || 8080;
 const TYPES = { '.html': 'text/html; charset=utf-8', '.js': 'text/javascript; charset=utf-8', '.css': 'text/css; charset=utf-8', '.svg': 'image/svg+xml', '.woff2': 'font/woff2', '.png': 'image/png' };
 
-createServer(async (req, res) => {
+// The page needs these and nothing else: not .git, not tests, not drafts.
+const open = (path) => /^\/(?:index\.html|(?:src|demo|docs)\/.+|LICENSE)$/.test(path) && !/\/\./.test(path);
+
+const server = createServer(async (req, res) => {
   try {
     const path = decodeURIComponent(new URL(req.url, 'http://localhost').pathname);
-    const file = resolve(join(root, path.endsWith('/') ? `${path}index.html` : path));
-    if (!file.startsWith(root + sep)) throw new Error('outside');
+    const want = path === '/' ? '/index.html' : path;
+    const file = resolve(join(root, want));
+    if (!open(want) || !open(file.slice(root.length).split(sep).join('/')) || !file.startsWith(root + sep)) throw new Error('outside');
     const body = await readFile(file);
     res.writeHead(200, { 'content-type': TYPES[extname(file)] ?? 'application/octet-stream', 'cache-control': 'no-cache' }).end(body);
   } catch { res.writeHead(404, { 'content-type': 'text/plain' }).end('Not found'); }
-}).listen(port, '127.0.0.1', () => console.log(`Before You Sign: http://localhost:${port}/`));
+});
+server.on('error', (e) => {
+  console.error(e.code === 'EADDRINUSE' ? `Port ${port} is in use. Try another one: node serve.js ${port + 1}` : `The server did not start: ${e.message}`);
+  process.exitCode = 1;
+});
+server.listen(port, '127.0.0.1', () => console.log(`Before You Sign: http://localhost:${port}/`));
