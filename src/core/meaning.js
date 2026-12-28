@@ -22,7 +22,7 @@ export function cosine(a, b) {
 }
 
 // Pairs two lists by mutual best match. A pair needs a margin over the second-best on both sides.
-// -> { ok, reason?, pairs: [{ i, j, score, margin }], aAlone: [i], bAlone: [j], unsure: [{ i, j, score, margin }] }
+// -> { ok, reason?, scores: number[][], pairs: [{ i, j, score, margin }], aAlone: [i], bAlone: [j], unsure: [{ i, j, score, margin }] }
 export async function pairByMeaning(a, b, { margin = 0.015, min = 0, model = encoder } = {}) {
   const none = { pairs: [], aAlone: [], bAlone: [], unsure: [] };
   if (!model) return { ok: false, reason: NOT_LOADED, ...none };
@@ -53,5 +53,5 @@ export async function pairByMeaning(a, b, { margin = 0.015, min = 0, model = enc
   // A clause close to nothing: its best score is clearly below the scores of the found pairs.
   const mu = new Set(unsure.map((p) => p.i));
   const mb = new Set(unsure.map((p) => p.j));
-  return { ok: true, pairs, unsure, aAlone: a.map((_, i) => i).filter((i) => !ua.has(i) && !mu.has(i)), bAlone: b.map((_, j) => j).filter((j) => !ub.has(j) && !mb.has(j)) };
+  return { ok: true, scores: S, pairs, unsure, aAlone: a.map((_, i) => i).filter((i) => !ua.has(i) && !mu.has(i)), bAlone: b.map((_, j) => j).filter((j) => !ub.has(j) && !mb.has(j)) };
 }

@@ -165,6 +165,9 @@ export async function compareMeaning(doc, other, { model } = {}) {
     const a = en[x.i];
     const b = ar[x.j];
     if (mate.get(a) === b) { ok++; continue; }
+    // Short clauses look alike to a small model. The neighbour in the table wins when its score is close.
+    const own = ar.indexOf(mate.get(a));
+    if (own >= 0 && r.scores[x.i][own] > x.score - 0.05) { ok++; continue; }
     if (P.enAlone.includes(a) || P.arAlone.includes(b)) { found[`${(P.enAlone.includes(a) ? a : b).at}:${(P.enAlone.includes(a) ? a : b).s}`] = { a, b, score: x.score }; continue; }
     findings.push({ key: `${key}:${a.at}:${a.s}`, kind: 'meaning', status: S.look, title: `Clause ${a.num ?? ''} in English is closest to clause ${b.num ?? ''} in Arabic`.replace(/\s+/g, ' '), detail: 'The model finds that these two clauses match, but they do not stand side by side. Read them together.', evidence: [E(a), E(b)], data: { doc: doc.file, score: x.score } });
   }

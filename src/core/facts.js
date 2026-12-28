@@ -238,7 +238,7 @@ export function takeFacts(doc) {
       const v = findValues(g.text).find((x) => x.type === 'date');
       // A date cell of Excel is a real date, whatever way it is shown.
       values = [{ type: 'date', iso: g.date, s: v?.s ?? 0, e: v?.e ?? g.text.length, form: 'figures', cell: true }];
-    } else values = findValues(g.text, { cell: !!g.table && g.text.length < 40 });
+    } else values = findValues(g.text, { cell: !!g.table && g.text.length < 40 && !/^\s*[\d٠-٩]{1,2}(?:\.[\d٠-٩]{1,2})+\.?\s+\p{L}+\s+\p{L}{2}/u.test(g.text) });
     for (const v of values) if (v.currency) curCount[v.currency] = (curCount[v.currency] || 0) + 1;
 
     values.forEach((v, i) => {
