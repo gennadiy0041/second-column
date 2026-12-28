@@ -420,7 +420,16 @@ function carried(docA, A, docB, B, rate) {
     const tax = near(f.value * Math.round(n), t.value, 0.02) ? '' : ` + ${rate}% VAT`;
     return { f, t, title: `The ${titleOf(docB)} is for ${plural(Math.round(n), 'month')} of the monthly price`, calc: `${sayNumber(f.value, 2)} x ${Math.round(n)}${tax} = ${sayNumber(t.value, 2)}` };
   }
-  for (const f of docA.facts.filter((x) => x.role === 'discount' && ['percent', 'money'].includes(x.type) && !x.limit)) for (const a of A) {
+  const cuts = (d) => [...d.facts.filter((x) => x.role === 'discount' && ['percent', 'money'].includes(x.type) && !x.limit),
+    ...d.sections.flatMap((s) => s.sums.filter((x) => x.kind === 'discount' && x.value).map((x) => ({ type: 'money', value: Math.abs(x.value), at: x.at, s: 0, e: null })))];
+  // "Less 2% discount agreed by phone" in the order: the order is lower than the quotation by this discount.
+  // When both papers name a discount, the two discounts must fit: that is the next step.
+  for (const [own, X, other, Y] of [[docA, A, docB, B], [docB, B, docA, A]]) if (!cuts(other).length) for (const f of cuts(own)) for (const y of Y) {
+    const v = f.type === 'percent' ? round2(y.value * (1 - f.value / 100)) : round2(y.value - f.value);
+    const t = v > 0 && v < y.value && X.find((x) => near(v, x.value, 0.02) && !(x.vat && y.vat && x.vat !== y.vat));
+    if (t) return { f, a: own === docA ? t : y, t: own === docA ? y : t, own, title: `The ${titleOf(own)} is the price of the ${titleOf(other)} after the discount`, calc: `${sayNumber(y.value, 2)} - ${f.type === 'percent' ? sayPct(f.value) : sayNumber(f.value, 2)} = ${sayNumber(v, 2)}` };
+  }
+  for (const f of cuts(docA)) for (const a of A) {
     const v = f.type === 'percent' ? round2(a.value * (1 - f.value / 100)) : round2(a.value - f.value);
     const t = v > 0 && fits(v);
     if (t) return { f, a, t, title: `The ${titleOf(docB)} is the price after the discount in the ${titleOf(docA)}`, calc: `${sayNumber(a.value, 2)} - ${f.type === 'percent' ? sayPct(f.value) : sayNumber(f.value, 2)} = ${sayNumber(v, 2)}` };
@@ -428,14 +437,58 @@ function carried(docA, A, docB, B, rate) {
   return null;
 }
 
+// "AED 45 per hour", "الاجر الشهري عن كل عامل 3,700": a price for one unit in the text, and a column "Rate per hour" in the bill.
+const ONE_OF = /(?:\bper\b|\bfor (?:each|every|one)\b|\beach\b|\bevery\b|\bfor an?\b|عن كل|لكل|عن)\s+(?:ال)?([a-z]{3,}|[\u0621-\u064A]{3,})/;
+const NOT_UNIT = /^(?:month|year|annum|week|quarter|cent|invoice|contract|order|شهر|سنه|اسبوع|عام|كل|عقد|فاتوره|the|one|other)s?$/;
+function ratesIn(doc) {
+  const out = [];
+  for (const f of doc.facts) {
+    if (f.type !== 'money' || f.inGrid || f.limit || !(f.value > 0)) continue;
+    const g = passageOf(doc, f.at);
+    const before = low(g.text.slice(Math.max(0, f.s - 60), f.s)).split(/[.;:,،\n]\s|\d/).pop();
+    const after = low(g.text.slice(f.e, f.e + 40)).split(/[.;,،\n]|\d/)[0];
+    const m = ONE_OF.exec(after) ?? ONE_OF.exec(before);
+    if (m && !NOT_UNIT.test(m[1])) out.push({ f, unit: m[1].replace(/s$/, '') });
+  }
+  return out;
+}
+function compareRates(docA, docB) {
+  if (docB.type !== 'invoice' || itemsOf(docA).some((x) => x.price)) return null;
+  for (const s of docB.sections.filter((x) => x.kind === 'items' && x.at.price >= 0)) {
+    const head = fold(s.cols[s.at.price].label).split(' ').map((w) => w.replace(/^ال(?=\p{L}{3})/u, '').replace(/s$/, ''));
+    const R = ratesIn(docA).filter((r) => head.includes(r.unit));
+    if (new Set(R.map((r) => r.f.value)).size !== 1) continue;
+    const lines = s.lines.filter((l) => l.price && !l.cancelled);
+    if (!lines.length) continue;
+    const { f, unit } = R[0];
+    const bad = lines.find((l) => !same(l.price.value, f.value));
+    const c = cur(f, lines[0].price);
+    const l = bad ?? lines[0];
+    const e = [ev(docA, f, { value: f.value }), evidence(docB, l.price.at, 0, null, { value: l.price.value })];
+    const base = { key: `price:${docA.file}|${docB.file}:rate:${unit}`, kind: 'price', evidence: e };
+    if (!bad) return { ...base, status: S.agrees, title: `The price for one ${/[a-z]/.test(unit) ? unit : 'unit'} is the same in the ${titleOf(docA)} and the ${titleOf(docB)}`, detail: '', data: { a: docA.file, b: docB.file } };
+    const units = round2(lines.reduce((x, y) => x + (same(y.price.value, f.value) ? 0 : (y.qty?.value ?? 1) * (y.price.value - f.value)), 0));
+    return { ...base, status: S.disagrees, title: `The price for one ${/[a-z]/.test(unit) ? unit : `unit (${unit})`} is ${sayMoney(f.value, c)} in the ${titleOf(docA)} and ${sayMoney(bad.price.value, c)} in the ${titleOf(docB)}`, detail: 'The two prices must be the same.', calc: `${sayNumber(bad.price.value, 2)} - ${sayNumber(f.value, 2)} = ${sayNumber(round2(bad.price.value - f.value), 2)}`, data: { a: docA.file, b: docB.file, item: unit, pa: f.value, pb: bad.price.value, effect: units } };
+  }
+  return null;
+}
+
 export function compareTotals(docA, docB) {
+  const r = wholeTotals(docA, docB);
+  const x = compareRates(docA, docB);
+  if (!x) return r;
+  // The price for one unit is the cause: "not a whole number of months" says nothing more.
+  const rest = x.status === S.disagrees ? r.findings.filter((f) => !(f.data?.month && f.status === S.look)) : r.findings;
+  return { ...r, result: x.status === S.disagrees ? `${x.title}.` : r.result, agree: r.agree && x.status === S.agrees, findings: [x, ...rest] };
+}
+function wholeTotals(docA, docB) {
   const A = totalsOf(docA);
   const B = totalsOf(docB);
   const key = `total:${docA.file}|${docB.file}`;
   const vat = vatRate(docA) ?? vatRate(docB) ?? 5;
   if (B.length && !(A.length && alignTotals(A, B, vat)?.match)) {
     const c = carried(docA, A, docB, B, vat);
-    if (c) return { result: `${c.title}.`, agree: true, findings: [{ key, kind: 'total', status: S.agrees, title: c.title, detail: '', calc: c.calc, evidence: [ev(docA, c.f, { value: c.f.value }), ...(c.a ? [ev(docA, c.a, { value: c.a.value })] : []), ev(docB, c.t, { value: c.t.value })], data: { a: docA.file, b: docB.file, va: c.t.value, vb: c.t.value } }] };
+    if (c) return { result: `${c.title}.`, agree: true, findings: [{ key, kind: 'total', status: S.agrees, title: c.title, detail: '', calc: c.calc, evidence: [ev(c.own ?? docA, c.f, { value: c.f.value }), ...(c.a ? [ev(docA, c.a, { value: c.a.value })] : []), ev(docB, c.t, { value: c.t.value })], data: { a: docA.file, b: docB.file, va: c.t.value, vb: c.t.value } }] };
   }
   if (A.length && !B.length || B.length && !A.length) {
     // No line says "total". The price can still stand in the table.
