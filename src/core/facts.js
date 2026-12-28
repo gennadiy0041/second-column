@@ -396,9 +396,15 @@ export function takeFacts(doc) {
         const payLine = `${low(label)} ${near}`;
         const pays = (/\b(?:pay(?:ment|s|able|ing)?|paid|settles?|settled|credit|net)\b|(?:^|\s)(?:ال)?(?:دفع|سداد)|(?:ي|ت)(?:دفع|سدد)/.test(payLine) || /^\s*\)?\s*(?:net|credit)\b/.test(low(g.text.slice(v.e, b))))
           && !/advance|pre-?pay|prepaid|deposit|retention|retain|guarantee|refund|return|reimburs|penalt|\blate\b|delay|overdue|fail|\bnot pay|does not|terminat|suspend|interest|warrant|instal?ment|\bstage\b|\bfirst\b|\bsecond\b|deliver\w*\s+(?:is\s+)?(?:within|in)|\d\s?%|مقدم|محتجز|ضمان|غرام|تاخ|فسخ|رد |اعاد/.test(payLine);
+        const post = low(g.text.slice(v.e, b));
+        // "more than 15 days late" is about a delay, "10 days after delivery to check the goods" is about the check: neither says when the goods come.
+        const lateBy = /penalt|delay|\blate\b|overdue|غرام|تاخ/.test(near) || /^\s*\)?\s*(?:late\b|overdue|(?:of|in) (?:the )?(?:delay|arrears)|behind|past (?:the )?(?:due|deliver)|after the (?:agreed |due )?(?:delivery )?(?:date|deadline)|(?:من )?(?:ال)?تاخ)/.test(post);
+        const comes = /deliver|lead time|تسليم|توريد/.test(near) && !/(?:after|upon|on|from|following|of) (?:the )?(?:date of )?(?:delivery|receipt)|cancel|terminat|withdraw|reject|\breturn|inspect|claim|complain|notif|بعد (?:ال)?(?:تسليم|توريد|استلام)|من (?:تاريخ )?(?:ال)?(?:تسليم|استلام|توريد)|الغاء|يلغي|فسخ|رفض|فحص|اشعار|اخطار|اعتراض/.test(near);
+        // "During the warranty the Supplier repairs a fault within 5 days": the 5 days are not the warranty.
+        const guarantee = /warrant|guarantee|ضمان/.test(all) && (['month', 'year'].includes(v.unit) || /(?:warrant\w*|guarantee|ضمان)[^.,;،]{0,24}$/.test(payLine));
         const dueBefore = type.type === 'invoice' && values.slice(0, i).some((x) => x.type === 'date' && x.s >= a && /^\s*[(,;-]\s*(?:net\s*)?$/.test(low(g.text.slice(x.e, v.s)))) && /\bdue\b|pay|استحقاق|الدفع|السداد/.test(near);
         f.role = dueBefore || pays || /(?:payment|credit|settlement) (?:terms?|period|days)\b|^\s*terms\s*:|شروط (?:ال)?(?:دفع|سداد)|مده (?:ال)?(?:دفع|سداد)/.test(all) && !/deliver|warrant|penalt/.test(near) || /(?:invoice|فاتوره)/.test(all) && /pay|due|دفع|تسدد|سداد|يستحق|credit|net\b/.test(all) ? 'payment_days'
-          : /warrant|guarantee|ضمان/.test(all) ? 'warranty' : /penalt|delay|late|غرام|تاخ/.test(near) ? 'penalty' : /deliver|تسليم|توريد/.test(near) ? 'delivery_days'
+          : guarantee ? 'warranty' : lateBy ? 'penalty' : comes ? 'delivery_days'
             : /valid|صالح|سار/.test(all) ? 'validity' : /notice|اشعار/.test(all) ? 'notice' : /(?:term|period|duration|valid for|for a|for)\b|مده/.test(near) ? 'term' : null;
         f.from = /(?:from|after|of|following)\s+(?:the\s+)?(?:date\s+(?:of|on)\s+)?(?:the\s+|an?\s+|this\s+|each\s+)*(?:tax\s+)?invoice|invoice date|من (?:تاريخ )?(?:ال)?(?:فاتوره|اصدار)/.test(low(g.text.slice(v.e, b))) ? 'invoice'
           : /(?:from|after|of|following)\s+(?:the\s+)?(?:date\s+of\s+)?(?:the\s+)?(?:receipt|receiving|delivery|acceptance|signature|signing|completion)|من (?:تاريخ )?(?:ال)?(?:استلام|تسليم|توقيع|قبول|التوقيع|التسليم)/.test(low(g.text.slice(v.e, b))) ? 'other' : null;
