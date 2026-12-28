@@ -7,7 +7,7 @@ import { evidence, totalsOf, vatRate, bilingualColumns } from './facts.js';
 import { passageOf } from './read.js';
 import { fold, low, normal } from './normal.js';
 import { findValues, round2 } from './values.js';
-import { sayDate, addDays, addMonths, dayDiff, compareDates, resolve } from './dates.js';
+import { sayDate, addDays, addMonths, dayDiff, compareDates, resolve, orderShown } from './dates.js';
 import { rowLabel } from './tables.js';
 import { compareNames, compareOrgs, orgKey, editDistance } from './names.js';
 import { pairClauses, compareValues } from './clauses.js';
@@ -76,7 +76,7 @@ const GLOSSARY = [
   [/governing law|applicable law|jurisdiction/, /القانون|المحاكم/], [/insur/, /تامين/], [/dispute|arbitrat/, /نزاع|خلاف|تحكيم/], [/intellectual property|copyright/, /ملكيه فكريه|الملكيه الفكريه/], [/subcontract/, /الباطن/], [/retention/, /محتجز|يحتجز/], [/inspect|accept/, /فحص|يفحص|قبول/], [/training/, /تدريب/], [/notice/, /اشعار|اخطار/], [/assign/, /تنازل/],
 ];
 
-export async function compareLanguages(doc, other, { model } = {}) {
+export async function compareLanguages(doc, other, { model, order = null } = {}) {
   const P = pairClauses(doc, other);
   const docOf = (p) => (other && p.file === other.file ? other : doc);
   const findings = [];
@@ -88,7 +88,7 @@ export async function compareLanguages(doc, other, { model } = {}) {
   const good = [];
   let values = 0;
   for (const x of P.pairs) {
-    const c = compareValues(x.en, x.ar);
+    const c = compareValues(x.en, x.ar, { order });
     values += c.same.length;
     const where = x.en.num ? `Clause ${x.en.num}` : x.row ? `Row ${x.row}` : 'One paragraph';
     for (const [a, b] of c.same.slice(0, 1)) if (a.type !== 'code') good.push(E(x.en, a), E(x.ar, b));
@@ -190,6 +190,12 @@ export function recomputeTable(doc) {
     const t = doc.tables.find((x) => x.id === s.table);
     const where = (r) => rowLabel(t, r);
     const live = s.lines.filter((l) => l.amount && !l.cancelled);
+    // Without a column for the quantity: "12 months x 18,500". The factor is another number of the row.
+    const free = s.lines.filter((l) => !l.cancelled && !(l.qty ?? l.qtyDelivered ?? l.qtyNew) && l.price && l.amount && !l.amount.percent);
+    const fits = (l) => [1, ...otherNumbers(doc, s, l)].flatMap((n, i, a) => [n, ...a.slice(i + 1).map((m) => m * n)]).some((n) => near(l.price.value * n, l.amount.value, 0.011));
+    const okRows = free.filter((l) => otherNumbers(doc, s, l).length && fits(l));
+    for (const l of okRows) { lines++; if (good.length < 3) good.push(evidence(doc, l.amount.at)); }
+    if (okRows.length) for (const l of free.filter((x) => otherNumbers(doc, s, x).length && !fits(x))) { lines++; findings.push({ key: `line:${doc.file}:${l.amount.at}`, kind: 'arithmetic', status: S.look, title: `${cap(where(l.r))}: ${sayNumber(l.amount.value, 2)} does not follow from the other numbers of the row`, detail: `"${short(l.desc || l.name)}" in ${the(doc)}.`, calc: null, evidence: [evidence(doc, l.amount.at), evidence(doc, l.price.at)], data: { doc: doc.file, at: l.amount.at, was: l.amount.value } }); }
     for (const l of s.lines) {
       const q = l.qty ?? l.qtyDelivered ?? l.qtyNew;
       if (l.cancelled || !q || !l.price || !l.amount || q.percent || l.amount.percent) continue;
@@ -207,6 +213,15 @@ export function recomputeTable(doc) {
         key: `line:${doc.file}:${l.amount.at}`, kind: 'arithmetic', status: extra || small ? S.look : S.disagrees, title: `${cap(where(l.r))}: ${sayNumber(q.value)} x ${sayMoney(l.price.value, l.price.currency)} is ${sayNumber(round2(want), 2)}, not ${sayNumber(l.amount.value, 2)}`,
         detail: small ? 'The difference is less than one. It can come from rounding.' : `"${short(l.desc || l.name)}" in ${the(doc)}.`, calc: `${sayNumber(q.value)} x ${sayNumber(l.price.value)} = ${sayNumber(round2(want), 2)}`, evidence: [evidence(doc, l.amount.at), evidence(doc, q.at), evidence(doc, l.price.at)], data: { doc: doc.file, at: l.amount.at, was: l.amount.value, right: round2(want) },
       });
+    }
+    // Shares: "30% | 144,000" against the total of the same column
+    const whole = s.sums.find((x) => ['total', 'subtotal'].includes(x.kind) && x.value !== null && s.at.share >= 0);
+    if (whole) for (const l of live.filter((x) => x.share)) {
+      const pct = l.share.percent || l.share.value > 1 ? l.share.value : l.share.value * 100;
+      const want = round2((whole.value * pct) / 100);
+      lines++;
+      if (near(want, l.amount.value, 0.51)) { if (good.length < 3) good.push(evidence(doc, l.amount.at)); continue; }
+      findings.push({ key: `share:${doc.file}:${l.amount.at}`, kind: 'arithmetic', status: S.disagrees, title: `${cap(where(l.r))}: ${sayPct(pct)} of ${sayMoney(whole.value, whole.currency)} is ${sayNumber(want, 2)}, not ${sayNumber(l.amount.value, 2)}`, detail: `"${short(l.desc || l.name)}" in ${the(doc)}.`, calc: `${sayNumber(whole.value)} x ${sayPct(pct)} = ${sayNumber(want, 2)}`, evidence: [evidence(doc, l.amount.at), evidence(doc, l.share.at), evidence(doc, whole.at)], data: { doc: doc.file, at: l.amount.at, was: l.amount.value, right: want } });
     }
     // Totals
     const col = live.map((l) => l.amount.value);
@@ -362,6 +377,9 @@ export function compareTotals(docA, docB) {
       return { result: `The invoice is for a part of the contract price, as the contract says.`, agree: true, data, findings: [{ key, kind: 'total', status: S.agrees, title: `The invoice is for a part of the price: ${sayMoney(t.value, c)}`, detail: 'The contract has the same part.', evidence: [ev(docA, h), ev(docB, t)], data }] };
     }
     const stage = isPart(docB);
+    if (stage && !parts.some((f) => f.role === 'part' || f.role === 'stage')) {
+      return { result: 'The invoice is for a part of the price. The contract does not give the amount of this part.', data, findings: [{ key, kind: 'total', status: S.unchecked, title: `The invoice of ${sayMoney(r.b.value, c)} is for a part of the price`, detail: `The ${titleOf(docA)} gives no amount for this part. The invoice is lower than the whole price of ${sayMoney(r.a.value, c)}.`, calc: null, evidence: both, data }] };
+    }
     return { result: `The invoice is lower than the ${titleOf(docA)} by ${sayMoney(-diff, c)}.`, lower: true, data, findings: [{ key, kind: 'total', status: S.look, title: `The invoice is ${sayMoney(r.b.value, c)}, the ${titleOf(docA)} is ${sayMoney(r.a.value, c)}`, detail: stage ? 'The invoice is for a part of the price. No part with this amount was found in the contract.' : 'The invoice is lower. It may be for a part of the goods.', calc, evidence: both, data }] };
   }
   if (r.vatOnly) {
@@ -398,7 +416,8 @@ export function compareInvoiceSum(contract, invoices) {
   const calc = `${invoices.map((d) => sayNumber(((total === g ? gross(d) : net(d)) ?? gross(d)).value, 2)).join(' + ')} = ${sayNumber(total, 2)}`;
   const over = total > t.value * (t.vat ? 1 : k) + 0.02;
   findings.push({ key: `invoice-sum:${contract.file}`, kind: 'total', status: hit ? S.agrees : over ? S.disagrees : S.look, title: hit ? `${invoices.length} invoices together are the price of the ${titleOf(contract)}` : `${invoices.length} invoices together are ${sayMoney(total, t.currency)}, the ${titleOf(contract)} is ${sayMoney(t.value, t.currency)}`, detail: hit ? '' : over ? 'The invoices are higher than the contract.' : 'The rest may come in a later invoice.', calc, evidence: e, data: {} });
-  return { result: findings.map((f) => f.title).join('; ') + '.', agree: !!hit, findings };
+  if (hit) for (const d of invoices) { const x = (total === g ? gross(d) : net(d)) ?? gross(d); findings.push({ key: `total:${contract.file}|${d.file}`, kind: 'total', status: S.agrees, title: `The ${titleOf(d)} is a part of the price: ${sayMoney(x.value, x.currency)}`, detail: 'All invoices together are the price.', evidence: [ev(d, x, { value: x.value }), ev(contract, t, { value: t.value })], data: { a: contract.file, b: d.file } }); }
+  return { result: findings.slice(0, 1).map((f) => f.title).join('; ') + '.', agree: !!hit, findings };
 }
 
 // Two different totals inside one document
@@ -428,6 +447,45 @@ export function compareOwnTotals(doc) {
   }
   if (!findings.length && good.length) findings.push({ key: `own-total-ok:${doc.file}`, kind: 'own-total', status: S.agrees, title: `The total is the same in ${plural(good.length + 1, 'place')} of the ${titleOf(doc)}`, detail: '', evidence: [ev(doc, good[0][0]), ...good.slice(0, 3).map(([, t]) => ev(doc, t))], data: { doc: doc.file } });
   return { result: findings.length ? findings.map((f) => f.title).join('; ') + '.' : good.length ? 'The total is the same in every place.' : T.length ? 'The document gives one total.' : 'No total was found in this document.', findings, none: !findings.length };
+}
+
+// ---------- 4b. Terms: percents and periods with one role in both documents ----------
+
+const TERMS = {
+  vat: 'VAT rate', prepayment: 'advance payment', retention: 'retention', payment_days: 'payment term', warranty: 'warranty', delivery_days: 'delivery period',
+};
+const length = (f) => (f.unit === 'year' ? ['month', f.value * 12] : f.unit === 'week' ? ['day', f.value * 7] : [f.unit, f.value]);
+function termsOf(doc) {
+  const out = {};
+  for (const f of doc.facts) {
+    if (!(f.role in TERMS) || f.limit || f.soft || f.inGrid || !['percent', 'duration'].includes(f.type) || (f.type === 'percent') === ['payment_days', 'warranty', 'delivery_days'].includes(f.role)) continue;
+    (out[f.role] ||= []).push(f);
+  }
+  for (const s of doc.sections) for (const x of s.sums) if (x.kind === 'vat' && x.rate && !out.vat) out.vat = [{ type: 'percent', role: 'vat', value: Number(x.rate), at: x.labelAt, s: 0, e: null }];
+  return out;
+}
+const termKey = (f) => (f.type === 'percent' ? `${f.value}%` : `${length(f).join(' ')}${f.working ? ' working' : ''}`);
+const sayTerm = (f) => (f.type === 'percent' ? sayPct(f.value) : `${sayNumber(f.value)} ${f.working ? 'working ' : ''}${f.unit}${f.value === 1 ? '' : 's'}`);
+export const hasTerms = (a, b) => { const [x, y] = [termsOf(a), termsOf(b)]; return Object.keys(x).some((k) => y[k]); };
+
+export function compareTerms(docA, docB, { amendments = [] } = {}) {
+  const [A, B] = [termsOf(docA), termsOf(docB)];
+  const findings = [];
+  const good = [];
+  const names = [];
+  for (const role of Object.keys(TERMS)) {
+    if (!A[role] || !B[role]) continue;
+    const hit = A[role].flatMap((x) => B[role].map((y) => [x, y])).find(([x, y]) => termKey(x) === termKey(y));
+    if (hit) { good.push(ev(docA, hit[0]), ev(docB, hit[1])); names.push(TERMS[role]); continue; }
+    // Several values with one role in one document: it is not clear which one belongs to which.
+    const one = (l) => new Set(l.map(termKey)).size === 1;
+    const [x, y] = [A[role][0], B[role][0]];
+    const weak = !one(A[role]) || !one(B[role]) || docA.type === 'quote' || docB.type === 'quote' || amendments.length || (role === 'payment_days' && x.from !== y.from) || !!x.working !== !!y.working || role === 'delivery_days';
+    findings.push({ key: `term:${role}:${docA.file}|${docB.file}`, kind: 'term', status: weak ? S.look : S.disagrees, title: `The ${TERMS[role]} is ${sayTerm(x)} in the ${titleOf(docA)} and ${sayTerm(y)} in the ${titleOf(docB)}`, detail: weak ? 'The two texts may speak of different things. Read them together.' : 'The two documents belong to one deal.', evidence: [ev(docA, x, { value: x.value }), ev(docB, y, { value: y.value })], data: { a: docA.file, b: docB.file, va: x.value, vb: y.value, rule: role } });
+  }
+  if (good.length) findings.push({ key: `term-ok:${docA.file}|${docB.file}`, kind: 'term', status: S.agrees, title: `The ${list(names)} ${names.length === 1 ? 'is' : 'are'} the same in the ${titleOf(docA)} and the ${titleOf(docB)}`, detail: '', evidence: good.slice(0, 6), data: { a: docA.file, b: docB.file } });
+  const bad = findings.filter((f) => f.status !== S.agrees);
+  return { result: findings.length ? (bad.length ? bad : findings).map((f) => f.title).join('; ') + '.' : 'The two documents do not give the same kind of term.', findings, none: !findings.length };
 }
 
 // ---------- 5. Amendment ----------
@@ -495,11 +553,13 @@ function likeness(a, b) {
   const A = new Set(words(a));
   const B = new Set(words(b));
   if (!A.size || !B.size) return 0;
-  const nums = (X) => [...X].filter((w) => /\d/.test(w)).sort().join(' ');
+  const nums = (X) => [...X].filter((w) => /\d/.test(w));
   let n = 0;
   for (const w of A) if (B.has(w)) n++;
   const small = n / Math.min(A.size, B.size);
-  if (nums(A) !== nums(B) && nums(A) && nums(B)) return 0; // 75 inch and 65 inch are different goods
+  // 75 inch and 65 inch are different goods. "80 gsm, 5 reams" and "5 reams" can be one.
+  const [x, y] = [nums(A), nums(B)];
+  if (!x.every((w) => B.has(w)) && !y.every((w) => A.has(w))) return 0;
   return Math.max(n / (A.size + B.size - n), small === 1 && Math.min(A.size, B.size) >= 2 ? 0.75 : 0);
 }
 export function itemsOf(doc, pick) {
@@ -525,6 +585,13 @@ export function matchItems(A, B) {
   take((x, y) => x.desc && fold(x.desc) === fold(y.desc));
   take((x, y) => (x.alt && [y.desc, y.alt].some((d) => d && fold(d) === fold(x.alt))) || (y.alt && fold(y.alt) === fold(x.desc)));
   take((x, y) => Math.max(likeness(x.desc, y.desc), x.alt && y.alt ? likeness(x.alt, y.alt) : 0) >= 0.6);
+  // One left on each side, with the same number and at least one word in common
+  const [la, lb] = [a.filter((x) => !pairs.some((p) => p[0] === x)), b.filter((y) => !used.has(y))];
+  const alike = (x, y) => [x.qty && y.qty && same(x.qty.value, y.qty.value), x.price && y.price && same(x.price.value, y.price.value), x.amount && y.amount && same(x.amount.value, y.amount.value)].filter(Boolean).length;
+  if (la.length === 1 && lb.length === 1 && likeness(la[0].desc, lb[0].desc) > 0 && alike(la[0], lb[0])) { used.add(lb[0]); pairs.push([la[0], lb[0]]); }
+  // Two languages: the rows in the same order, when most of the numbers are equal
+  const ar = (l) => l.filter((x) => /[\u0621-\u064A]/.test(x.desc)).length > l.length / 2;
+  if (!pairs.length && a.length && a.length === b.length && ar(a) !== ar(b) && a.filter((x, i) => alike(x, b[i])).length >= Math.max(1, a.length * 0.6)) a.forEach((x, i) => { used.add(b[i]); pairs.push([x, b[i]]); });
   return { pairs, onlyA: a.filter((x) => !pairs.some((p) => p[0] === x)), onlyB: b.filter((y) => !used.has(y)) };
 }
 
@@ -696,12 +763,15 @@ export function compareNameLists(docs, rules = []) {
     go((a, b) => compareNames(a.name, b.name) === 'spelling');
     go((a, b) => compareNames(a.name, b.name) === 'shorter');
     if (pairs.length < Math.max(2, Math.min(A.rows.length, B.rows.length) * 0.5)) continue; // lists of different people
+    // Student numbers and passport numbers are different kinds of ID: they are compared when most of them are equal.
+    const both = pairs.filter(([a, b]) => a.id && b.id);
+    const oneKind = both.filter(([a, b]) => a.id === b.id).length >= Math.max(1, both.length * 0.5);
     for (const [a, b] of pairs) {
       const c = compareNames(a.name, b.name);
       const sameId = a.id && a.id === b.id;
       const key = `name:${[a.name, b.name].sort().join('|')}`;
       const base = { key, evidence: [E(A.d, a), E(B.d, b)], data: { a: a.name, b: b.name, docA: A.d.file, docB: B.d.file, id: sameId ? a.id : null } };
-      if (a.id && b.id && a.id !== b.id) findings.push({ ...base, key: `id:${key}`, kind: 'name-id', status: S.look, title: `"${a.name}" has the ID ${a.id} in one list and ${b.id} in the other`, detail: 'One of the two IDs may be a typing mistake, or these are two people.', evidence: a.idAt && b.idAt ? [evidence(A.d, a.idAt), evidence(B.d, b.idAt)] : base.evidence });
+      if (oneKind && a.id && b.id && a.id !== b.id) findings.push({ ...base, key: `id:${key}`, kind: 'name-id', status: S.look, title: `"${a.name}" has the ID ${a.id} in one list and ${b.id} in the other`, detail: 'One of the two IDs may be a typing mistake, or these are two people.', evidence: a.idAt && b.idAt ? [evidence(A.d, a.idAt), evidence(B.d, b.idAt)] : base.evidence });
       if (c === 'same' || c === 'order' || one(a.name, b.name)) { same2++; if (good.length < 4) good.push(E(A.d, a), E(B.d, b)); continue; }
       findings.push({ ...base, kind: 'name-spelling', status: c === 'different' ? S.disagrees : S.look, title: c === 'spelling' ? `One name is spelled in two ways: "${a.name}" and "${b.name}"` : c === 'shorter' ? `One name is shorter in one list: "${a.name}" and "${b.name}"` : `The ID ${a.id} belongs to "${a.name}" in one list and to "${b.name}" in the other`, detail: c === 'different' ? 'One ID has two different names.' : sameId ? `Both rows have the ID ${a.id}, so this is probably one person. The spelling must match the passport.` : 'This is probably one person. The spelling must match the passport.' });
     }
@@ -794,7 +864,11 @@ const ROLE_NAME = { start: 'start date', end: 'end date', delivery: 'delivery da
 export function checkDates(docs, { order = null } = {}) {
   const findings = [];
   const good = [];
-  const D = docs.map((d) => ({ d, f: d.facts.filter((x) => x.type === 'date' && !x.partial && x.part !== 'footer').map((x) => ({ ...resolve(x, order), src: x })) }));
+  // The order of day and month: a person's answer, or another date of the same document that has one reading (25/03/2027).
+  const shown = new Map(docs.map((d) => [d, orderShown(d.facts.filter((x) => x.type === 'date'))]));
+  const read = (d, x) => resolve(x, order ?? shown.get(d));
+  const dayFirst = []; // dates with two readings that agree with another document when the day stands first
+  const D = docs.map((d) => ({ d, f: d.facts.filter((x) => x.type === 'date' && !x.partial && x.part !== 'footer').map((x) => read(d, x)) }));
   const E = (d, f) => ev(d, f, { value: f.iso ?? f.alts?.join(' or ') ?? null });
   const say = (f) => (f.iso ? sayDate(f.iso) : f.alts.map(sayDate).join(' or '));
   const lo = (f) => f.iso ?? [...f.alts].sort()[0];
@@ -806,11 +880,13 @@ export function checkDates(docs, { order = null } = {}) {
     for (const x of f) if (x.invalid) findings.push({ key: `date-bad:${d.file}:${x.at}:${x.s}`, kind: 'date', status: S.disagrees, title: `"${passageOf(d, x.at).text.slice(x.s, x.e)}" is not a date in the calendar`, detail: `It stands in the ${titleOf(d)}.`, evidence: [ev(d, x)], data: { doc: d.file } });
     const ok = f.filter((x) => !x.invalid && !x.hijri && (x.iso || x.alts));
     // Start and end that stand in one sentence or in one document
+    let broken = false;
     for (const lang of ['en', 'ar', 'none']) {
       const s = ok.find((x) => x.role === 'start' && x.strong && x.lang === lang);
       const e = s && ok.find((x) => x.role === 'end' && x.strong && x.lang === lang && (x.at === s.at || ok.filter((y) => y.role === 'end' && y.lang === lang).length === 1));
       if (!s || !e) continue;
-      if (lo(e) < hi(s) && hi(e) < lo(s)) push({ key: `date-order:${d.file}:${e.at}`, kind: 'date', status: S.disagrees, title: `The end ${say(e)} is before the start ${say(s)}`, detail: `Both dates stand in the ${titleOf(d)}.`, calc: s.iso && e.iso ? `${dayDiff(s.iso, e.iso)} days` : null, evidence: [E(d, s), E(d, e)], data: { doc: d.file } }, []);
+      if (hi(e) < lo(s)) broken = true;
+      if (hi(e) < lo(s)) push({ key: `date-order:${d.file}:${e.at}`, kind: 'date', status: S.disagrees, title: `The end ${say(e)} is before the start ${say(s)}`, detail: `Both dates stand in the ${titleOf(d)}.`, calc: s.iso && e.iso ? `${dayDiff(s.iso, e.iso)} days` : null, evidence: [E(d, s), E(d, e)], data: { doc: d.file } }, []);
       else if (lo(e) < hi(s)) push({ key: `date-order:${d.file}:${e.at}`, kind: 'date', status: S.look, title: `The end can be before the start: ${say(s)} and ${say(e)}`, detail: '', evidence: [E(d, s), E(d, e)], data: { doc: d.file } }, [s, e]);
       else {
         good.push(E(d, s), E(d, e));
@@ -828,7 +904,7 @@ export function checkDates(docs, { order = null } = {}) {
     const del = ok.filter((x) => x.role === 'delivery' && x.strong);
     const end = ok.find((x) => x.role === 'end' && x.strong);
     const start = ok.find((x) => x.role === 'start' && x.strong);
-    if (['contract', 'purchase_order'].includes(d.type)) for (const x of del) {
+    if (['contract', 'purchase_order'].includes(d.type) && !broken) for (const x of del) {
       if (end && lo(x) > hi(end)) push({ key: `date-late:${d.file}:${x.at}`, kind: 'date', status: S.disagrees, title: `Delivery on ${say(x)} is after the end of the contract on ${say(end)}`, detail: '', evidence: [E(d, x), E(d, end)], data: { doc: d.file } }, []);
       else if (end && hi(x) > lo(end) && (x.ambiguous || end.ambiguous)) push({ key: `date-late:${d.file}:${x.at}`, kind: 'date', status: S.look, title: `Delivery can be after the end of the contract: ${say(x)} and ${say(end)}`, detail: '', evidence: [E(d, x), E(d, end)], data: { doc: d.file } }, [x, end]);
       else if (start && hi(x) < lo(start)) push({ key: `date-early:${d.file}:${x.at}`, kind: 'date', status: S.look, title: `Delivery on ${say(x)} is before the start of the contract on ${say(start)}`, detail: '', evidence: [E(d, x), E(d, start)], data: { doc: d.file } }, []);
@@ -850,7 +926,16 @@ export function checkDates(docs, { order = null } = {}) {
             const want = addDays(issue.iso, t.value);
             push({ key: `due:${d.file}`, kind: 'due', status: x === d || t.from === 'invoice' ? S.disagrees : S.look, title: `${sayNumber(t.value)} days from ${sayDate(issue.iso)} is ${sayDate(want)}, the invoice says ${sayDate(due.iso)}`, detail: x === d ? 'The payment term stands in the invoice.' : 'The payment term stands in the contract.', calc: `${sayDate(issue.iso)} + ${t.value} days = ${sayDate(want)}`, evidence: [E(d, due), ev(x, t), E(d, issue)], data: { doc: d.file, was: due.iso, right: want } }, []);
           }
-        } else if (lo(due) < lo(issue) && hi(due) < lo(issue)) push({ key: `due:${d.file}`, kind: 'due', status: S.disagrees, title: `The invoice is due on ${say(due)}, before its own date ${say(issue)}`, detail: '', evidence: [E(d, due), E(d, issue)], data: { doc: d.file } }, []);
+        } else if (usable.length && !(issue.iso && due.iso)) {
+          // The term shows which reading fits. When none fits, the date is wrong in both readings.
+          const fits = (o) => usable.find(({ t }) => { const [a, b] = [resolve(issue, o), resolve(due, o)]; return a.iso && b.iso && addDays(a.iso, t.value) === b.iso; });
+          const hit = fits('dmy') ?? fits('mdy');
+          if (hit) good.push(E(d, due), ev(hit.x, hit.t));
+          else {
+            const { x, t } = usable.find((u) => u.x === d) ?? usable[0];
+            push({ key: `due:${d.file}`, kind: 'due', status: S.look, title: `The due date is not ${sayNumber(t.value)} days after the invoice date`, detail: 'This is so in both readings of the dates.', evidence: [E(d, due), ev(x, t), E(d, issue)], data: { doc: d.file } }, []);
+          }
+        } else if (hi(due) < lo(issue)) push({ key: `due:${d.file}`, kind: 'due', status: S.disagrees, title: `The invoice is due on ${say(due)}, before its own date ${say(issue)}`, detail: '', evidence: [E(d, due), E(d, issue)], data: { doc: d.file } }, []);
       }
     }
   }
@@ -863,8 +948,8 @@ export function checkDates(docs, { order = null } = {}) {
       const pair = a.x.flatMap((x) => b.x.map((y) => [x, y, compareDates(x, y)]));
       const hit = pair.find((p) => p[2] === 'same');
       if (hit) { good.push(E(a.d, hit[0]), E(b.d, hit[1])); continue; }
-      const sameText = pair.find(([x, y]) => !x.iso && !y.iso && x.alts?.join() === y.alts?.join());
-      if (sameText) { good.push(E(a.d, sameText[0]), E(b.d, sameText[1])); continue; }
+      const df = pair.find((p) => p[2] === 'day-first');
+      if (df) { good.push(E(a.d, df[0]), E(b.d, df[1])); dayFirst.push(df[0].iso ? E(b.d, df[1]) : E(a.d, df[0])); continue; }
       const un = pair.find((p) => p[2] === 'unclear');
       const [x, y] = un ?? pair[0];
       const key = `date-pair:${role}:${a.d.file}|${b.d.file}`;
@@ -877,15 +962,16 @@ export function checkDates(docs, { order = null } = {}) {
     if (x.role !== 'ref_date' || !(x.iso || x.alts)) continue;
     const t = docs.find((y) => y !== d && y.number && codeKey(y.number.code) === codeKey(x.refCode) && y.issued);
     if (!t) continue;
-    const own = resolve(t.issued, order);
-    const signed = t.facts.filter((y) => y.type === 'date' && ['signed', 'issue'].includes(y.role)).map((y) => resolve(y, order));
+    const own = read(t, t.issued);
+    const signed = t.facts.filter((y) => y.type === 'date' && ['signed', 'issue'].includes(y.role)).map((y) => read(t, y));
     const c = compareDates(x, own);
     if (c === 'same' || signed.some((y) => compareDates(x, y) === 'same')) good.push(E(d, x), E(t, own));
+    else if (c === 'day-first') { good.push(E(d, x), E(t, own)); dayFirst.push(x.iso ? E(t, own) : E(d, x)); }
     else push({ key: `ref-date:${d.file}:${x.at}`, kind: 'date', status: c === 'unclear' ? S.look : S.disagrees, title: `The ${titleOf(d)} says the ${titleOf(t)} is dated ${say(x)}, the document says ${say(own)}`, detail: '', evidence: [E(d, x), E(t, own)], data: { a: d.file, b: t.file } }, c === 'unclear' ? [x, own] : []);
   }
   // Order of documents
   const contract = docs.find((d) => d.type === 'contract');
-  const issued = (d) => (d?.issued ? resolve(d.issued, order) : null);
+  const issued = (d) => (d?.issued ? read(d, d.issued) : null);
   const ci = issued(contract);
   if (ci?.iso) for (const d of docs) {
     const x = issued(d);
@@ -900,17 +986,25 @@ export function checkDates(docs, { order = null } = {}) {
       else if (v) good.push(E(d, v));
     }
   }
-  // Dates with two readings that no other check used
-  const amb = D.flatMap(({ d, f }) => f.filter((x) => x.ambiguous && !x.iso && x.role && x.role !== 'ref_date').map((x) => ({ d, x })));
-  const open = amb.filter((e) => !findings.some((f) => f.data.ambiguous && f.evidence.some((q) => q.file === e.d.file && q.at === e.x.at && q.s === e.x.s)));
-  if (open.length && !unclear) {
-    findings.push({ key: 'date-ambiguous', kind: 'date-order', status: S.look, title: open.length === 1 ? `"${passageOf(open[0].d, open[0].x.at).text.slice(open[0].x.s, open[0].x.e)}" can be ${say(open[0].x)}` : `${open.length} dates can be read as day/month or month/day`, detail: 'The document does not say which part is the day.', evidence: open.slice(0, 6).map((e) => E(e.d, e.x)), data: { ambiguous: true } });
+  // Dates with two readings. The agent says it, and it does not choose one silently.
+  const amb = D.flatMap(({ d, f }) => f.filter((x) => x.ambiguous && !x.iso).map((x) => ({ d, x })));
+  const text = (e) => passageOf(e.d, e.x.at).text.slice(e.x.s, e.x.e);
+  if (amb.length && !unclear) {
+    findings.push({
+      key: 'date-ambiguous', kind: 'date-order', status: S.unchecked, title: amb.length === 1 ? `"${text(amb[0])}" can be ${say(amb[0].x)}` : `${amb.length} dates have two readings, for example "${text(amb[0])}": ${say(amb[0].x)}`,
+      detail: `The document does not say which part is the day. ${dayFirst.length ? `When the day stands first, ${plural(dayFirst.length, 'date agrees', 'dates agree')} with the other documents.` : 'No result depends on it.'}`, evidence: amb.slice(0, 6).map((e) => E(e.d, e.x)), data: { ambiguous: true, dayFirst: dayFirst.length },
+    });
+  }
+  const fromDoc = order ? [] : D.filter(({ d, f }) => shown.get(d) && f.some((x) => x.byOrder));
+  for (const { d, f } of fromDoc) {
+    const proof = d.facts.find((x) => x.type === 'date' && x.order);
+    findings.push({ key: `date-shown:${d.file}`, kind: 'date-order', status: S.agrees, title: `In the ${titleOf(d)} the ${shown.get(d) === 'dmy' ? 'day' : 'month'} stands first`, detail: `"${passageOf(d, proof.at).text.slice(proof.s, proof.e)}" has one reading, so the other dates of this document were read in the same way.`, evidence: [ev(d, proof), ...f.filter((x) => x.byOrder).slice(0, 3).map((x) => E(d, x))], data: { doc: d.file } });
   }
   const hijri = D.flatMap(({ d, f }) => f.filter((x) => x.hijri).map((x) => ({ d, x })));
   if (hijri.length) findings.push({ key: 'date-hijri', kind: 'date', status: S.unchecked, title: `${plural(hijri.length, 'date')} in the Hijri calendar ${hijri.length === 1 ? 'was' : 'were'} not compared`, detail: 'The agent compares dates of the Gregorian calendar.', evidence: hijri.slice(0, 4).map((e) => ev(e.d, e.x)), data: {} });
   const bad = findings.filter((f) => f.status !== S.agrees && f.status !== S.unchecked);
   const uniq = good.filter((e, i) => good.findIndex((x) => x.file === e.file && x.at === e.at && x.s === e.s) === i);
-  if (uniq.length) findings.push({ key: 'date-ok', kind: 'date', status: S.agrees, title: `${plural(uniq.length, 'date')} and terms fit together`, detail: '', evidence: uniq.slice(0, 8), data: {} });
+  if (uniq.length) findings.push({ key: 'date-ok', kind: 'date', status: S.agrees, title: `${plural(uniq.length, 'date or period', 'dates and periods')} compared, no conflict`, detail: '', evidence: uniq.slice(0, 8), data: {} });
   return { result: bad.length ? bad.map((f) => f.title).join('; ') + '.' : uniq.length ? 'The dates fit together.' : 'There are no dates to compare.', findings, none: !findings.length };
 }
 const codeKey = (c) => normal(c).n.toUpperCase().replace(/[^A-Z0-9\u0621-\u064A]/g, '');
@@ -1058,7 +1152,7 @@ export function compareReferences(docs) {
       for (const r of wrong) {
         const o = owners[0];
         const dist = editDistance(codeKey(r.code), codeKey(o.number.code), 3);
-        const typo = dist <= 2 && codeKey(r.code).length >= 5;
+        const typo = dist <= 2 && codeKey(r.code).length >= 4;
         if (hit && !typo) continue; // a second contract can be cited next to the right one
         if (findings.some((f) => f.key === `ref:${d.file}:${type}:${codeKey(r.code)}`)) continue;
         findings.push({ key: `ref:${d.file}:${type}:${codeKey(r.code)}`, kind: 'reference', status: owners.length === 1 && (typo || cited.length === 1) ? S.disagrees : S.look, title: `The ${titleOf(d)} names ${TYPES[type]} ${r.code}, the ${TYPES[type]} in the folder is ${o.number.code}`, detail: typo ? 'The two numbers are almost the same. One of them is probably a typing mistake.' : 'It may belong to another deal.', evidence: [ev(d, r), ev(o, o.number)], data: { a: d.file, b: o.file, code: r.code, want: o.number.code, at: r.at, s: r.s, e: r.e } });

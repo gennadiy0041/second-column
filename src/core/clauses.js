@@ -6,7 +6,7 @@ import { normal } from './normal.js';
 import { findValues } from './values.js';
 import { bilingualColumns } from './facts.js';
 import { langOf } from './lang.js';
-import { compareDates } from './dates.js';
+import { compareDates, resolve } from './dates.js';
 
 const LEAD = /^\s*(?:(?:clause|article|section|البند|الماده|بند|ماده)\s*)?\(?(\d{1,2}(?:\s?[.\-/]\s?\d{1,2}){0,3})\)?\s*[.):\-]?(?=\s|\t|[\p{L}])/iu;
 
@@ -161,7 +161,7 @@ const numbers = (v) => [v.value, ...(v.alts && v.type !== 'date' ? v.alts : []),
 const codeKey = (c) => normal(c).n.toUpperCase().replace(/[^A-Z0-9\u0621-\u064A]/g, '');
 
 function match(a, b) {
-  if (a.type === 'date' || b.type === 'date') return a.type === b.type && !a.partial && !b.partial && compareDates(a, b) === 'same';
+  if (a.type === 'date' || b.type === 'date') return a.type === b.type && !a.partial && !b.partial && ['same', 'day-first'].includes(compareDates(a, b));
   if (a.type === 'code' || b.type === 'code') return a.type === b.type && codeKey(a.code) === codeKey(b.code);
   if (a.type === 'duration' && b.type === 'duration') { const [u, x] = span(a); const [w, y] = span(b); return u === w && Math.abs(x - y) < 1e-9 && !!a.working === !!b.working; }
   const hit = numbers(a).some((x) => numbers(b).some((y) => Math.abs(x - y) < 0.005));
@@ -172,8 +172,8 @@ function match(a, b) {
 }
 
 // Compares all values. Returns { same: [[a, b]], differ: [{ a, b, cls, why }], one: [{ v, side, cls }], left: number of small words not compared }
-export function compareValues(en, ar) {
-  const take = (p) => findValues(p.text).filter((v) => CLASS[v.type]).map((v) => ({ ...v, s: v.s + p.s, e: v.e + p.s }));
+export function compareValues(en, ar, { order = null } = {}) {
+  const take = (p) => findValues(p.text).filter((v) => CLASS[v.type]).map((v) => ({ ...(v.type === 'date' ? resolve(v, order) : v), s: v.s + p.s, e: v.e + p.s }));
   const E = take(en);
   const A = take(ar);
   const same = [];

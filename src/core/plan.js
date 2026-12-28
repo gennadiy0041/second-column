@@ -3,7 +3,7 @@
 
 import { low } from './normal.js';
 import { totalsOf } from './facts.js';
-import { titleOf, itemsOf, sameSupplier, STATUS } from './checks.js';
+import { titleOf, itemsOf, sameSupplier, hasTerms, STATUS } from './checks.js';
 import { list, plural } from './say.js';
 
 // ---------- Goal ----------
@@ -60,8 +60,8 @@ export function mainDoc(docs, test = () => true) {
 // ---------- Tasks ----------
 
 const WEIGHT = {
-  sign: { words: 100, languages: 96, own: 92, totals: 88, policy: 84, table: 80, parts: 78, quantities: 74, textqty: 73, headcount: 72, names: 70, parties: 60, dates: 56, references: 52, amendment: 50, blanks: 46, meaning: 20 },
-  pay: { totals: 100, quantities: 96, table: 92, words: 88, references: 84, dates: 80, parties: 76, amendment: 72, own: 70, parts: 66, languages: 62, policy: 58, textqty: 54, headcount: 50, names: 46, blanks: 40, meaning: 10 },
+  sign: { words: 100, languages: 96, own: 92, totals: 88, policy: 84, table: 80, terms: 76, parts: 78, quantities: 74, textqty: 73, headcount: 72, names: 70, parties: 60, dates: 56, references: 52, amendment: 50, blanks: 46, meaning: 20 },
+  pay: { totals: 100, quantities: 96, table: 92, words: 88, references: 84, dates: 80, parties: 76, terms: 74, amendment: 72, own: 70, parts: 66, languages: 62, policy: 58, textqty: 54, headcount: 50, names: 46, blanks: 40, meaning: 10 },
   languages: { languages: 100, words: 90, meaning: 80 },
 };
 
@@ -83,6 +83,7 @@ export function makePlan(docs, preset, { encoder = false } = {}) {
   const pairs = translationPairs(docs);
   const copies = pairs.map((p) => p[1]);
   const main = mainDoc(docs);
+  const deal = mainDoc(docs.filter((d) => !copies.includes(d)));
 
   for (const d of docs) {
     if (d.type === 'policy') continue;
@@ -103,7 +104,9 @@ export function makePlan(docs, preset, { encoder = false } = {}) {
       if (!totalsOf(d).length) { if (d.type !== 'price_schedule' || !hasQty(d)) outside.push({ title: `The total of the ${titleOf(d)}`, why: 'No total was found in this document.' }); continue; }
       add('totals', [base, d], `Compare the total of the ${titleOf(d)} with the ${titleOf(base)}`, d.type === 'invoice' ? 'The invoice must not ask for more than the deal says.' : 'Both documents give a price for one deal.', {}, { invoice: 0, price_schedule: 1, purchase_order: 2 }[d.type] ?? 3);
     }
-  } else if (docs.length > 1 && preset !== 'languages') outside.push({ title: 'The total price', why: 'No contract, order or quotation with a total was found.' });
+  } else if (docs.some((d) => totalsOf(d).length) && docs.length > 1 && preset !== 'languages') outside.push({ title: 'The total price', why: 'No contract, order or quotation with a total was found.' });
+
+  if (deal) for (const d of of(...PAIRED)) if (d !== deal && !copies.includes(d) && d.type !== deal.type && !(d.type === 'quote' && !sameSupplier(deal, d)) && hasTerms(deal, d)) add('terms', [deal, d], `Compare the terms of the ${titleOf(d)} with the ${titleOf(deal)}`, 'The VAT rate, the payment term and the warranty must be the same.', {}, d.type === 'invoice' ? 0 : 1);
 
   // Quantities: goods against goods, and the invoice against the delivery
   const goods = docs.filter((d) => hasQty(d) && !copies.includes(d) && ![...'policy amendment'.split(' ')].includes(d.type) && !(d.type === 'quote' && base && !sameSupplier(base, d)));
@@ -131,7 +134,6 @@ export function makePlan(docs, preset, { encoder = false } = {}) {
   if (main && docs.length > 1 && main.parties.length) add('parties', [main, ...docs.filter((d) => d !== main && d.type !== 'policy')], 'Compare the names of the parties', 'A wrong company name makes a document useless.');
   if (docs.some((d) => d.facts.some((f) => f.type === 'date'))) add('dates', docs.filter((d) => d.type !== 'policy' && d.facts.some((f) => f.type === 'date' || f.type === 'duration')), 'Check the dates', 'The start, the end, the delivery and the due date must fit together.');
   if (docs.some((d) => d.refs.some((r) => r.strong)) && docs.filter((d) => d.number).length) add('references', docs.filter((d) => d.refs.length), 'Compare the document numbers', 'Every document must name the right contract or order.');
-  const deal = mainDoc(docs.filter((d) => !copies.includes(d)));
   for (const p of of('policy')) if (deal) add('policy', [p, deal, ...of('quote')].filter((d, i, l) => l.indexOf(d) === i), `Check the ${titleOf(deal)} against "${p.file}"`, 'The folder has a policy with limits.'); else outside.push({ title: `The rules in "${p.file}"`, why: 'There is no contract or order to check.' });
   for (const a of of('amendment')) if (base) add('amendment', [base, a], `Check that the amendment "${a.file}" fits the ${titleOf(base)}`, 'A change must start from the price in the contract.');
   const plain = docs.filter((d) => !HIDE_BLANKS.includes(d.type));

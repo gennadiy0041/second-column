@@ -179,13 +179,13 @@ export function openDesk({ files = [], memory = null, encoder = null, now = null
       const wasOpen = f.open;
       f.gone = true;
       f.open = false;
-      if (wasOpen || f.pending) f.settled = { how: 'fix', text: fixedText(s, f) };
+      if (wasOpen || f.pending) f.settled = t.because ? { how: 'answer', text: t.because } : { how: 'fix', text: fixedText(s, f) };
       f.pending = null;
     }
     const plan = react(t, res, s.docs, s.plan);
     if (plan) s.next = { ...plain(plan), task: t.id };
     const ev = res.evidence ?? res.findings.filter((f) => f.status !== S.agrees).concat(res.findings.filter((f) => f.status === S.agrees)).flatMap((f) => f.evidence).slice(0, 8);
-    return { type: t.again ? 'check' : 'act', tool: TOOL[t.tool], title: t.title, why: t.again ? 'The file was corrected, so the check is made again on the new copy.' : t.why, input: list(t.files), result: res.result, evidence: ev, findings: ids, task: t.id, again: t.again };
+    return { type: t.again ? 'check' : 'act', tool: TOOL[t.tool], title: t.title, why: t.again ? t.because ?? 'The file was corrected, so the check is made again on the new copy.' : t.why, input: list(t.files), result: res.result, evidence: ev, findings: ids, task: t.id, again: t.again };
   }
   // What the correction did, in the words of the document.
   function fixedText(s, f) {
@@ -200,12 +200,13 @@ export function openDesk({ files = [], memory = null, encoder = null, now = null
     const rules = mem.list();
     switch (t.tool) {
       case 'words': return C.compareFiguresWords(d[0]);
-      case 'languages': return C.compareLanguages(d[0], d[1], { model: model() });
+      case 'languages': return C.compareLanguages(d[0], d[1], { model: model(), order: s.dateOrder });
       case 'meaning': return C.compareMeaning(d[0], d[1], { model: model() });
       case 'table': return C.recomputeTable(d[0]);
       case 'parts': return C.recomputeParts(d[0], s.docs.find((x) => x.file === t.args.base) ?? null);
       case 'own': return C.compareOwnTotals(d[0]);
       case 'totals': return C.compareTotals(d[0], d[1]);
+      case 'terms': return C.compareTerms(d[0], d[1], { amendments: s.docs.filter((x) => x.type === 'amendment') });
       case 'invoice-sum': return C.compareInvoiceSum(d[0], d.slice(1));
       case 'find-amendment': { const p = byKey(s, t.args.parent); return p ? C.findAmendment(d[0], d[1], d.slice(2).filter((x) => x.type === 'amendment'), p) : { result: 'The difference is gone.', findings: [] }; }
       case 'amendment': return C.checkAmendment(d[0], d[1]);
@@ -297,7 +298,7 @@ export function openDesk({ files = [], memory = null, encoder = null, now = null
     else if (kind === 'date-order') {
       f.open = false; f.settled = { how: 'answer', text: `You decided: ${o.label}.` };
       s.dateOrder = o.effect.order;
-      for (const t of s.plan) if (['dates', 'languages'].includes(t.tool) && t.state === 'done') { t.state = 'waiting'; }
+      for (const t of s.plan) if (['dates', 'languages'].includes(t.tool) && t.state === 'done') { t.state = 'waiting'; t.again = true; t.because = 'You said how the dates are written, so the dates are checked again.'; }
       s.phase = 'act';
     } else f.self = true;
     return o;
@@ -380,7 +381,7 @@ export function openDesk({ files = [], memory = null, encoder = null, now = null
     for (const t of again) {
       // Steps that another step had called are called again when they are needed.
       if (t.tool === 'meaning' && !model()) continue; // nothing new to learn without the model
-      if (t.tool === 'support' || t.tool === 'find-amendment' || t.args.child) { t.state = 'dropped'; t.key += `#${f.rev}`; } else { t.state = 'waiting'; t.again = true; }
+      if (t.tool === 'support' || t.tool === 'find-amendment' || t.args.child) { t.state = 'dropped'; t.key += `#${f.rev}`; } else { t.state = 'waiting'; t.again = true; t.because = null; }
     }
     const fix = s.fixes.find((x) => x.output && x.file === f.name && x.status === 'written' && !x.checked);
     let back = '';
@@ -496,7 +497,7 @@ export function docOf(state, e) {
 }
 
 const TOOL = {
-  words: 'compare figures and words', languages: 'compare both languages', meaning: 'compare the meaning', table: 'recompute a table', parts: 'recompute parts of the price', own: 'compare totals inside a document', totals: 'compare totals between documents', 'invoice-sum': 'add up the invoices',
+  words: 'compare figures and words', languages: 'compare both languages', meaning: 'compare the meaning', table: 'recompute a table', parts: 'recompute parts of the price', own: 'compare totals inside a document', totals: 'compare totals between documents', terms: 'compare the terms', 'invoice-sum': 'add up the invoices',
   'find-amendment': 'look for an amendment', amendment: 'check the amendment', quantities: 'compare quantities', textqty: 'compare text with a table', headcount: 'compare headcount with the list', names: 'compare names', parties: 'compare names of the parties', dates: 'check dates', references: 'compare references', policy: 'check against the policy', blanks: 'find blanks', support: 'look for a third place',
 };
 export { TOOL as TOOLS };

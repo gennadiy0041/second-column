@@ -67,7 +67,9 @@ test('03/04/2027 is ambiguous and is never chosen silently', () => {
   assert.equal(findDates('31 April 2027')[0].invalid, true);
   assert.equal(findDates('١٥ رمضان ١٤٤٨ هـ')[0].hijri, true);
   assert.equal(findDates('3 April')[0].partial, true);
-  assert.equal(compareDates(findDates('03/04/2027')[0], findDates('3 April 2027')[0]), 'unclear');
+  assert.equal(compareDates(findDates('03/04/2027')[0], findDates('3 April 2027')[0]), 'day-first'); // the caller must say it
+  assert.equal(compareDates(findDates('03/04/2027')[0], findDates('4 March 2027')[0]), 'unclear');
+  assert.equal(compareDates(findDates('03/04/2027')[0], findDates('٠٣/٠٤/٢٠٢٧')[0]), 'same');
   assert.equal(compareDates(findDates('03/04/2027')[0], findDates('9 April 2027')[0]), 'different');
 });
 

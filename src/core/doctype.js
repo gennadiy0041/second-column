@@ -35,7 +35,7 @@ export function documentType(doc) {
   first.forEach((g, i) => {
     for (const line of g.text.split('\n').slice(0, 3)) {
       // "Annex 2 to Order No. 118-S. Scholarship table": the words after the citation name the document.
-      const t = low(line).trim().replace(/^(?:annex|appendix|attachment|schedule|enclosure|(?:ال)?ملحق|مرفق)\s*(?:no\.?|رقم)?\s*\(?[\p{L}\d]{1,3}\)?\s*(?:to|of|ل|ب)\s*.*?\d\S*?[.,:;-]?\s+(?=[-–:]?\s*\p{L}{3})/u, '');
+      const t = low(line).trim().replace(/^(?:annex|appendix|attachment|schedule|enclosure|(?:ال)?ملحق|مرفق)\s*(?:no\.?|رقم)?\s*(?:\(?[\p{L}\d]{1,3}\)?\s*)?(?:to|of|ل|ب)\s*.*?\d\S*?[.,:;-]?(?:\s+(?=[-–:]?\s*\p{L}{3})|$)/u, '');
       if (!t || t.length > 130) continue;
       // Sentences are not titles.
       if (/[.;]\s+\S/.test(t.replace(/\b(?:no|nos|ref|dr|mr|ms|st|co|ltd|annex)\./g, '')) || (t.length > 90 && !g.bold && !g.heading)) continue;

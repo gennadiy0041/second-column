@@ -107,7 +107,7 @@ export function questionFor(finding, docs, support = null) {
   const accept = (label, rule = null) => ({ id: 'accept', label, effect: { type: 'accept' }, rule });
   const supportRule = (side) => (S === side ? { kind: 'source', text: 'When two amounts in one contract differ, the one that also stands in the other documents is right.', data: { topic: 'amount', prefer: 'support' } } : null);
 
-  switch (finding.kind) {
+  switch (d.ambiguous && finding.status !== 'could not check' ? 'date-order' : finding.kind) {
     case 'words': {
       const doc = fileOf(docs, d.doc);
       if (d.a === undefined) break;
@@ -223,7 +223,7 @@ export function questionFor(finding, docs, support = null) {
     case 'document':
       return { text: `${finding.title}. What should happen?`, options: [accept('Go on without it'), SELF], suggest: null };
     case 'date-order':
-      return { text: 'How are the dates written in these documents?', options: [
+      return { text: `${finding.title}. How are the dates written in these documents?`, options: [
         { id: 'dmy', label: 'Day first: 03/04 is 3 April', effect: { type: 'date-order', order: 'dmy' }, rule: { kind: 'date-order', text: 'Dates like 03/04/2027 are day/month/year.', data: { order: 'dmy' } } },
         { id: 'mdy', label: 'Month first: 03/04 is 4 March', effect: { type: 'date-order', order: 'mdy' }, rule: { kind: 'date-order', text: 'Dates like 03/04/2027 are month/day/year.', data: { order: 'mdy' } } }, SELF], suggest: null };
     case 'reference': {

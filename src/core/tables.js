@@ -25,8 +25,8 @@ export function vatIn(text) {
 
 // Header words. The order matters: narrow kinds stand before wide ones.
 const HEAD = [
-  ['no', /^(?:no|n|#|s ?n|s ?no|sr|sr no|ser|serial|serial no|item no|line|line no|item|pos|م|ت|رقم|الرقم|رقم البند|التسلسل|مسلسل|تسلسل)$/],
-  ['pid', /^(?:student|employee|participant|staff|person|university|emirates|national|passport|registration)(?: s)? (?:id|no|number|code)(?: no| number)?$|^id(?: no| number)?$|^(?:الرقم الجامعي|رقم الطالب|رقم الموظف|رقم الهويه|الهويه|رقم القيد)$/],
+  ['no', /^(?:№|no|n|#|s ?n|s ?no|sr|sr no|ser|serial|serial no|item no|line|line no|item|pos|م|ت|رقم|الرقم|رقم البند|التسلسل|مسلسل|تسلسل)$/],
+  ['pid', /^(?:student|employee|participant|staff|person|university|emirates|national|passport|registration)(?: s)? (?:id|no|number|code)(?: no| number)?$|^id(?: no| number)?$|^(?:passport|iin|emirates id|national id|student id|staff id)$|^(?:رقم )?(?:جواز السفر|الجواز)$|^(?:الرقم الجامعي|رقم الطالب|رقم الموظف|رقم الهويه|الهويه|رقم القيد)$/],
   ['code', /^(?:(?:item|product|part|material|article|catalogue) (?:code|no|number|ref)|code|sku|ref|reference|model|كود|الكود|رمز|الرمز|رقم الصنف|رمز الصنف|الموديل)$/],
   ['approver', /approv|authori[sz]|sign(?:ed|s|ature)? by|responsible|signatory|المعتمد|اعتماد|موافقه|الصلاحيه|صاحب التوقيع|الموقع/],
   ['qtyOld', /(?:old|previous|original|current|before)\b.*(?:qty|quantity)|(?:qty|quantity) (?:before|in contract)|الكميه (?:السابقه|القديمه|الاصليه|الحاليه)/],
@@ -43,7 +43,9 @@ const HEAD = [
   ['qty', /^(?:qty|quantity|quantities|qnty|units?|pcs|pieces|count|number of units|no of units|الكميه|كميه|العدد|عدد|عدد الوحدات)$|^(?:qty|quantity)\b|^الكميه/],
   ['unit', /^(?:unit of measure|uom|measure|u o m|الوحده|وحده القياس)$/],
   ['name', /^(?:full |student s? ?|employee |participant |family and |surname and |first and last )?names?(?: of (?:the )?(?:student|employee|participant|trainee)s?)?(?: (?:in )?(?:english|arabic|as in passport))?$|^(?:students?|participants?|employees?|trainees?|attendees?|persons?|candidates?|members?|delegates?)$|^(?:اسم (?:ال)?(?:طالب|موظف|مشارك|متدرب|مرشح)\S*|الاسم(?: الكامل| الثلاثي| الرباعي| بالعربيه| بالانجليزيه)?|اسم|الطالب|الطلاب|المشارك|المشاركون|الموظف)$/],
-  ['desc', /descri|^items?$|goods|products?|services?|particulars|specification|materials?|works?$|equipment|details|^item name$|^name of|الوصف|وصف|البيان|بيان|الصنف|الاصناف|المنتج|السلعه|البضاعه|البند|التفاصيل|الخدمه|المواد/],
+  ['share', /^(?:share|percent|percentage|portion|%|pct|part of (?:the )?price|النسبه|نسبه|النسبه المئويه)$/],
+  ['info', /^(?:group|supervisor|faculty|department|nationality|country|e ?mail|phone|mobile|gender|sex|date of birth|birth date|course year|year of study|gpa|speciality|specialty|major|programme|program|city|address|signature|job title|section|class|المجموعه|المشرف|الكليه|القسم|الجنسيه|التخصص|البلد|الهاتف|التوقيع)$/],
+  ['desc', /descri|^items?$|goods|products?|services?|particulars|specification|materials?|works?$|equipment|details|^item name$|^name of|^(?:article|articles|position|stage|phase|milestone|activity|activities|task|commodity|scope|category|expense|course|book|title|part|component|model name|room|location|zone)$|المرحله|النشاط|الوصف|وصف|البيان|بيان|الصنف|الاصناف|المنتج|السلعه|البضاعه|البند|التفاصيل|الخدمه|المواد/],
   ['date', /^date|date$|^التاريخ|تاريخ/],
   ['status', /status|remarks?|notes?|comments?|condition|الحاله|ملاحظات|ملاحظه/],
   ['amount', /amount|total|sum|value|^net|extended|cost|fee|scholarship|stipend|salary|grant|allowance|budget|payment|المبلغ|الاجمالي|اجمالي|القيمه|المجموع|المنحه|المكافاه|الراتب|التكلفه/],
@@ -53,6 +55,7 @@ const CUR_WORDS = /\b(?:aed|usd|eur|sar|kzt|dhs?|dirhams?|dollars?|euros?|thousa
 export function headKind(text) {
   for (const part of text.split(/\s*[/|\n]\s*/).concat(text)) {
     const bareText = part.replace(/\((?:[^()]*)\)/g, (m) => (/aed|usd|eur|sar|kzt|dhs|درهم|دولار|vat|tax|ضريب|%|000|in |٪/i.test(m) ? (vatIn(m) ? ' ' + m : ' ') : m));
+    if (/^\s*[№%]\s*$/.test(part)) return part.includes('%') ? 'share' : 'no';
     const f = fold(bareText).replace(CUR_WORDS, ' ').replace(/\s+/g, ' ').trim();
     if (!f || f.length > 60) continue;
     for (const [k, re] of HEAD) if (re.test(f)) return k;
@@ -66,7 +69,7 @@ const SUM = {
   subtotal: /sub ?-?total|net (?:total|amount|value|price)|taxable|total\b.{0,24}\b(?:before|excl\w*|without|net of|ex)\b|(?:before|excl\w*|without) (?:vat|tax)|المجموع الفرعي|(?:الاجمالي|المجموع|المبلغ).{0,16}(?:قبل|بدون|دون|غير شامل|الخاضع)|الصافي/,
   vat: /^(?:\+|plus|add)?\s*(?:vat|v\.a\.t|value added tax|tax)\b|\bvat\b\s*(?:amount|\(?\s*@?\s*\d)|^\d+(?:\.\d+)?\s*%\s*vat|^(?:\+|تضاف)?\s*(?:قيمه |مبلغ )?(?:ال)?ضريبه/,
   discount: /discount|rebate|^less\b|خصم/,
-  extra: /shipping|freight|delivery (?:charge|fee|cost)|transport|handling|installation (?:charge|fee)|customs|rounding|شحن|نقل|توصيل|تقريب/,
+  extra: /^(?:delivery|installation|packing|insurance|التوصيل|التركيب)$|shipping|freight|delivery (?:charge|fee|cost)|transport|handling|installation (?:charge|fee)|customs|rounding|شحن|نقل|توصيل|تقريب/,
   retention: /retention|retained|محتجز|استقطاع/,
   advance: /(?:less|minus|deduct\w*).{0,20}(?:advance|prepay|paid|deposit)|advance (?:paid|deducted)|already paid|previously paid|المدفوع|خصم الدفعه/,
   total: /\btotals?\b|\bsum\b|amount (?:due|payable)|balance due|\bpayable\b|المجموع|الاجمالي|اجمالي|المستحق|الكلي/,
@@ -79,7 +82,7 @@ function sumKind(label) {
   if (SUM.words.test(t)) return 'words';
   if (SUM.advance.test(t)) return 'advance';
   if (SUM.subtotal.test(t)) return 'subtotal';
-  if (SUM.vat.test(t) && !/\btotal\b|اجمالي|المجموع/.test(t.replace(/^.*?(?:vat|tax|ضريبه)/, ''))) return 'vat';
+  if (SUM.vat.test(t) && (!/\btotals?\b|اجمالي|المجموع/.test(t) || /^(?:total\s+(?:amount\s+of\s+)?)?(?:vat|tax|v\.a\.t|value added)|^(?:اجمالي |مجموع )?(?:مبلغ |قيمه )?(?:ال)?ضريبه/.test(t))) return 'vat';
   if (SUM.discount.test(t)) return 'discount';
   if (SUM.retention.test(t)) return 'retention';
   if (SUM.total.test(t)) return SUM.grand.test(t) || vatIn(t) === 'incl' ? 'grand' : 'total';
@@ -137,6 +140,14 @@ export function analyseTable(doc, t) {
     if (known >= 2 && uniq.size >= 2 && !numbers && !long && known >= filled * 0.5) heads.push({ r, kinds });
     else if (known === 1 && filled === 1 && uniq.has('name') && !numbers && !long && R - r > 2) heads.push({ r, kinds });
   }
+  // The unit of all amounts can stand above the table: "Amounts in AED thousand".
+  const first = t.rows.flat().find(Boolean);
+  const start = doc.passages.findIndex((g) => g.id === first);
+  const above = (r) => {
+    const end = r > 0 ? doc.passages.findIndex((g) => g.id === t.rows[r].find(Boolean)) : start;
+    const near = doc.passages.slice(Math.max(0, end - 4), end).filter((g) => g.text.length < 120 && !cellNumber(g));
+    return Math.max(1, ...near.map((g) => (/\bin\b|\(|amounts?|figures|prices|المبالغ|الاسعار/.test(low(g.text)) ? scaleIn(g.text) : 1)));
+  };
   // A second row with the same words is a repeated header on the next page.
   const main = heads.filter((h, i) => !heads.slice(0, i).some((g) => t.rows[g.r].map((_, c) => fold(text(g.r, c))).join('|') === t.rows[h.r].map((_, c) => fold(text(h.r, c))).join('|')));
   const sections = main.map((h, i) => section(h, i + 1 < main.length ? main[i + 1].r : R));
@@ -147,12 +158,14 @@ export function analyseTable(doc, t) {
       const s = text(h.r, c);
       cols[c] = { kind: k, label: s, currency: currencyIn(s), scale: scaleIn(s), vat: vatIn(s) };
     }
+    const MONEY_COLS = ['amount', 'unitPrice', 'amountIncl', 'vatAmt'];
+    if (!Object.values(cols).some((x) => x.scale > 1)) { const k = above(h.r); if (k > 1) for (const x of Object.values(cols)) if (MONEY_COLS.includes(x.kind)) x.scale = k; }
     const of = (...k) => { for (const x of k) { const c = Object.keys(cols).find((i) => cols[i].kind === x); if (c !== undefined) return Number(c); } return -1; };
     // "Unit" next to "Quantity" is the unit of measure; "Total" can stand twice (before and with VAT).
     const amounts = Object.keys(cols).filter((c) => cols[c].kind === 'amount').map(Number);
-    const at = { no: of('no'), code: of('code'), desc: of('desc'), qty: of('qty'), qtyOld: of('qtyOld'), qtyNew: of('qtyNew'), qtyDelta: of('qtyDelta'), qtyOrdered: of('qtyOrdered'), qtyDelivered: of('qtyDelivered'), price: of('unitPrice'), amount: amounts.length ? amounts[amounts.length > 1 && of('vatAmt') > amounts[0] ? 0 : amounts.length - 1] : -1, vat: of('vatAmt'), incl: of('amountIncl'), discount: of('discount'), name: of('name'), pid: of('pid'), status: of('status'), approver: of('approver'), date: of('date') };
+    const at = { no: of('no'), code: of('code'), desc: of('desc'), qty: of('qty'), qtyOld: of('qtyOld'), qtyNew: of('qtyNew'), qtyDelta: of('qtyDelta'), qtyOrdered: of('qtyOrdered'), qtyDelivered: of('qtyDelivered'), price: of('unitPrice'), amount: amounts.length ? amounts[amounts.length > 1 && of('vatAmt') > amounts[0] ? 0 : amounts.length - 1] : -1, vat: of('vatAmt'), incl: of('amountIncl'), discount: of('discount'), share: of('share'), name: of('name'), pid: of('pid'), status: of('status'), approver: of('approver'), date: of('date') };
     if (at.incl < 0 && amounts.length > 1 && at.vat > amounts[0]) at.incl = amounts[amounts.length - 1];
-    if (at.desc < 0 && at.no >= 0 && /item|البند/.test(low(cols[at.no].label)) && (at.qty >= 0 || at.price >= 0)) { at.desc = at.no; at.no = -1; }
+    if (at.desc < 0 && at.no >= 0 && /item|البند/.test(low(cols[at.no].label)) && (at.qty >= 0 || at.price >= 0 || at.qtyDelivered >= 0 || at.qtyOrdered >= 0 || at.amount >= 0)) { at.desc = at.no; at.no = -1; }
     const lines = [];
     const sums = [];
     for (let r = h.r + 1; r < end; r++) {
@@ -186,7 +199,7 @@ export function analyseTable(doc, t) {
       const line = {
         r, cancelled, desc, code: at.code >= 0 ? cells[at.code]?.text.trim() ?? '' : '', descAt: (cells[at.desc] ?? cells[at.name] ?? full[0])?.id, lead,
         qty: val(at.qty), qtyOld: val(at.qtyOld), qtyNew: val(at.qtyNew), qtyDelta: val(at.qtyDelta), qtyOrdered: val(at.qtyOrdered), qtyDelivered: val(at.qtyDelivered),
-        price: val(at.price), amount: val(at.amount), vat: val(at.vat), incl: val(at.incl), discount: val(at.discount),
+        price: val(at.price), amount: val(at.amount), vat: val(at.vat), incl: val(at.incl), discount: val(at.discount), share: val(at.share),
         name, nameAt: at.name >= 0 ? cells[at.name]?.id : null, pid: at.pid >= 0 ? cells[at.pid]?.text.trim() ?? '' : '', pidAt: at.pid >= 0 ? cells[at.pid]?.id : null,
         cells: full.length,
       };

@@ -77,6 +77,8 @@ const MODEL = /(?<![\p{L}\p{N}])(?=[A-Z0-9]*\d)(?=[A-Z0-9]*[A-Z])[A-Z0-9]{2,14}(
 // AED500, 5KG, 3M are values written without a space, not model numbers.
 const STUCK = /^(?:AED|DHS?|USD|EUR|SAR|KZT|GBP|QAR|OMR)\d+$|^\d+(?:AED|DHS?|USD|EUR|SAR|KZT|KG|KM|M|K|MM|CM|PCS|GB|TB|W|KW)$/;
 const NUMBERED = /(?<![\p{L}])(?:(?:no|nos|number|ref(?:erence)?|رقم|الرقم|المرجع)\s*[.:#]*|#)\s*:?\s*\(?\s*(\d[\d\-/]*)/giu;
+// "Order: 4500123", "Invoice 2027-311", "DN 88120": a number after the name of a document.
+const NAMED = new RegExp(`(?<![\\p{L}])(?:contract|agreement|order|invoice|quotation|quote|delivery\\s+note|p\\.?o\\.?|l\\.?p\\.?o\\.?|d\\.?n\\.?|inv|عقد|العقد|فاتوره|الفاتوره|امر\\s+(?:ال)?شراء|سند\\s+(?:ال)?تسليم)\\s*(?:(?:no|number|ref|id|رقم)\\s*\\.?)?\\s*[:#-]?\\s*(\\d[\\d/-]{2,14}\\d)(?![\\d]|[.,]\\d|\\s*(?:%|days?|(?:${CUR_SRC})))`, 'giu');
 const TIME = /(?<!\d)\d{1,2}:\d{2}(?::\d{2})?(?:\s?[ap]\.?m\.?)?(?!\d)|(?<!\d)\d{1,2}\s?[ap]\.?m\.?(?![\p{L}])/giu;
 const LEAD = /^[ \t]*(?:\(?(\d{1,2}(?:[.\-]\d{1,2}){1,3})\)?[.):]?(?=\s+[^\d\s%]|\t)|\(?(\d{1,2})[.):](?=\s|\t|[\p{L}])|\((\d{1,2})\)(?=\s))/gmu;
 
@@ -119,6 +121,7 @@ export function findValues(text, opts = {}) {
     mark(m.index, m.index + m[0].length, 'code', { code: text.slice(...N.span(m.index, m.index + m[0].length)) });
   }
   for (const m of src.matchAll(MODEL)) if (!STUCK.test(m[0])) mark(m.index, m.index + m[0].length, 'code', { code: m[0] });
+  for (const m of src.matchAll(NAMED)) { const s = m.index + m[0].length - m[1].length; if (!/^(?:19|20)\d\d$/.test(m[1])) mark(s, s + m[1].length, 'code', { code: m[1] }); }
   for (const m of src.matchAll(NUMBERED)) { const s = m.index + m[0].length - m[1].length; mark(s, s + m[1].length, 'code', { code: m[1] }); }
 
   // 2. Currency words and signs.
@@ -146,7 +149,8 @@ export function findValues(text, opts = {}) {
     if (raw.includes(' ')) {
       // 386 000 with plain spaces: a number when a currency is next to it, or when nothing else is in the cell.
       const alone = src.trim() === raw || /^\s*$/.test(src.slice(0, ns) + src.slice(ns + raw.length));
-      if (!(alone || curBefore(ns) || curAfter(ns + raw.length))) { raw = raw.split(' ')[0]; re.lastIndex = ns + raw.length; }
+      const long = / \d{3} \d{3}(?:\D|$)/.test(raw) || new RegExp(`^\\s*\\([^()\\n]{5,120}\\)\\s*(?:${CUR_SRC})`, 'iu').test(src.slice(ns + raw.length));
+      if (!(alone || long || curBefore(ns) || curAfter(ns + raw.length))) { raw = raw.split(' ')[0]; re.lastIndex = ns + raw.length; }
     }
     let ne = ns + raw.length;
     if (!free(ns, ne)) { continue; }
@@ -189,14 +193,17 @@ export function findValues(text, opts = {}) {
       // "... dirhams and fifty fils"
       const m2 = /^\s*(?:,\s*)?(?:and|و)\s*/i.exec(src.slice(ne));
       if (m2) {
-        const at = ne + m2[0].length;
+        let at = ne + m2[0].length;
+        // "... dirhams and fils ninety"
+        const lead = /^(?:fils|halalas?|cents?|tiyi?n)\s+(?=\d|[a-z])/i.exec(src.slice(at));
+        if (lead) at += lead[0].length;
         const q = /^(\d{1,2})(?:\s?\/\s?100)?/.exec(src.slice(at));
         const w = q ? null : wordAt(at) || (src[ne + m2[0].trimEnd().length - 1] === 'و' ? wordAt(at) : null);
         const end = q ? at + q[0].length : w ? w.ne : -1;
         const small = q ? Number(q[1]) : w ? w.value : 0;
         if (end > 0 && small < 100) {
           const mi = MINOR.exec(src.slice(end));
-          if (mi || (q && q[0].includes('100'))) { value += small / 100; ne = end + (mi ? mi[0].length : 0); more.minorPart = true; if (w) w.taken = true; }
+          if (mi || lead || (q && q[0].includes('100'))) { value += small / 100; ne = end + (mi ? mi[0].length : 0); more.minorPart = true; if (w) w.taken = true; }
         }
       }
       return mark(ns, ne, 'money', { ...more, value: round2(value), currency: c.code, core: [x.ns, x.ne], words: x.words });
@@ -242,7 +249,7 @@ export function findValues(text, opts = {}) {
 export const cents = (x) => Math.round(x * 100);
 export const round2 = (x) => Math.round((x + Number.EPSILON * Math.sign(x)) * 100) / 100;
 
-const FILLER = `(?:only|say|in words|in figures|i\\.e\\.?|namely|being|and|equal to|total|amount|sum|of|uae|dirhams?|فقط|لا غير|اي|كتابه|رقما|بالحروف|بالارقام|مبلغ|مبلغا|وقدره|قدره|(?:${CUR_SRC}))`;
+const FILLER = `(?:only|say|per (?:year|annum|month|day)|yearly|annually|monthly|net|gross|(?:excluding|including|excl\\.?|incl\\.?|without|with|plus|before) (?:\\d+ ?% )?vat|سنويا|شهريا|in words|in figures|i\\.e\\.?|namely|being|and|equal to|total|amount|sum|of|uae|dirhams?|فقط|لا غير|اي|كتابه|رقما|بالحروف|بالارقام|مبلغ|مبلغا|وقدره|قدره|(?:${CUR_SRC}))`;
 const GAP = new RegExp(`^[\\s"'\\[\\](){}:،,;./=-]*(?:${FILLER}[\\s"'\\[\\](){}:،,;./=-]*)*$`, 'iu');
 const STRONG_GAP = /[([{/=:-]|only|say|in words|فقط|كتابه|بالحروف/i;
 

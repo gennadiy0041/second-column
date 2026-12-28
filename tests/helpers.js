@@ -27,3 +27,5 @@ export async function xlsx(cells, { styles = '', shared = null, sheet = 'Sheet1'
 }
 // A document from lines of text, for tests that do not need a package.
 export const T = (name, text) => ({ name, bytes: new TextEncoder().encode(text) });
+// A .docx from blocks: a string is a paragraph, an array of rows is a table, { b: text } is a bold paragraph.
+export const D = async (name, ...blocks) => ({ name, bytes: await docx(blocks.map((x) => (Array.isArray(x) ? tbl(x) : x.b ? para(run(x.b, '<w:b/>')) : para(x))).join('')) });

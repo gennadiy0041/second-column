@@ -113,11 +113,19 @@ export function resolve(date, order) {
   return { ...date, iso: date.alts[order === 'mdy' ? 1 : 0], byOrder: order };
 }
 
-// 'same' | 'different' | 'unclear'
+// How a document writes its dates, shown by a date with one reading only: 25/03/2027 means that the day stands first.
+export function orderShown(dates) {
+  const seen = new Set(dates.map((d) => d.order).filter(Boolean));
+  return seen.size === 1 ? [...seen][0] : null;
+}
+
+// 'same' | 'different' | 'unclear' | 'day-first' (one date has two readings, and they agree when the day stands first)
 export function compareDates(a, b) {
   const A = a.iso ? [a.iso] : a.alts;
   const C = b.iso ? [b.iso] : b.alts;
   if (!A || !C) return 'unclear';
   if (A.length === 1 && C.length === 1) return A[0] === C[0] ? 'same' : 'different';
+  if (A.length === 2 && C.length === 2) return A[0] === C[0] ? 'same' : A.some((x) => C.includes(x)) ? 'unclear' : 'different';
+  if (A[0] === C[0]) return 'day-first';
   return A.some((x) => C.includes(x)) ? 'unclear' : 'different';
 }

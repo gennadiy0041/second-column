@@ -122,10 +122,25 @@ const BLANK = [
   /<(?:insert|enter|date|name|amount|number|tbd)[^>\n]{0,40}>/gi, /(?<![A-Za-z])(?:TBD|TBC|T\.B\.D\.?)(?![A-Za-z])/g, /\bto be (?:confirmed|determined|agreed|advised|completed|filled in)\b/gi,
   /(?<![\p{L}\p{N}])[xX]{2,}(?:[-/.][xX]{2,}){0,3}(?![\p{L}\p{N}])/gu, /\b(?:dd|mm)[/.-](?:mm|dd)[/.-]yy(?:yy)?\b/gi, /يحدد لاحقا|سيتم تحديده|●{1,}/g,
 ];
-const SIGN_LINE = /sign(?:ature|ed)?|stamp|seal|\bname\b|\bdate\b|position|title|witness|initials?|on behalf|توقيع|ختم|الاسم|التاريخ|المنصب|الصفه|الشاهد|عن (?:ال)?(?:مشتري|مورد|طرف)/i;
+const SIGN_LINE = /\bsign(?:ature|ed|atory)?\b|stamp|\bseal\b|witness|initials?|on behalf|(?:received|delivered|approved|prepared|checked|accepted|authori[sz]ed|issued) by|توقيع|ختم|الشاهد|المستلم|استلمه|اعتمده|عن (?:ال)?(?:مشتري|مورد|طرف)/i;
+const VALUE_WORD = /price|amount|total|deliver|quantity|\bfee\b|percent|penalt|\bdue\b|start|\bend\b|period|السعر|المبلغ|الكميه|التسليم|القيمه|المده/i;
+
+// The last clause, table of goods or long paragraph: what stands after it is the place for signatures.
+function lastText(doc) {
+  let last = -1;
+  doc.passages.forEach((g, i) => {
+    if (g.part !== 'body') return;
+    const s = g.table && doc.sections.find((x) => x.table === g.table && x.kind !== 'other');
+    const text = g.text.replace(/[_.…]{3,}/g, '');
+    if (s || text.length > 150 || g.num || /^\s*[\d٠-٩]{1,2}(?:[.-][\d٠-٩]+)*[.)]?\s+\p{L}/u.test(text)) last = i;
+  });
+  return last < 0 ? Math.floor(doc.passages.length * 0.6) : last;
+}
 
 function blanksIn(doc) {
   const out = [];
+  const order = new Map(doc.passages.map((g, i) => [g.id, i]));
+  const tail = lastText(doc);
   for (const g of doc.passages) {
     for (const re of BLANK) {
       for (const m of g.text.matchAll(re)) {
@@ -135,8 +150,10 @@ function blanksIn(doc) {
         if (out.some((x) => x.at === g.id && s < x.e && e > x.s)) continue;
         const [a] = sentenceAt(g.text, s, e);
         const line = low(g.text.slice(a, s));
+        const drawn = /^_|^\.|^…/.test(m[0]);
+        if (drawn && /^\s*\d{1,3}\s*$/.test(g.text.slice(e).split('\n')[0]) && /^\./.test(m[0])) continue; // a table of contents
         // A line for a signature is meant to stay empty until the signature.
-        const sign = (/^_|^\.|^…/.test(m[0]) && SIGN_LINE.test(line.slice(-60))) || (/^_|^\.|^…/.test(m[0]) && !line.trim() && signBlock(doc, g, s));
+        const sign = drawn && (SIGN_LINE.test(line.slice(-60)) || signBlock(doc, g, s) || (order.get(g.id) > tail && !VALUE_WORD.test(line.slice(-40))));
         out.push({ at: g.id, s, e, text: m[0], sign });
       }
     }
@@ -145,6 +162,7 @@ function blanksIn(doc) {
 }
 function signBlock(doc, g, s) {
   const i = doc.passages.indexOf(g);
+  if (VALUE_WORD.test(low(g.text.slice(Math.max(0, s - 40), s)))) return false;
   const near = [g.text.slice(Math.max(0, s - 120), s + 160), doc.passages[i - 1]?.text ?? '', doc.passages[i + 1]?.text ?? ''].join('\n');
   return SIGN_LINE.test(low(near));
 }
@@ -342,7 +360,7 @@ export function takeFacts(doc) {
   for (const f of facts) if (f.type === 'money') f.currency ??= currency;
 
   // Names that stand in the document without a label: a letterhead is matched later against the parties of the contract.
-  const out = { ...doc, type: type.type, typeSure: type.sure, typeReason: type.reason, typeAt: type.at, currency, vatBasis, facts, sections, pairs, parties, refs, people, approvers, blanks: blanksIn(doc), bilingual: Object.values(tableOf).some((t) => t.bilingual) || twoLanguages(doc) };
+  const out = { ...doc, type: type.type, typeSure: type.sure, typeReason: type.reason, typeAt: type.at, currency, vatBasis, facts, sections, pairs, parties, refs, people, approvers, blanks: blanksIn(D), bilingual: Object.values(tableOf).some((t) => t.bilingual) || twoLanguages(doc) };
   out.list = peopleList(out);
   out.number = ownNumber(out);
   out.issued = facts.find((f) => f.type === 'date' && f.role === 'issue' && !f.partial && !f.hijri && f.part !== 'footer') ?? facts.find((f) => f.type === 'date' && f.role === 'signed') ?? null;
