@@ -44,7 +44,7 @@ const KINDS = [
     say: (a, b) => `English says that the ${a} pays, Arabic says that the ${b} pays` },
   { kind: 'duty',
     en: [[/\b(?:may|must|shall|can)\s+not\b|\bcannot\b|\bis\s+not\s+(?:allowed|permitted|entitled)\b|\bprohibited\b|\bforbidden\b/gi, plain('must not')], [/\b(?:must|shall|has\s+to|have\s+to|is\s+obliged\s+to|is\s+required\s+to)\b(?!\s+not)/gi, modal('must')], [/\b(?:may|can)\b(?!\s+not)|\bis\s+entitled\s+to\b|\bhas\s+the\s+right\s+to\b/gi, modal('may')]],
-    ar: [[/لا\s+(?:يجوز|يحق|يمكن|يسمح)|(?<![\p{L}])(?:يحظر|يمنع|ممنوع)|(?<![\p{L}])ليس\s+ل\S+(?:\s+\S+){0,4}?\s+(?:ان|الحق)(?![\p{L}])|يجب\s+(?:الا|عدم)|ليس\s+له/gu, plain('must not')], [/(?<!لا\s)(?<![\p{L}])(?:يجب(?!\s+(?:الا|عدم))|يلتزم|يتعين|يلزم|يتعهد)/gu, plain('must')], [/(?<!لا\s)(?<![\p{L}])(?:يجوز|يحق|يمكن|له\s+الحق|بامكان)/gu, plain('may')]],
+    ar: [[/لا\s+(?:يجوز|يحق|يمكن|يسمح)|(?<![\p{L}])(?:يحظر|يمنع|ممنوع)|(?<![\p{L}])ليس\s+ل\S+(?:\s+\S+){0,4}?\s+(?:ان|الحق)(?![\p{L}])|(?:يجب|يلتزم|يتعين|يلزم|يتعهد)\s+(?:(?:علي\s+|ل|ب)?(?!ان(?![\p{L}]))[\p{L}]+\s+){0,4}?(?:الا|ب?عدم)(?![\p{L}])|ليس\s+له/gu, plain('must not')], [/(?<!لا\s)(?<![\p{L}])(?:يجب|يلتزم|يتعين|يلزم|يتعهد)(?!\s+(?:(?:علي\s+|ل|ب)?(?!ان(?![\p{L}]))[\p{L}]+\s+){0,4}?(?:الا|ب?عدم)(?![\p{L}]))/gu, plain('must')], [/(?<!لا\s)(?<![\p{L}])(?:يجوز|يحق|يمكن|له\s+الحق|بامكان)/gu, plain('may')]],
     clash: (a, b, x, y) => a !== b && !onlyIf(a, x, b, y) && !onlyIf(b, y, a, x), say: (a, b) => `English says "${a}", Arabic says "${b}"` },
   { kind: 'order', alone: /\b(?:not|until|unless|no|never)\b|(?<![\p{L}])(?:لا|لن|الا|ما لم)(?![\p{L}])/iu,
     en: [[/\bbefore\b|\bprior\s+to\b/gi, plain('before')], [/\bafter\b/gi, plain('after')]],

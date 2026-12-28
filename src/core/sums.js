@@ -120,7 +120,7 @@ export function textSums(doc) {
   const NOUN = /^\s*\)?\s*(?:per|each|for (?:one|each|every|a)|\/)\s+([a-z]{3,})|^\s*\)?\s*(?:لل|لكل |عن كل )(\p{L}{3,})/u;
   const priced = money.filter((f) => f.role === 'unit_price' && !f.per && !f.limit).map((f) => ({ f, m: NOUN.exec(low(textOf(doc, f).slice(f.e))) })).filter((x) => x.m);
   const TIME = /^(?:month|day|week|year|hour|quarter|person|employee|student|participant|night|شهر|يوم|اسبوع|سنه|ساعه|شخص|موظف|طالب)/;
-  if (priced.length && new Set(priced.map((x) => x.f.value)).size === 1 && money.filter((f) => f.role === 'unit_price').every((f) => f.value === priced[0].f.value) && !out.length) {
+  if (priced.length && new Set(priced.map((x) => x.f.value)).size === 1 && money.filter((f) => f.role === 'unit_price').every((f) => f.value === priced[0].f.value) && !out.some((o) => !o.ok)) {
     const p = priced[0];
     const noun = (p.m[1] ?? p.m[2]).replace(/^(?:ال)/, '');
     const same1 = (w) => w === noun || w === `${noun}s` || w === `${noun}es` || (noun.endsWith('y') && w === `${noun.slice(0, -1)}ies`);

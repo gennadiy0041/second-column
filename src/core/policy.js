@@ -20,7 +20,7 @@ const days = (f) => f.value * DAYS[f.unit];
 const UP = /(?:up to|not (?:more|higher|greater) than|not exceed\w*|at most|\bbelow\b|\bunder\b|less than|\buntil\b|\bto\b|حتي|لا (?:ي|ت)تجاوز|لا (?:ي|ت)زيد|اقل من|الي)\s*(?:aed|usd|eur|sar)?\s*$/;
 const OVER = /(?:above|over|more than|exceed\w*|\bfrom\b|greater than|higher than|(?:ي|ت)زيد (?:عن|علي)|يزيد|تزيد|(?:ي|ت)تجاوز|اكثر من|فوق)\s*(?:aed|usd|eur|sar)?\s*$/;
 const BELOW = /(?:\bbelow\b|\bunder\b|less than|اقل من|دون|<)\s*(?:aed|usd|eur|sar)?\s*[\d.,]*\s*(?:aed|درهم)?\s*$/;
-const WHO_EN = /^(?:the |a |an )?((?:[\p{L}&-]+ ){0,5}?(?:chief (?:[\p{L}&-]+ ){1,3}?officer|head|director|manager|dean|president|board|chancellor|provost|rector|officer|committee|chair\w*|cfo|ceo|coo|chief|secretary|treasurer|council)(?: (?:of|for) (?:the )?[\p{L}&-]+(?: [\p{L}&-]+)?)?(?: (?:officer|office|committee|directors|council|board))?)/iu;
+const WHO_EN = /^(?:the |a |an )?((?:[\p{L}&-]+ ){0,5}?(?:chief (?:[\p{L}&-]+ ){1,3}?officer|head|director|manager|leader|supervisor|dean|president|board|chancellor|provost|rector|officer|committee|chair\w*|cfo|ceo|coo|chief|secretary|treasurer|council)(?: (?:of|for) (?:the )?[\p{L}&-]+(?: [\p{L}&-]+)?)?(?: (?:officer|office|committee|directors|council|board))?)/iu;
 const WHO_AR = /^((?:ال)?(?:مدير|رييس|عميد|مجلس|لجنه|امين|نايب|وكيل|مشرف)(?:ه)?(?: [\u0621-\u064A]+){0,3})/;
 const BY_AFTER = /^[^:]*:?[^:]*?(?:\b(?:approved|signed|authori[sz]ed|decided|confirmed|accepted) (?:only )?(?:by|from)|(?:approval|signature|consent|decision|authori[sz]ation) (?:of|from|by)|(?:يعتمد\S*|يوافق عليه\S*|يوقع\S*|تعتمد\S*|بموافقه|موافقه|بتوقيع|توقيع|باعتماد|اعتماد|من صلاحيه|من اختصاص)(?: من)?)\s+/;
 
@@ -40,7 +40,7 @@ function whoIn(text, a, b) {
   if (by) { const [, e] = after.span(0, by[0].length); const w = pick(b + e, text.length); if (w) return w; }
   const sep = /^[^:–—|-]{0,30}?[:–—|-]\s*/.exec(text.slice(b));
   if (sep) { const w = pick(b + sep[0].length, text.length); if (w) return w; }
-  const lead = /^[\s\d.)•*-]*/.exec(text)[0].length;
+  const lead = /^\s*(?:(?:article|clause|rule|section|ماده|الماده|مادة|المادة|بند|البند)\s*[(]?\s*[\d٠-٩]+(?:\.\d+)*\s*[)]?\s*[:.)–—-]?\s*)?(?:[(]?[a-z][)]\s*)?[\s\d.)•*-]*/i.exec(text)[0].length;
   // "يعتمد المدير المالي المشتريات حتى 20,000 درهم": the verb, the title, then what he approves
   const verb = /^(?:و)?(?:يعتمد|تعتمد|يوافق|توافق|يوقع|توقع|يصادق|يقر)\s+/.exec(low(text.slice(lead, a)));
   if (verb) {
@@ -83,7 +83,14 @@ const MUST = /\b(?:must|shall|may not|cannot|can not|not allowed|not permitted|o
 export function readPolicy(p) {
   const rules = [];
   const used = new Set();
-  const take = (r) => { rules.push(r); used.add(`${r.f.at}:${lineAt(p, r.f.at, r.f.s)}`); };
+  // "Retention: 5% at least for building works", "Contracts for services need a warranty of 12 months": the rule is only for some deals.
+  const onlyFor = (f) => {
+    const g = passageOf(p, f.at);
+    const [a, b] = g.table ? [0, g.text.length] : lineSpan(g.text, f.s);
+    const m = ONLY_FOR.exec(low(g.text.slice(a, b)));
+    return m ? (m[1] ?? m[2]).trim() : null;
+  };
+  const take = (r) => { if (['percent', 'duration'].includes(r.f.type)) r.only = onlyFor(r.f); rules.push(r); used.add(`${r.f.at}:${lineAt(p, r.f.at, r.f.s)}`); };
   for (const f of p.facts) {
     if (f.type === 'percent' && f.role && f.limit) take({ what: f.role, limit: f.limit, value: f.value, f });
     if (f.type === 'duration' && f.role in PERIOD && f.unit in DAYS) {
@@ -105,7 +112,7 @@ export function readPolicy(p) {
     if (n && n.value >= 2) take({ what: 'quotes', limit: 'min', value: n.value, above: m && /above|over|more than|exceed|from|greater|تزيد|يزيد|تتجاوز|يتجاوز|اكثر|فوق/.test(t) ? m.value : 0, f: { at: g.id, s: a + n.s, e: a + n.e } });
   }
   // Approvals in a table: "Up to 50,000 | Head of Department"
-  for (const s of p.tables.map((x) => p.sections.find((y) => y.kind === 'rules' && y.table === x.id) ?? limitTable(p, x)).filter(Boolean)) {
+  for (const s of p.tables.map((x) => { const own = p.sections.find((y) => y.kind === 'rules' && y.table === x.id); const two = limitTable(p, x); return two && (!own || two.to >= 0) ? two : own; }).filter(Boolean)) {
     const t = p.tables.find((x) => x.id === s.table);
     let floor = 0;
     for (let r = s.head + 1; r < t.rows.length; r++) {
@@ -172,6 +179,14 @@ export function readPolicy(p) {
   rules.unread = unread;
   return rules;
 }
+const ONLY_FOR = /\b(?:for|in|with|of)\s+((?!(?:all|any|each|every|the|this|these|our|its|a|an)\s)(?:[a-z-]+\s+){0,2}(?:works?|services?|projects?|rent|leases?|software|construction|building|consultants?|consulting|training|travel|maintenance))\b|(?:^|\s)(?:ل|في |عقود |لعقود |لاعمال )((?:ال)?(?:مقاولات|انشاء\p{L}*|بناء|خدمات|برامج|صيانه|ايجار|استشار\p{L}*|اشغال))/u;
+// The rule is for some deals, and the paper does not say that it is one of them.
+const otherDeal = (r, host) => {
+  if (!r.only) return false;
+  const w = r.only.split(/\s+/).map((x) => x.replace(/^ال/, '').replace(/s$/, '')).filter((x) => x.length > 1 && !/^(?:work|project|new|small|large|big)$/.test(x));
+  const t = low(host.passages.map((g) => g.text).join('\n'));
+  return !w.some((x) => t.includes(x));
+};
 // Sentences of a passage: [start, end]. "max. 30%" and "4.1 The" do not end a sentence.
 function spans(text) {
   const out = [];
@@ -251,6 +266,11 @@ export function checkPolicy(policy, docs, main, { rules = [] } = {}) {
       continue;
     }
     const word = r.limit === 'max' ? 'not more' : 'not less';
+    const deal = main && main.type !== 'quote' ? main : docs.find((d) => d.type === 'purchase_request') ?? main;
+    if (deal && r.only && otherDeal(r, deal) && !docs.some((d) => d.type !== 'policy' && d.facts.some((x) => x.type === r.f.type && x.role === r.what && !x.limit))) {
+      findings.push({ key: `policy:${r.what}`, kind: 'policy', status: S.unchecked, title: `The rule about the ${NAME[r.what] ?? PERIOD[r.what] ?? r.what} is for "${r.only}"`, detail: `The ${titleOf(deal)} does not say that it is such a deal, so the rule was not compared.`, evidence: [P], data: { rule: r.what } });
+      continue;
+    }
     if (r.what in PERIOD) {
       // A request for approval gives the terms before there is a contract.
       const ask = docs.find((d) => d.type === 'purchase_request');

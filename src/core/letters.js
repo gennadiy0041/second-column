@@ -67,6 +67,9 @@ export function totalsAfter(explained, all) {
     const [va, vb] = [t.data.va, t.data.vb];
     const way = [[va + sum, vb], [va + sum * k, vb], [(va + sum) * k, vb], [va + sum, vb * k]].find(([x, y]) => near(x, y, 0.02));
     if (!way) continue;
+    // The amendment gives a new price of its own, and its rows give another one.
+    const now = t.data.amended;
+    if (typeof now === 'number' && ![1, k, 1 / k].some((m) => near(now * m, va + sum, 0.02) || near(now * m, vb, 0.02))) continue;
     const files = [...new Set(mine.flatMap((f) => f.explainedBy ?? []))];
     out.push({ ...t, status: STATUS.explained, detail: `The change in ${list(files.map((n) => `"${n}"`))} makes this difference.`, calc: `${mine.map((f) => `${sayNumber(f.data.effect, 2)}`).join(' + ')} = ${sayMoney(sum, t.data.currency)}`, explainedBy: files, evidence: [...t.evidence, ...mine.flatMap((f) => f.evidence.slice(1, 2))].slice(0, 6) });
   }

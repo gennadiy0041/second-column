@@ -53,7 +53,7 @@ export function sameTitle(rule, person) {
   return R.some((x) => LEADS.includes(x)) && P.some((x) => LEADS.includes(x)) && !area.some((x) => HIGH.includes(x)) ? 'maybe' : null;
 }
 
-const TITLE = /(?<![\p{L}])(?:head|director|manager|dean|president|board|chancellor|provost|rector|council|committee|chair\w*|cfo|ceo|coo|cio|cto|chief|secretary|treasurer|controller|partner|supervisor|lead(?! time| to))(?![\p{L}])|(?<![\p{L}])(?:ال)?(?:مدير|رييس|عميد|مجلس|لجنه|امين|نايب|مشرف)ه?(?![\p{L}])/u;
+const TITLE = /(?<![\p{L}])(?:head|director|manager|dean|president|board|chancellor|provost|rector|council|committee|chair\w*|cfo|ceo|coo|cio|cto|chief|secretary|treasurer|controller|partner|supervisor|leader|lead(?! time| to))(?![\p{L}])|(?<![\p{L}])(?:ال)?(?:مدير|رييس|عميد|مجلس|لجنه|امين|نايب|مشرف)ه?(?![\p{L}])/u;
 const APPROVES = /approv|authori[sz]|\bsign(?:ed|s|ature|atory)?\b|\bagreed by\b|اعتمد|يعتمد|اعتماد|موافق|الموقع|توقيع|يوقع/;
 const OTHER_JOB = /(?:request|prepar|check|review|receiv|contact|deliver|submitt|proposed|written|compiled)\w*(?: by)?\b|attention|\bto\b|\bfrom\b|\bcc\b|مقدم الطلب|طلبه|اعد|اعده|راجع|استلم|الي السيد|عنايه/;
 const THEIRS = ['policy', 'quote', 'invoice', 'delivery_note', 'price_schedule'];

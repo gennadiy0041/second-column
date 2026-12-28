@@ -128,6 +128,20 @@ const REF_TYPES = [
 const REF_BEFORE = REF_TYPES.map(([t, r]) => [t, new RegExp(`(?:^|[^\\p{L}])(?:ل|ب|ال)?(?:${r})\\s*(?:\\/\\s*[^:/]{2,20})?(?:(?:ref(?:erence)?|no|nos|number|رقم)\\s*[.:]?|#)?\\s*[:.(#-]*\\s*$`, 'iu')]);
 const REF_LABEL = REF_TYPES.map(([t, r]) => [t, new RegExp(`^(?:رقم )?(?:our |your |the )?(?:${r})(?: (?:ref(?:erence)?|no|number|رقم))?$`, 'iu')]);
 
+// "delivery notes 7001 and 7016", "سندات التسليم رقم 12 و15": one word for several papers
+const MANY = [['delivery_note', 'delivery notes|goods (?:received|delivery) notes|سندات (?:ال)?(?:تسليم|استلام)'], ['invoice', '(?:tax )?invoices|(?:ال)?فواتير'], ['quote', 'quotations|quotes|offers|عروض (?:ال)?(?:سعر|اسعار)|(?:ال)?عروض'], ['contract', 'contracts|agreements|(?:ال)?عقود'], ['purchase_order', 'purchase orders|pos|اوامر (?:ال)?شراء']]
+  .map(([t, r]) => [t, new RegExp(`(?<![\\p{L}])(?:${r})\\s*(?:(?:nos?|numbers|رقم|ارقام)\\s*[.:]?)?\\s*((?:[a-z]{0,5}[-/]?\\d[\\p{L}\\d/-]*)(?:\\s*(?:,|and|&|و|,\\s*and)\\s*(?:no\\.?\\s*|رقم\\s*)?(?:[a-z]{0,5}[-/]?\\d[\\p{L}\\d/-]*))+)(?!\\s*(?:%|days?|aed|usd|sar|ايام|يوم))`, 'giu')]);
+function listed(text) {
+  const N = normal(text);
+  const out = [];
+  for (const [type, re] of MANY) for (const m of N.n.matchAll(re)) {
+    const from = m.index + m[0].lastIndexOf(m[1]);
+    const codes = [...m[1].matchAll(/[a-z]{0,5}[-/]?\d[\p{L}\d/-]*/giu)];
+    if (codes.length > 1 && codes.every((c) => /\d{2}/.test(c[0]))) for (const c of codes) { const [s, e] = N.span(from + c.index, from + c.index + c[0].length); out.push({ type, s, e, code: text.slice(s, e) }); }
+  }
+  return out;
+}
+
 // "Annex No. 1 to the contract", وملحق العقد رقم 1: the number belongs to the annex.
 const ANNEX_OF = /(?:^|[^\p{L}])(?:و)?(?:annex(?:es)?|appendix|schedule|attachment|(?:ال)?ملحق\S*|(?:ال)?مرفق\S*)\s+(?:(?:to|of) )?(?:the |this )?(?:ال)?(?:contract|agreement|order|عقد|اتفاقيه|امر)?\s*(?:(?:no|number|رقم)\s*[.:]?)?\s*$/iu;
 
@@ -260,6 +274,7 @@ export function takeFacts(doc) {
     const rowIndex = tr ? (tr.rowNo ? tr.rowNo.indexOf(g.r) : g.r - 1) : -1;
     const inGrid = tab && tab.skip.has(rowIndex);
     const label = labels.get(g.id) ?? '';
+    const many = listed(g.text);
     // "Delivery note No." at the head of a column of a goods table
     const colHead = inGrid ? (() => { const sec = sections.filter((s) => s.table === g.table && s.head < rowIndex).pop(); const id = sec && tr.rows[sec.head][(g.c ?? 0) - 1]; const h = id && passageOf(doc, id); return h && h.c === g.c && h.text.length < 40 ? fold(h.text.split(/\s*\/\s*/)[0]) : ''; })() : '';
     const refLabel = (t) => { const l = t ?? (label ? fold(label.split(/\s*\/\s*/)[0]) : colHead); return l ? REF_LABEL.find(([, re]) => re.test(l))?.[0] ?? null : null; };
@@ -294,6 +309,8 @@ export function takeFacts(doc) {
       // "Amount in words: ..."
       if (v.form === 'words' && (/in words|كتابه|بالحروف/.test(own) || /^[\s,.]*(?:only\b|فقط)/.test(low(g.text.slice(v.e, v.e + 20))) || /فقط\s*$/.test(own))) f.inWords = true;
 
+      const inList = many.find((x) => v.s < x.e && v.e > x.s);
+      if (inList) { if (!refs.some((r) => r.at === g.id && r.s === inList.s)) refs.push({ type: inList.type, code: inList.code, at: g.id, s: inList.s, e: inList.e, order: refs.length, strong: true }); return; }
       if (v.type === 'oddwords') { if (f.inWords || /(?:in words|كتابه|بالحروف)/.test(low(label))) { f.inWords = true; add(f); } return; }
       // "Delivery note No. | 118": a cell that holds one plain number, next to the name of a document
       const plain = v.type === 'number' && v.form === 'figures' && !v.grouped && Number.isInteger(v.value) && v.value > 0 && !v.noun && !v.like;
@@ -398,7 +415,19 @@ export function takeFacts(doc) {
           if (n) { f.role = n.role; f.strong = !n.after && n.dist < 50; f.word = n.word; }
           const pd = values.slice(0, i).reverse().find((x) => x.type === 'date' && x.s >= a);
           // "from 1 January to 31 December"
-          if (pd && /^\s*(?:,|and)?\s*(?:to|until|till|-|and ends? on|الي|حتي|وحتي)\s*(?:the\s+)?$/.test(low(g.text.slice(pd.e, v.s)))) { f.role = 'end'; f.strong = true; }
+          const between = pd ? low(g.text.slice(a, pd.s)) : '';
+          const joined = pd && (/^\s*(?:,|and)?\s*(?:to|until|till|-|–|and ends? on|الي|حتي|وحتي)\s*(?:the\s+)?$/.test(low(g.text.slice(pd.e, v.s))) || (/(?:\bbetween|(?:^|\s)بين)\s*(?:the\s+)?$/.test(between) && /^\s*(?:and|و)\s*(?:the\s+)?$/.test(low(g.text.slice(pd.e, v.s)))));
+          if (joined) {
+            f.role = 'end'; f.strong = true;
+            // "من 7 مايو حتى 9 مايو", "7 May - 9 May": the first date is the start
+            const p = facts.find((x) => x.type === 'date' && x.at === g.id && x.s === pd.s);
+            if (p && (!p.role || p.role === 'start' || (p.role === 'end' && !p.strong))) { p.role = 'start'; p.strong = true; }
+          }
+          // "from 7 to 10 November 2027": this is the last day
+          // "60 days from the invoice date, that is 11 July 2027"
+          const dur = values.slice(0, i).reverse().find((x) => x.type === 'duration' && x.s >= a);
+          if (!f.role || (f.role === 'issue' && !n?.after)) { if (dur && /invoice|payment|\bpay|\bdue\b|فاتور|دفع|سداد/.test(low(g.text.slice(a, v.s))) && /(?:that is|i\.?e\.?|=|\bso\b|which is|meaning|\bon\b|\bby\b|اي|يعني|وهو)\s*(?:by|on|until|no later than|في|يوم)?\s*$/.test(low(g.text.slice(dur.e, v.s))) && /[,(;=،]|that is|which is|اي/.test(low(g.text.slice(dur.e, v.s)))) { f.role = 'due'; f.strong = true; } }
+          if (!joined && /(?:\bfrom|\bbetween|(?:^|\s)(?:من|بين))\s+(?:the\s+)?\d{1,2}(?:st|nd|rd|th)?\s*(?:to|until|till|and|-|–|الي|حتي|و)\s*(?:the\s+)?$/.test(low(g.text.slice(a, v.s)))) { f.role = 'end'; f.strong = true; }
           if (n?.role === 'issue' && /signed|وقع/.test(n.word)) f.role = 'signed';
           if (f.role === 'end' && /valid|offer|quot|صالح|صلاحي|العرض/.test(nb) && !/contract|agreement|عقد|اتفاقيه/.test(nb)) f.role = 'valid';
           if (n?.role === 'due' && /payment|الدفع/.test(n.word) && n.dist > 25) f.strong = false;
@@ -507,8 +536,8 @@ export function limitOf(before, after) {
   if (/(?:above|over|more than|exceeding|higher than|greater than|longer than|تزيد (?:عن|علي)|يزيد (?:عن|علي)|تتجاوز|يتجاوز|اكثر من|فوق)\s*$/.test(before) && (no.test(after) || /(?:^|\s)(?:no|not allowed|forbidden|prohibited|يمنع|يحظر|لا يجوز|لا يسمح|لا تقبل|لا يقبل)\s/.test(before))) return 'max';
   if (/(?:below|under|less than|shorter than|lower than|تقل عن|يقل عن|اقل من)\s*$/.test(before) && (no.test(after) || /(?:^|\s)(?:no|يمنع|يحظر|لا يجوز|لا يسمح|لا تقبل|لا يقبل)\s/.test(before))) return 'min';
   if (/(?:\bbelow|\bunder)[^.%]{0,40}$/.test(before)) return 'max';
-  if (/^\s*(?:or less|maximum|max\b|at most|كحد اقصي)/.test(after)) return 'max';
-  if (/^\s*(?:or more|at least|minimum|min\b|كحد ادني)/.test(after)) return 'min';
+  if (/^\s*(?:(?:or|and) (?:less|shorter|fewer|earlier|below)\b|maximum|max\b|at most|كحد اقصي|(?:او|ف)\s?اقل)/.test(after)) return 'max';
+  if (/^\s*(?:(?:or|and) (?:more|longer|higher|later|over|above)\b|at least|minimum|min\b|كحد ادني|(?:او|ف)\s?اكثر)/.test(after)) return 'min';
   return null;
 }
 

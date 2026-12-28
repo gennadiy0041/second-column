@@ -264,6 +264,13 @@ const PERIODS = [
   [1, /\bmonthly\b|\b(?:each|every|a|per) month\b|شهري|كل شهر/u],
 ];
 
+const UNIT_WORD = { hour: /^(?:hours?|ساع\S*)$/, day: /^(?:days?|يوم\S*|ايام)$/, week: /^(?:weeks?|اسبوع\S*|اسابيع)$/, month: /^(?:months?|شهر\S*|اشهر|شهور)$/, year: /^(?:years?|سن\S*|عام\S*|اعوام)$/ };
+// One or two words can stand between the number and the unit.
+function farUnit(all, v, unit) {
+  const p = (all.parts ?? [all]).find((x) => x.at === v.at && x.s === v.off) ?? all;
+  const next = low(p.text.slice(v.e - (v.off ?? 0))).trim().split(/[\s,;.]+/).slice(0, 3);
+  return !!UNIT_WORD[unit] && next.some((w) => UNIT_WORD[unit].test(w));
+}
 export function compareValues(en, ar, { order = null } = {}) {
   // "office 1204" and "المكتب رقم 1204": digits after "No." are a number too.
   const plain = (v) => (v.type === 'code' && /^\d{1,9}$/.test(normal(v.code ?? '').n) ? { ...v, type: 'number', form: 'figures', value: Number(normal(v.code).n) } : v);
@@ -297,6 +304,11 @@ export function compareValues(en, ar, { order = null } = {}) {
       if (x.length && !y.length) y = LA.filter((v) => v.type === 'number' && (cls === 'percent' || v.value >= 1000));
       if (y.length && !x.length) x = LE.filter((v) => v.type === 'number' && (cls === 'percent' || v.value >= 1000));
     }
+    if (cls === 'duration' && x.length + y.length === 1) { // "10 training days": the unit does not stand next to the number
+      const [here, there, text] = x.length ? [x, LA, ar] : [y, LE, en];
+      const far = there.filter((v) => v.type === 'number' && v.form === 'figures' && farUnit(text, v, here[0].unit));
+      if (far.length === 1) { if (x.length) y = far; else x = far; }
+    }
     const n = Math.min(x.length, y.length);
     for (let i = 0; i < n; i++) {
       const a = x[i];
@@ -304,7 +316,7 @@ export function compareValues(en, ar, { order = null } = {}) {
       let why = 'value';
       if (cls === 'date' && compareDates(a, b) === 'unclear') why = 'unclear';
       if (cls === 'money' && Math.abs(a.value - b.value) < 0.005) why = 'currency';
-      if (cls === 'duration') { const [u, p] = span(a); const [w, q] = span(b); if (u === w && p === q) why = 'working'; else if (u !== w && Math.abs((u === 'm' ? p * 30 : p) - (w === 'm' ? q * 30 : q)) <= 2 + p / 6) why = 'unit'; }
+      if (cls === 'duration' && a.type === b.type) { const [u, p] = span(a); const [w, q] = span(b); if (u === w && p === q) why = 'working'; else if (u !== w && Math.abs((u === 'm' ? p * 30 : p) - (w === 'm' ? q * 30 : q)) <= 2 + p / 6) why = 'unit'; }
       differ.push({ a, b, cls, why, sure: x.length === y.length });
       LE.splice(LE.indexOf(a), 1);
       LA.splice(LA.indexOf(b), 1);

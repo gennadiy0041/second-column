@@ -1325,7 +1325,7 @@ export function checkDates(docs, { order = null } = {}) {
       const due = ok.find((x) => x.role === 'due' && x.strong);
       if (issue && due) {
         const terms = [];
-        for (const x of docs) if (x === d || x.type === 'contract') for (const t of x.facts) if (t.type === 'duration' && t.role === 'payment_days' && !t.soft) terms.push({ x, t });
+        for (const x of docs) if (x === d || ['contract', 'purchase_order', 'order'].includes(x.type)) for (const t of x.facts) if (t.type === 'duration' && t.role === 'payment_days' && !t.soft) terms.push({ x, t });
         const usable = terms.filter(({ t }) => t.unit === 'day' && !t.working && t.from !== 'other');
         if (issue.iso && due.iso && usable.length) {
           const hit = usable.find(({ t }) => addDays(issue.iso, t.value) === due.iso);
@@ -1334,7 +1334,7 @@ export function checkDates(docs, { order = null } = {}) {
             const { x, t } = usable.find((u) => u.x === d) ?? usable[0];
             const want = addDays(issue.iso, t.value);
             const one = new Set(usable.map((u) => u.t.value)).size === 1; // the folder has one payment term
-            push({ key: `due:${d.file}`, kind: 'due', status: x === d || t.from === 'invoice' || one ? S.disagrees : S.look, title: `${sayNumber(t.value)} days from ${sayDate(issue.iso)} is ${sayDate(want)}, the invoice says ${sayDate(due.iso)}`, detail: x === d ? 'The payment term stands in the invoice.' : 'The payment term stands in the contract.', calc: `${sayDate(issue.iso)} + ${t.value} days = ${sayDate(want)}`, evidence: [E(d, due), ev(x, t), E(d, issue)], data: { doc: d.file, was: due.iso, right: want } }, []);
+            push({ key: `due:${d.file}`, kind: 'due', status: x === d || t.from === 'invoice' || one ? S.disagrees : S.look, title: `${sayNumber(t.value)} days from ${sayDate(issue.iso)} is ${sayDate(want)}, the invoice says ${sayDate(due.iso)}`, detail: `The payment term stands in the ${x === d ? 'invoice' : TYPES[x.type]}.`, calc: `${sayDate(issue.iso)} + ${t.value} days = ${sayDate(want)}`, evidence: [E(d, due), ev(x, t), E(d, issue)], data: { doc: d.file, was: due.iso, right: want } }, []);
           }
         } else if (usable.length && !(issue.iso && due.iso)) {
           // The term shows which reading fits. When none fits, the date is wrong in both readings.
@@ -1498,7 +1498,11 @@ export function compareReferences(docs) {
       const wrong = cited.filter((r) => !owners.some((o) => codeKey(o.number.code) === codeKey(r.code)));
       for (const r of wrong) {
         const far = (x) => editDistance(codeKey(r.code), codeKey(x.number.code), 3);
-        const others = owners.filter((x) => x !== d);
+        const all = owners.filter((x) => x !== d);
+        const free = all.filter((x) => !cited.some((c) => c !== r && codeKey(c.code) === codeKey(x.number.code)));
+        // The order is with one bidder: his offer is the one that it must name.
+        const his = type === 'quote' && !hit && cited.length === 1 && all.length > 1 && d.type !== 'quote' ? all.filter((x) => !x.mailed && sameSupplier(d, x)) : [];
+        const others = his.length === 1 ? his : hit && free.length ? free : all;
         const o = others.slice().sort((x, y) => far(x) - far(y))[0] ?? owners[0];
         if (/^\d{1,2}$/.test(codeKey(r.code)) && codeKey(o.number.code).length >= 4) continue; // "and its annex No. 1"
         const typo = far(o) <= 2 && codeKey(r.code).length >= 4;
