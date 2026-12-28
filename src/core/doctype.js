@@ -1,0 +1,102 @@
+// What is this document? Decided from its own title and structure. The reason is kept in words.
+
+import { low, fold } from './normal.js';
+
+export const TYPES = {
+  contract: 'contract', amendment: 'amendment', price_schedule: 'price schedule', quote: 'quotation', invoice: 'invoice', delivery_note: 'delivery note',
+  purchase_order: 'purchase order', order: 'order', people_list: 'list of people', payment_table: 'payment table', policy: 'policy', letter: 'letter', unknown: 'unknown document',
+};
+
+// Narrow types stand before wide ones: an amendment to a contract is an amendment.
+const TITLE = [
+  ['amendment', /\b(?:amendment|addendum|variation order|change order|supplement(?:al|ary)? agreement|side letter)\b|(?:^|\s)(?:ملحق تعديل|ملحق (?:رقم|عقد|اتفاقيه)|تعديل (?:رقم|عقد|اتفاقيه|العقد)|اتفاقيه تعديل|ملحق للعقد)/],
+  ['delivery_note', /\bdelivery (?:note|order|receipt|docket|challan)\b|\bgoods (?:received|receipt|delivery) note\b|\bpacking (?:list|slip)\b|\bgrn\b|\bacceptance (?:report|certificate)\b|سند (?:تسليم|استلام|توريد)|اذن تسليم|مذكره تسليم|محضر (?:تسليم|استلام|قبول)|بيان تسليم/],
+  ['invoice', /\b(?:tax |commercial |proforma |pro forma |sales |advance |final )*invoice\b|\bbill\b(?! to| of quantit)|فاتوره/],
+  ['price_schedule', /\b(?:price|pricing|rate|cost|payment) (?:schedule|list|table|annex|breakdown)\b|\bschedule of (?:prices|rates)\b|\bbill of quantities\b|\bboq\b|\bcost breakdown\b|جدول (?:ال)?(?:اسعار|كميات)|قايمه (?:ال)?اسعار|ملحق (?:ال)?اسعار/],
+  ['quote', /\b(?:quotation|quote|price offer|commercial offer|proposal|offer no|estimate|bid)\b|عرض (?:ال)?(?:سعر|اسعار|مالي|فني)|(?:ال)?عرض السعر/],
+  ['purchase_order', /\bpurchase order\b|\blocal purchase order\b|\bl\.?p\.?o\b|\bp\.?o\.? (?:no|number|#)|امر (?:ال)?شراء|طلب (?:ال)?شراء/],
+  ['policy', /\b(?:policy|policies|regulations?|rules|guidelines|manual|procedures?|delegation of authority|authority matrix|approval matrix)\b|سياسه|لايحه|(?:ال)?ضوابط|قواعد|دليل (?:ال)?(?:مشتريات|اجراءات)|مصفوفه (?:ال)?صلاحيات/],
+  ['payment_table', /\b(?:scholarship|stipend|payroll|salary|allowance|grant|payment)s? (?:table|list|schedule|sheet|register)\b|جدول (?:ال)?(?:منح|مكافات|رواتب|مخصصات|بدلات)|كشف (?:ال)?(?:رواتب|مكافات|منح)/],
+  ['people_list', /\b(?:list|register|roster) of (?:the )?(?:students?|participants?|employees?|names|trainees?|attendees?|staff|delegates?|candidates?|persons)\b|\b(?:students?|participants?|employees?|staff|names?|trainees?|attend(?:ees?|ance)|delegates?|candidates?|passengers?) (?:list|register|roster)\b|(?:قايمه|كشف|جدول|بيان) (?:ب?(?:ال)?)?(?:اسماء|طلاب|طلبه|طالبات|مشاركين|موظفين|متدربين)|قايمه باسماء/],
+  ['order', /^(?:university |rector'?s |dean'?s |internal |administrative )*(?:order|decision|decree|directive|resolution)\b|\b(?:order|decision) (?:no|number|#)|^(?:قرار|امر)(?: اداري| جامعي)?(?:$|\s)|قرار رقم|امر رقم|امر اداري/],
+  ['letter', /^(?:dear\b|subject:|re:)|^(?:الموضوع|تحيه طيبه|السيد)/],
+  ['contract', /\b(?:contract|agreement|memorandum of understanding|terms and conditions|lease)\b|(?:^|\s)(?:ال)?(?:عقد|اتفاقيه|مذكره تفاهم)/],
+];
+// "Contract No.: 14" inside an invoice names another document. It is not a title.
+const NAMED = '(?:(?:the )?(?:contract|agreement|order|purchase order|po|p\\.o\\.|invoice|quotation|quote|amendment|delivery note|policy|ref(?:erence)?|our ref|your ref)\\s*(?:no\\.?|number|ref\\.?|date|#)?|(?:رقم|تاريخ|مرجع) (?:ال)?\\S+)';
+const CITES_PLAIN = new RegExp(`^${NAMED}\\s*[:.]?\\s*\\S*\\d`);
+const CITES = new RegExp(`^${NAMED}\\s*:`);
+const UNDER = /^(?:to|under|as per|ref|reference|according to|annex \d+ to|pursuant to|related to|in reference to|الي|وفقا|بموجب|المرجع)(?![\p{L}])/u;
+
+export function documentType(doc) {
+  const first = doc.passages.filter((g) => g.part === 'body' && g.text.trim()).slice(0, 14);
+  const head = doc.passages.filter((g) => g.part === 'header' && g.text.trim()).slice(0, 4);
+  const votes = [];
+  first.forEach((g, i) => {
+    for (const line of g.text.split('\n').slice(0, 3)) {
+      // "Annex 2 to Order No. 118-S. Scholarship table": the words after the citation name the document.
+      const t = low(line).trim().replace(/^(?:annex|appendix|attachment|schedule|enclosure|(?:ال)?ملحق|مرفق)\s*(?:no\.?|رقم)?\s*\(?[\p{L}\d]{1,3}\)?\s*(?:to|of|ل|ب)\s*.*?\d\S*?[.,:;-]?\s+(?=[-–:]?\s*\p{L}{3})/u, '');
+      if (!t || t.length > 130) continue;
+      // Sentences are not titles.
+      if (/[.;]\s+\S/.test(t.replace(/\b(?:no|nos|ref|dr|mr|ms|st|co|ltd|annex)\./g, '')) || (t.length > 90 && !g.bold && !g.heading)) continue;
+      const loud = g.bold || g.heading || line === line.toUpperCase();
+      const cited = (CITES.test(t) || UNDER.test(t) || (CITES_PLAIN.test(t) && !loud)) && !(g.bold && i === 0);
+      for (const [type, re] of TITLE) {
+        const m = re.exec(t);
+        if (!m) continue;
+        if (cited && type !== 'amendment') break;
+        let w = 10 - Math.min(i, 9) * 0.8;
+        if (loud) w += 4;
+        if (g.table && i > 2) w -= 4;
+        if (/:\s*\S/.test(t) && !/^\S+ (?:no|number)/.test(t)) w -= 3;
+        // "Price Schedule to Contract No. 14": the words before "to" name the document.
+        votes.push({ type, w, line: line.trim(), at: g.id });
+        break;
+      }
+    }
+  });
+  for (const g of head) {
+    const t = low(g.text);
+    for (const [type, re] of TITLE) if (re.test(t)) { if (!CITES.test(t) && !UNDER.test(t) && !CITES_PLAIN.test(t)) votes.push({ type, w: 4, line: g.text.trim().split('\n')[0], at: g.id, header: true }); break; }
+  }
+  const name = fold(doc.file.replace(/^.*[\\/]/, '').replace(/\.[a-z0-9]+$/i, ''));
+  let byName = null;
+  for (const [type, re] of TITLE) if (re.test(name)) { byName = type; break; }
+
+  // Structure
+  const S = doc.sections || [];
+  const people = S.find((s) => s.kind === 'people');
+  const goods = S.find((s) => s.kind === 'items');
+  const text = low(doc.passages.slice(0, 400).map((g) => g.text).join('\n'));
+  const count = (re) => (text.match(re) || []).length;
+  const structure = [];
+  if (goods?.at.qtyDelivered >= 0) structure.push(['delivery_note', 3, 'its table has a column for delivered quantities']);
+  if (people && people.at.amount >= 0) structure.push(['payment_table', 3, 'its table has names and amounts']);
+  else if (people) structure.push(['people_list', 3, 'its table is a list of names']);
+  if (goods && goods.at.price >= 0) structure.push(['price_schedule', 1.5, 'its table has quantities and unit prices']);
+  const parties = count(/\b(?:the parties|this (?:contract|agreement)|either party|other party|hereinafter)\b|هذا العقد|هذه الاتفاقيه|الطرف(?:ان|ين)|اي طرف/g);
+  if (parties >= 2) structure.push(['contract', Math.min(4, 1 + parties * 0.7), 'it speaks of "the Parties" and "this contract"']);
+
+  const score = {};
+  for (const v of votes) if (!score[v.type] || score[v.type].w < v.w) score[v.type] = v;
+  const rank = Object.values(score).map((v) => {
+    let w = v.w;
+    if (byName === v.type) w += 2;
+    for (const [t, k] of structure) if (t === v.type) w += k;
+    return { ...v, w };
+  });
+  // The narrow type wins over "contract" when both words stand in the title area.
+  for (const v of rank) if (v.type === 'contract' && rank.some((x) => x.type !== 'contract' && x.type !== 'letter' && x.w >= v.w - 4)) v.w -= 5;
+  rank.sort((a, b) => b.w - a.w);
+  const best = rank[0];
+  if (best && best.w >= 3) {
+    let { type } = best;
+    if (type === 'people_list' && people?.at.amount >= 0) type = 'payment_table';
+    const s = structure.find(([t]) => t === type);
+    return { type, sure: best.w >= 7 || byName === type, reason: `The ${best.header ? 'page header' : 'title'} says "${best.line.slice(0, 90)}"${s ? ' and ' + s[2] : ''}.`, at: best.at };
+  }
+  if (byName) return { type: byName, sure: false, reason: `The file name says "${name}". The text has no clear title.`, at: null };
+  structure.sort((a, b) => b[1] - a[1]);
+  if (structure.length && structure[0][1] >= 2) return { type: structure[0][0], sure: false, reason: `There is no clear title, but ${structure[0][2]}.`, at: null };
+  return { type: 'unknown', sure: false, reason: 'No title and no known structure was found.', at: null };
+}

@@ -1,0 +1,233 @@
+// Understands a table: which row is the header, what each column holds, which rows are goods or people,
+// which rows are totals, and which rows were cancelled.
+
+import { fold, low, norm } from './normal.js';
+import { findValues } from './values.js';
+import { passageOf } from './read.js';
+import { looksLikeName } from './names.js';
+
+const CURRENCY = [['AED', /\baed\b|\bdhs?\b|dirham|درهم|دراهم|د\.\s?ا/], ['USD', /\busd\b|us\$|\$|dollar|دولار/], ['EUR', /\beur\b|€|\beuros?\b|يورو/], ['SAR', /\bsar\b|riyal|ريال/], ['KZT', /\bkzt\b|₸|tenge|тенге|تنغ/]];
+export const currencyIn = (text) => CURRENCY.find(([, re]) => re.test(low(text)))?.[0] ?? null;
+export function scaleIn(text) {
+  const t = low(text);
+  if (/(?:in|,)\s*thousands?\b|\bthousands?\s+(?:of\s+)?(?:aed|dirham|usd|dollar|euro|eur|sar|kzt|tenge)|(?:aed|usd|eur|sar|kzt|dhs)\s*(?:thousands?|'?000s?\b|k\b)|\b(?:x|×)\s?1,?000\b|بالاف|بالالف|الاف الدراهم|الف درهم/.test(t)) return 1000;
+  if (/(?:in|,)\s*millions?\b|\bmillions?\s+of\b|(?:aed|usd|eur|sar|kzt)\s*(?:millions?|mn?\b)|بالملايين|مليون درهم/.test(t)) return 1e6;
+  return 1;
+}
+export function vatIn(text) {
+  const t = low(text);
+  const EX = /(?:exclu\w*|excl\.?|exclusive(?:\s+of)?|without|before|net\s+of|(?:does|do)\s+not\s+include|not\s+includ\w+|plus|free\s+of|\bex\b\.?)[^.;\n]{0,22}?(?:\bvat\b|value\s+added\s+tax|\btax\b)|(?:\bvat\b|value\s+added\s+tax|\btax\b)(?:\s+(?:of\s+)?(?:\(?\d+(?:\.\d+)?\s?%\)?))?\s*(?:is\s+|are\s+|will\s+be\s+|shall\s+be\s+)?(?:not\s+included|excluded|exclusive|extra|added\b|is\s+added|payable\s+in\s+addition)|(?:غير\s+شامل\w*|لا\s+تشمل|لا\s+يشمل|لا\s+تتضمن|لا\s+يتضمن|بدون|دون|قبل|من\s+غير|باستثناء)[^.؛\n]{0,22}?(?:ال)?ضريبه|(?:ال)?ضريبه[^.\n]{0,40}?(?:غير\s+مشموله|تضاف|يضاف)/;
+  const INC = /(?:includ\w*|incl\.?|inclusive(?:\s+of)?|\bwith\b|gross\s+of)[^.;\n]{0,22}?(?:\bvat\b|value\s+added\s+tax|\btax\b)|(?:\bvat\b|value\s+added\s+tax)\s+(?:is\s+)?included|(?:شامل\w*|يشمل|تشمل|متضمن\w*|تتضمن|يتضمن|مع)[^.؛\n]{0,22}?(?:ال)?ضريبه|(?:ال)?ضريبه[^.\n]{0,20}?مشموله/;
+  if (EX.test(t)) return 'excl';
+  if (INC.test(t)) return 'incl';
+  return null;
+}
+
+// Header words. The order matters: narrow kinds stand before wide ones.
+const HEAD = [
+  ['no', /^(?:no|n|#|s ?n|s ?no|sr|sr no|ser|serial|serial no|item no|line|line no|item|pos|م|ت|رقم|الرقم|رقم البند|التسلسل|مسلسل|تسلسل)$/],
+  ['pid', /^(?:student|employee|participant|staff|person|university|emirates|national|passport|registration)(?: s)? (?:id|no|number|code)(?: no| number)?$|^id(?: no| number)?$|^(?:الرقم الجامعي|رقم الطالب|رقم الموظف|رقم الهويه|الهويه|رقم القيد)$/],
+  ['code', /^(?:(?:item|product|part|material|article|catalogue) (?:code|no|number|ref)|code|sku|ref|reference|model|كود|الكود|رمز|الرمز|رقم الصنف|رمز الصنف|الموديل)$/],
+  ['approver', /approv|authori[sz]|sign(?:ed|s|ature)? by|responsible|signatory|المعتمد|اعتماد|موافقه|الصلاحيه|صاحب التوقيع|الموقع/],
+  ['qtyOld', /(?:old|previous|original|current|before)\b.*(?:qty|quantity)|(?:qty|quantity) (?:before|in contract)|الكميه (?:السابقه|القديمه|الاصليه|الحاليه)/],
+  ['qtyNew', /(?:new|revised|amended|updated|changed|after)\b.*(?:qty|quantity)|الكميه (?:الجديده|المعدله|بعد)/],
+  ['qtyDelta', /(?:change|added|additional|extra|difference|increase)\b.*(?:qty|quantity|units)|(?:qty|quantity) (?:change|added)|^change$|الكميه (?:الاضافيه|المضافه)|^الزياده$/],
+  ['qtyBack', /balance|remaining|outstanding|back ?order|to follow|pending|short(?:age)?$|المتبقي|الباقي|النقص/],
+  ['qtyOrdered', /^(?:qty |quantity )?order(?:ed)?(?: qty| quantity)?$|^(?:qty|quantity) (?:ordered|requested)|requested|الكميه المطلوبه|^المطلوب(?:ه)?$|الكميه المتعاقد عليها/],
+  ['qtyDelivered', /deliver(?:ed|y)?(?: qty| quantity)?$|^(?:qty|quantity) (?:deliver|receiv|ship|suppl|accept)|^(?:received|shipped|supplied|accepted)(?: qty| quantity)?$|الكميه (?:المسلمه|المستلمه|الموره|المورده|الموصله)|^(?:المسلم|المستلم|المسلمه|المستلمه)$/],
+  ['unitPrice', /unit (?:price|rate|cost|value)|(?:price|rate|cost)(?: per| each| unit)|^(?:unit )?(?:price|rate)s?$|سعر الوحده|سعر (?:ال)?(?:قطعه|افرادي)|السعر الافرادي|^السعر$|^سعر$/],
+  ['vatRate', /(?:vat|tax) (?:rate|percent)|^vat$(?=%)|نسبه الضريبه/],
+  ['amountIncl', /(?:total|amount|price).*(?:incl|with|including|inclusive).*(?:vat|tax)|gross|الاجمالي (?:شامل|مع)|المبلغ شامل/],
+  ['vatAmt', /^(?:vat|tax|value added tax)(?: \d+)?(?: amount)?$|^(?:amount of )?vat$|^(?:ضريبه القيمه المضافه|الضريبه|مبلغ الضريبه|قيمه الضريبه)(?: \d+)?$/],
+  ['discount', /discount|rebate|خصم/],
+  ['qty', /^(?:qty|quantity|quantities|qnty|units?|pcs|pieces|count|number of units|no of units|الكميه|كميه|العدد|عدد|عدد الوحدات)$|^(?:qty|quantity)\b|^الكميه/],
+  ['unit', /^(?:unit of measure|uom|measure|u o m|الوحده|وحده القياس)$/],
+  ['name', /^(?:full |student s? ?|employee |participant |family and |surname and |first and last )?names?(?: of (?:the )?(?:student|employee|participant|trainee)s?)?(?: (?:in )?(?:english|arabic|as in passport))?$|^(?:students?|participants?|employees?|trainees?|attendees?|persons?|candidates?|members?|delegates?)$|^(?:اسم (?:ال)?(?:طالب|موظف|مشارك|متدرب|مرشح)\S*|الاسم(?: الكامل| الثلاثي| الرباعي| بالعربيه| بالانجليزيه)?|اسم|الطالب|الطلاب|المشارك|المشاركون|الموظف)$/],
+  ['desc', /descri|^items?$|goods|products?|services?|particulars|specification|materials?|works?$|equipment|details|^item name$|^name of|الوصف|وصف|البيان|بيان|الصنف|الاصناف|المنتج|السلعه|البضاعه|البند|التفاصيل|الخدمه|المواد/],
+  ['date', /^date|date$|^التاريخ|تاريخ/],
+  ['status', /status|remarks?|notes?|comments?|condition|الحاله|ملاحظات|ملاحظه/],
+  ['amount', /amount|total|sum|value|^net|extended|cost|fee|scholarship|stipend|salary|grant|allowance|budget|payment|المبلغ|الاجمالي|اجمالي|القيمه|المجموع|المنحه|المكافاه|الراتب|التكلفه/],
+];
+const CUR_WORDS = /\b(?:aed|usd|eur|sar|kzt|dhs?|dirhams?|dollars?|euros?|thousands?|000)\b|درهم|دولار|ريال|يورو/g;
+
+export function headKind(text) {
+  for (const part of text.split(/\s*[/|\n]\s*/).concat(text)) {
+    const bareText = part.replace(/\((?:[^()]*)\)/g, (m) => (/aed|usd|eur|sar|kzt|dhs|درهم|دولار|vat|tax|ضريب|%|000|in |٪/i.test(m) ? (vatIn(m) ? ' ' + m : ' ') : m));
+    const f = fold(bareText).replace(CUR_WORDS, ' ').replace(/\s+/g, ' ').trim();
+    if (!f || f.length > 60) continue;
+    for (const [k, re] of HEAD) if (re.test(f)) return k;
+  }
+  return null;
+}
+
+const CANCEL = /\b(?:cancel(?:l?ed|lation)?|void(?:ed)?|withdrawn|withdrew|deleted|removed|excluded|not\s+(?:going|participating|attending|required))\b|ملغي|ملغاه|الغي(?:ت)?(?![\p{L}])|لاغي|منسحب|انسحب|محذوف|شطب/iu;
+const SUM = {
+  words: /in words|كتابه|بالحروف/,
+  subtotal: /sub ?-?total|net (?:total|amount|value|price)|taxable|total\b.{0,24}\b(?:before|excl\w*|without|net of|ex)\b|(?:before|excl\w*|without) (?:vat|tax)|المجموع الفرعي|(?:الاجمالي|المجموع|المبلغ).{0,16}(?:قبل|بدون|دون|غير شامل|الخاضع)|الصافي/,
+  vat: /^(?:\+|plus|add)?\s*(?:vat|v\.a\.t|value added tax|tax)\b|\bvat\b\s*(?:amount|\(?\s*@?\s*\d)|^\d+(?:\.\d+)?\s*%\s*vat|^(?:\+|تضاف)?\s*(?:قيمه |مبلغ )?(?:ال)?ضريبه/,
+  discount: /discount|rebate|^less\b|خصم/,
+  extra: /shipping|freight|delivery (?:charge|fee|cost)|transport|handling|installation (?:charge|fee)|customs|rounding|شحن|نقل|توصيل|تقريب/,
+  retention: /retention|retained|محتجز|استقطاع/,
+  advance: /(?:less|minus|deduct\w*).{0,20}(?:advance|prepay|paid|deposit)|advance (?:paid|deducted)|already paid|previously paid|المدفوع|خصم الدفعه/,
+  total: /\btotals?\b|\bsum\b|amount (?:due|payable)|balance due|\bpayable\b|المجموع|الاجمالي|اجمالي|المستحق|الكلي/,
+  grand: /grand|incl\w*|with (?:vat|tax)|\bdue\b|payable|invoice total|total (?:to pay|invoice)|gross|شامل|الكلي|النهائي|المستحق|العام|مع الضريبه|للدفع/,
+};
+
+function sumKind(label) {
+  const t = low(label).trim();
+  if (!t || t.length > 90) return null;
+  if (SUM.words.test(t)) return 'words';
+  if (SUM.advance.test(t)) return 'advance';
+  if (SUM.subtotal.test(t)) return 'subtotal';
+  if (SUM.vat.test(t) && !/\btotal\b|اجمالي|المجموع/.test(t.replace(/^.*?(?:vat|tax|ضريبه)/, ''))) return 'vat';
+  if (SUM.discount.test(t)) return 'discount';
+  if (SUM.retention.test(t)) return 'retention';
+  if (SUM.total.test(t)) return SUM.grand.test(t) || vatIn(t) === 'incl' ? 'grand' : 'total';
+  if (SUM.extra.test(t)) return 'extra';
+  return null;
+}
+
+// The number in a cell, or null. Takes the currency from the cell itself.
+export function cellNumber(g) {
+  if (!g || !g.text) return null;
+  if (typeof g.value === 'number') return { value: g.percent ? g.value * 100 : g.value, percent: !!g.percent, currency: currencyIn(g.text), s: 0, e: g.text.length };
+  if (g.date) return null;
+  const t = norm(g.text).trim();
+  if (!/\d/.test(t) || t.length > 60) return null;
+  if (/^[-–—]$/.test(t)) return null;
+  const neg = /^\(.*\)$|^-\s*\d/.test(t);
+  const v = findValues(g.text, { cell: true });
+  const n = v.filter((x) => ['money', 'number', 'percent', 'year'].includes(x.type));
+  if (n.length !== 1 || v.some((x) => ['date', 'code', 'phone', 'id'].includes(x.type))) return null;
+  const x = n[0];
+  // "20 units" is a number, "Room for 20 people with tables" is text.
+  const other = (g.text.slice(0, x.s) + g.text.slice(x.e)).replace(/[^\p{L}]/gu, '').length;
+  if (other > 8) return null;
+  return { value: neg && x.value > 0 ? -x.value : x.value, alts: x.alts, percent: x.type === 'percent', currency: x.currency ?? null, s: x.s, e: x.e };
+}
+
+// A cell with words besides a number, its currency and its unit: "VAT 5%" yes, "AED 500" and "20 units" no.
+function wordy(g) {
+  const n = cellNumber(g);
+  if (!n) return true;
+  return typeof g.value !== 'number' && (g.text.slice(0, n.s) + g.text.slice(n.e)).replace(/[^\p{L}]/gu, '').length >= 2;
+}
+
+export function analyseTable(doc, t) {
+  const cell = (r, c) => { const id = t.rows[r]?.[c]; return id ? passageOf(doc, id) : null; };
+  const text = (r, c) => cell(r, c)?.text?.trim() ?? '';
+  const R = t.rows.length;
+  const heads = [];
+  for (let r = 0; r < R; r++) {
+    const kinds = {};
+    let known = 0;
+    let filled = 0;
+    let numbers = 0;
+    let long = 0;
+    for (let c = 0; c < t.rows[r].length; c++) {
+      const s = text(r, c);
+      if (!s) continue;
+      filled++;
+      if (cellNumber(cell(r, c)) || cell(r, c).date) numbers++;
+      if (s.length > 70) long++;
+      const k = headKind(s);
+      if (k) { kinds[c] = k; known++; }
+    }
+    const uniq = new Set(Object.values(kinds));
+    if (known >= 2 && uniq.size >= 2 && !numbers && !long && known >= filled * 0.5) heads.push({ r, kinds });
+    else if (known === 1 && filled === 1 && uniq.has('name') && !numbers && !long && R - r > 2) heads.push({ r, kinds });
+  }
+  // A second row with the same words is a repeated header on the next page.
+  const main = heads.filter((h, i) => !heads.slice(0, i).some((g) => t.rows[g.r].map((_, c) => fold(text(g.r, c))).join('|') === t.rows[h.r].map((_, c) => fold(text(h.r, c))).join('|')));
+  const sections = main.map((h, i) => section(h, i + 1 < main.length ? main[i + 1].r : R));
+
+  function section(h, end) {
+    const cols = {};
+    for (const [c, k] of Object.entries(h.kinds)) {
+      const s = text(h.r, c);
+      cols[c] = { kind: k, label: s, currency: currencyIn(s), scale: scaleIn(s), vat: vatIn(s) };
+    }
+    const of = (...k) => { for (const x of k) { const c = Object.keys(cols).find((i) => cols[i].kind === x); if (c !== undefined) return Number(c); } return -1; };
+    // "Unit" next to "Quantity" is the unit of measure; "Total" can stand twice (before and with VAT).
+    const amounts = Object.keys(cols).filter((c) => cols[c].kind === 'amount').map(Number);
+    const at = { no: of('no'), code: of('code'), desc: of('desc'), qty: of('qty'), qtyOld: of('qtyOld'), qtyNew: of('qtyNew'), qtyDelta: of('qtyDelta'), qtyOrdered: of('qtyOrdered'), qtyDelivered: of('qtyDelivered'), price: of('unitPrice'), amount: amounts.length ? amounts[amounts.length > 1 && of('vatAmt') > amounts[0] ? 0 : amounts.length - 1] : -1, vat: of('vatAmt'), incl: of('amountIncl'), discount: of('discount'), name: of('name'), pid: of('pid'), status: of('status'), approver: of('approver'), date: of('date') };
+    if (at.incl < 0 && amounts.length > 1 && at.vat > amounts[0]) at.incl = amounts[amounts.length - 1];
+    if (at.desc < 0 && at.no >= 0 && /item|البند/.test(low(cols[at.no].label)) && (at.qty >= 0 || at.price >= 0)) { at.desc = at.no; at.no = -1; }
+    const lines = [];
+    const sums = [];
+    for (let r = h.r + 1; r < end; r++) {
+      const row = t.rows[r];
+      const cells = row.map((_, c) => cell(r, c));
+      const full = cells.filter((g) => g && g.text.trim());
+      if (!full.length) continue;
+      if (heads.some((x) => x.r === r)) continue;
+      const num = (c) => (c >= 0 ? cellNumber(cells[c]) : null);
+      const label = cells.filter((g, c) => g && g.text.trim() && wordy(g) && !g.date && c !== at.status).map((g) => g.text.trim()).join(' / ');
+      const q = num(at.qty) || num(at.qtyDelivered) || num(at.qtyNew);
+      const p = num(at.price);
+      const lead = full[0].text;
+      const kind = (q && p) ? null : label.split(' / ').map(sumKind).find(Boolean) ?? null;
+      const cancelled = full.some((g) => g.strike) || CANCEL.test(norm(label + ' ' + (cells[at.status]?.text ?? '')));
+      if (kind) {
+        // The value stands in the amount column, or it is the last number of the row.
+        let c = -1;
+        for (const k of [kind === 'grand' && at.incl >= 0 ? at.incl : -1, at.amount, at.incl]) if (k >= 0 && num(k)) { c = k; break; }
+        if (c < 0) for (let k = cells.length - 1; k >= 0; k--) { const n = num(k); if (n && !n.percent && !(cells[k].text.match(/[\p{L}]/u) && !n.currency)) { c = k; break; } }
+        const n = c >= 0 ? num(c) : null;
+        const col = cols[c] || {};
+        const base = { kind, r, c, label, at: n ? cells[c].id : full[0].id, labelAt: full[0].id, cancelled };
+        if (n) sums.push({ ...base, value: n.value * (col.scale || 1), alts: n.alts?.map((x) => x * (col.scale || 1)), currency: n.currency || col.currency || null, vat: vatIn(label) || (c === at.incl ? 'incl' : null), rate: /(\d+(?:\.\d+)?)\s*%/.exec(norm(label))?.[1] ?? null, qty: num(at.qty)?.value ?? num(at.qtyDelivered)?.value ?? null, formula: cells[c].formula ?? null });
+        else if (kind === 'words') sums.push({ ...base, value: null });
+        continue;
+      }
+      const name = at.name >= 0 ? cells[at.name]?.text.trim() ?? '' : '';
+      const desc = [at.desc, at.name].filter((c) => c >= 0).map((c) => cells[c]?.text.trim()).filter(Boolean)[0] ?? '';
+      const val = (c) => { const n = num(c); return n ? { value: n.value * (cols[c]?.scale || 1), alts: n.alts?.map((x) => x * (cols[c]?.scale || 1)), currency: n.currency || cols[c]?.currency || null, at: cells[c].id, percent: n.percent, formula: cells[c].formula ?? null } : null; };
+      const line = {
+        r, cancelled, desc, code: at.code >= 0 ? cells[at.code]?.text.trim() ?? '' : '', descAt: (cells[at.desc] ?? cells[at.name] ?? full[0])?.id, lead,
+        qty: val(at.qty), qtyOld: val(at.qtyOld), qtyNew: val(at.qtyNew), qtyDelta: val(at.qtyDelta), qtyOrdered: val(at.qtyOrdered), qtyDelivered: val(at.qtyDelivered),
+        price: val(at.price), amount: val(at.amount), vat: val(at.vat), incl: val(at.incl), discount: val(at.discount),
+        name, nameAt: at.name >= 0 ? cells[at.name]?.id : null, pid: at.pid >= 0 ? cells[at.pid]?.text.trim() ?? '' : '', pidAt: at.pid >= 0 ? cells[at.pid]?.id : null,
+        cells: full.length,
+      };
+      // Columns with other-language descriptions
+      const alt = Object.keys(cols).map(Number).filter((c) => cols[c].kind === 'desc' && c !== at.desc).map((c) => cells[c]?.text.trim()).filter(Boolean);
+      if (alt.length) line.alt = alt[0];
+      if (full.length === 1 && !line.qty && !line.amount && !line.price && !name) continue; // a note or a group title
+      lines.push(line);
+    }
+    let kind = 'other';
+    const has = (k) => at[k] >= 0;
+    const names = lines.filter((l) => l.name);
+    if (has('approver') && (has('amount') || has('desc')) && !has('qty')) kind = 'rules';
+    else if ((has('desc') || has('code')) && (has('qty') || has('price') || has('amount') || has('qtyDelivered') || has('qtyNew') || has('qtyDelta'))) kind = 'items';
+    else if (has('name') && !has('price') && names.length && (names.filter((l) => looksLikeName(l.name)).length >= names.length * 0.5)) kind = 'people';
+    else if (has('name') && (has('qty') || has('price'))) { kind = 'items'; }
+    return { table: t.id, kind, head: h.r, cols, at, lines, sums };
+  }
+
+  return { sections, headRows: heads.map((h) => h.r) };
+}
+
+// Label and value pairs: "Invoice No. | INV-1", rows of a two-column form, cells above a goods table.
+export function labelPairs(doc, t, skipRows) {
+  const out = [];
+  for (let r = 0; r < t.rows.length; r++) {
+    if (skipRows.has(r)) continue;
+    const cells = t.rows[r].filter(Boolean).map((id) => passageOf(doc, id)).filter((g) => g && g.text.trim() && !g.merged);
+    for (let i = 0; i + 1 < cells.length; i++) {
+      const a = cells[i];
+      const b = cells[i + 1];
+      const la = a.text.trim();
+      if (la.length > 60 || cellNumber(a) || a.date || /[.;]\s/.test(la) || la.split('\n').length > 2) continue;
+      out.push({ label: la.replace(/\s*:\s*$/, ''), labelAt: a.id, at: b.id, r });
+      i++;
+    }
+  }
+  return out;
+}
+
+// The place of a table row for a person: "table 1, row 4" or "sheet "Prices", row 6".
+export function rowLabel(t, r) {
+  return t.sheet ? `sheet "${t.sheet}", row ${t.rowNo[r]}` : `table ${t.id.replace(/^.*t/, '')}, row ${t.rowNo ? t.rowNo[r] : r + 1}`;
+}

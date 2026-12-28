@@ -5,6 +5,7 @@ import { makeZip, openZip, repackZip, ReadError } from '../src/core/zip.js';
 import { parseXml, XmlError } from '../src/core/xml.js';
 import { langOf } from '../src/core/lang.js';
 import { serialToIso, formatNumber } from '../src/core/xlsx.js';
+import { evaluate } from '../src/core/formula.js';
 import { docx, xlsx, para, run, tbl, T } from './helpers.js';
 
 const at = (d, id) => d.passages.find((g) => g.id === id);
@@ -106,10 +107,21 @@ test('xlsx: strings, numbers, dates by style, formulas', async () => {
   assert.equal(at(d, 'Price list!B4').formula, '=SUM(B1:B3)');
   assert.equal(at(d, 'Price list!C4').text, '30%');
   assert.equal(at(d, 'Price list!D4').strike, true);
-  assert.match(d.notes.join(' '), /no saved result/);
+  assert.match(d.notes.join(' '), /saved without a result/);
+  assert.equal(at(d, 'Price list!E4').value, 46481);
   assert.equal(serialToIso(1), '1900-01-01');
   assert.equal(serialToIso(61), '1900-03-01');
   assert.equal(formatNumber(-1234.5, '#,##0.00;(#,##0.00)'), '(1,234.50)');
+});
+
+test('formulas without a saved result are calculated', () => {
+  const cells = { A1: 2, A2: 3.5, A3: 'x', B1: 10 };
+  const get = (_, a) => cells[a] ?? null;
+  assert.equal(evaluate('=SUM(A1:A3)*B1', 'S', get), 55);
+  assert.equal(evaluate("=ROUND(A2/3,2)+'My sheet'!$B$1-5%", 'S', get), 11.12);
+  assert.equal(evaluate('=-(A1+1)^2', 'S', get), -9);
+  assert.equal(evaluate('=VLOOKUP(A1,A1:B2,2)', 'S', get), null);
+  assert.equal(evaluate('=A3*2', 'S', get), null);
 });
 
 test('csv and txt', async () => {

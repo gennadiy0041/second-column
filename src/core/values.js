@@ -57,7 +57,7 @@ const UNIT_EN = '(?:(?:consecutive|calendar|working|business|full|more|further|a
 const DUR = new RegExp(`^\\s*\\)?\\s*[-]?\\s*(?:${UNIT_EN}(?:(days?)|(weeks?)|(months?)|(years?)|(hours?|hrs?))\\b|(يوما?|ايام)(?![\\p{L}])|(اسبوعا?|اسابيع)(?![\\p{L}])|(شهرا?|اشهر|شهور)(?![\\p{L}])|(سنه|سنوات|سنين|عاما?|اعوام)(?![\\p{L}])|(ساعه|ساعات)(?![\\p{L}]))`, 'iu');
 const UNITS = ['day', 'week', 'month', 'year', 'hour'];
 const WORK = /working|business|عمل/i;
-const DUAL = /(?<![\p{L}])[بلو]?(?:(يومين|يومان)|(اسبوعين|اسبوعان)|(شهرين|شهران)|(سنتين|سنتان|عامين|عامان)|(ساعتين|ساعتان))(?![\p{L}])/gu;
+const DUAL = /(?<![\p{L}])[بلو]?(?:(يومين|يومان|يومي(?=\s+عمل))|(اسبوعين|اسبوعان)|(شهرين|شهران)|(سنتين|سنتان|عامين|عامان)|(ساعتين|ساعتان))(?:\s+عمل)?(?![\p{L}])/gu;
 const SINGLE = /(?<![\p{L}])(?:(?:one|a|an)\s+(?:(day)|(week)|(month)|(year)|(hour))\b|(?:خلال|مده|لمده|كل|بعد|قبل)\s+(?:(يوم)|(اسبوع)|(شهر)|(سنه|عام)|(ساعه)))(?:\s+واحده?)?(?![\p{L}\p{N}]|\s+\d)/giu;
 
 const PERSON = /^\s*\)?\s*(?:(?:enrolled|registered|selected|eligible|new|international|male|female|full-time|part-time|listed|named|following|of the|graduate|undergraduate|master'?s|bachelor'?s|university|final-year|exchange)\s+){0,3}(students?|participants?|employees?|persons?|people|workers?|trainees?|attendees?|delegates?|scholars?|candidates?|staff|members?|guests?|passengers?|volunteers?|interns?|teachers?|researchers?|travell?ers?|names?)\b/i;
@@ -134,7 +134,7 @@ export function findValues(text, opts = {}) {
   const curAfter = (ne) => { const c = cur.find((x) => x.ns >= ne && x.ns - ne <= 4 && /^[\s)/-]*$/.test(src.slice(ne, x.ns))); return c && !c.used ? c : null; };
 
   // 3. Durations without a figure: "two months" is one word in Arabic, شهرين.
-  for (const m of src.matchAll(DUAL)) { const i = m.slice(1).findIndex((x) => x !== undefined); mark(m.index, m.index + m[0].length, 'duration', { value: 2, unit: UNITS[i], form: 'words', dual: true }); }
+  for (const m of src.matchAll(DUAL)) { const i = m.slice(1).findIndex((x) => x !== undefined); mark(m.index, m.index + m[0].length, 'duration', { value: 2, unit: UNITS[i], working: WORK.test(m[0]), form: 'words', dual: true }); }
   for (const m of src.matchAll(SINGLE)) { const i = m.slice(1).findIndex((x) => x !== undefined) % 5; mark(m.index, m.index + m[0].length, 'duration', { value: 1, unit: UNITS[i], form: 'words', soft: true }); }
 
   // 4. Figures and number words.
@@ -177,7 +177,7 @@ export function findValues(text, opts = {}) {
     }
     const tail = src.slice(ne);
     const pct = PCT.exec(tail);
-    if (pct) return mark(x.ns, ne + pct[0].length, 'percent', { ...more, value, words: x.words });
+    if (pct) return mark(x.ns, ne + pct[0].length, 'percent', { ...more, value, words: x.words, core: [x.ns, x.ne] });
     let after = curAfter(ne);
     // "100 AED 200 AED": the sign belongs to the number before it when that number has no other sign.
     if (before && after && before.used) before = null;
@@ -234,7 +234,9 @@ export function findValues(text, opts = {}) {
     }
   }
   out.sort((a, b) => a.ns - b.ns);
-  return pairUp(out, src).map(({ ns, ne, ...v }) => { if (v.core) v.core = [N.at[v.core[0]], N.span(v.core[0], v.core[1])[1]]; return v; });
+  // core: the place of the number itself, without the currency or the unit
+  const place = (x) => (x?.core ? { ...x, core: [N.at[x.core[0]], N.span(x.core[0], x.core[1])[1]] } : x);
+  return pairUp(out, src).map(({ ns, ne, ...v }) => { const x = place(v); if (x.fig) { x.fig = place(x.fig); x.twin = place(x.twin); } return x; });
 }
 
 export const cents = (x) => Math.round(x * 100);
@@ -265,7 +267,7 @@ function pairUp(list, src) {
           ...main, type, s: a.s, e: b.e, ns: a.ns, ne: b.ne, form: 'both', value: fig.value, alts: fig.alts, core: fig.core,
           unit: a.unit || b.unit, working: a.working || b.working, noun: a.noun || b.noun, nounText: a.nounText || b.nounText,
           currency: fig.currency || word.currency, oneCurrency,
-          fig: { value: fig.value, s: fig.s, e: fig.e, currency: fig.currency }, twin: { value: word.value, s: word.s, e: word.e, currency: word.currency },
+          fig: { value: fig.value, s: fig.s, e: fig.e, core: fig.core, currency: fig.currency }, twin: { value: word.value, s: word.s, e: word.e, core: word.core, currency: word.currency },
         });
         i++;
         continue;

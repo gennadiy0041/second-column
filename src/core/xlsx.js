@@ -5,6 +5,7 @@ import { openZip, ReadError, LIMITS } from './zip.js';
 import { kid, kids, textOf } from './xml.js';
 import { parsePart, readRels, mainPart } from './docx.js';
 import { langOf } from './lang.js';
+import { evaluate } from './formula.js';
 
 export function colName(n) {
   let s = '';
@@ -132,7 +133,7 @@ export async function readXlsx(bytes, limits) {
         else if (raw !== '' && Number.isFinite(Number(raw))) {
           const n = Number(raw);
           const iso = x.date ? serialToIso(n, d1904) : null;
-          if (iso) { extra.date = iso; text = formatDate(iso, x.fmt); }
+          if (iso) { extra.date = iso; extra.serial = n; text = formatDate(iso, x.fmt); }
           else { extra.value = n; text = formatNumber(n, x.fmt); if (/%/.test(bare(x.fmt))) extra.percent = true; }
         }
         if (f) {
@@ -142,7 +143,7 @@ export async function readXlsx(bytes, limits) {
             else if (shared[f.attrs.si]) formula = shiftFormula(shared[f.attrs.si].formula, cellRef(shared[f.attrs.si].at), ref);
           }
           extra.formula = '=' + formula;
-          if (!v) { noCache++; extra.noValue = true; }
+          if (!v || raw === '') { noCache++; extra.noValue = true; extra.fmt = x.fmt; extra.asDate = x.date; }
         }
         if (!text && !f) continue;
         if (++cells > L.cells) throw new ReadError('too-big', 'The workbook has too many cells.');
@@ -170,9 +171,44 @@ export async function readXlsx(bytes, limits) {
     }
     if (list.length) tables.push(t);
   }
-  if (noCache) notes.push(`${noCache} formula${noCache > 1 ? 's have' : ' has'} no saved result. Open the file in Excel, save it, and add it again.`);
+  if (noCache) {
+    const left = fillFormulas(passages);
+    if (left < noCache) notes.push(`${noCache - left} formula${noCache - left > 1 ? 's were' : ' was'} saved without a result. The agent calculated ${noCache - left > 1 ? 'them' : 'it'}.`);
+    if (left) notes.push(`${left} formula${left > 1 ? 's have' : ' has'} no saved result and could not be calculated here. Open the file in Excel, save it, and add it again.`);
+  }
   if (!passages.length) throw new ReadError('no-text', 'The workbook is empty.');
   return { passages, tables, notes };
+}
+
+// Calculates simple formulas that were saved without a result. Returns how many are left without one.
+function fillFormulas(passages) {
+  const cell = new Map(passages.map((g) => [g.id, g]));
+  const busy = new Set();
+  const get = (sheet, a1) => {
+    const g = cell.get(`${sheet}!${a1}`);
+    if (!g) return null;
+    if (g.noValue) {
+      if (busy.has(g.id)) throw new Error('circle');
+      busy.add(g.id);
+      const v = evaluate(g.formula, g.sheet, get);
+      busy.delete(g.id);
+      if (v !== null) {
+        const iso = g.asDate ? serialToIso(v) : null;
+        if (iso) { g.date = iso; g.serial = v; g.text = formatDate(iso, g.fmt); } else { g.value = Math.round(v * 1e8) / 1e8; g.text = formatNumber(g.value, g.fmt); if (/%/.test(bare(g.fmt))) g.percent = true; }
+        g.computed = true;
+        delete g.noValue;
+      }
+    }
+    return g.value ?? g.serial ?? (g.text || null);
+  };
+  let left = 0;
+  for (const g of passages) {
+    if (g.noValue) { try { get(g.sheet, colName(g.c) + g.r); } catch { /* stays without a value */ } }
+    if (g.noValue) left++;
+    delete g.fmt;
+    delete g.asDate;
+  }
+  return left;
 }
 
 function richText(node) {
