@@ -4,7 +4,7 @@
 import { evidence, totalsOf, vatRate } from './facts.js';
 import { low } from './normal.js';
 import { passageOf } from './read.js';
-import { STATUS as S, titleOf, codeKey, ev, sayTerm } from './checks.js';
+import { STATUS as S, titleOf, codeKey, ev, sayTerm, ratesIn } from './checks.js';
 import { sentences, agreed, FIRM } from './changes.js';
 import { countsAt } from './counts.js';
 import { sayDate } from './dates.js';
@@ -39,6 +39,7 @@ const alike = (a, b) => {
 };
 
 const RETAINED = /retention|retain|deposit|\bbond\b|guarantee|محتجز|تامين|ضمان|كفاله/;
+const FOR_TERM = /\b(?:subscription|lease|licen[cs]e|contract|agreement|rent(?:al|ing)?|hire|tenancy|policy|membership)\b[^.;]{0,90}\b(?:for|of|runs for|lasts)\s*(?:a (?:term|period) of\s*)?$|(?:عقد|ايجار|استيجار|اشتراك|اتفاقيه|استئجار)(?!\p{L})[^.;]{0,90}(?:لمده|مدته|مدتها)\s*$/u;
 const PERCENTS = [['commission', /\bcommission\b|\bbrokerage\b|عموله/], ['royalty', /\broyalt/], ['interest', /\binterest\b|(?:^|\s)(?:ال)?فايده/], ['service', /\bservice charge\b|رسوم (?:ال)?خدمه/], ['management', /\bmanagement fee\b|رسوم (?:ال)?اداره/]];
 // Which term of the deal does this value belong to?
 function topic(f, t, pos, whole) {
@@ -67,6 +68,8 @@ function topic(f, t, pos, whole) {
     if (/\bsecre|confidential|non-?disclos|سري|(?:ال)?كتمان/.test(near.slice(-110)) && ['month', 'year'].includes(f.unit)) return 'secrecy';
     if (/(?:paid|given|sent) back|\breleas\w*|\breturn(?:s|ed)?\b|\brefund\w*|(?:ي|ت)?رد(?:ها|ه)? |(?:ي|ت)عاد|استرداد/.test(near.slice(-60)) && RETAINED.test(whole ?? t)) return 'payback';
     if (f.whole) return 'contract_term';
+    // "I approve the subscription for 24 months"
+    if ([null, 'term'].includes(f.role) && ['month', 'year'].includes(f.unit) && FOR_TERM.test(/^(?:لمده|مدته|مدتها)/.test(t.slice(pos)) ? `${near}لمده ` : near) && !/warrant|guarantee|notice|\bfee\b|\bprice\b|\bpay|ضمان|كفاله|اشعار|(?:ي|ت)دفع/.test(near.slice(-90))) return 'contract_term';
     if (f.work) return 'completion';
     if (['warranty', 'payment_days', 'delivery_days', 'notice'].includes(f.role)) return f.role;
     if (f.role && f.role !== 'term') return null;
@@ -76,7 +79,7 @@ function topic(f, t, pos, whole) {
   return null;
 }
 
-const COMMERCE = /\bgives?\b|\bhands? over|\breceiv|\bincludes?\b|^\s*[-–•*]\s*\d|(?:ي|ت)سلم|(?:ي|ت)ستلم|استلم|order|confirm|accept|agree|approv|\boffer|\bneed|deliver|suppl|\bbuy|\bprice|quot|contract|maintain|instal|provid|نوكد|نطلب|طلب|نوافق|موافق|اعتماد|توريد|شراء|قبول|عرض|سعر|عقد|تركيب|صيانه|تقديم/;
+const COMMERCE = /\bhires?\b|\brents?\b|\bteach|استيجار|تاجير|(?:ي|ت|ن)وجر|\bgives?\b|\bhands? over|\breceiv|\bincludes?\b|^\s*[-–•*]\s*\d|(?:ي|ت)سلم|(?:ي|ت)ستلم|استلم|order|confirm|accept|agree|approv|\boffer|\bneed|deliver|suppl|\bbuy|\bprice|quot|contract|maintain|instal|provid|نوكد|نطلب|طلب|نوافق|موافق|اعتماد|توريد|شراء|قبول|عرض|سعر|عقد|تركيب|صيانه|تقديم/;
 
 const MONEY = /(?:aed|usd|eur|sar|kzt|dhs|\$|€)\s*\d|\d\s*(?:aed|usd|eur|sar|kzt|dhs|dirham|درهم|ريال|دولار)/;
 // [{ key, f, old, ask, date }] in the order of the text
@@ -90,13 +93,15 @@ export function saidIn(doc) {
   for (const g of doc.passages) { const d = g.text.length < 90 && doc.facts.find((f) => f.type === 'date' && f.at === g.id && f.role === 'issue' && !f.partial); if (d) when = d.iso; dateAt.set(g.id, when); }
   // "Penalty for a delay: AED 500 per day"
   const fines = doc.facts.filter((f) => f.type === 'money' && f.role === 'penalty' && !f.inGrid && !f.limit && !f.soft && /^\s*\)?\s*(?:per|for (?:each|every)|a|each|every)\s+(?:\p{L}+\s+)?(?:day|week|hour)\b|^\s*\S{0,8}\s*(?:عن كل|لكل|في) (?:ال)?(?:يوم|اسبوع|ساعه)/u.test(low(passageOf(doc, f.at).text.slice(f.e, f.e + 40))));
-  const all = [...fines, ...doc.facts.filter((f) => ['date', 'percent', 'duration'].includes(f.type) && !f.inGrid && !f.limit && !f.soft), ...countsAt(doc), ...doc.facts.filter((f) => f.role === 'headcount' && f.noun && (!f.limit || f.group) && !f.inGrid && !f.job && !f.unsure && f.value > 1).map((f) => ({ ...f, people: true }))];
+  // "AED 95 per user per month"
+  const rates = doc.type === 'invoice' ? [] : ratesIn(doc).filter((r) => !r.f.inGrid && !/^(?:day|week|month|year|hour|quarter|يوم|شهر|سنه|ساعه|اسبوع)$/.test(r.unit)).map((r) => ({ ...r.f, rateUnit: r.unit }));
+  const all = [...fines, ...rates, ...doc.facts.filter((f) => ['date', 'percent', 'duration'].includes(f.type) && !f.inGrid && !f.limit && !f.soft), ...countsAt(doc), ...doc.facts.filter((f) => f.role === 'headcount' && f.noun && (!f.limit || f.group) && !f.inGrid && !f.job && !f.unsure && f.value > 1).map((f) => ({ ...f, people: true }))];
   for (const f of all) {
     const x = S1.find((y) => y.g.id === f.at && f.s >= y.s && f.e <= y.e + 1) ?? { s: 0, e: passageOf(doc, f.at)?.text.length ?? 0, text: passageOf(doc, f.at)?.text ?? '' };
     const t = low(x.text);
     const pos = f.s - x.s;
     if (IF.test(t) || (doc.type === 'letter' && ABOUT_ME.test(t))) continue;
-    let key = f.people ? `people:${stemOf(f.noun)}` : f.type === 'count' ? (f.told || COMMERCE.test(t) || MONEY.test(t) ? `units:${f.head}` : null) : topic(f, t, pos, low(passageOf(doc, f.at)?.text ?? ''));
+    let key = f.rateUnit ? `rate:${f.rateUnit}` : f.people ? `people:${stemOf(f.noun)}` : f.type === 'count' ? (f.told || COMMERCE.test(t) || MONEY.test(t) ? `units:${f.head}` : null) : topic(f, t, pos, low(passageOf(doc, f.at)?.text ?? ''));
     if (!key || (f.type === 'date' && PAST.test(t))) continue;
     // "The first delivery is on 1 March": a part has its own date.
     if (['delivery', 'delivery_days', 'payment_days'].includes(key) && (key === 'payment_days' ? PART_PAY : NOT_ALL).test(t.slice(Math.max(0, t.slice(0, pos).search(/[^,،;]*$/)), pos)) || (f.type === 'count' && NOT_ALL.test(t))) continue;
@@ -184,14 +189,15 @@ export function compareSaid(deal, papers, { amendments = [], signed = false, lis
   const findings = [];
   const good = [];
   const names = [];
-  const name = (key) => (key.startsWith('units:') ? SAID.units : key.startsWith('people:') ? 'number of people' : SAID[key]);
+  const name = (key) => (key.startsWith('units:') ? SAID.units : key.startsWith('people:') ? 'number of people' : key.startsWith('rate:') ? `price for one ${/[a-z]/.test(key) && !/[\u0621-\u064A]/.test(key) ? key.slice(5) : `unit (${key.slice(5)})`}` : SAID[key]);
   for (const key of [...new Set(mine.map((x) => x.key))]) {
     const have = [...mine, ...changed].filter((x) => x.key === key);
-    const theirs = said.filter((x) => x.key === key && !x.old);
+    // The mail gives the list price and the price for this deal: the paper has the right one.
+    const theirs = said.filter((x) => x.key === key && !x.old).filter((x, _, l) => !(key.startsWith('rate:') && x.f.value !== have[0].f.value && l.some((y) => y.doc === x.doc && y.f.value === have[0].f.value)));
     if (!theirs.length) continue;
-    if (/^(?:units|people):/.test(key) && new Set(have.map((x) => x.f.value)).size !== 1) continue;
+    if (/^(?:units|people|rate):/.test(key) && new Set(have.map((x) => x.f.value)).size !== 1) continue;
     // The list of names has its own check. "about 40 guests" and a quarter of them are two different things.
-    if (key.startsWith('people:') && (lists || LATER.test(low(deal.passages.map((g) => g.text).join('\n'))) || ![...have, ...theirs].some((x) => x.f.strong) || new Set(theirs.map((x) => x.f.value)).size !== 1 || Math.max(have[0].f.value, theirs[0].f.value) > 2 * Math.min(have[0].f.value, theirs[0].f.value))) continue;
+    if (key.startsWith('people:') && (lists || LATER.test(low(deal.passages.map((g) => g.text).join('\n'))) || ![...have, ...theirs].some((x) => x.f.strong || x.doc.facts.some((y) => y.role === 'headcount' && y.strong && y.value === x.f.value)) || new Set(theirs.map((x) => x.f.value)).size !== 1 || Math.max(have[0].f.value, theirs[0].f.value) > 2 * Math.min(have[0].f.value, theirs[0].f.value))) continue;
     const mineIs = (x) => have.some((h) => alike(h.f, x.f));
     const firm = theirs.filter((x) => !x.ask);
     const E = (x) => evidence(x.doc, x.f.at, x.f.s, x.f.e, { value: x.f.iso ?? x.f.value });

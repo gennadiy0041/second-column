@@ -5,9 +5,11 @@
 import { evidence } from './facts.js';
 import { fold, low } from './normal.js';
 import { passageOf } from './read.js';
-import { cellNumber } from './tables.js';
+import { cellNumber, plainSums } from './tables.js';
 import { STATUS as S, itemsOf, titleOf } from './checks.js';
+import { takeCheques } from './cheques.js';
 import { agreed } from './changes.js';
+import { countsAt } from './counts.js';
 import { sayDate } from './dates.js';
 import { plural, short } from './say.js';
 
@@ -83,7 +85,7 @@ function inSentence(doc, x) {
   return { label: x.label, at: f.at, s: f.s, e: f.e, same: unitsOf(f)[1] === v, say: passageOf(doc, f.at).text.slice(f.s, f.e), money: k === 'money' };
 }
 const crossed = (a, b) => { const [A, B] = [labelled(a), labelled(b)]; const out = []; for (const [k, x] of A) if (!B.has(k)) { const y = inSentence(b, x); if (y) out.push([x, y]); } for (const [k, y] of B) if (!A.has(k)) { const x = inSentence(a, y); if (x) out.push([{ ...x, same: undefined }, { ...y, same: x.same }]); } return out; };
-export const hasLabels = (a, b) => { if (crossed(a, b).length || sameRows(a, b).length) return true; const B = labelled(b); return B.size > 0 && [...labelled(a)].some(([k, x]) => B.has(k) && shape(B.get(k)) === shape(x)); };
+export const hasLabels = (a, b) => { if (crossed(a, b).length || sameRows(a, b).length || listRows(a, b).length || takeCheques(a, b)) return true; const B = labelled(b); return B.size > 0 && [...labelled(a)].some(([k, x]) => B.has(k) && shape(B.get(k)) === shape(x)); };
 
 // ---------- Rows with a day ----------
 // "Draft report | 15 April 2027" in the contract and in the plan of the project
@@ -107,17 +109,47 @@ function dayRows(doc) {
 }
 const sameRows = (a, b) => { const B = dayRows(b); return B.size ? [...dayRows(a)].filter(([k]) => B.has(k)).map(([k, x]) => [x, B.get(k)]) : []; };
 
+// ---------- A number of things and their list ----------
+// "The Contractor services 6 analysers. The list is in Annex A", and a table with the heading "Analyser"
+const bone = (w) => low(w).replace(/^ال(?=\p{L}{3})/u, '').replace(/ies$/, 'y').replace(/(?<=x|s|sh|ch|z)es$/, '').replace(/(?<=[a-z]{3})s$/, '').replace(/(?:ات|ه)$/u, '');
+const LISTED = /\b(?:list(?:ed)?|annex|appendix|schedule|attach(?:ed|ment)|enclosed)\b|(?:^|\s)(?:ال)?(?:قايمه|كشف|ملحق|مرفق|جدول)/;
+function listRows(deal, d) {
+  if (!['annex', 'unknown', 'other', 'record'].includes(d.type)) return [];
+  const out = [];
+  const plain = plainSums(d);
+  // A service report also has a table with a column "Analyser". Only a paper that calls itself a list is one.
+  const aList = d.type === 'annex' || LISTED.test(low(`${d.file.replace(/[_.-]+/g, ' ')}\n${d.passages.filter((g) => !g.table).slice(0, 4).map((g) => g.text.slice(0, 80)).join('\n')}`));
+  for (const x of countsAt(deal)) {
+    // "45 named users", and "Department | Users ... Total | 45"
+    const y = plain.filter((p) => p.head.split(/\s+/).some((w) => bone(w) === bone(x.head)));
+    if (y.length === 1) { out.push({ x, n: y[0].total, at: y[0].at, sum: true }); continue; }
+    if (!aList || !LISTED.test(low(passageOf(deal, x.at).text))) continue;
+    for (const t of d.tables) {
+      const text = (r, c) => (t.rows[r]?.[c] ? passageOf(d, t.rows[r][c]).text.trim() : '');
+      const wide = Math.max(0, ...t.rows.map((r) => r.length));
+      const c = [...Array(wide).keys()].find((k) => text(0, k).split(/\s+/).some((w) => bone(w) === bone(x.head)));
+      if (c === undefined || [...Array(wide).keys()].some((k) => /qty|quantity|pieces|number of|\bcount\b|الكميه|عدد/.test(low(text(0, k))))) continue;
+      const rows = t.rows.map((_, r) => r).filter((r) => r && text(r, c) && !/^(?:total|sum|المجموع|الاجمالي)/.test(low(text(r, 0))) && !/^(?:total|sum|المجموع|الاجمالي)/.test(low(text(r, c))));
+      if (rows.length > 1) out.push({ x, n: rows.length, at: t.rows[rows[rows.length - 1]][c] });
+    }
+  }
+  return new Set(out.map((y) => y.x.head)).size === out.length ? out : [];
+}
+
 // ---------- The day of an event ----------
 const PROGRAMME = /\bagenda\b|\bprogram(?:me)?\b|\binvitation\b|\brun ?sheet\b|\brunning order\b|\bschedule of the (?:day|event)\b|(?:^|\s)(?:ال)?(?:برنامج|دعوه)(?!\p{L})|جدول (?:ال)?(?:اعمال|فعاليات)/u;
 const EVENT = /\b(?:event|conference|workshop|ceremony|wedding|dinner|lunch|gala|exhibition|seminar|training|course|meeting|concert|party|fair|forum|summit|session|celebration|festival|retreat)s?\b|takes? place|\bis held\b|(?:ال)?(?:حفل|حفله|فعاليه|ورشه|موتمر|ندوه|معرض|دوره|تدريب|ملتقي|لقاء|احتفال|مهرجان)(?!\p{L})|(?:ي|ت)قام|(?:ي|ت)عقد/u;
+const EVENT_ON = /\b(?:event|conference|workshop|ceremony|wedding|dinner|lunch|gala|exhibition|seminar|concert|party|fair|forum|summit|celebration|festival|retreat)\s+(?:(?:is|will be|takes place|held)\s+)*on\s*$|(?:ال)?(?:حفل|حفله|فعاليه|ورشه|موتمر|ندوه|معرض|ملتقي|احتفال|مهرجان)\s+(?:يوم|بتاريخ|في)\s*$/u;
 const NOT_EVENT = /\bpay|\bpaid|deliver|invoice|cancel|confirm|deposit|at least|not later|no later|before|until|deadline|notice|\bsend|\bgive|دفع|تسليم|فاتوره|الغاء|تاكيد|قبل|حتي|موعد اقصاه|عربون|اشعار/;
 const daysOf = (doc, test) => doc.facts.filter((f) => f.type === 'date' && f.iso && !f.partial && !f.ambiguous && !f.invalid && !f.inGrid && f.part !== 'footer' && !BUSY.has(f.role) && test(f));
 const isProgramme = (d) => ['other', 'unknown', 'letter', 'annex', 'record'].includes(d.type) && PROGRAMME.test(low(`${d.file.replace(/[_.-]+/g, ' ')}\n${d.passages.slice(0, 4).map((g) => g.text.slice(0, 80)).join('\n')}`));
 const sentence = (doc, f) => { const t = passageOf(doc, f.at).text; const a = Math.max(t.lastIndexOf('. ', f.s) + 1, t.lastIndexOf('\n', f.s) + 1, 0); const m = /[.;؛]\s|\n/.exec(t.slice(f.e)); return low(t.slice(a, m ? f.e + m.index : t.length)); };
 function eventDays(deal, paper) {
-  const mine = daysOf(deal, (f) => { const t = sentence(deal, f); return EVENT.test(t) && !NOT_EVENT.test(t); });
+  // "gives the hall for the conference on 14 October": the day stands right after the name of the event.
+  const mine = daysOf(deal, (f) => { const t = sentence(deal, f); return EVENT.test(t) && (!NOT_EVENT.test(t) || EVENT_ON.test(low(passageOf(deal, f.at).text.slice(Math.max(0, f.s - 80), f.s)))); });
   const all = new Set(deal.facts.filter((f) => f.type === 'date' && f.iso).map((f) => f.iso));
-  const theirs = daysOf(paper, () => true);
+  const titled = paper.facts.filter((f) => f.type === 'date' && f.iso && f.role === 'issue' && !/\bdate|dated|تاريخ/.test(low(passageOf(paper, f.at).text)) && EVENT.test(low(passageOf(paper, f.at).text)));
+  const theirs = [...daysOf(paper, () => true), ...titled];
   return mine.length && theirs.length && new Set(theirs.map((f) => f.iso)).size <= 5 ? { mine, all, theirs } : null;
 }
 export const hasEventDay = (deal, d) => isProgramme(d) && !!eventDays(deal, d);
@@ -198,6 +230,12 @@ export function compareLabels(deal, papers, { amendments = [], findings: seen = 
     if (amendments.some((d) => d.facts.some((f) => f.iso === y.f.iso))) continue;
     findings.push({ key: `row-day:${deal.file}|${o.d.file}:${fold(x.label)}`, kind: 'date', status: S.disagrees, title: `"${short(x.label, 50)}": ${sayDate(x.f.iso)} in the ${titleOf(deal)} and ${sayDate(y.f.iso)} in "${o.d.file}"`, detail: 'The two tables have a row with the same name.', evidence: [F(deal, x), F(o.d, y)], data: { a: deal.file, b: o.d.file, what: x.label, va: x.f.iso, vb: y.f.iso } });
   }
+  for (const o of others) for (const { x, n, at, sum } of listRows(deal, o.d)) {
+    const E3 = [evidence(deal, x.at, x.s, x.e, { value: x.value }), evidence(o.d, at)];
+    if (x.value === n) { good.push(...E3); continue; }
+    findings.push({ key: `rows:${deal.file}|${o.d.file}:${x.head}`, kind: 'quantity', status: S.disagrees, title: `The ${titleOf(deal)} says ${plural(x.value, bone(x.word))}, the list in "${o.d.file}" has ${n}`, detail: sum ? 'This is the last row of the list.' : 'Each row of the list was counted.', evidence: E3, data: { a: deal.file, b: o.d.file, what: x.word, va: x.value, vb: n } });
+  }
+  for (const o of others) { const c = takeCheques(deal, o.d); if (c) { findings.push(...c.findings); good.push(...c.good); } }
   const mineAcc = accounts(deal);
   if (mineAcc.length) for (const o of others) {
     for (const y of accounts(o.d)) {

@@ -12,7 +12,7 @@ import { explainRow, turned } from './changes.js';
 import { agreedPrice, hasSaid, isPaper } from './said.js';
 import { exceptionFits } from './policy.js';
 import { whereOf } from './memory.js';
-import { columnSums } from './tables.js';
+import { columnSums, plainSums } from './tables.js';
 import { textSums } from './sums.js';
 import { chosenBy, listsOffers } from './offers.js';
 import { hasPayments } from './payments.js';
@@ -23,7 +23,7 @@ import { hasTrip, hasEach } from './trips.js';
 import { hasInsurance } from './insurance.js';
 import { hasLabels, hasAccounts, hasEventDay, hasSerials } from './labels.js';
 import { hasLoads } from './loads.js';
-import { asksPayment, nameOf } from './doctype.js';
+import { asksPayment, isInternal, nameOf } from './doctype.js';
 import { list, plural } from './say.js';
 
 // ---------- Goal ----------
@@ -140,6 +140,7 @@ const WEIGHT = {
 const hasQty = (d) => itemsOf(d).some((x) => x.qty || x.price);
 const HIDE_BLANKS = ['quote', 'policy'];
 const MONEY_ANNEX = /budget|pric|\bcosts?\b|payment|\bfees?\b|ميزاني|موازن|اسعار|تكاليف|تكلفه|دفعات/;
+const OFF_LIST = /discount|\boff\b|rebate|\bless\b|خصم|تخفيض/;
 const PAIRED = ['price_schedule', 'purchase_order', 'order', 'quote', 'invoice', 'payment_table', 'contract', 'purchase_request'];
 
 // -> { tasks: [{ tool, key, title, why, files, args, weight, rules }], outside: [{ title, why }], missing: [{ key, title, detail }], used: [{ id, text, how }] }
@@ -166,7 +167,7 @@ export function makePlan(docs, preset, { encoder = false, rules = [], goal = {} 
     const n = titleOf(d);
     if (d.facts.some((f) => f.form === 'both' || (f.form === 'words' && f.inWords && f.type === 'money'))) add('words', [d], `Compare figures and words in the ${n}`, 'An amount written in figures and in words must be one amount.', {}, d === main ? 0 : 1);
     if (d.bilingual || twinLines(d).length) add('languages', [d], `Compare both languages of the ${n}`, 'The document stands in English and in Arabic. Often one language is updated and the other is not.');
-    if (d.sections.some((s) => ['items', 'people'].includes(s.kind) && (s.lines.some((l) => l.amount) || s.sums.some((x) => x.qtyAt))) || columnSums(d).length) add('table', [d], `Calculate the table of the ${n} again`, 'A total typed by hand can differ from its lines.', {}, d.type === 'quote' ? 2 : 0);
+    if (d.sections.some((s) => ['items', 'people'].includes(s.kind) && (s.lines.some((l) => l.amount) || s.sums.some((x) => x.qtyAt))) || columnSums(d).length || plainSums(d).length) add('table', [d], `Calculate the table of the ${n} again`, 'A total typed by hand can differ from its lines.', {}, d.type === 'quote' ? 2 : 0);
     if (d.facts.some((f) => f.type === 'money' && f.role === 'part' && f.pct && f.partOf !== 'penalty') || shareTables(d).length) add('parts', [d], `Calculate the parts of the price in the ${n}`, 'A part of the price is given as a percent and as an amount.', { base: main && main !== d ? main.file : null });
     if (textSums(d).length) add('sums', [d], `Calculate the sums in the text of the ${n}`, 'A sentence can hold a quantity, a price and a total.', {}, 1);
     if ((totalsOf(d).length > 1 || (totalsOf(d).length && bareTable(d))) && ['contract', 'purchase_order', 'order', 'quote', 'invoice'].includes(d.type)) add('own', [d], `Compare the totals inside the ${n}`, 'The total stands in more than one place of this document.');
@@ -208,7 +209,7 @@ export function makePlan(docs, preset, { encoder = false, rules = [], goal = {} 
   if (hub) for (const d of of(...PAIRED)) if (d !== hub && !copies.includes(d) && d.type !== hub.type && !(d.type === 'quote' && otherFirm(hub, d)) && hasTerms(hub, d)) add('terms', [hub, d], `Compare the terms of the ${titleOf(d)} with the ${titleOf(hub)}`, 'The VAT rate, the payment term and the warranty must be the same.', {}, d.type === 'invoice' ? 0 : 1);
 
   // Letters, minutes, requests: what they say about a date, a period or a percent must be what the contract says.
-  const talk = deal && ['contract', 'purchase_order', 'order'].includes(deal.type) ? docs.filter((d) => d !== deal && !copies.includes(d) && isPaper(d) && hasSaid(deal, d, docs.some((x) => x.list.length))) : [];
+  const talk = deal && ['contract', 'purchase_order', 'order'].includes(deal.type) ? docs.filter((d) => d !== deal && !copies.includes(d) && (isPaper(d) || (d.type === 'order' && deal.type === 'contract' && isInternal(d))) && hasSaid(deal, d, docs.some((x) => x.list.length))) : [];
   if (talk.length) add('said', [deal, ...talk], `Compare what ${talk.length === 1 ? `"${talk[0].file}" says` : `${talk.length} letters and notes say`} with the terms of the ${titleOf(deal)}`, 'A date, a period or a percent that was agreed must be the one in the contract.', { signed: preset === 'pay', lists: docs.some((x) => x.list.length) });
 
   if (deal) for (const d of docs) if (!copies.includes(d) && hasInsurance(deal, d)) add('insurance', [deal, d], `Compare the insurance in "${d.file}" with the ${titleOf(deal)}`, 'The insured sum must be high enough, and the insurance must last to the end.');
@@ -349,7 +350,9 @@ export function react(task, res, docs, plan) {
     }
   }
   // A letter or a note in the folder can explain a difference.
-  const letters = docs.filter((d) => !task.files.includes(d.file) && isLetter(d));
+  // "with a 10% discount from the price list" stands in the contract itself.
+  const listed = task.tool === 'quantities' && task.files.map(get).some((d) => d?.type === 'price_schedule');
+  const letters = docs.filter((d) => !task.files.includes(d.file) && (isLetter(d) || (listed && ['contract', 'order', 'purchase_order'].includes(d.type) && d.facts.some((f) => f.type === 'percent') && OFF_LIST.test(low(d.passages.map((g) => g.text).join('\n'))))));
   // No amendment was found: the difference of the totals is still open, and a letter can explain it.
   const open = task.tool === 'find-amendment' && !res.findings.length && task.args.parent ? [{ key: task.args.parent, kind: 'total' }] : bad.filter((f) => ['price', 'quantity', 'total', 'date', 'term'].includes(f.kind));
   const rows = bad.filter((f) => ['price', 'quantity'].includes(f.kind));

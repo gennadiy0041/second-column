@@ -516,3 +516,119 @@ const cases = [['adv clean', C.adv(), 0, 'pay'],
   ['bank other', C.bank('AE55 0260 0010 1234 5678 901'), 1]];
 batch(cases);
 }
+
+{
+const C = {};
+// 1. surcharge for a kind of work
+C.express = (p = '78.00', a = '312.00', t = '1,037.00') => [D('Courier agreement.docx', { b: 'COURIER AGREEMENT CR-61' }, 'Date: 4 January 2027', 'Client: Blue Dune Trading LLC', 'Courier: Jet Parcel FZE', '1. A parcel inside the UAE costs AED 29 without VAT.', '2. A parcel to another GCC state costs AED 60. Express parcels cost 30% extra.', '3. The Client pays within 15 days.'),
+  D('Bill 88.docx', 'Jet Parcel FZE', { b: 'INVOICE 88' }, 'Date: 31 January 2027', 'Agreement CR-61', [['Service', 'Number', 'Rate', 'Amount'],
+  ['Parcel UAE', '25', '29.00', '725.00'],
+  ['Express parcel GCC', '4', p, a],
+  ['Total without VAT', '', '', t]], 'VAT is not charged.')];
+C.arUrgent = (p = '60', a = '1,200') => [D('اتفاقية الترجمة.docx', { b: 'اتفاقية خدمات ترجمة رقم ت-14' }, 'التاريخ: 3 يناير 2027', 'العميل: مكتب النخيل للمحاماة', 'مقدم الخدمة: دار اللسان للترجمة', '1. سعر ترجمة الصفحة الواحدة 40 درهماً.', '2. تزيد أجرة الصفحة المستعجلة 50% عن السعر العادي.', '3. يدفع العميل خلال 15 يوماً من تاريخ الفاتورة.'),
+  D('فاتورة 71.docx', 'دار اللسان للترجمة', { b: 'فاتورة رقم 71' }, 'التاريخ: 30 يناير 2027', 'اتفاقية رقم ت-14', [['البيان', 'عدد الصفحات', 'سعر الصفحة', 'المبلغ'],
+  ['صفحة مستعجلة، عقد إيجار', '20', p, a],
+  ['المجموع', '', '', a]])];
+// 2. discount from a price list named in the contract
+C.list = (p = '27.00', a = '540.00', t = '540.00') => [D('Frame contract.docx', { b: 'FRAMEWORK CONTRACT FC-9' }, 'Date: 10 January 2027', 'Buyer: Coral Bay School', 'Seller: Paper House LLC', '1. The Seller supplies stationery at the prices of its price list, less 10%.', '2. Payment 30 days after the invoice.'),
+  D('Price list 2027.docx', { b: 'Paper House: price list 2027' }, [['Article', 'Price, AED'],
+  ['Copy paper A4, 5 reams', '80.00'],
+  ['Whiteboard marker, set', '30.00']]),
+  D('Invoice 301.docx', 'Paper House LLC', { b: 'INVOICE 301' }, 'Date: 2 March 2027', 'Contract FC-9', [['Article', 'Qty', 'Unit price', 'Amount'],
+  ['Whiteboard marker, set', '20', p, a],
+  ['Total', '', '', t]])];
+// 3. the yearly fee in a sentence
+C.seats = (y = 'AED 43,200') => [D('SaaS order.docx', { b: 'SOFTWARE SUBSCRIPTION AGREEMENT SA-12' }, 'Date: 1 March 2027', 'Customer: Palm Clinics LLC', 'Provider: Medisoft FZ-LLC', '1. The Provider gives the Customer 30 user licences of MediDesk.', '2. The price is AED 120 per licence per month.', `3. The Customer pays ${y} per year in advance.`, '4. The subscription starts on 1 April 2027 and ends on 31 March 2028.')];
+C.arBuses = (t = '180,000') => [D('عقد نقل.docx', { b: 'عقد نقل طلاب رقم ن-8' }, 'التاريخ: 20 أغسطس 2027', 'الطرف الأول: مدرسة الأمل الخاصة', 'الطرف الثاني: شركة الدرب للنقل', '1. يوفر الطرف الثاني 3 حافلات لنقل الطلاب.', `2. الأجرة 6,000 درهم للحافلة في الشهر لمدة 10 أشهر، أي ${t} درهم للعام الدراسي.`, '3. يبدأ العمل في 1 سبتمبر 2027.')];
+// 4. a sum with VAT in a sentence under a table
+C.withVat = (v = '18,900') => [D('Cleaning contract.docx', { b: 'CLEANING CONTRACT CC-5' }, 'Date: 2 February 2027', 'Client: Harbour Offices LLC', 'Contractor: Shine Services LLC', [['Work', 'People', 'Price per person', 'Per month'],
+  ['Cleaner, day shift', '6', '2,200', '13,200'],
+  ['Supervisor', '1', '4,800', '4,800'],
+  ['Total', '', '', '18,000']], `With VAT of 5% the monthly amount is AED ${v}.`, 'The contract starts on 1 March 2027 and ends on 29 February 2028.')];
+// 5. terms and rates in a letter or a decision
+C.rateMail = (r = 'AED 75') => [D('Contract.docx', { b: 'CATERING CONTRACT K-31' }, 'Date: 6 April 2027', 'Client: Sand & Sea Events LLC', 'Caterer: Olive Kitchen LLC', '1. The Caterer serves lunch on 20 May 2027.', '2. The price is AED 75 per guest without VAT.', '3. The Client gives the number of guests by 10 May 2027.'),
+  T('Re lunch.txt', `From: chef@olive.example\nTo: ops@sandsea.example\nDate: 2 April 2027\nSubject: Re: lunch 20 May\n\nDear Lina,\nwe confirm ${r} per guest without VAT for the lunch.\nRegards, Samir`)];
+C.lease = (n = 'two years') => [D('Lease.docx', { b: 'LEASE AGREEMENT L-77' }, 'Date: 5 May 2027', 'Landlord: Creek Properties LLC', 'Tenant: Nova Design Studio', '1. The Landlord leases Office 1204 in Creek Tower to the Tenant.', '2. The lease runs for 24 months, from 1 June 2027 to 31 May 2029.', '3. The yearly rent is AED 96,000.'),
+  D('Resolution.docx', { b: 'RESOLUTION OF THE PARTNERS' }, 'Date: 28 April 2027', `The partners of Nova Design Studio approve the lease of Office 1204 for ${n}.`, 'Ms. Irene Falk signs the lease.')];
+C.arSub = (n = '12 شهراً') => [D('عقد الاشتراك.docx', { b: 'عقد اشتراك في برنامج رقم ش-20' }, 'التاريخ: 9 مارس 2027', 'المشترك: عيادة الشفاء', 'مزود الخدمة: شركة نظم الطب', [['البرنامج', 'سجل المرضى'],
+  ['مدة الاشتراك', '12 شهراً'],
+  ['من', '1 أبريل 2027'],
+  ['إلى', '31 مارس 2028'],
+  ['الرسوم السنوية', '18,000 درهم']]),
+  D('محضر.docx', { b: 'محضر اجتماع الإدارة' }, 'التاريخ: 1 مارس 2027', `وافقت الإدارة على الاشتراك في البرنامج لمدة ${n}.`)];
+// 6. the list with a last row
+C.pupils = (n = '52', t = '52') => [D('Swim contract.docx', { b: 'CONTRACT FOR SWIMMING LESSONS SW-3' }, 'Date: 11 January 2027', 'School: Green Hills School', 'Club: Aqua Club LLC', `1. The Club teaches ${n} pupils. The list is in Annex 1.`, '2. The price is AED 300 per pupil for the term.'),
+  D('Annex 1.docx', { b: 'Annex 1 to contract SW-3' }, [['Class', 'Pupils'],
+  ['3A', '18'],
+  ['3B', '17'],
+  ['4A', '17'],
+  ['Total', t]])];
+C.lifts = (n = '4 lifts') => [D('Lift contract.docx', { b: 'MAINTENANCE CONTRACT ML-8' }, 'Date: 3 May 2027', 'Client: Marina Heights LLC', 'Contractor: Upward Elevators LLC', `1. The Contractor maintains ${n}. They are listed in Annex 1.`, '2. The fee is AED 24,000 a year.'),
+  D('Annex 1.docx', { b: 'Annex 1 to contract ML-8' }, 'List of lifts', [['No.', 'Lift', 'Place'],
+  ['1', 'L-01', 'Tower A'],
+  ['2', 'L-02', 'Tower A'],
+  ['3', 'L-03', 'Tower B'],
+  ['4', 'L-04', 'Tower B']])];
+// 7. cheques
+C.cheques = (n = 'six', d = '1 November 2027') => [D('Tenancy contract.docx', { b: 'TENANCY CONTRACT 5/2027' }, 'Date: 20 December 2026', 'Landlord: Ibrahim Al Hashmi', 'Tenant: Kite Media FZ-LLC', '1. The Landlord rents Shop 7 to the Tenant from 1 January 2027 to 31 December 2027.', `2. The rent is AED 72,000 a year, paid by ${n} cheques.`),
+  D('Cheques.docx', { b: 'Cheques for contract 5/2027' }, [['Cheque no.', 'Date', 'Amount, AED'],
+  ['300411', '1 January 2027', '12,000'],
+  ['300412', '1 March 2027', '12,000'],
+  ['300413', '1 May 2027', '12,000'],
+  ['300414', '1 July 2027', '12,000'],
+  ['300415', '1 September 2027', '12,000'],
+  ['300416', d, '12,000'],
+  ['Total', '', '72,000']])];
+// 8. the day in the title of a programme
+C.day = (d = '14 October 2027') => [D('Hall contract.docx', { b: 'CONTRACT FOR A CONFERENCE HALL H-19' }, 'Date: 1 September 2027', 'Client: Gulf Dental Society', 'Hotel: Lagoon Hotel LLC', '1. The Hotel gives the hall for the conference on 14 October 2027.', '2. The price is AED 9,500.'),
+  D('Programme.docx', { b: `Dental conference, ${d}` }, [['Time', 'Subject'],
+  ['09:00', 'Registration'],
+  ['09:30', 'Opening'],
+  ['10:00', 'Lectures']])];
+// 9. number of things in words
+C.words = (n = 'three') => [D('Van hire.docx', { b: 'HIRE CONTRACT VH-40' }, 'Date: 2 June 2027', 'Customer: Oasis Foods LLC', 'Company: Swift Vans LLC', '1. The Company hires out 3 vans to the Customer from 1 July 2027 to 30 September 2027.', '2. The price is AED 2,900 per van per month.'),
+  D('Minutes.docx', { b: 'Minutes of the management meeting' }, '26 May 2027', `The management agrees to hire ${n} vans from Swift Vans for the summer.`)];
+// 10. a quarter fee with calls and parts
+C.quarter = (f = '3,000.00', t = '3,540.00') => [D('Service agreement.docx', { b: 'SERVICE AGREEMENT SV-2' }, 'Date: 8 January 2027', 'Client: City Library', 'Provider: Cool Air Services LLC', '1. The Provider services the air conditioning.', '2. The Client pays AED 3,000 per quarter. An extra visit costs AED 270.'),
+  D('Invoice 12.docx', 'Cool Air Services LLC', { b: 'INVOICE 12' }, 'Date: 1 April 2027', 'Agreement SV-2', [['Description', 'Qty', 'Unit price', 'Amount'],
+  ['Service, first quarter 2027', '1', f, f],
+  ['Extra visit', '2', '270.00', '540.00'],
+  ['Total', '', '', t]])];
+const cases = [
+  ['express clean', C.express(), 0, 'pay'],
+  ['express bad', C.express('90.00', '360.00', '1,085.00'), 1, 'pay'],
+  ['express too low percent', C.express('72.00', '288.00', '1,013.00'), 1, 'pay'],
+  ['arUrgent clean', C.arUrgent(), 0, 'pay'],
+  ['arUrgent bad', C.arUrgent('70', '1,400'), 1, 'pay'],
+  ['list clean', C.list(), 0, 'pay'],
+  ['list full price', C.list('30.00', '600.00', '600.00'), 1, 'pay'],
+  ['list other price', C.list('28.50', '570.00', '570.00'), 1, 'pay'],
+  ['seats clean', C.seats()],
+  ['seats bad', C.seats('AED 42,300'), 1],
+  ['arBuses clean', C.arBuses()],
+  ['arBuses bad', C.arBuses('190,000'), 1],
+  ['withVat clean', C.withVat()],
+  ['withVat bad', C.withVat('19,800'), 1],
+  ['rateMail clean', C.rateMail()],
+  ['rateMail bad', C.rateMail('AED 70'), 1],
+  ['lease clean', C.lease()],
+  ['lease bad', C.lease('three years'), 1],
+  ['arSub clean', C.arSub()],
+  ['arSub bad', C.arSub('24 شهراً'), 1],
+  ['pupils clean', C.pupils()],
+  ['pupils bad number', C.pupils('62'), 1],
+  ['pupils bad total', C.pupils('52', '54'), 1],
+  ['lifts clean', C.lifts()],
+  ['lifts bad', C.lifts('5 lifts'), 1],
+  ['cheques clean', C.cheques()],
+  ['cheques bad number', C.cheques('four'), 1],
+  ['cheques bad day', C.cheques('six', '1 November 2028'), 1],
+  ['day clean', C.day()],
+  ['day bad', C.day('15 October 2027'), 1],
+  ['words clean', C.words()],
+  ['words bad', C.words('five'), 1],
+  ['quarter clean', C.quarter(), 0, 'pay'],
+  ['quarter bad', C.quarter('3,300.00', '3,840.00'), 1, 'pay'],
+];
+batch(cases);
+}

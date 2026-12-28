@@ -101,6 +101,29 @@ const EACH = /\beach\b|\bper\b|unit|a piece|apiece|for one|للواحد|للوح
 // "We cannot give you a discount of 3%", "we ask for a discount": this is not given.
 export const REFUSED = /\b(?:cannot|can ?not|can't|not able|unable|not possible|impossible|refus\w*|reject\w*|declin\w*|do not|did not|does not|no longer|will not|won't|asked for|ask for)\b|لا (?:نستطيع|يمكن|نقدر|نوافق|نقبل)|لم (?:نوافق|توافق|يوافق)|نعتذر|يتعذر|رفض|رفضت|لن |طلبنا/;
 // "a discount of 3% on our offer": every price of the offer goes down.
+// "Urgent work costs 25% more": the row must be the kind of work that the sentence names.
+export const MORE_PCT = /\bmore\b|\bextra\b|surcharge|additional|\bplus\b|higher|increase|زياده|تزيد|يزيد|اضافي/;
+export function moreFor(doc, from, to, desc, unit = '') {
+  const words = new Set(fold(desc).split(' ').map((w) => w.replace(/^ال(?=\p{L}{3})/u, '')).filter((w) => w.length > 3 && w !== unit && w !== `${unit}s`));
+  for (const x of sentences(doc)) {
+    const t = low(x.text);
+    if (!MORE_PCT.test(t) || !fold(x.text).split(' ').some((w) => words.has(w.replace(/^ال(?=\p{L}{3})/u, '')))) continue;
+    const p = findValues(x.text).find((v) => v.type === 'percent' && near(round2(from * (1 + v.value / 100)), to, 0.006));
+    if (p) return { at: x.g.id, s: x.s, v: p };
+  }
+  return null;
+}
+// "at the prices of its price list, less 10%"
+const FROM_LIST = /price ?list|list prices?|catalog|قايمه (?:ال)?اسعار|(?:ال)?اسعار (?:ال)?(?:معلنه|قايمه)/;
+export function listOff(doc) {
+  for (const x of sentences(doc)) {
+    const t = low(x.text);
+    if (!FROM_LIST.test(t) || !OFF.test(t) || REFUSED.test(t)) continue;
+    const p = findValues(x.text).filter((v) => v.type === 'percent' && v.value > 0 && v.value < 90);
+    if (p.length === 1) return { file: doc.file, doc, value: p[0].value, at: x.g.id, s: x.s + p[0].s, e: x.s + p[0].e };
+  }
+  return null;
+}
 export function onAll(doc, from, to) {
   if (!agreed(doc)) return null;
   for (const x of sentences(doc)) {

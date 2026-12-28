@@ -102,8 +102,27 @@ function daily(doc) {
   return [{ ok, sure: true, want, was: total.value, currency: total.currency, calc: `${sayNumber(n)} x ${sayNumber(people.value)} x ${sayNumber(days.value)} x ${sayMoney(price.value)} = ${sayMoney(want)}`, at: total.at, s: total.s, e: total.e, more: [evidence(doc, price.at, price.s, price.e), evidence(doc, people.at, people.s, people.e)] }];
 }
 
+// A table has the net sum, and a sentence gives the sum with VAT.
+const NOW_WITH = /\b(?:so|which|becomes?|makes?|brings?|total|together|amounts? to|comes to|including|with vat)\b|(?:^|\s)(?:فيصبح|ليصبح|يصبح|تصبح|فتصبح|لتصبح|شامل\S*|اي|بمجموع|ليكون|فيكون)(?!\p{L})/u;
+function withTax(doc) {
+  if (!['contract', 'purchase_order', 'order', 'quote'].includes(doc.type)) return [];
+  const net = doc.sections.filter((s) => s.kind === 'items').flatMap((s) => s.sums).filter((x) => ['total', 'subtotal'].includes(x.kind) && x.value > 0);
+  if (net.length !== 1 || doc.sections.some((s) => s.sums.some((x) => x.kind === 'vat'))) return [];
+  const out = [];
+  for (const r of doc.facts.filter((f) => f.type === 'percent' && f.role === 'vat' && !f.inGrid && !passageOf(doc, f.at).table)) {
+    const m = doc.facts.filter((f) => f.type === 'money' && f.at === r.at && !f.inGrid);
+    if (m.length !== 1 || m[0].s < r.e || m[0].limit || !(m[0].vat === 'incl' || NOW_WITH.test(low(textOf(doc, m[0]).slice(r.e, m[0].s))))) continue;
+    const [t, S0] = [m[0], net[0].value];
+    const want = round2(S0 * (1 + r.value / 100));
+    const ok = near(t.value, want, 0.02);
+    if (!ok && (near(t.value, S0, 0.02) || t.value < want * 0.8 || t.value > want * 1.2)) continue;
+    out.push({ ok, sure: true, want, was: t.value, currency: t.currency, calc: `${sayMoney(S0)} + ${sayNumber(r.value)}% = ${sayMoney(want)}`, at: t.at, s: t.s, e: t.e, more: [evidence(doc, net[0].at)] });
+  }
+  return out;
+}
+
 export function textSums(doc) {
-  const out = [...exchanged(doc), ...readings(doc), ...daily(doc)];
+  const out = [...exchanged(doc), ...readings(doc), ...daily(doc), ...withTax(doc)];
   const free = doc.facts.filter((f) => !f.inGrid);
   const rate = vatRate(doc);
   const people = [...new Set(free.filter((f) => f.role === 'headcount' && f.strong && !f.limit).map((f) => f.value))];
@@ -452,14 +471,22 @@ export function textSums(doc) {
     const unit = { day: 'day', night: 'night', ليله: 'night', week: 'week', month: 'month', year: 'year', يوم: 'day', اسبوع: 'week', شهر: 'month', سنه: 'year' }[m[2] ?? m[4]];
     const noun = STEM(m[1] ?? m[3]);
     // "for one bus for one month": these two belong to the price.
-    const own = (f) => double.some(({ f: q }) => f.at === q.at && f.s >= q.e && f.s - q.e < 45);
+    const own = (f) => f.value === 1 && double.some(({ f: q }) => f.at === q.at && f.s >= q.e && f.s - q.e < 45);
     const N1 = [...new Set(free.filter((f) => ['number', 'count'].includes(f.type) && Number.isInteger(f.value) && f.value > 0 && !f.limit && !own(f) && low(textOf(doc, f).slice(f.core?.[1] ?? f.e, (f.core?.[1] ?? f.e) + 60)).replace(/^\s*\([^)]*\)/, ' ').split(/[.,;:()\d]/)[0].trim().split(/\s+/).slice(0, 3).some((w) => STEM(w) === noun)).map((f) => f.value))];
     const D0 = unit === 'night' ? [...new Set([...low(doc.passages.map((g) => g.text).join('\n')).matchAll(/(?<![\d.,])(\d{1,2}) nights?\b|(?<![\d.,])(\d{1,2}) ليال/g)].map((x) => Number(x[1] ?? x[2])))] : [...new Set(free.filter((f) => f.type === 'duration' && !f.limit && !own(f) && (f.unit === unit || (unit === 'month' && f.unit === 'year')) && !['payment_days', 'warranty', 'delivery_days', 'penalty', 'notice'].includes(f.role)).map((f) => f.value * (f.unit === unit ? 1 : 12)))];
     // "Check-in: 10 March. Check-out: 14 March": 4 nights
     const st = unit === 'night' && !D0.length ? stayOf(doc) : null;
     const D1 = st ? [dayDiff(st.s.iso, st.e.iso)] : D0;
+    // "AED 95 per user per month ... AED 51,300 for each year"
+    if (unit === 'month' && N1.length === 1) for (const [re, n] of [[/^\s*\)?\s*(?:(?:for |in )?(?:each|every|one|per|a|the first) (?:\p{L}+ )?year\b|per annum|annually|yearly|سنويا|(?:لل|في ال|عن كل |لكل )سنه)/u, 12], [/^\s*\)?\s*(?:(?:for )?(?:each|every|one|per|a) quarter\b|quarterly|(?:لكل|عن كل) ربع)/u, 3]]) {
+      const y = money.filter((f) => f !== p && !f.limit && f.value > p.value && re.test(low(textOf(doc, f).slice(f.e))));
+      if (!y.length || new Set(y.map((f) => f.value)).size !== 1) continue;
+      const want = round2(N1[0] * n * p.value);
+      const ok = [1, 1 + (rate ?? 5) / 100].some((k) => near(want * k, y[0].value, 0.02));
+      if (ok || (y[0].value < want * 1.5 && y[0].value > want / 1.5)) out.push({ ok, sure: true, want, was: y[0].value, currency: y[0].currency, calc: `${sayNumber(N1[0])} x ${n} x ${say(p.value)} = ${say(want)}`, at: y[0].at, s: y[0].s, e: y[0].e, more: [E(p)] });
+    }
     const T = totalsOf(doc).filter((t) => !t.table);
-    if (N1.length === 1 && D1.length === 1 && T.length && new Set(T.map((t) => t.value)).size === 1) {
+    if (N1.length === 1 && D1.length === 1 && T.length && T[0].value > p.value * 2 && new Set(T.map((t) => t.value)).size === 1) {
       const want = round2(N1[0] * D1[0] * p.value);
       out.push({ ok: [1, 1 + (rate ?? 5) / 100].some((k) => near(want * k, T[0].value, 0.02)), sure: true, want, was: T[0].value, currency: T[0].currency, calc: `${sayNumber(N1[0])} x ${sayNumber(D1[0])} x ${say(p.value)} = ${say(want)}`, at: T[0].at, s: T[0].s, e: T[0].e, more: [E(p)] });
     }

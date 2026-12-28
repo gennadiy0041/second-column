@@ -164,6 +164,27 @@ export function columnSums(doc) {
   return out;
 }
 
+// "Department | Users" with a last row "Total | 45": the only column of numbers, and the agent need not know what is counted.
+const NO_SUM = /average|\bavg\b|\brate\b|\bprice|percent|%|score|\brank|\bno\b|number of the|\bid\b|code|\bdate|\byear\b|\bper\b|متوسط|معدل|نسبه|سعر|رقم|تاريخ|ترتيب|رمز/;
+export function plainSums(doc) {
+  const out = [];
+  for (const t of doc.tables) {
+    if (doc.sections?.some((x) => x.table === t.id && ['items', 'people'].includes(x.kind) && x.lines.some((l) => l.amount || l.qty))) continue;
+    const cell = (r, c) => (t.rows[r]?.[c] ? passageOf(doc, t.rows[r][c]) : null);
+    const wide = Math.max(...t.rows.map((x) => x.length));
+    const end = t.rows.length - 1;
+    if (end < 3 || t.rows.some((row, r) => r < end && row.some((id, c) => id && c < 2 && sumKind(cell(r, c).text)))) continue;
+    if (![...Array(wide).keys()].some((c) => cell(end, c) && ['total'].includes(sumKind(cell(end, c).text)))) continue;
+    const cols = [...Array(wide).keys()].filter((c) => { const h = cell(0, c); return h && /\p{L}{2}/u.test(h.text) && !cellNumber(h) && !NO_SUM.test(fold(h.text)) && cellNumber(cell(end, c)) && !cellNumber(cell(end, c)).percent; });
+    if (cols.length !== 1) continue;
+    const c = cols[0];
+    const v = [...Array(end - 1).keys()].map((i) => cellNumber(cell(i + 1, c)));
+    if (v.length < 2 || !v.every((x) => x && !x.percent)) continue;
+    out.push({ table: t.id, c, values: v.map((x) => x.value), total: cellNumber(cell(end, c)).value, at: cell(end, c).id, last: cell(end - 1, c).id, head: cell(0, c).text.trim() });
+  }
+  return out;
+}
+
 // The number in a cell, or null. Takes the currency from the cell itself.
 export function cellNumber(g) {
   if (!g || !g.text) return null;

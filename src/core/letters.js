@@ -73,6 +73,14 @@ export function findLetter(findings, letters, main = []) {
 // 250 guests x 95 = 23,750 in the contract. The letter confirms 270 guests: 270 x 95 = 25,650 is the sum of the bill.
 function heads(f, letters, main, target) {
   const k = 1 + (f.data.rate ?? 5) / 100;
+  // "The board takes five buses and not four": 456,000 x 5 / 4 = 570,000
+  const other = [f.data.va, f.data.vb].find((v) => !near(v, target));
+  for (const d of letters) if (other && agreed(d)) for (const g of d.passages) for (const m of g.text.matchAll(/[^.;؛\n]+(?:\.(?=\S)[^.;؛\n]*)*/gu)) {
+    if (!/\bnot\b|instead|\bfrom\b|\bchang|بدلا|وليس|\bmore\b|زياده/.test(low(m[0]))) continue;
+    const l = findValues(m[0]).filter((v) => ['number', 'count'].includes(v.type) && v.value > 1);
+    const hit = l.find((v) => l.some((q) => q !== v && q.value !== v.value && [1, k, 1 / k].some((x) => near(other * v.value / q.value * x, target, 0.02)) && main.some((x) => itemsOf(x).some((i) => i.qty?.value === q.value) || x.tables.some((t) => t.rows.some((row) => row.some((id) => id && low(x.passages.find((y) => y.id === id)?.text ?? '').trim() === String(q.value)))))));
+    if (hit) return { d, g, v: { ...hit, s: hit.s + m.index, e: hit.e + m.index } };
+  }
   for (const m of main) for (const p of m.facts) {
     if (p.type !== 'money' || p.role !== 'unit_price' || p.limit || !(p.value > 0)) continue;
     const n0 = [f.data.va, f.data.vb].map((v) => v / p.value).find((n) => Number.isInteger(round2(n)) && n > 1.5 && (m.facts.some((x) => x.type === 'count' && x.value === round2(n)) || main.some((d) => d.sections.some((s) => s.lines.some((l) => l.price && near(l.price.value, p.value)))) || letters.some((d) => d.facts.some((x) => x.type === 'money' && near(x.value, p.value)))));

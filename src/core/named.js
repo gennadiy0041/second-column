@@ -40,7 +40,7 @@ export function namedAmounts(doc) {
     if (/^\s*\)?\s*(?:for|as) (?:the |a )?(?:security )?deposit\b|^\s*(?:درهم\S*|ريال\S*)?\s*(?:ك|لل|مبلغ )تامين(?!\p{L})/u.test(low(g.text.slice(f.e)))) { out.set('security deposit', [...(out.get('security deposit') ?? []), f]); continue; }
     // "Please pay AED 10,700 a month" to a person
     if (/\b(?:pay|pays|paid|gets?|receives?|earns?)(?: (?:him|her|you|them))?\s*(?:[a-z]{3}\s*)?$/.test(low(g.text.slice(0, f.s))) && /^\s*\)?\s*(?:a|per|each|every) month\b/.test(low(g.text.slice(f.e))) && SALARY.test(all)) { out.set('monthly salary', [...(out.get('monthly salary') ?? []), f]); continue; }
-    let t = low(g.text.slice(0, f.s)).split(/[.;؛\n](?=\s|$)|,\s+|،\s*|\d\s*(?:درهم|ريال|aed)?/).pop();
+    let t = low(g.text.slice(0, f.s)).replace(/\d+(?:\.\d+)?\s?%\s*(?:من|of)\s*(?:\S+\s+){1,4}?(?:اي|that is|i\.e\.|which is|or)\s*(?:[a-z]{3}\s*)?$/, ' ').split(/[.;؛\n](?=\s|$)|,\s+|،\s*|\d\s*(?:درهم|ريال|aed)?/).pop();
     // The name can stand in the cell before the amount.
     if (g.table && !t.trim()) { const row = doc.tables.find((x) => x.id === g.table)?.rows.find((r) => r.includes(g.id)); const before = row?.slice(0, row.indexOf(g.id)).filter(Boolean).pop(); t = before ? low(passageOf(doc, before).text).trim() : ''; }
     for (let i = 0; i < 4; i++) t = t.replace(JOIN, '').trimEnd();

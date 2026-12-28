@@ -112,7 +112,7 @@ const PREP = /(?:^|\s)[وف]?(?:خلال|بعد|قبل|لمده|بمده|مده|
 
 // "24 months" in the place of "ثلاث سنوات": the number, the noun and its form change together.
 function periodEdits(doc, g, place, to, why) {
-  const [ws, we] = place.whole ?? [place.s, place.e];
+  const [ws, we] = Array.isArray(place.whole) ? place.whole : [place.s, place.e];
   const whole = g.text.slice(ws, we);
   if (!Number.isInteger(to.value) || to.value < 1) return null;
   const spans = place.form === 'both' ? [place.fig, place.twin].map((x) => x.core ?? [x.s, x.e]).sort((a, b) => a[0] - b[0]) : place.dual || place.single ? [] : [place.core ?? [place.s, place.e]];

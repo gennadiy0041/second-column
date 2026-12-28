@@ -3,6 +3,7 @@
 
 import { evidence } from './facts.js';
 import { low, normal } from './normal.js';
+import { passageOf } from './read.js';
 import { STATUS as S, titleOf } from './checks.js';
 import { sayNumber } from './say.js';
 
@@ -55,6 +56,20 @@ export function countsAt(doc) {
       const [s, e] = N.span(m.index, m.index + m[1].length);
       out.push({ type: 'count', at: g.id, s, e, value, head, word, form: 'figures', lang: g.lang });
     }
+  }
+  for (const f of doc.facts) {
+    if (f.type !== 'number' || f.form !== 'words' || !(f.value > 1 && f.value < 1000) || f.inGrid || f.limit) continue;
+    const g = passageOf(doc, f.at);
+    if (g.table || (g.part && g.part !== 'body') || /(?:per|each|every|لكل|كل)\s*$/.test(low(g.text.slice(0, f.s)))) continue;
+    const m = /^\s*(?:\(\s*\d+\s*\)\s*)?((?:[a-z][a-z-]+[ \t]+){0,4}[a-z][a-z-]{2,}|[\u0621-\u064A]{3,})(?![a-z\u0621-\u064A])/i.exec(normal(g.text.slice(f.e)).n);
+    if (!m) continue;
+    const w = low(m[1]).split(/[ \t]+/);
+    const stop = w.findIndex((x) => NP_END.test(x));
+    const words = stop < 0 ? w : w.slice(0, stop);
+    const word = words[words.length - 1];
+    const head = word ? noun(word) : '';
+    if (head.length < 3 || words.some((x) => NOT_GOODS.test(noun(x)) || NOT_GOODS.test(x)) || /^(?:cop|offer|quotation|quote|original|signature|file|document|list|عرض|عروض|نسخ|نسخه)/.test(head)) continue;
+    out.push({ type: 'count', at: g.id, s: f.s, e: f.e, value: f.value, head, word, form: 'words', lang: g.lang });
   }
   // A table with one row and the heading "Users": 35 users
   const rows = doc.sections.filter((x) => x.kind === 'items').flatMap((x) => x.lines).filter((l) => !l.cancelled && l.qty && l.qtyLabel);
