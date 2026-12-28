@@ -283,10 +283,12 @@ def folder_a():
     s.put('A14', NOTE)
     s.save(at('Price schedule SC-2027-014.xlsx'), 'Price schedule')
 
+    contacts = {'Falaj Cooling Systems LLC': ('15440', '0142'), 'Sahel Airworks LLC': ('27390', '0153'), 'Dune Comfort Trading LLC': ('41870', '0124')}
+
     def quote(name, number, date, supplier, rows, extra, valid):
         d = new_doc()
         heading(d, supplier, 14, 0)
-        para(d, 'P.O. Box 71215, telephone +971 4 555 0117', 9)
+        para(d, 'P.O. Box {}, telephone +971 4 555 {}'.format(*contacts[supplier]), 9)
         heading(d, f'QUOTATION No. {number}', 13)
         para(d, f'Date: {date}')
         para(d, 'To: Rimal Learning Institute')
