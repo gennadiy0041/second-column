@@ -124,7 +124,10 @@ export function readPolicy(p) {
       const w = whoIn(text, vals[0].s, vals[vals.length - 1].e);
       if (!w) continue;
       const lead = low(text.slice(0, vals[0].s));
-      const [up, over] = [UP.test(lead), OVER.test(lead) && !/not (?:more|exceed)|لا (?:ي|ت)/.test(lead.slice(-24))];
+      const tail = low(text.slice(vals[vals.length - 1].e, vals[vals.length - 1].e + 24));
+      // "AED 10,000 and above", "10,000 or less"
+      const [more, less] = [/^\s*(?:and|or) (?:above|over|more|higher|up)|^\s*(?:upwards?|\+)|^\s*(?:فاكثر|فما فوق|او اكثر|واكثر)/.test(tail), /^\s*(?:and|or) (?:below|less|under|lower)|^\s*(?:فاقل|او اقل|واقل)/.test(tail)];
+      const [up, over] = [UP.test(lead) || less, more || (OVER.test(lead) && !/not (?:more|exceed)|لا (?:ي|ت)/.test(lead.slice(-24)))];
       if (vals.length === 1 && !up && !over) continue;
       lines.push({ strict: up && BELOW.test(lead), up: up && !over, vals: vals.map((v) => v.value), who: w.who, f: { at: g.id, s: a + w.s, e: a + w.e }, range: { at: g.id, s: a + vals[0].s, e: a + vals[vals.length - 1].e } });
       used.add(`${g.id}:${a}`);

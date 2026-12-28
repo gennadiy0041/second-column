@@ -313,7 +313,9 @@ function pairUp(list, src, N) {
       const fits = a.type === b.type || odd(a) || odd(b) || (a.type === 'number' && !a.noun) || (b.type === 'number' && !b.noun);
       const oneCurrency = a.type !== 'money' || b.type !== 'money' || a.currency === b.currency;
       // In "thirty (30) days" the bracket stands between the word and the figure.
-      if (fits && gap.length <= 60 && GAP.test(gap) && (STRONG_GAP.test(gap) || (type === 'money' && /^\s*$/.test(gap))) && !/\n.*\n/.test(gap)) {
+      // "above AED 5,000 three written offers are collected": the word counts the offers.
+      const counts = /^\s*$/.test(gap) && a.form === 'figures' && b.type === 'number' && !b.currency && b.value < a.value / 10 && /^\s+(?!only\b|and\b|dirhams?\b|dollars?\b|euros?\b|aed\b|usd\b|فقط|لا غير|درهم|دولار|ريال)\p{L}{3}/iu.test(src.slice(b.ne));
+      if (fits && !counts && gap.length <= 60 && GAP.test(gap) && (STRONG_GAP.test(gap) || (type === 'money' && /^\s*$/.test(gap))) && !/\n.*\n/.test(gap)) {
         const fig = a.form === 'figures' ? a : b;
         const word = a.form === 'words' ? a : b;
         const main = odd(a) ? b : odd(b) ? a : a.type !== 'number' ? a : b.type !== 'number' ? b : a.noun ? a : b;

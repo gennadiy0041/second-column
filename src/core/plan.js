@@ -3,7 +3,7 @@
 
 import { low } from './normal.js';
 import { totalsOf } from './facts.js';
-import { titleOf, itemsOf, sameSupplier, hasTerms, findText, STATUS } from './checks.js';
+import { titleOf, itemsOf, sameSupplier, hasTerms, findText, ratesIn, STATUS } from './checks.js';
 import { hasShares } from './shares.js';
 import { sameDocument } from './versions.js';
 import { isLetter } from './letters.js';
@@ -144,7 +144,7 @@ export function makePlan(docs, preset, { encoder = false, rules = [], goal = {} 
   docs.forEach((a, i) => { for (const b of docs.slice(i + 1)) if (a.type !== 'invoice' && sameDocument(a, b) && !pairs.some((p) => p.includes(a) && p.includes(b))) { twins.push([a, b]); add('versions', [a, b], `Compare the two files of the ${titleOf(a)}`, 'Two files have one number. Only one of them can be signed.'); } });
   for (const [a, b] of pairs) add('languages', [a, b], `Compare the English ${titleOf(a)} with the Arabic file`, 'The two files look like one document in two languages.');
 
-  const priced = (d) => totalsOf(d).length > 0 || d.facts.some((f) => f.type === 'money' && f.per === 'month');
+  const priced = (d) => totalsOf(d).length > 0 || d.facts.some((f) => f.type === 'money' && f.per === 'month') || (d.type === 'contract' && ratesIn(d).length > 0);
   const plain0 = mainDoc(docs.filter((d) => !copies.includes(d)), priced);
   const base = source ? mainDoc(docs.filter((d) => !copies.includes(d)), priced, source.data.prefer) : plain0;
   const twinOf = (d) => twins.some((p) => p.includes(d));

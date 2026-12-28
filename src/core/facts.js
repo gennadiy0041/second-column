@@ -192,7 +192,10 @@ function blanksIn(doc, parties = []) {
         if (drawn && /^\s*\d{1,3}\s*$/.test(g.text.slice(e).split('\n')[0]) && /^\./.test(m[0])) continue; // a table of contents
         // A line for a signature is meant to stay empty until the signature.
         const own = drawn && low(g.text.slice(g.text.lastIndexOf('\n', s - 1) + 1, s).split(/[_.…]{3,}|\t/).pop());
-        const sign = drawn && (signRow(g.text.slice(g.text.lastIndexOf('\n', s - 1) + 1).split('\n')[0]) || SIGN_LINE.test(line.slice(-60)) || signBlock(doc, g, s) || (own.trim() && FOR_PARTY.test(own) && !VALUE_WORD.test(own)) || (order.get(g.id) > tail && !VALUE_WORD.test(line.slice(-40))));
+        // "The work is checked by Mr ____ on Monday" is a sentence with a hole, not a place for a signature.
+        const rest = g.text.slice(e).split('\n')[0];
+        const hole = drawn && (rest.match(/\p{L}/gu) ?? []).length >= 3 && !/[_.…]{3,}/.test(rest) && /\b(?:is|are|was|were|shall|will|must|may|can)\b|(?:^|[^\p{L}])(?:mr|ms|mrs|dr|السيده?)\.?\s*\/?\s*$/u.test(line);
+        const sign = drawn && !hole && (signRow(g.text.slice(g.text.lastIndexOf('\n', s - 1) + 1).split('\n')[0]) || SIGN_LINE.test(line.slice(-60)) || signBlock(doc, g, s) || (own.trim() && FOR_PARTY.test(own) && !VALUE_WORD.test(own)) || (order.get(g.id) > tail && !VALUE_WORD.test(line.slice(-40))));
         out.push({ at: g.id, s, e, text: m[0], sign });
       }
     }

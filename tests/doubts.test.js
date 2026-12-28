@@ -110,3 +110,88 @@ run('the price with VAT against a schedule without VAT', [
   ['the price with VAT is another one', () => [D('Contract.docx', { b: 'SUPPLY CONTRACT No. QR-31' }, 'Date: 5 January 2027', '1. The Supplier sells 10 drills to the Buyer.', '2. The Buyer pays AED 26,520.00 in total. VAT is included in this price.'), priced([['Item', 'Qty', 'Unit price', 'Amount'], ['Drill', '10', '2,500.00', '25,000.00'], ['Sum before tax', '', '', '25,000.00'], ['VAT 5%', '', '', '1,250.00'], ['Sum with tax', '', '', '26,250.00']])], 'total'],
   ['Arabic, another price', () => [D('عقد.docx', { b: 'عقد توريد رقم QR-31' }, 'التاريخ: 5 يناير 2027', '1. قيمة العقد الإجمالية 26,520 درهم شاملة ضريبة القيمة المضافة.'), D('جدول الأسعار.docx', { b: 'جدول الأسعار، ملحق بالعقد رقم QR-31' }, [['الصنف', 'الكمية', 'سعر الوحدة', 'المبلغ'], ['مثقاب', '10', '2,500.00', '25,000.00'], ['المجموع قبل الضريبة', '', '', '25,000.00'], ['الضريبة 5%', '', '', '1,250.00'], ['المجموع مع الضريبة', '', '', '26,250.00']])], 'total'],
 ]);
+
+// ---------- 6. Places for a signature and fields that somebody forgot ----------
+
+const deal = (...more) => D('Contract.docx', { b: 'SERVICE CONTRACT No. GS-90' }, 'Date: 3 February 2027', 'between Lamar Trading LLC (the "Client") and Nadd Tools LLC (the "Contractor")', '1. The Contractor cleans the hall once a week.', '2. The contract price is AED 30,000, excluding VAT.', ...more);
+run('signature lines and empty fields', [
+  ['two names in one line in the middle', () => [deal('Landlord: ______________    Tenant: ______________', 'Annex: rules of the house', '1. Nobody smokes in the hall. The doors are closed at 22:00 on every working day of the week.')]],
+  ['the parties by their names', () => [deal('Lamar Trading LLC ____________   Nadd Tools LLC ____________', 'Annex: rules of the house', '1. Nobody smokes in the hall. The doors are closed at 22:00 on every working day of the week.')]],
+  ['Arabic, the owner and the tenant', () => [D('عقد.docx', { b: 'عقد خدمات رقم GS-90' }, 'التاريخ: 3 فبراير 2027', '1. ينظف المقاول القاعة مرة كل أسبوع مقابل 30,000 درهم.', 'المالك: ______________    المستأجر: ______________', 'ملحق: تعليمات استخدام القاعة', '1. يمنع التدخين في القاعة، وتغلق الأبواب في الساعة 22:00 من كل يوم عمل خلال الأسبوع.')]],
+  ['a table for signatures', () => [deal([['For the Client', 'For the Contractor'], ['Name: ____________', 'Name: ____________'], ['Signature: ____________', 'Signature: ____________'], ['Date: ____________', 'Date: ____________']])]],
+  ['the name of the guard is missing', () => [deal('3. The work is checked by Mr ____________ on the first day of each month.')], 'blank'],
+  ['the date is missing in dots', () => [deal('3. The work starts on ..../..../2027.')], 'blank'],
+  ['a field with a name', () => [deal('Site manager: ______________', '3. The site manager opens the hall for the Contractor every Monday morning before eight.')], 'blank'],
+  ['Arabic, the start date is missing', () => [D('عقد.docx', { b: 'عقد خدمات رقم GS-90' }, 'التاريخ: 3 فبراير 2027', '1. ينظف المقاول القاعة مرة كل أسبوع مقابل 30,000 درهم.', '2. يبدأ العمل في ____/____/2027 ويستمر سنة واحدة.')], 'blank'],
+]);
+
+// ---------- 7. Numbers of other offers ----------
+
+const offer = (no, firm, sum, name) => D(name, { b: `QUOTATION No. ${no}` }, firm, 'Date: 2 March 2027', [['Item', 'Qty', 'Price', 'Amount'], ['Plate compactor', '2', n(sum / 2), n(sum)], ['Total', '', '', n(sum)]]);
+const ask = (no, more = []) => D('Request.docx', { b: 'PURCHASE REQUEST No. 17' }, 'Date: 9 March 2027', 'We received three quotations:', [['Supplier', 'Quotation', 'Price'], ['Nadd Tools LLC', 'NT-4410', '9,000.00'], ['Hosn Supply LLC', 'H/27-88', '9,600.00'], ['Rawd Trading LLC', '6120', '9,900.00']], `Please approve the quotation No. ${no} of Nadd Tools LLC, AED 9,000.00.`, ...more);
+run('numbers of the other bidders', [
+  ['only the chosen quotation is in the folder', () => [offer('NT-4410', 'Nadd Tools LLC', 9000, 'Nadd.docx'), ask('NT-4410')]],
+  ['another offer came by mail', () => [offer('NT-4410', 'Nadd Tools LLC', 9000, 'Nadd.docx'), ask('NT-4410'), T('Hosn.txt', 'From: Lina, Hosn Supply LLC\nTo: Hamad Rashid\nDate: 3 March 2027\nSubject: our quotation H/27-88\n\nTwo plate compactors, total AED 9,600.00.\nValid for 60 days.')]],
+  ['three quotations in the folder', () => [offer('NT-4410', 'Nadd Tools LLC', 9000, 'Nadd.docx'), offer('H/27-88', 'Hosn Supply LLC', 9600, 'Hosn.docx'), offer('6120', 'Rawd Trading LLC', 9900, 'Rawd.docx'), ask('NT-4410')]],
+  ['Arabic comparison with other numbers', () => [D('عرض.docx', { b: 'عرض سعر رقم NT-4410' }, 'شركة ند للأدوات', 'التاريخ: 2 مارس 2027', 'إجمالي العرض 9,000 درهم.'), D('طلب.docx', { b: 'طلب شراء رقم 17' }, 'التاريخ: 9 مارس 2027', [['المورد', 'رقم العرض', 'السعر'], ['شركة ند للأدوات', 'NT-4410', '9,000.00'], ['شركة حصن للتوريد', 'H/27-88', '9,600.00']], 'نرجو الموافقة على العرض رقم NT-4410 بقيمة 9,000 درهم.')]],
+  ['two figures changed places', () => [offer('NT-4410', 'Nadd Tools LLC', 9000, 'Nadd.docx'), offer('H/27-88', 'Hosn Supply LLC', 9600, 'Hosn.docx'), ask('NT-4140')], 'reference'],
+  ['Arabic, a wrong figure', () => [D('عرض.docx', { b: 'عرض سعر رقم NT-4410' }, 'شركة ند للأدوات', 'التاريخ: 2 مارس 2027', 'إجمالي العرض 9,000 درهم.'), D('طلب.docx', { b: 'طلب شراء رقم 17' }, 'التاريخ: 9 مارس 2027', 'نرجو الموافقة على العرض رقم NT-4419 بقيمة 9,000 درهم.')], 'reference'],
+  ['the invoice names a wrong delivery note in a cell of its own', () => [contract(), D('Note.docx', { b: 'DELIVERY NOTE No. 7315' }, 'Contract No. QR-31', [['Item', 'Delivered'], ['Bench drill', '10']]), D('Bill.docx', { b: 'INVOICE No. 71' }, 'Date: 5 March 2027', 'Supplier: Nadd Tools LLC', [['Contract', 'QR-31'], ['Delivery note', '7351']], [['Item', 'Qty', 'Unit price', 'Amount'], ['Bench drill', '10', '2,500.00', '25,000.00'], ['Total', '', '', '25,000.00']])], 'reference'],
+]);
+
+// ---------- 8. Periods that speak of different things ----------
+
+const quoteOf = (...more) => D('Quotation.docx', { b: 'QUOTATION No. NT-66' }, 'Nadd Tools LLC', 'Date: 2 January 2027', 'Total price AED 25,000, excluding VAT.', ...more);
+run('periods with different meanings', [
+  ['late by 20 days and delivery in 10 days', () => [contract({ delivery: null, more: ['4. The Buyer can end the contract when the goods come more than 20 days late.'] }), quoteOf('Delivery within 10 days after the order.')]],
+  ['a claim within 5 days after the delivery', () => [contract({ delivery: null, more: ['4. The Buyer writes to the Supplier within 5 days after delivery if goods are broken.'] }), quoteOf('Delivery time: 3 weeks.')]],
+  ['repair within 48 hours in the warranty', () => [contract({ more: ['5. The warranty period is 24 months. During the warranty the Supplier comes within 2 days.'] }), quoteOf('Warranty: 24 months.')]],
+  ['Arabic, delay and delivery', () => [D('عقد.docx', { b: 'عقد توريد رقم QR-31' }, 'التاريخ: 5 يناير 2027', '1. قيمة العقد 25,000 درهم.', '2. يحق للمشتري فسخ العقد إذا تأخر التسليم أكثر من 20 يوماً.'), D('عرض.docx', { b: 'عرض سعر رقم NT-66' }, 'التاريخ: 2 يناير 2027', 'إجمالي العرض 25,000 درهم.', 'مدة التسليم: 10 أيام من تاريخ الأمر.')]],
+  ['two warranties', () => [contract({ more: ['5. The warranty period is 12 months.'] }), quoteOf('Warranty: 24 months.')], 'term'],
+  ['two payment terms', () => [contract({ pay: ['3. The Buyer pays within 60 days after the invoice date.'] }), invoice('INV-5').then((x) => x), D('Bill 2.docx', { b: 'INVOICE No. 6' }, 'Date: 6 March 2027', 'Contract No. QR-31', 'Payment within 30 days after the invoice date.', 'Total AED 25,000.00 without VAT.')], /./],
+]);
+
+// ---------- 10. Who approves, and how many offers ----------
+
+const rules = (...x) => T('Rules.txt', ['PURCHASING RULES', ...x].join('\n'));
+const three = ['3) For purchases over AED 5,000 three written quotations are collected.'];
+const want = (who, sum = 9000, more = []) => D('Request.docx', { b: 'PURCHASE REQUEST No. 17' }, 'Date: 9 March 2027', 'We ask for two plate compactors from Nadd Tools LLC.', `Order value: AED ${n(sum)}, VAT not included.`, ...more, who);
+const listed = [['Supplier', 'Price without VAT'], ['Nadd Tools LLC', '9,000.00'], ['Hosn Supply LLC', '9,600.00'], ['Rawd Trading LLC', '9,900.00']];
+const LIMITS = ['1) Up to AED 10,000: the department head signs.', '2) From AED 10,000 to AED 60,000: signed by the Purchasing Manager.', '3) Over AED 60,000: signed by the Finance Director.'];
+const arRules = D('لائحة.docx', { b: 'لائحة الصلاحيات المالية' }, [['الوظيفة', 'الحد الأعلى'], ['رئيس القسم', '10,000 درهم'], ['مدير المشتريات', '60,000 درهم'], ['المدير المالي', 'بلا حد']]);
+const arWant = (who, sum) => D('طلب.docx', { b: 'طلب موافقة على شراء رقم 17' }, 'التاريخ: 9 مارس 2027', 'المورد: شركة ند للأدوات', `قيمة الشراء: ${n(sum)} درهم دون الضريبة.`, who);
+run('the person who approves', [
+  ['head of a named unit', () => [rules(...LIMITS), want('Approved by: Huda Nasser, Head of Logistics')]],
+  ['Procurement Manager and Purchasing Manager are one post', () => [rules(...LIMITS), want('For approval: Sami Qasem, Procurement Manager', 24000)]],
+  ['a person with a higher limit signs', () => [rules(...LIMITS), want('Approved: Dana Murad, Finance Director', 24000)]],
+  ['Arabic table of powers, a woman signs', () => [arRules, arWant('الاعتماد: هدى ناصر، مديرة المشتريات', 24000)]],
+  ['Arabic, head of the section', () => [arRules, arWant('يعتمد: سامي قاسم، رئيس قسم الصيانة', 8000)]],
+  ['Arabic lines instead of a table', () => [T('ضوابط.txt', 'ضوابط الشراء\n1. حتى 10,000 درهم: يوقعه رئيس القسم.\n2. فوق 10,000 درهم: يوقعه المدير المالي.'), arWant('الموافقة: دانة مراد، المديرة المالية', 24000)]],
+  ['three offers in the table of the request', () => [rules(...LIMITS, ...three), want('Approved by: Huda Nasser, Head of Logistics', 9000, [listed])]],
+  ['one supplier with a reason', () => [rules(...LIMITS, '4) Over AED 5,000 at least three offers are needed. A sole source needs a written reason.'), want('Approved by: Huda Nasser, Head of Logistics'), D('Reason.docx', { b: 'Sole source: reason' }, 'Only Nadd Tools LLC sells spare parts for our compactors, because it is the exclusive dealer in the country.')]],
+  ['the price in dollars, the limit in dirhams', () => [rules(...LIMITS), D('Request.docx', { b: 'PURCHASE REQUEST No. 17' }, 'Date: 9 March 2027', 'Order value: USD 2,000.00, equivalent to AED 7,345.00.', 'Approved by: Huda Nasser, Head of Logistics')]],
+  ['the amount is exactly the limit', () => [rules(...LIMITS), want('Approved by: Huda Nasser, Head of Logistics', 10000)]],
+  ['a head signs above the limit', () => [rules(...LIMITS), want('Approved by: Huda Nasser, Head of Logistics', 24000)], 'policy'],
+  ['Arabic, a manager signs above the limit', () => [arRules, arWant('الاعتماد: هدى ناصر، مديرة المشتريات', 90000)], 'policy'],
+  ['Arabic lines, a head signs above the limit', () => [T('ضوابط.txt', 'ضوابط الشراء\n1. حتى 10,000 درهم: يوقعه رئيس القسم.\n2. فوق 10,000 درهم: يوقعه المدير المالي.'), arWant('الموافقة: سامي قاسم، رئيس قسم الصيانة', 24000)], 'policy'],
+  ['the price in dollars is above the limit in dirhams', () => [rules(...LIMITS), D('Request.docx', { b: 'PURCHASE REQUEST No. 17' }, 'Date: 9 March 2027', 'Order value: USD 9,000.00, equivalent to AED 33,052.50.', 'Approved by: Huda Nasser, Head of Logistics')], 'policy'],
+  ['one offer and no reason', () => [rules(...LIMITS, ...three), want('Approved by: Huda Nasser, Head of Logistics'), offer('NT-4410', 'Nadd Tools LLC', 9000, 'Nadd.docx')], 'policy'],
+  ['"below" does not include the sum', () => [rules('1) Below AED 10,000: signed by the department head.', '2) AED 10,000 and above: signed by the Finance Director.'), want('Approved by: Huda Nasser, Head of Logistics', 10000)], 'policy'],
+]);
+
+// ---------- Clauses and names ----------
+
+const pair = (...rows) => D('Contract.docx', { b: 'CONTRACT No. QR-31 / عقد رقم QR-31' }, rows);
+const AB = [['The total contract price is AED 25,000.', 'القيمة الإجمالية للعقد هي 25,000 درهم.'], ['The goods are delivered by 1 March 2027.', 'تسلم البضاعة بحلول 1 مارس 2027.'], ['The Buyer pays within 30 days after the invoice date.', 'يدفع المشتري خلال 30 يوماً من تاريخ الفاتورة.']];
+run('an empty cell in the other language', [
+  ['every cell has its pair', () => [pair(...AB)]],
+  ['the last clause has no Arabic text', () => [pair(...AB, ['The Supplier insures the goods until they are unloaded at the site.', ''])], 'clause-alone'],
+  ['a clause in the middle has no English text', () => [pair(AB[0], ['', 'يتحمل المورد تكاليف التأمين على البضاعة حتى تفريغها في الموقع.'], AB[1], AB[2])], 'clause-alone'],
+  ['a numbered clause about the same topic as another clause', () => [pair(['1. Price: AED 25,000.', '١. الثمن: 25,000 درهم.'], ['2. The Supplier gives a bank guarantee of AED 5,000.', '٢. يقدم المورد ضماناً بنكياً بقيمة 5,000 درهم.'], ['3. The warranty on the goods is 24 months.', ''], ['4. The goods are delivered by 1 March 2027.', '٤. تسلم البضاعة بحلول 1 مارس 2027.'])], 'clause-alone'],
+]);
+
+run('a price for one unit in the text', [
+  ['the same rate', () => [D('Contract.docx', { b: 'SERVICE CONTRACT No. GS-90' }, 'Date: 3 February 2027', '1. The Contractor sends guards. The Client pays AED 45 per hour for each guard on duty.'), D('Bill.docx', { b: 'INVOICE No. 12' }, 'Date: 1 April 2027', 'Contract No. GS-90', [['Service', 'Number of hours', 'Rate per hour', 'Amount'], ['Night guard, March', '200', '45.00', '9,000.00'], ['Total', '', '', '9,000.00']])]],
+  ['another rate', () => [D('Contract.docx', { b: 'SERVICE CONTRACT No. GS-90' }, 'Date: 3 February 2027', '1. The Contractor sends guards. The Client pays AED 45 per hour for each guard on duty.'), D('Bill.docx', { b: 'INVOICE No. 12' }, 'Date: 1 April 2027', 'Contract No. GS-90', [['Service', 'Number of hours', 'Rate per hour', 'Amount'], ['Night guard, March', '200', '48.00', '9,600.00'], ['Total', '', '', '9,600.00']])], 'price'],
+  ['Arabic, the price of one visit', () => [D('عقد.docx', { b: 'عقد صيانة رقم GS-90' }, 'التاريخ: 3 فبراير 2027', '1. يدفع العميل 700 درهم عن كل زيارة.'), D('فاتورة.docx', { b: 'فاتورة رقم 12' }, 'التاريخ: 1 أبريل 2027', 'العقد رقم GS-90', [['الخدمة', 'عدد الزيارات', 'سعر الزيارة', 'المبلغ'], ['صيانة المكيفات، مارس', '4', '750.00', '3,000.00'], ['المجموع', '', '', '3,000.00']])], 'price'],
+]);

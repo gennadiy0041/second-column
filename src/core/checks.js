@@ -452,9 +452,9 @@ function carried(docA, A, docB, B, rate) {
 }
 
 // "AED 45 per hour", "الاجر الشهري عن كل عامل 3,700": a price for one unit in the text, and a column "Rate per hour" in the bill.
-const ONE_OF = /(?:\bper\b|\bfor (?:each|every|one)\b|\beach\b|\bevery\b|\bfor an?\b|عن كل|لكل|عن)\s+(?:ال)?([a-z]{3,}|[\u0621-\u064A]{3,})/;
+const ONE_OF = /(?:\bone\b|\bper\b|\bfor (?:each|every|one)\b|\beach\b|\bevery\b|\bfor an?\b|عن كل|لكل|عن)\s+(?:ال)?([a-z]{3,}|[\u0621-\u064A]{3,})/;
 const NOT_UNIT = /^(?:month|year|annum|week|quarter|cent|invoice|contract|order|شهر|سنه|اسبوع|عام|كل|عقد|فاتوره|the|one|other)s?$/;
-function ratesIn(doc) {
+export function ratesIn(doc) {
   const out = [];
   for (const f of doc.facts) {
     if (f.type !== 'money' || f.inGrid || f.limit || !(f.value > 0)) continue;
@@ -492,7 +492,9 @@ export function compareTotals(docA, docB) {
   const x = compareRates(docA, docB);
   if (!x) return r;
   // The price for one unit is the cause: "not a whole number of months" says nothing more.
-  const rest = x.status === S.disagrees ? r.findings.filter((f) => !(f.data?.month && f.status === S.look)) : r.findings;
+  // A contract with a price for one unit has no total: there is nothing more to compare.
+  const none = !totalsOf(docA).length;
+  const rest = r.findings.filter((f) => !(x.status === S.disagrees && f.data?.month && f.status === S.look) && !(none && f.status === S.unchecked));
   return { ...r, result: x.status === S.disagrees ? `${x.title}.` : r.result, agree: r.agree && x.status === S.agrees, findings: [x, ...rest] };
 }
 function wholeTotals(docA, docB) {
