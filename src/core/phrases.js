@@ -23,6 +23,8 @@ const PAY_AR = [
   new RegExp(`(?<![\\p{L}])${AR}\\s+(?:هو من\\s+|وحده\\s+)?(?:ي|ت)(?:دفع|سدد|تحمل)`, 'gu'),
   new RegExp(`علي\\s+(?:نفقه|حساب|عاتق)\\s+${AR}`, 'gu'),
 ];
+// What each kind is called on the sheet
+export const KEY_WORDS = { payer: 'who pays', duty: 'must or may', vat: 'with or without VAT', without: 'without', order: 'before or after', rate: 'for each day, week, month or year' };
 const party = (m) => WHO[(m.slice(1).findIndex((x) => x !== undefined)) % 4];
 
 const plain = (say) => () => say;
@@ -86,7 +88,7 @@ export function compareWording(en, ar) {
     const b = read(ar, k.ar);
     if (!a.one || !b.one) continue;
     if (k.alone && (k.alone.test(a.n) || k.alone.test(b.n))) continue; // "not before" and "only after" can say one thing
-    if (a.one.is === b.one.is) same.push([a.one, b.one]);
+    if (a.one.is === b.one.is) same.push([a.one, b.one, k.kind]);
     else if (k.clash(a.one.is, b.one.is, a.n, b.n)) differ.push({ kind: k.kind, a: a.one, b: b.one, say: k.say(a.one.is, b.one.is) });
   }
   return { same, differ };

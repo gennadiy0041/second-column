@@ -12,7 +12,8 @@ import { sayDate, addDays, addMonths, dayDiff, compareDates, resolve, orderShown
 import { rowLabel, columnSums, plainSums, cellNumber } from './tables.js';
 import { compareNames, compareOrgs, orgKey, editDistance, looksLikeName } from './names.js';
 import { pairClauses, compareValues, GLOSSARY } from './clauses.js';
-import { compareWording } from './phrases.js';
+import { compareWording, KEY_WORDS } from './phrases.js';
+import { ownSides } from './sides.js';
 import { ownerOf, chosenBy, choice } from './offers.js';
 import { pairByMeaning, NOT_LOADED } from './meaning.js';
 import { TYPES, asksPayment, nameOf } from './doctype.js';
@@ -20,6 +21,25 @@ import { sayMoney, sayNumber, sayPct, plural, list, cap, short } from './say.js'
 
 export const STATUS = { agrees: 'agrees', disagrees: 'disagrees', explained: 'explained', look: 'to look at', unchecked: 'could not check', missing: 'not found' };
 const S = STATUS;
+
+// "Diver", "اسم المنشد" over a column of people: then "five divers" and "5 منشدين" in another paper are numbers of people.
+const boneOf = (w) => { const t = fold(w); return /[\u0621-\u064A]/.test(t) ? t.replace(/^(?:و|ف)?(?:ال|لل)(?=\p{L}{3})/u, '').replace(/(?:ين|ون|ات|ان|ه)$/u, (m, i) => (i >= 3 ? '' : m)) : t.replace(/ies$/, 'y').replace(/(?<![siu])s$/, ''); };
+export function markPeople(docs) {
+  const nouns = new Set(docs.flatMap((d) => d.sections.filter((s) => s.kind === 'people' && s.at.name >= 0).flatMap((s) => fold(s.cols[s.at.name]?.label ?? '').split(' ').filter((w) => w.length > 3 && !/^(?:name|names|full|first|last|family|surname|الاسم|اسماء|الاسماء|كامل|الكامل|person|people|with|passport|english|arabic|عربي|انجليزي)$/.test(w)).map(boneOf))).filter((w) => w.length > 2));
+  if (!nouns.size) return docs;
+  return docs.map((d) => {
+    let hit = false;
+    const facts = d.facts.map((f) => {
+      if (!['number', 'count'].includes(f.type) || !['quantity', 'maybe_people', null, undefined].includes(f.role) || f.inGrid || !Number.isInteger(f.value) || f.value < 2 || f.value > 5000) return f;
+      const t = passageOf(d, f.at)?.text ?? '';
+      const w = low(t.slice(f.core?.[1] ?? f.e, (f.core?.[1] ?? f.e) + 40)).split(/[.,;:،؛\d\n(]/)[0].trim().split(/\s+/).slice(0, 2).find((x) => nouns.has(boneOf(x))) ?? (f.noun && nouns.has(boneOf(f.noun)) ? f.noun : null);
+      if (!w) return f;
+      hit = true;
+      return { ...f, type: 'count', role: 'headcount', strong: true, noun: w };
+    });
+    return hit ? { ...d, facts } : d;
+  });
+}
 
 export const titleOf = (doc) => {
   if (!doc) return '';
@@ -141,6 +161,9 @@ export async function compareLanguages(doc, other, more = {}) {
   return out;
 }
 
+// The rows of a table with English in one cell and Arabic in the next one
+const langRows = (doc) => doc.tables.flatMap((t) => t.rows.map((r) => r.filter(Boolean).map((id) => passageOf(doc, id)?.text ?? '')).map((l) => ({ en: l.find((x) => /[a-z]{3}/i.test(x) && !/[\u0621-\u064A]/.test(x)), ar: l.find((x) => /[\u0621-\u064A]{3}/.test(x) && !/[a-z]{3}/i.test(x)) })).filter((x) => x.en && x.ar));
+
 async function compareTwoLanguages(doc, other, { model, order = null } = {}) {
   const P = pairClauses(doc, other);
   const docOf = (p) => (other && p.file === other.file ? other : doc);
@@ -153,7 +176,11 @@ async function compareTwoLanguages(doc, other, { model, order = null } = {}) {
   const good = [];
   let values = 0;
   let wording = 0;
-  for (const x of P.pairs) {
+  const kinds = new Set(); // the kinds of key words that were really compared
+  const unread = []; // clauses that say who pays, and the agent could not tell the two sides apart
+  const all = (d, ar) => d.passages.filter((g) => g.part === 'body' && !g.table && /[\u0621-\u064A]{3}/.test(g.text) === ar).map((g) => g.text).join('\n');
+  const own = ownSides(P.pairs.map((x) => ({ en: x.en.text, ar: x.ar.text })), { en: all(doc, false), ar: all(other ?? doc, true) }, other ? [] : langRows(doc));
+  for (const [i, x] of P.pairs.entries()) {
     const c = compareValues(x.en, x.ar, { order });
     values += c.same.length;
     const where = x.en.num ? `Clause ${x.en.num}` : x.row ? `Row ${x.row}` : 'One paragraph';
@@ -172,6 +199,13 @@ async function compareTwoLanguages(doc, other, { model, order = null } = {}) {
     }
     if (!x.en.parts && !x.ar.parts) {
       const w = compareWording(x.en.text, x.ar.text);
+      if (![...w.same, ...w.differ].some((k) => k.kind === 'payer' || k[2] === 'payer')) {
+        const p = own.read(i);
+        if (p?.unread) unread.push(x);
+        else if (p?.same) w.same.unshift([p.a, p.b, 'payer']);
+        else if (p) w.differ.push({ kind: 'payer', a: p.a, b: p.b, say: p.say });
+      }
+      for (const k of w.same) kinds.add(k[2]);
       wording += w.same.length;
       for (const [a, b] of w.same.slice(0, 1)) if (good.length < 8) good.push(evidence(docOf(x.en), x.en.at, x.en.s + a.s, x.en.s + a.e), evidence(docOf(x.ar), x.ar.at, x.ar.s + b.s, x.ar.s + b.e));
       for (const d of w.differ) {
@@ -206,11 +240,13 @@ async function compareTwoLanguages(doc, other, { model, order = null } = {}) {
   }
   for (const x of P.uneven) findings.push({ key: `lang-uneven:${doc.file}:${x.en.at}`, kind: 'clauses', status: S.unchecked, title: `Row ${x.row} in "${doc.file}": the two languages have a different number of paragraphs`, detail: 'There are no clause numbers in this row, so a missing sentence could not be excluded.', evidence: [E(x.en), E(x.ar)], data: { doc: doc.file } });
 
+  if (unread.length) findings.push({ key: `lang-payer:${doc.file}`, kind: 'clauses', status: S.unchecked, title: `Who pays was not compared in ${unread.length === 1 ? 'one place' : `${unread.length} places`} in "${doc.file}"`, detail: `${unread.length === 1 ? (unread[0].en.num ? `Clause ${unread[0].en.num} says` : 'One paragraph says') : `Clauses ${unread.map((x) => x.en.num ?? 'without a number').join(', ')} say`} who pays, and the agent could not tell which Arabic name stands for which English name. Read both languages there.`, evidence: unread.slice(0, 2).flatMap((x) => [E(x.en), E(x.ar)]), data: { doc: doc.file } });
+
   const clauses = P.pairs.filter((x) => x.en.text.length > 30).length;
   const how = { table: 'by table row and clause number', number: 'by clause number', order: 'by order of paragraphs' }[P.how];
   const bad = findings.filter((f) => [S.disagrees, S.look].includes(f.status));
   const points = [values && plural(values, 'value'), wording && plural(wording, 'key word')].filter(Boolean).join(' and ');
-  if (good.length) findings.push({ key: `lang-ok:${doc.file}`, kind: 'language-value', status: S.agrees, title: `${points} ${values + wording === 1 ? 'is' : 'are'} the same in both languages`, detail: `${plural(clauses, 'clause was', 'clauses were')} paired ${how}.${wording ? ' Key words: who pays, must or may, before or after, for each day or week.' : ''}`, evidence: good.slice(0, 8), data: { doc: doc.file, count: values, wording, clauses } });
+  if (good.length) findings.push({ key: `lang-ok:${doc.file}`, kind: 'language-value', status: S.agrees, title: `${points} ${values + wording === 1 ? 'is' : 'are'} the same in both languages`, detail: `${plural(clauses, 'clause was', 'clauses were')} paired ${how}.${wording ? ` Key words that were compared: ${Object.keys(KEY_WORDS).filter((k) => kinds.has(k)).map((k) => KEY_WORDS[k]).join(', ')}.` : ''}`, evidence: good.slice(0, 8), data: { doc: doc.file, count: values, wording, clauses } });
   else if (!bad.length) findings.push({ key: `lang-ok:${doc.file}`, kind: 'clauses', status: S.unchecked, title: `The two languages in "${doc.file}" have nothing that code can compare`, detail: `${plural(clauses, 'clause was', 'clauses were')} paired ${how}. They have no amount, date, period or key word in both languages. Read them side by side.`, evidence: P.pairs.slice(0, 1).flatMap((x) => [E(x.en), E(x.ar)]), data: { doc: doc.file, count: 0 } });
   return { result: bad.length ? bad.map((f) => f.title).join('; ') + '.' : `${plural(clauses, 'clause')} paired ${how}. ${points ? `${points} agree.` : 'There was nothing to compare by code.'}`, findings, data: { pairs: P, clauses } };
 }
@@ -331,7 +367,7 @@ export function recomputeTable(doc) {
     }
     // "Less retention 5% | -3,000": the percent of a sum of this table
     const whole2 = [];
-    for (const x of s.sums.filter((y) => ['retention', 'advance', 'discount'].includes(y.kind) && y.rate && y.value && !y.cancelled)) {
+    for (const x of s.sums.filter((y) => ['retention', 'advance', 'discount', 'extra'].includes(y.kind) && y.rate && y.value && !y.cancelled)) {
       const rows = live.filter((l) => l.r < x.r).map((l) => l.amount.value);
       const all = round2(rows.reduce((a, b) => a + b, 0));
       const ups = s.sums.filter((y) => y.r < x.r && y.value !== null && !y.cancelled);
@@ -514,7 +550,7 @@ export function recomputeParts(doc, base = null) {
     // "40% (AED 8,000) before the event, the rest (AED 12,000) after it": with the right part, the two make the whole price.
     const rest = doc.facts.some((x) => x !== f && x.type === 'money' && x.at === f.at && near(x.value + right, t.value, 0.51));
     const certain = f.lang === t.lang && (rest || ['contract', 'total', 'subtotal', 'new'].includes(t.kind) || new Set(T.map((x) => x.value)).size === 1);
-    findings.push({ key: `part:${doc.file}:${f.at}:${f.s}`, kind: 'part', status: certain ? S.disagrees : S.look, title: `${sayPct(f.pct)} of ${sayMoney(t.value, cur(t, f))} is ${sayNumber(right, 2)}, not ${sayNumber(f.value, 2)}`, detail: `A part of the price in ${the(doc)} does not match its percent.`, calc: `${sayNumber(t.value)} x ${sayPct(f.pct)} = ${sayNumber(right, 2)}`, evidence: [ev(doc, f, { value: f.value }), ev(t.from ?? doc, t, { value: t.value })], data: { doc: doc.file, at: f.at, s: f.core?.[0] ?? f.s, e: f.core?.[1] ?? f.e, was: f.value, right } });
+    findings.push({ key: `part:${doc.file}:${f.at}:${f.s}`, kind: 'part', status: certain ? S.disagrees : S.look, title: f.rest ? `The rest of ${sayMoney(t.value, cur(t, f))} is ${sayNumber(right, 2)}, not ${sayNumber(f.value, 2)}` : `${sayPct(f.pct)} of ${sayMoney(t.value, cur(t, f))} is ${sayNumber(right, 2)}, not ${sayNumber(f.value, 2)}`, detail: `A part of the price in ${the(doc)} does not match its percent.`, calc: `${sayNumber(t.value)} x ${sayPct(f.pct)} = ${sayNumber(right, 2)}`, evidence: [ev(doc, f, { value: f.value }), ev(t.from ?? doc, t, { value: t.value })], data: { doc: doc.file, at: f.at, s: f.core?.[0] ?? f.s, e: f.core?.[1] ?? f.e, was: f.value, right } });
   }
   if (good.length) findings.push({ key: `part-ok:${doc.file}`, kind: 'part', status: S.agrees, title: `${plural(good.length, 'part')} of the price ${good.length === 1 ? 'matches its' : 'match their'} percent in the ${titleOf(doc)}`, detail: `Calculated from the contract price in ${the(doc)}.`, evidence: good.slice(0, 4), data: { doc: doc.file } });
   const bad = findings.filter((f) => f.status !== S.agrees);
@@ -1251,6 +1287,27 @@ function sameUnit(pairs) {
   }
 }
 
+// "Usual price | Price for 1,500 pieces or more": the price that belongs to this quantity
+function tierOf(label) {
+  const t = low(label).replace(/(\d)[,،](?=\d{3})/g, '$1');
+  const two = /(\d+)\s*(?:-|–|to|and|الي|حتي)\s*(\d+)/.exec(t);
+  if (two) return { min: Number(two[1]), max: Number(two[2]) };
+  const n = Number(/(\d+(?:\.\d+)?)/.exec(t)?.[1] ?? NaN);
+  if (!Number.isFinite(n)) return { min: 0, max: Infinity, plain: true };
+  if (/(?:over|above|more than|greater than|فوق|اكثر من|تزيد عن|يزيد عن)\s*\d/.test(t)) return { min: n + 1e-9, max: Infinity };
+  if (/(?:up to|below|under|less than|fewer than|at most|maximum|تحت|حتي|اقل من|لا تزيد عن)\s*\d/.test(t)) return { min: 0, max: /(?:below|under|less than|fewer than|تحت|اقل من)\s*\d/.test(t) ? n - 1e-9 : n };
+  return { min: n, max: Infinity };
+}
+function tierPrice(x, y) {
+  const P = x.line?.prices;
+  if (!P || P.length < 2 || !y.price || y.line?.prices?.length > 1) return null;
+  const T = P.map((p) => ({ ...p, ...tierOf(p.label) }));
+  const told = T.some((p) => !p.plain);
+  const q = y.qty?.value;
+  const fit = told && typeof q === 'number' ? T.filter((p) => q >= p.min && q <= p.max).sort((a, b) => b.min - a.min)[0] : null;
+  return { price: fit ?? T.find((p) => same(p.value, y.price.value)) ?? T[0], fit: !!fit, all: T };
+}
+
 export function compareQuantities(docA, docB, { amendments = [], mode = 'equal', more = [], credits = [], deals = [] } = {}) {
   const notes = more.length ? [docB, ...more] : null;
   const delivery = docB.type === 'delivery_note' || docA.type === 'delivery_note';
@@ -1297,7 +1354,9 @@ export function compareQuantities(docA, docB, { amendments = [], mode = 'equal',
   // A discount that stands under the bill is not in the prices of its rows.
   const off = docA.type === 'price_schedule' && !docB.sections.some((s) => s.sums.some((x) => x.kind === 'discount')) ? deals.map(listOff).find(Boolean) ?? null : null;
   const E = (doc, x, what) => evidence(doc, (x[what] ?? {}).at ?? x.at, 0, null, { value: x[what]?.value ?? null, item: short(x.desc || x.code, 80) });
-  for (const [x, y] of m.pairs) {
+  for (const [x0, y] of m.pairs) {
+    const tier = tierPrice(x0, y);
+    const x = tier ? { ...x0, price: tier.price } : x0;
     // Two papers can speak of one delivery: then one of them has the full quantity.
     if (notes && x.qty && y.qty && y.parts.length > 1) {
       const full = y.parts.find((p) => same(p.value, x.qty.value));
@@ -1335,7 +1394,7 @@ export function compareQuantities(docA, docB, { amendments = [], mode = 'equal',
       const [est, real, dE, dR] = guess(docA, x) ? [x, y, docA, docB] : [y, x, docB, docA];
       if (real.price.value > est.price.value * 1.001) findings.push({ key: `price:${docA.file}|${docB.file}:${fold(x.desc)}`, kind: 'price', status: S.look, soft: true, title: `"${short(x.desc)}": the price is ${sayNumber(real.price.value, 2)} in the ${titleOf(dR)}, the estimate in the ${titleOf(dE)} was ${sayNumber(est.price.value, 2)}`, detail: 'The request gives only an estimate.', evidence: [E(docA, x, 'price'), E(docB, y, 'price')], data: { a: docA.file, b: docB.file } });
     } else if (x.price && y.price && !eq(x.price, y.price)) {
-      findings.push({ key: `price:${docA.file}|${docB.file}:${fold(x.desc)}`, kind: 'price', status: S.disagrees, title: `"${short(x.desc)}": the unit price is ${sayMoney(x.price.value, x.price.currency ?? docA.currency)} in the ${titleOf(docA)} and ${sayMoney(y.price.value, y.price.currency ?? docB.currency)} in the ${titleOf(docB)}`, detail: 'The two unit prices must be the same.', calc: `${sayNumber(y.price.value, 2)} - ${sayNumber(x.price.value, 2)} = ${sayNumber(round2(y.price.value - x.price.value), 2)}`, evidence: [E(docA, x, 'price'), E(docB, y, 'price')], data: { a: docA.file, b: docB.file, item: x.desc, pa: x.price.value, pb: y.price.value, effect: y.qty ? round2((y.price.value - x.price.value) * y.qty.value) : null } });
+      findings.push({ key: `price:${docA.file}|${docB.file}:${fold(x.desc)}`, kind: 'price', status: S.disagrees, title: `"${short(x.desc)}": the unit price is ${sayMoney(x.price.value, x.price.currency ?? docA.currency)} in the ${titleOf(docA)} and ${sayMoney(y.price.value, y.price.currency ?? docB.currency)} in the ${titleOf(docB)}`, detail: tier ? `The ${titleOf(docA)} has ${tier.all.length} prices for it: ${list(tier.all.map((p) => sayNumber(p.value, 2)))}.${tier.fit ? ` For ${sayNumber(y.qty.value)} units it is ${sayNumber(tier.price.value, 2)}.` : ''}` : 'The two unit prices must be the same.', calc: `${sayNumber(y.price.value, 2)} - ${sayNumber(x.price.value, 2)} = ${sayNumber(round2(y.price.value - x.price.value), 2)}`, evidence: [E(docA, x, 'price'), E(docB, y, 'price')], data: { a: docA.file, b: docB.file, item: x.desc, pa: x.price.value, pb: y.price.value, effect: y.qty ? round2((y.price.value - x.price.value) * y.qty.value) : null } });
     } else if (x.price && y.price) prices.push(E(docA, x, 'price'), E(docB, y, 'price'));
     // The delivery note also tells how many units were ordered.
     const told0 = docB.type === 'delivery_note' && docA.type !== 'delivery_note' && !(notes?.length > 1) ? y.line?.qtyOrdered : null;
@@ -1544,7 +1603,7 @@ export function compareHeadcount(docs) {
     const one = (l) => ({ d, l, live: l.live, spares: l.spares ?? l.rows.filter((r) => !r.cancelled && r.spare).length, escorts: l.rows.filter((r) => !r.cancelled && r.escort).length });
     return all.length === 1 || again ? all.map(one) : [{ ...one({ rows: all.flatMap((l) => l.rows), live: all.flatMap((l) => l.live) }), tables: all.map((l) => l.live.length) }];
   });
-  if (!counts.length || !lists.length) return { result: !lists.length ? 'There is no list of names in the folder.' : 'No number of people was found in the text.', findings: [], none: true };
+  if (!counts.length || !lists.length) return { result: !lists.length ? 'The agent found no list of names that it could count.' : 'No number of people was found in the text.', findings: [], none: true };
   const findings = [];
   for (const { d, l, live, escorts, tables, spares } of lists) {
     const about = `${titleText(d)} ${d.file}`;

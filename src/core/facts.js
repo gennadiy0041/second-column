@@ -77,11 +77,24 @@ const PCT = [
   ['vat', word('vat')], ['prepayment', word('prepayment')], ['retention', word('retention')], ['penalty', word('penalty')], ['guarantee', /guarantee|\bbond\b|ضمان\S? بنكي|خطاب ضمان|كفاله|حسن (?:ال)?(?:تنفيذ|اداء)|performance/g], ['discount', word('discount')], ['interest', /interest|فايده/g], ['stage', word('stage')],
 ];
 // "The price of one lunch is ...", "Each visit costs ...", "سعر الوجبة الواحدة": the price of one unit stands before the amount.
-const ONE_BEFORE = /\b(?:price|cost|fee|rate|charge|pay)s? (?:of|for|per) (?:one|each|every|a single) (?!year)[a-z][a-z-]*(?: [a-z-]+)?(?: (?:is|are|was|of|comes to|will be|shall be))?\s*[:=]?\s*$|\b(?:each|every|one) (?!year)[a-z][a-z-]*(?: [a-z-]+)? (?:costs?|is charged at|is paid at|is priced at|at|gets|receives|is paid)\s*$|(?:سعر|ثمن|تكلفه|اجر|رسوم) (?:(?:ال)?\p{L}+ (?:ال)?واحد(?:ه)?|كل \p{L}+)(?: (?:هو|هي|يبلغ|تبلغ))?\s*[:=]?\s*$/u;
+const ONE_BEFORE = /\b(?:price|cost|fee|rate|charge|pay)s? (?:of|for|per) (?:one|each|every|a single) (?!year)[a-z][a-z-]*(?: [a-z-]+)?(?: (?:is|are|was|of|comes to|will be|shall be))?\s*[:=]?\s*$|\b(?:each|every|one) (?!year)[a-z][a-z-]*(?: [a-z-]+)? (?:costs?|is charged at|is paid at|is priced at|at|gets|receives|is paid)\s*$|(?:سعر|ثمن|تكلفه|اجر|رسوم) (?:(?:ال)?\p{L}+ (?:ال)?واحد(?:ه)?|كل \p{L}+)(?: (?:هو|هي|يبلغ|تبلغ))?\s*[:=]?\s*$|\b(?:for|of|to|per) (?:each|every|one) (?!year|other|us\b|dollar|euro|dirham|usd|eur|aed)[a-z][a-z-]*(?: (?!and\b|or\b|but\b|for\b)[a-z-]+)?(?: (?:is|are|of|comes to|will be|shall be))?\s*[:=]?\s*$|(?:^|\s)(?:ل|ول)?كل (?!سنه|عام|من|ما|منهم)\p{L}+(?: (?:هو|هي|يبلغ|تبلغ|قدرها|قدره|بقيمه|بمبلغ))?\s*[:=]?\s*$/u;
 const GROSS_AFTER = /^\s*(?:vat|tax)?\s*,?\s*(?!of\b|on\b|from\b)(?:[a-z]+ ){0,4}?(?:amount|price|sum|total|fee|rent|bill|invoice)\b[^.;\d]{0,24}\b(?:is|are|becomes?|makes?|equals|comes to|will be)\b/;
 const WHOLE_TERM = /(?:contract|agreement|lease|licen[cs]e|subscription|tenancy)\s+is\s+for\s+(?:a\s+(?:period|term)\s+of\s+)?$|(?:^|[.;:]\s+|\d[.)]\s*)(?:the\s+)?(?:(?:contract|agreement|service|lease|licen[cs]e|subscription)\s+)?(?:term|period|duration)(?:\s+of\s+(?:the\s+|this\s+)?(?:contract|agreement|lease|licen[cs]e|services?))?\s*(?:is|:|\.|=|shall be|of)?\s*(?:for\s+)?$|(?:contract|agreement|lease|licen[cs]e|subscription|tenancy)\s+(?:is\s+)?(?:made|runs?|signed|concluded|valid|in force|lasts?)\s+(?:for\s+)?(?:a\s+(?:period|term)\s+of\s+)?$|(?:مده (?:ال)?(?:عقد|اتفاقيه|ترخيص|ايجار|اشتراك|تاجير|استيجار)|(?:يسري|تسري|يستمر) (?:هذا |هذه )?(?:ال)?(?:عقد|اتفاقيه) (?:لمده|مده))\s*(?:هي|:)?\s*$/;
 export const PER = /^\s*\)?\s*(?:for an? [a-z-]+ (?:per|a|each)\b|لل\S+ (?:في|عن|كل|خلال) |لل\S+ (?:ال)?واحده?(?:\s|$)|per\b|each\b|every\b|(?:for|to) (?:each|every|one)\b|\/\s*(?:unit|month|day|hour|pc|piece|year|kg|m)|an? (?:day|week|month|year|hour|visit|trip|night|piece|page|unit|head|person)(?![a-z])|monthly|daily|yearly|للوحده|لكل|عن كل|شهريا|يوميا|سنويا|لل(?:وحده|قطعه))/;
 
+const MEASURED = /^\s*(?:k?ms?|km\/h|kilomet(?:re|er)s?|met(?:re|er)s?|cm|mm|m2|m3|m²|m³|sqm|sq\.? ?m|kg|kgs|kilos?|grams?|tons?|tonnes?|lit(?:re|er)s?|ml|kwh|kw|watts?|volts?|lumens?|hours?|minutes?|words?|pages?|copies|pieces|pcs|units|people|persons|guests|seats|كم|كيلومتر\S*|كيلو\S*|كجم|كغ|غرام|جرام|طن|اطنان|لتر\S*|متر\S*|امتار|سم|مم|ساعه|ساعات|دقيقه|كلمه|كلمات|صفحه|صفحات|نسخه|نسخ|قطعه|قطع|وحده|وحدات|شخص\S*)(?![\p{L}\d])/u;
+const SPAN = "(?:(?:whole|full|entire|complete) )?(?:(?:\\d+|one|two|three|four|five|six|seven|eight|nine|ten|twelve|eighteen|twenty-four|thirty-six) )?(?:calendar )?(?:days?|nights?|weeks?|months?|quarters?|years?|term|period|season|time|duration|course|programme|project|job|hire|lease|contract)";
+const SPAN_AR = '(?:(?:كامل|كل|طوال|مجمل) )?(?:(?:ال)?(?:مده|فتره|موسم|سنه|عام)(?:(?: ال| )(?:عقد|ايجار|كامله|مذكوره))?|\\d+ (?:يوما?|ايام|اسبوعا?|اسابيع|شهرا?|اشهر|شهور|سنه|سنوات)|سنه واحده|سنتين|شهرين)';
+const WHOLE_TIME = new RegExp(`\\b(?:rent|price|fees?|costs?|charges?|remuneration|amount|sum) (?:for|over|of) (?:the |all |these )?${SPAN}(?: (?:of|for) [a-z ]{3,30})?,? (?:is|are|=|comes? to|makes?|will be|shall be|amounts? to)\\s*(?:[a-z]{3}\\s*)?$|(?:ايجار|سعر|اجره|اجر|قيمه|تكلفه|اتعاب|رسوم|بدل)(?: \\p{L}+){0,2} (?:عن |ل|خلال |في )?${SPAN_AR}\\s*(?:هي|هو|يبلغ|تبلغ|:)?\\s*$`, 'u');
+const WHOLE_AFTER = new RegExp(`^\\s*\\)?\\s*(?:for|over) (?:the |all )?${SPAN}(?![\\p{L}])|^\\s*(?:عن|ل|خلال) ?(?:ال)?${SPAN_AR}(?!\\p{L})`, 'u');
+const round100 = (n) => Math.round(n * 100) / 100;
+const REST_WORD = /\b(?:the rest|the remaining|the remainder|the balance|remaining|balance)\b[^\d%]{0,40}$|(?:^|[\s،,(])و?(?:ال)?(?:باقي|متبقي|بقيه)[^\d%]{0,40}$/;
+const HALVES = '(?:\\s+\\p{L}+){0,3}\\s+(?:price|total|amount|sum|fees?|cost|value|rent)\\b[^.;\\d%]{0,40}$';
+const HALVES_AR = '\\s+(?:ال|من\\s+ال)?(?:\\p{L}+\\s+)?(?:ال)?(?:سعر|ثمن|مبلغ|قيمه|اجمالي|مجموع|اجر\\p{L}*|اتعاب|رسوم)(?!\\p{L})[^.;\\d%]{0,40}$';
+const HALF = [
+  [new RegExp(`\\bthree quarters of${HALVES}`, 'u'), 75], [new RegExp(`\\b(?:one|a) quarter of${HALVES}`, 'u'), 25], [new RegExp(`\\bhalf(?:\\s+of)?${HALVES}|\\b(?:the other|the second|the first|one|another) half\\b[^.;\\d%]{0,20}$`, 'u'), 50],
+  [new RegExp(`(?:^|\\s)(?:و|ال)?نصف${HALVES_AR}|(?:^|\\s)و?النصف (?:ال)?(?:اخر|ثاني|اول|باقي)[^.;\\d%]{0,20}$`, 'u'), 50], [new RegExp(`(?:^|\\s)(?:و|ال)?ربع${HALVES_AR}`, 'u'), 25],
+];
 const PERIOD_AFTER = /^\s*\)?\s*(?:per|an?|each|every|\/) (?:day|week|month|quarter|year)\b/;
 // a comma and a new subject between a percent and an amount
 const OWN_WORD = /(?:[,;،؛\n]|\band\b)\s*(?:(?:and|the|a|an)\s+)*(?:penalt(?:y|ies)|fines?|(?:security |rent )?deposit|rent|salary|insurance|bonus|delivery charge|liquidated damages)\b[^%,;\n]*$|(?:[,;،؛\n]\s*و?|\sو)(?:ال)?(?:غرامه|غرامات|تامين|ايجار|راتب|مكافاه)(?!\p{L})[^%,;،\n]*$/u;
@@ -312,7 +325,7 @@ export function takeFacts(doc) {
       const next = values.slice(i + 1).find((x) => x.type === 'money');
       const own = (label ? low(label) + ' : ' : '') + low(g.text.slice(a, v.s));
       const before = own.replace(/\(?\b(?:excl\.?|excluding|without|before|net of|incl\.?|including)\s+(?:the )?(?:vat|tax(?:es)?)\b\.?\)?|(?:بدون|قبل|شامل\S*|غير شامل\S*) (?:ال)?ضريبه(?: القيمه المضافه)?/g, ' ').replace(VAT_WORDS, ' ');
-      const after = low(g.text.slice(v.e, b));
+      const after = low(g.text.slice(v.e, b)).replace(/^\s*\/\s*[-=]+/, ''); // "Dhs 140/- for each hour"
       const f = { type: v.type, file: doc.file, at: g.id, s: v.s, e: v.e, lang: g.lang, form: v.form, value: v.value ?? null, role: null, strong: false, inGrid: !!inGrid, part: g.part };
       if (v.fig) { f.fig = v.fig; f.twin = v.twin; f.oneCurrency = v.oneCurrency; }
       if (v.alts) f.alts = v.alts;
@@ -352,6 +365,8 @@ export function takeFacts(doc) {
 
       // "5% VAT: 682.50": two decimals after a word for money
       const cents = v.type === 'number' && !v.grouped && !v.noun && !g.table && /^\d+\.\d\d$/.test(g.text.slice(v.s, v.e)) && /(?:\bvat|\btax|\btotal|\bsum|\bamount|\bprice|\bdue|\bnet|ضريبه|مجموع|اجمالي|مبلغ|صافي)[^.\n\d]{0,24}[:=]\s*$/.test(low(g.text.slice(a, v.s)));
+      // "from 3,500 km to 4,000 km per van": a number with its unit is not money.
+      if (v.type === 'number' && v.grouped && !g.table && MEASURED.test(low(g.text.slice(v.core?.[1] ?? v.e, (v.core?.[1] ?? v.e) + 24)))) { f.type = 'number'; add(f); return; }
       if (v.type === 'money' || cents || (v.type === 'number' && v.grouped && !v.noun)) {
         f.type = 'money';
         f.currency = v.currency ?? null;
@@ -375,7 +390,12 @@ export function takeFacts(doc) {
         const ownWord = pctBefore && OWN_WORD.test(low(g.text.slice(pctBefore.e, v.s)));
         const cut = pctBefore && /discount|rebate|reduc|\boff\b|\bless\b|lower|خصم|تخفيض|حسم/.test(low(g.text.slice(Math.max(a, pctBefore.s - 30), pctBefore.e + 14))) && /\b(?:so|now|becom\w*|new|final|brings?|makes?|down to|to pay|result\w*)\b|اصبح|يصبح|تصبح|ليصير|صار|الجديد|النهاي|ليكون|فيكون|بعد الخصم/.test(low(g.text.slice(pctBefore.e, v.s)));
         const each = PER.test(after) && !YEARLY.test(after);
-        if (cut) { f.role = each ? 'unit_price' : 'total'; f.strong = true; f.word = 'new'; f.cut = pctBefore.value; } else if (told) { f.role = type.type === 'invoice' ? null : 'contract_total'; f.strong = type.type !== 'invoice'; f.told = true; } else if (wholeOf) { f.role = 'total'; f.strong = true; f.word = 'of'; } else if ((part && pctBefore && !ownWord) || afterPart || (pctBefore && !ownWord && !(prev && prev.s > pctBefore.e && !/%\s*(?:of|from|من)\s*(?:[a-z ]{0,24})?$/.test(low(g.text.slice(a, prev.s)))) && v.s - pctBefore.e < 60 && !/vat|tax|ضريبه/.test(before.slice(-90)) && !/total|contract (?:price|value)|اجمالي/.test(low(g.text.slice(pctBefore.e, v.s)).replace(/(?:of|من) .*$/, '')))) {
+        // "30%, that is 26,460, and the rest 61,740": the second amount belongs to what is left of the 100%.
+        const lead = prev && prev.e > a ? low(g.text.slice(prev.e, v.s)) : '';
+        const shared = pctBefore && prev && pctBefore.e <= prev.s && REST_WORD.test(lead) ? round100(100 - [...new Set(values.slice(0, i).filter((x) => x.type === 'percent' && x.s >= a).map((x) => x.value))].reduce((x, y) => x + y, 0)) : null;
+        // "half of the total, AED 24,255"
+        const half = !pctBefore ? HALF.find(([re]) => re.test(before))?.[1] : null;
+        if (half) { f.role = 'part'; f.pct = half; f.pctAt = null; f.partOf = 'stage'; f.strong = true; } else if (shared > 0 && shared < 100 && !each) { f.role = 'part'; f.pct = shared; f.pctAt = null; f.partOf = 'stage'; f.strong = true; f.rest = true; } else if (cut) { f.role = each ? 'unit_price' : 'total'; f.strong = true; f.word = 'new'; f.cut = pctBefore.value; } else if (told) { f.role = type.type === 'invoice' ? null : 'contract_total'; f.strong = type.type !== 'invoice'; f.told = true; } else if (wholeOf) { f.role = 'total'; f.strong = true; f.word = 'of'; } else if ((part && pctBefore && !ownWord) || afterPart || (pctBefore && !ownWord && !(prev && prev.s > pctBefore.e && !/%\s*(?:of|from|من)\s*(?:[a-z ]{0,24})?$/.test(low(g.text.slice(a, prev.s)))) && v.s - pctBefore.e < 60 && !/vat|tax|ضريبه/.test(before.slice(-90)) && !/total|contract (?:price|value)|اجمالي/.test(low(g.text.slice(pctBefore.e, v.s)).replace(/(?:of|من) .*$/, '')))) {
           const pv = pctBefore && !afterPart ? pctBefore : values.slice(i + 1).find((x) => x.type === 'percent');
           const ctx = pv ? percentRole(g.text, a, b, pv, values) : nearest(PCT, low(g.text.slice(a, v.s)).replace(VAT_WORDS, ' '), low(g.text.slice(v.e, b)), 120);
           // "With VAT of 5% the monthly amount is AED 18,900": the sum with VAT, not the VAT
@@ -416,6 +436,10 @@ export function takeFacts(doc) {
           if (/^\s*\)?\s*(?:in total|in all|altogether|in sum|اجمالا|في المجموع|بالمجموع)(?![\p{L}])/u.test(after) && [null, 'unit_price', 'total'].includes(f.role)) { f.role = 'total'; f.strong = true; f.per = undefined; }
           else if (again && (['total', 'contract_total', 'unit_price', null].includes(f.role) || (f.role === 'prepayment' && PERIOD_AFTER.test(after)))) { f.role = 'unit_price'; f.per = again; f.strong = true; }
         }
+        // "The rent for 24 months is AED 228,000", "AED 75,600 for the 12 months": the price of the whole time
+        if (!inGrid && !label && !f.limit && ['contract', 'purchase_order', 'order', 'quote', 'amendment'].includes(type.type) && [null, 'unit_price', 'total'].includes(f.role) && !/\b(?:first|last|next|extra|additional|late|each|every|per|deposit|penalt\w*|fine)\b[^.;,،]{0,30}$/.test(before.slice(-40)) && (WHOLE_TIME.test(before) || (WHOLE_AFTER.test(after) && facts.some((x) => x.type === 'money' && x.role === 'unit_price' && x.at === g.id)))) { f.role = 'total'; f.strong = true; f.per = undefined; f.span = true; }
+        // "VAT of 5% is AED 11,400. Together AED 239,400."
+        if (!f.role && !inGrid && !label && !f.limit && prev && facts.some((x) => x.at === g.id && x.s === prev.s && x.role === 'vat') && /^\s*(?:together|altogether|in total|in all|this makes|معا|المجموع|الاجمالي|فيكون المجموع|ويصبح المجموع)\s*(?:is|are|هو|هي)?\s*:?\s*(?:[a-z]{3}\s*)?$/.test(low(g.text.slice(a, v.s)))) { f.role = 'total'; f.strong = true; f.vat = 'incl'; f.addsVat = true; }
         // "16,420 in total, of which 11,700 for the allowance and 4,720 for the tickets": the later amounts are parts of the first one.
         if ([null, 'total', 'contract_total', 'subtotal', 'grand'].includes(f.role) && !label && !inGrid) {
           const from0 = Math.max(0, ...[...g.text.slice(0, v.s).matchAll(/\n|[.;؛]\s/g)].map((m) => m.index + m[0].length));
@@ -851,8 +875,10 @@ export function totalsOf(doc) {
   const out = [];
   const sums = doc.facts.filter((f) => f.sum).length;
   const basis = (x) => x ?? null;
+  // "The price for a full year is ..." next to a table with the sum for one month: the table is the price that other papers repeat.
+  const table = doc.sections.some((s) => ['items', 'people'].includes(s.kind) && s.sums.some((x) => ['subtotal', 'total', 'grand'].includes(x.kind) && x.value !== null && /month|شهر/.test(low(`${x.label ?? ''} ${s.cols[s.at.amount]?.label ?? ''}`))));
   for (const f of doc.facts) {
-    if (f.type !== 'money' || f.inGrid || (f.sum && sums > 1)) continue;
+    if (f.type !== 'money' || f.inGrid || (f.sum && sums > 1) || (f.span && table)) continue;
     const m = { value: f.value, alts: f.alts, currency: f.currency, vat: basis(f.vat), at: f.at, s: f.s, e: f.e, lang: f.lang, form: f.form, strong: f.strong, fact: f.id };
     if (f.role === 'contract_total') out.push({ ...m, kind: f.vat === 'incl' ? 'grand' : 'contract', exact: f.strong });
     else if (f.role === 'new_total') out.push({ ...m, kind: 'new', exact: true });

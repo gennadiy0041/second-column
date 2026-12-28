@@ -256,6 +256,35 @@ export function peopleIn(text) {
 }
 
 const NOT_NAME = /\b(?:director|manager|head|department|office|finance|buyer|supplier|company|llc|total|date|signature|position|university|school|institute|centre|center|trading|number|student|list|table|annex|order|contract)\b|المدير|مدير|قسم|شركه|الاجمالي|المجموع|التاريخ|التوقيع/iu;
+// "Player", "Learner", "اسم اللاعب": a heading that names a kind of person. No list can hold them all, so the names in
+// the column are looked at, too: given names that are common in the region, in both scripts.
+const PERSON_WORD = /^(?:the |all |our )?(?:(?:selected|registered|invited|listed) )?(?:learner|player|pupil|child|kid|baby|parent|friend|resident|tenant|patient|nominee|escort|companion|helper|porter|host|hostess|steward|usher|actor|actress|performer|dancer|singer|judge|juror|referee|umpire|pilot|sailor|diver|crew(?: member)?|crewman|colleague|graduate|scholar|fellow|apprentice|cadet|pilgrim|rider|runner|swimmer|climber|tutor|mentor|instructor|examiner|invigilator|interpreter|translator|presenter|reporter|photographer|editor|author|designer|architect|surveyor|electrician|plumber|welder|carpenter|painter|mechanic|labou?rer|foreman|rigger|scaffolder|cashier|waiter|waitress|chef|barista|receptionist|secretary|accountant|consultant|analyst|developer|programmer|tester|manager|officer|specialist|expert|assistant|representative|beneficiary|owner|buyer|who|whom|person|staff|team|member of [a-z ]+|name [a-z ]+)s?(?: (?:name|full name))?$|^(?:ال)?(?:لاعب|لاعبون|لاعبين|دارس|دارسون|دارسين|متعلم|متعلمون|متعلمين|تلميذ|تلاميذ|طفل|اطفال|ضيف|ضيوف|زاير|زوار|مسافر|مسافرون|مسافرين|حاج|حجاج|معتمر|معتمرون|عضو|اعضاء|مرشح|مرشحون|مرشحين|مرافق|مرافقون|مرافقين|مدعو|مدعوون|مدعوين|ساكن|سكان|مستفيد|مستفيدون|مستفيدين|عمال|سايقون|سايقين|حراس|ممرضون|ممرضات|مهندسون|مهندسين|فنيون|فنيين|مدربون|مدربين|معلمون|معلمين|متطوعون|متطوعين|مترجم|مترجمون|مترجمين|مذيع|مقدم|ممثل|ممثلون|ممثلين|حكم|حكام|بحار|طيار|خريج|خريجون|خريجين|باحثون|باحثين|موظفون|موظفين|مشاركين|متدربين|متدربون|زميل|زملاء|فرد|افراد|شخص|اشخاص)$/;
+const NOT_PERSON_NAME = /شركه|مورد|صنف|ماده|مواد|منتج|مشروع|جهاز|قطعه|كتاب|ماركه|بند|خدمه|موقع|قسم|مدينه|بنك|دوره|برنامج|ملف|مبني|شارع|بضاعه|سلعه|دواء|company|supplier|vendor|item|product|goods|project|course|file|brand|model|bank|city|site|building|street|account|service|material|part|book|event|room|branch|department|school|hotel|trade|user ?name|domain|sheet/;
+const GIVEN = new Set('ahmed ahmad mohammed mohammad muhammad mohamed mohamad ali omar umar hassan hasan hussein hussain khalid khaled saeed said salem salim sami samir tariq tarek yousef yusuf youssef ibrahim ismail abdullah abdulla abdul abdulrahman rashid rashed hamad hamdan sultan majid majed faisal fahad fahd nasser nasir walid waleed karim kareem adel adil bilal jamal kamal mahmoud mustafa musa osama ramy rami ziad ziyad zaid zayed anas ayman amir amer bassam fadi firas ghassan hadi hani hatem hisham imad iyad jaber jassim kamil khalifa mansour marwan mazen munir murad nabil nader nadir omran qasim rafiq riad riyad saad saif sameh sherif suleiman talal taha wael wissam yasser yasin yassin younis zakaria aisha ayesha fatima fatma mariam maryam mariam noor nour noura nora layla leila lina huda hala hana hanan hind iman eman jamila khadija lamia lubna maha mona muna nada nadia najwa rana rania reem rima sara sarah salma samira sawsan shaima suha yara zainab zahra dina dana farah ghada amal amina asma dalal buthaina bushra celine dawood faris hamza imran jana sana john james david michael robert william thomas daniel peter paul mark andrew george anna maria elena olga ivan sergey dmitry alexander aleksandr natalia tatiana raj rajesh ravi sanjay sunil anil vijay amit priya deepak suresh ramesh kumar jose juan carlos maria grace joseph wei li chen yuki aigerim nurlan'.split(' '));
+const GIVEN_AR = new Set('محمد احمد علي عمر حسن حسين خالد سعيد سالم سليم سامي سمير طارق يوسف ابراهيم اسماعيل عبدالله عبد راشد حمد حمدان سلطان ماجد فيصل فهد ناصر وليد كريم عادل بلال جمال كمال محمود مصطفي موسي اسامه رامي زياد زيد زايد انس ايمن امير عامر بسام فادي فراس غسان هادي هاني حاتم هشام عماد اياد جابر جاسم كامل خليفه منصور مروان مازن منير مراد نبيل نادر عمران قاسم رفيق رياض سعد سيف سامح شريف سليمان طلال طه وايل وسام ياسر ياسين يونس زكريا عايشه فاطمه مريم نور نوره نورا ليلي لينا هدي هاله هناء حنان هند ايمان جميله خديجه لمياء لبني مها مني نادي ناديه ندي نجوي رنا رانيا ريم ريما ساره سلمي سميره سوسن شيماء سهي يارا زينب زهراء دينا دانه فرح غاده امل امينه اسماء دلال بثينه بشري سيلين داود فارس حمزه عثمان جنا سناء هزاع مبارك عبيد مطر ثاني بدر شهاب جواد حيدر عباس صالح صلاح ضياء علاء بهاء رضا شادي شيخه موزه حصه لطيفه عفراء ميثاء روضه وضحي نواف مشعل تركي بندر عزام عصام غانم قصي لؤي لوي مهند هيثم'.split(' '));
+export const givenName = (w) => (isAr(w) ? GIVEN_AR.has(fold(w).split(' ')[0]) : GIVEN.has(fold(w).split(' ')[0]));
+// 2: the heading names a person. 1: it can. 0: it names a thing.
+export function personHeading(text) {
+  let best = 0;
+  for (const part of String(text).split(/\s*[/|\n]\s*/)) {
+    const f = fold(part);
+    if (!f || f.length > 40) continue;
+    if (PERSON_WORD.test(f) || (/^اسم (?:ال)?\p{L}+(?: \p{L}+)?$|^(?:the )?names? of (?:the )?[a-z]+$|^[a-z]+(?: s)? (?:full )?name$/u.test(f) && !NOT_PERSON_NAME.test(f))) return 2;
+    if (/^[a-z]{3,}(?:er|or|ist|ant|ee|ian|man|woman)s?$/.test(f) && !NOT_PERSON_NAME.test(f)) best = 1;
+  }
+  return best;
+}
+// Cells of one column that hold people: every cell looks like a name, and the heading or the given names say so.
+export function peopleColumn(heading, cells) {
+  if (cells.length < 3) return false;
+  const named = cells.filter((s) => looksLikeName(s));
+  if (named.length < cells.length * 0.85) return false;
+  const given = named.filter((s) => { const t = normal(s).n.trim(); return givenName((TITLES.test(t) ? t.replace(TITLES, '') : t).split(/\s+/)[0]); }).length / named.length;
+  const h = personHeading(heading);
+  if (h !== 2 && looksLikeName(heading)) return false; // the first person of a list without headings
+  return h === 2 ? given >= 0.15 || named.length >= 5 : given >= (h ? 0.3 : 0.6);
+}
+
 const AR_SMALL = /^(?:في|من|إلى|الى|على|عن|مع|وفق|وفقا|حسب|خلال|قبل|بعد|بين|هذا|هذه|بهذا|بهذه|لهذا|ذلك|كل|لكل|أو|او|ثم|التي|الذي|لا|لم|لن|يتم|تم|هو|هي|كما|حتى|عند|غير)$/;
 export function looksLikeName(v) {
   const t = normal(v).n.trim();

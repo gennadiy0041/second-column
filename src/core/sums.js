@@ -311,6 +311,11 @@ export function textSums(doc) {
     const forTerm = t.length === 1 && t[0].per !== 'month' && /\btotal (?:\w+ )?(?:for|over|of) (?:the )?(?:whole |entire |full |contract )?(?:term|period|duration)\b|(?:اجمالي|مجموع|قيمه)\S*(?: \S+){0,2} (?:عن|خلال|طوال|لكامل|كامل) (?:كامل )?(?:ال)?مده/.test(low(x.text));
     if (forTerm ? false : p.at !== x.g.id || p.s < x.s || p.e > x.e || t.length !== 1 || !(TOTAL.test(low(x.text)) || /whole (?:period|term|time)|entire (?:period|term)|المده كلها|كامل المده/.test(low(x.text)))) continue;
     const want = round2(terms[0] * p.value);
+    // "The rent for one boat is AED 8,000 per month" and three boats: the months and the boats
+    const single = /\b(?:one|each|every|per|a single) (?!month|year)[a-z]{3,}|(?:لكل|عن كل|كل) (?!شهر|سنه)\p{L}{3,}|\p{L}{3,} (?:ال)?واحده?(?!\p{L})/u.test(low(passageOf(doc, p.at).text));
+    const times = [...new Set(free.filter((f) => ['number', 'count'].includes(f.type) && Number.isInteger(f.value) && f.value > 1 && f.value < 1000).map((f) => f.value))].find((n) => [1, 1 + (rate ?? 5) / 100].some((k) => near(want * n * k, t[0].value, 0.02)));
+    if (single && !times && ![1, 1 + (rate ?? 5) / 100].some((k) => near(want * k, t[0].value, 0.02))) continue;
+    if (single && times) { out.push({ ok: true, sure: true, want: round2(want * times), was: t[0].value, currency: t[0].currency, calc: `${sayNumber(times)} x ${sayNumber(terms[0])} x ${say(p.value)} = ${say(round2(want * times))}`, at: t[0].at, s: t[0].s, e: t[0].e, more: [E(p)] }); continue; }
     out.push({ ok: [1, 1 + (rate ?? 5) / 100].some((k) => near(want * k, t[0].value, 0.02)), sure: true, want, was: t[0].value, currency: t[0].currency, calc: `${sayNumber(terms[0])} x ${say(p.value)} = ${say(want)}`, at: t[0].at, s: t[0].s, e: t[0].e, more: [E(p)] });
   }
   // "Sum AED 104,625, plus 5% VAT AED 5,231.25, together AED 109,856.25"

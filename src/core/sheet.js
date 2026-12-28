@@ -100,7 +100,8 @@ export function signSheet(state) {
   const said = verdict === 'ready' && part ? 'No open points in the part that you asked for' : verdict === 'not ready' && (noTwo || (!compared && !open.length)) ? 'The two languages were not compared' : SAY[verdict][preset] ?? cap(verdict);
   // A person must hear at once that a paper met nothing: "ready" does not speak of it.
   const unmet = bare.filter((x) => x.paper).length;
-  const read = [notes.length ? `${plural(notes.length, 'note')} to read` : '', unmet ? `${plural(unmet, 'file')} to read yourself` : ''].filter(Boolean).join('. ');
+  const open2 = live.filter((f) => f.kind === 'unpriced' && f.status === STATUS.unchecked).reduce((n, f) => n + (f.data?.prices ?? 1), 0);
+  const read = [notes.length ? `${plural(notes.length, 'note')} to read` : '', unmet ? `${plural(unmet, 'file')} to read yourself` : '', open2 ? `${plural(open2, 'price')} of the invoice to compare yourself` : ''].filter(Boolean).join('. ');
   const verdictText = verdict === 'ready' && read ? `${said}. ${read}` : said;
   const letters = state.fixes.filter((x) => x.type === 'letter' && x.status === 'written').length;
   const aside = state.aside ?? [];

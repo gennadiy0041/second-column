@@ -16,6 +16,7 @@ import { columnSums, plainSums } from './tables.js';
 import { textSums } from './sums.js';
 import { chosenBy, listsOffers } from './offers.js';
 import { hasPayments } from './payments.js';
+import { hasRates } from './rates.js';
 import { hasCounts } from './counts.js';
 import { worksPair } from './works.js';
 import { hasLog } from './logs.js';
@@ -45,7 +46,7 @@ const GOAL_WORDS = [
 // Parts of the check that a person can ask for or leave out in the text of the goal
 const PARTS = {
   languages: { say: 'both languages', re: /language|translat|arabic|english|لغ|ترجم/, tools: ['languages', 'meaning'] },
-  amounts: { say: 'the amounts', re: /amount|price|total|\bsums?\b|money|figures|مبلغ|مبالغ|سعر|اسعار/, tools: ['payments', 'words', 'own', 'totals', 'table', 'parts', 'shares', 'amendment', 'invoice-sum', 'sums', 'offers', 'works', 'named', 'insurance', 'price'] },
+  amounts: { say: 'the amounts', re: /amount|price|total|\bsums?\b|money|figures|مبلغ|مبالغ|سعر|اسعار/, tools: ['payments', 'words', 'own', 'totals', 'rates', 'priced', 'table', 'parts', 'shares', 'amendment', 'invoice-sum', 'sums', 'offers', 'works', 'named', 'insurance', 'price'] },
   dates: { say: 'the dates', re: /\bdates?\b|deadline|تاريخ|تواريخ/, tools: ['dates', 'said', 'trip', 'labels'] },
   goods: { say: 'the quantities', re: /quantit|goods|deliver|كمي|بضاع|تسليم/, tools: ['quantities', 'textqty', 'counts', 'log', 'each', 'loads', 'labels'] },
   names: { say: 'the names', re: /\bnames?\b|people|list of|اسم|اسماء/, tools: ['names', 'parties', 'headcount'] },
@@ -133,8 +134,8 @@ export function mainDoc(docs, test = () => true, prefer = null) {
 // ---------- Tasks ----------
 
 const WEIGHT = {
-  sign: { versions: 110, shares: 79, 'invoice-sum': 89, words: 100, languages: 96, own: 92, totals: 88, policy: 84, table: 80, sums: 79, offers: 77, named: 74, payments: 75, works: 75, terms: 76, said: 75.5, parts: 78, quantities: 74, textqty: 73, counts: 73, log: 73.5, loads: 72.5, each: 71, trip: 57, price: 76.5, mandate: 83, insurance: 58, labels: 51, headcount: 72, names: 70, parties: 60, dates: 56, references: 52, amendment: 50, blanks: 46, meaning: 20 },
-  pay: { versions: 110, 'invoice-sum': 101, shares: 65, totals: 100, quantities: 96, table: 92, sums: 90, offers: 60, named: 62, payments: 93, works: 94, words: 88, references: 84, dates: 80, parties: 76, terms: 74, said: 73, amendment: 72, own: 70, parts: 66, languages: 62, policy: 58, textqty: 54, counts: 91, log: 95, loads: 91.5, each: 92.5, trip: 82, price: 73.5, mandate: 57, insurance: 44, labels: 45, headcount: 50, names: 46, blanks: 40, meaning: 10 },
+  sign: { versions: 110, rates: 73.8, shares: 79, 'invoice-sum': 89, words: 100, languages: 96, own: 92, totals: 88, policy: 84, table: 80, sums: 79, offers: 77, named: 74, payments: 75, works: 75, terms: 76, said: 75.5, parts: 78, quantities: 74, textqty: 73, counts: 73, log: 73.5, loads: 72.5, each: 71, trip: 57, price: 76.5, mandate: 83, insurance: 58, labels: 51, headcount: 72, names: 70, parties: 60, dates: 56, references: 52, amendment: 50, blanks: 46, meaning: 20 },
+  pay: { priced: 0.5, versions: 110, rates: 95, 'invoice-sum': 101, shares: 65, totals: 100, quantities: 96, table: 92, sums: 90, offers: 60, named: 62, payments: 93, works: 94, words: 88, references: 84, dates: 80, parties: 76, terms: 74, said: 73, amendment: 72, own: 70, parts: 66, languages: 62, policy: 58, textqty: 54, counts: 91, log: 95, loads: 91.5, each: 92.5, trip: 82, price: 73.5, mandate: 57, insurance: 44, labels: 45, headcount: 50, names: 46, blanks: 40, meaning: 10 },
   languages: { versions: 110, languages: 100, words: 90, meaning: 80 },
 };
 
@@ -250,6 +251,10 @@ export function makePlan(docs, preset, { encoder = false, rules = [], goal = {} 
   // A price list has prices and no quantities. The bill must use these prices.
   const priceLists = of('price_schedule').filter((d) => !copies.includes(d) && d !== gBase && itemsOf(d).some((x) => x.price) && !itemsOf(d).some((x) => x.qty));
   for (const l of priceLists) for (const d of [...bills, ...of('purchase_order', 'order')]) if (d !== l && !tasks.some((t) => t.tool === 'quantities' && t.files.length === 2 && t.files.includes(l.file) && t.files.includes(d.file)) && itemsOf(d).some((x) => x.price)) add('quantities', [l, d], `Compare the prices of the ${titleOf(d)} with the ${titleOf(l)}`, 'The bill must use the agreed prices.', { mode: 'within' }, 1);
+  // "AED 1,600 per interpreter per day" in the text of the order, and a row "Interpreters" on the bill
+  if (deal && deal.type !== 'invoice') for (const d of of('invoice')) if (!copies.includes(d) && hasRates(deal, d, of('amendment'))) add('rates', [deal, d, ...docs.filter((x) => ['amendment', 'letter', 'record'].includes(x.type) && !copies.includes(x))], `Compare the prices in the text of the ${titleOf(deal)} with the ${titleOf(d)}`, 'A price for one unit in a sentence must be the price on the bill.');
+  // The last step before the money goes out: did the prices of the bill meet the prices of the deal?
+  if (preset === 'pay' && of('contract', 'purchase_order', 'order', 'quote', 'price_schedule').length) { const b = of('invoice').filter((d) => !copies.includes(d)); if (b.length) add('priced', b, `Look for prices ${b.length === 1 ? `in the ${titleOf(b[0])}` : 'in the invoices'} that met nothing`, 'A price that was compared with nothing must be read by a person.'); }
   // A credit note gives money back for goods of one invoice: the same price, and not more units.
   for (const d of of('credit_note')) { const to = bills.find((b) => b.number && d.refs.some((r) => r.code === b.number.code)) ?? (bills.length === 1 ? bills[0] : gBase); if (to && hasQty(d)) add('quantities', [to, d], `Compare the ${titleOf(d)} with the ${titleOf(to)}`, 'Money comes back for goods that stand in the invoice, at the same price.', { mode: 'credit' }, 3); }
   const [n1, ...rest] = notes;
@@ -274,7 +279,7 @@ export function makePlan(docs, preset, { encoder = false, rules = [], goal = {} 
   const counted = docs.filter((d) => d.facts.some((f) => f.role === 'headcount' && f.strong && f.value > 1 && !f.inGrid));
   const lists = docs.filter((d) => d.list.length);
   if (counted.length && lists.length) add('headcount', [...new Set([...counted, ...lists])], 'Compare the number of people with the list', 'The text gives a number of people, and the folder has a list of names.');
-  else if (counted.length && preset !== 'languages') outside.push({ title: 'The number of people', why: 'There is no list of names in the folder.' });
+  else if (counted.length && preset !== 'languages') outside.push({ title: 'The number of people', why: 'The agent found no list of names that it could count.' });
   else if (lists.length && docs.some((d) => d.facts.some((f) => f.role === 'maybe_people'))) add('headcount', docs.filter((d) => d.list.length || d.facts.some((f) => f.role === 'maybe_people')), 'Compare the number of people with the list', 'The text gives a number that can mean people, and the folder has a list of names.');
   else if (lists.length && of('order', 'contract', 'purchase_order').length && preset !== 'languages') outside.push({ title: 'The number of people in the list', why: 'The other documents give no number of people that the agent could read.' });
   // Tickets, visas and rooms are paid for each person and each night.
