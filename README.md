@@ -25,15 +25,19 @@ The agent works in a loop.
 4. **Act.** It makes one check at a time. Each step shows its reason, its result and the exact words in the documents.
 5. **Re-plan.** A result adds or drops steps. When an invoice is higher than the contract, it looks for an amendment before it calls that a mistake.
 6. **Ask.** When two documents disagree and nothing decides, it shows both passages and asks one question.
+   A doubt that is not a clear difference asks nothing. It becomes a note, with its quotes, and you read it on the sign sheet.
 7. **Fix.** It writes a corrected copy with tracked changes, or a letter. You approve each one. The original file is not changed.
 8. **Check again.** It reads the new file and repeats the checks.
 9. **Remember.** If you tick the box, it keeps your answer as a rule in this browser. In the next folder the rule answers the same question.
    Some rules change the plan as well, for example which document the totals are compared with. The plan names each rule that fits the folder. You can delete a rule.
-10. **Stop.** The sign sheet says what agrees, what is open and what was not checked.
+10. **Stop.** The sign sheet says what agrees, what is open, what is worth a look and what was not checked.
+    A note does not stop the verdict, but the verdict names it: "Ready to sign. 1 note to read".
+
+![The sign sheet: ready to sign, and one note under the heading "Worth a look"](docs/shots/6-note.png)
 
 Amounts, dates and names are compared by code, not by a language model. The same folder gives the same answer each time.
 
-In two languages it compares amounts, dates, periods and a few key words: who pays, must or may, before or after, per week or per day.
+In two languages it compares amounts, dates, periods and a few key words: who pays, must, may or must not, before or after, per week or per day.
 It does not compare the meaning of clauses, and the sign sheet says so. The core has a place for a sentence model (`setEncoder`), but this version has no model.
 
 ## Try it
@@ -82,8 +86,8 @@ All 64 are synthetic and were made by an AI agent. The first run was on 28 Decem
 | Folders with a mistake that were called "not ready" | 0 of 32: in 29 of 32 the run stopped at an open question, and nobody answers questions in this test |
 | Folders where the program stopped with an error | 0 of 64 |
 
-The program was corrected after this run, and the causes of the misses and false alarms were used for that. So these numbers describe
-the old version. The same set cannot prove the corrected version: that needs new folders. No new measurement was made.
+The program was corrected after this run, more than once. All 64 folders were read for that, so the set is now a set for development.
+The numbers above describe the old version. The same set cannot prove the corrected version: that needs new folders.
 The numbers say nothing about real contracts and real offices.
 
 ## Limits

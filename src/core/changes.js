@@ -1,5 +1,5 @@
-// Sentences that change or add one row of goods: "the price of the lamp goes down from AED 66 to AED 62 each",
-// "The Buyer also orders: Centrifuge, 20 pcs, at AED 5,709 each", "delivery is charged once, AED 1,200".
+// Sentences that change or add one row of goods: "the stools now cost AED 118 and not AED 125",
+// "We also need: whiteboard, 3 pcs, at AED 410 each", "delivery is charged once, AED 1,200".
 
 import { evidence } from './facts.js';
 import { fold, low } from './normal.js';
