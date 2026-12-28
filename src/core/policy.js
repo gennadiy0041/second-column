@@ -18,6 +18,7 @@ const days = (f) => f.value * DAYS[f.unit];
 
 const UP = /(?:up to|not (?:more|higher|greater) than|not exceed\w*|at most|\bbelow\b|\bunder\b|less than|\buntil\b|\bto\b|حتي|لا (?:ي|ت)تجاوز|لا (?:ي|ت)زيد|اقل من|الي)\s*(?:aed|usd|eur|sar)?\s*$/;
 const OVER = /(?:above|over|more than|exceed\w*|\bfrom\b|greater than|higher than|(?:ي|ت)زيد (?:عن|علي)|يزيد|تزيد|(?:ي|ت)تجاوز|اكثر من|فوق)\s*(?:aed|usd|eur|sar)?\s*$/;
+const BELOW = /(?:\bbelow\b|\bunder\b|less than|اقل من|دون|<)\s*(?:aed|usd|eur|sar)?\s*[\d.,]*\s*(?:aed|درهم)?\s*$/;
 const WHO_EN = /^(?:the |a |an )?((?:[\p{L}&-]+ ){0,5}?(?:head|director|manager|dean|president|board|chancellor|provost|rector|officer|committee|chair\w*|cfo|ceo|coo|chief|secretary|treasurer|council)(?: (?:of|for) (?:the )?[\p{L}&-]+(?: [\p{L}&-]+)?)?(?: (?:officer|office|committee|directors|council|board))?)/iu;
 const WHO_AR = /^((?:ال)?(?:مدير|رييس|عميد|مجلس|لجنه|امين|نايب|وكيل|مشرف)(?:ه)?(?: [\u0621-\u064A]+){0,3})/;
 const BY_AFTER = /^[^:]*:?[^:]*?(?:\b(?:approved|signed|authori[sz]ed|decided|confirmed|accepted) (?:only )?(?:by|from)|(?:approval|signature|consent|decision|authori[sz]ation) (?:of|from|by)|(?:يعتمد\S*|يوافق عليه\S*|يوقع\S*|تعتمد\S*|بموافقه|موافقه|بتوقيع|توقيع|باعتماد|اعتماد|من صلاحيه|من اختصاص)(?: من)?)\s+/;
@@ -107,7 +108,7 @@ export function readPolicy(p) {
       const up = nums.length === 1 && /above|over|more than|exceed|from|greater|>|اكثر|فوق|تزيد|يزيد|تتجاوز/.test(q) && !/not exceed|لا/.test(q);
       const min = nums.length > 1 ? nums[0] : up ? nums[0] : floor;
       const max = nums.length > 1 ? nums[1] : up ? Infinity : nums[0];
-      rules.push({ what: 'approval', min, max, open: up, who, f: { at: cells[s.at.approver].id, s: 0, e: cells[s.at.approver].text.length }, range: { at: range.id, s: 0, e: range.text.length } });
+      rules.push({ what: 'approval', min, max, strict: nums.length === 1 && BELOW.test(q), open: up, who, f: { at: cells[s.at.approver].id, s: 0, e: cells[s.at.approver].text.length }, range: { at: range.id, s: 0, e: range.text.length } });
       quotes(min, max);
       floor = max;
     }
@@ -125,14 +126,14 @@ export function readPolicy(p) {
       const lead = low(text.slice(0, vals[0].s));
       const [up, over] = [UP.test(lead), OVER.test(lead) && !/not (?:more|exceed)|لا (?:ي|ت)/.test(lead.slice(-24))];
       if (vals.length === 1 && !up && !over) continue;
-      lines.push({ up: up && !over, vals: vals.map((v) => v.value), who: w.who, f: { at: g.id, s: a + w.s, e: a + w.e }, range: { at: g.id, s: a + vals[0].s, e: a + vals[vals.length - 1].e } });
+      lines.push({ strict: up && BELOW.test(lead), up: up && !over, vals: vals.map((v) => v.value), who: w.who, f: { at: g.id, s: a + w.s, e: a + w.e }, range: { at: g.id, s: a + vals[0].s, e: a + vals[vals.length - 1].e } });
       used.add(`${g.id}:${a}`);
     }
   }
   let floor = 0;
   for (const l of lines.sort((x, y) => x.vals[0] - y.vals[0] || Number(y.up) - Number(x.up))) {
     const two = l.vals.length > 1;
-    rules.push({ what: 'approval', min: two ? l.vals[0] : l.up ? floor : l.vals[0], max: two ? l.vals[1] : l.up ? l.vals[0] : Infinity, open: !two && !l.up, who: l.who, f: l.f, range: l.range });
+    rules.push({ what: 'approval', min: two ? l.vals[0] : l.up ? floor : l.vals[0], max: two ? l.vals[1] : l.up ? l.vals[0] : Infinity, strict: !two && l.strict, open: !two && !l.up, who: l.who, f: l.f, range: l.range });
     floor = two ? l.vals[1] : l.vals[0];
   }
   // Sentences that sound like a rule and were not read
@@ -286,7 +287,8 @@ export function checkPolicy(policy, docs, main, { rules = [] } = {}) {
   if (other) findings.push({ key: 'policy:approval', kind: 'policy', status: S.unchecked, title: 'Who must approve the purchase was not checked', detail: `The limits are in ${other}, the price is in ${total.currency}.`, evidence: [ev(policy, ap[0].range), ev(at, total, { value: total.value })], data: { rule: 'approval' } });
   else if (ap.length && !total) findings.push({ key: 'policy:approval', kind: 'policy', status: S.unchecked, title: 'Who must approve the purchase was not checked', detail: 'The policy has limits for approval, and no total was found in the folder.', evidence: [ev(policy, ap[0].f)], data: { rule: 'approval' } });
   if (ap.length && total && !other) {
-    const r = ap.filter((x) => (x.open ? total.value > x.min : total.value >= x.min) && total.value <= x.max).sort((a, b) => b.min - a.min)[0];
+    // AED 75,000 is inside "up to AED 75,000" and not inside "below AED 75,000". The lowest line that holds the price counts.
+    const r = ap.filter((x) => total.value >= x.min && (x.strict ? total.value < x.max : total.value <= x.max)).sort((a, b) => a.max - b.max || a.min - b.min)[0];
     const P = (x) => [ev(policy, x.f), ev(policy, x.range), ev(at, total, { value: total.value })];
     if (r) {
       const names = [...new Set(ap.filter((x) => x.min === r.min && x.max === r.max).map((x) => x.who))]; // the same line in two languages
