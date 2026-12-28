@@ -96,7 +96,46 @@ export function compareFiguresWords(doc) {
 // ---------- 2. Two languages ----------
 
 
-export async function compareLanguages(doc, other, { model, order = null } = {}) {
+// "Date: 7 July 2027 / التاريخ: 7 يوليو 2027": one line, the same fact in two languages
+export function twinLines(doc) {
+  const out = [];
+  for (const g of doc.passages) {
+    if (g.text.length > 400 || !/[a-z]/i.test(g.text) || !/[\u0621-\u064A]/.test(g.text)) continue;
+    for (const line of [...g.text.matchAll(/[^\n]+/g)]) {
+      const m = /\s[/|–-]\s/.exec(line[0]);
+      if (!m) continue;
+      const at = line.index;
+      const cut = [[at, at + m.index], [at + m.index + m[0].length, at + line[0].length]];
+      const ar = cut.map(([s, e]) => /[\u0621-\u064A]{2}/.test(g.text.slice(s, e)));
+      const en = cut.map(([s, e]) => /[a-z]{3}/i.test(g.text.slice(s, e)));
+      if (ar[0] === ar[1] || (ar[0] ? en[0] || !en[1] : en[1] || !en[0])) continue;
+      const V = cut.map(([s, e]) => doc.facts.filter((f) => f.at === g.id && f.s >= s && f.e <= e && ['date', 'money', 'percent', 'duration'].includes(f.type)));
+      if (V.some((l) => l.length !== 1) || V[0][0].type !== V[1][0].type) continue;
+      out.push(ar[0] ? [V[1][0], V[0][0]] : [V[0][0], V[1][0]]);
+    }
+  }
+  return out;
+}
+
+export async function compareLanguages(doc, other, more = {}) {
+  const twins = other ? [] : twinLines(doc);
+  const out = doc.bilingual || other ? await compareTwoLanguages(doc, other, more) : { findings: [], result: '', data: { clauses: 0 } };
+  const good = [];
+  for (const [x, y] of twins) {
+    const val = (f) => (f.type === 'date' ? f.iso : f.type === 'duration' ? termKey(f) : f.value);
+    if (!val(x) || !val(y) || (x.alts ?? []).includes(val(y)) || (y.alts ?? []).includes(val(x))) continue;
+    const say = (f) => (f.type === 'date' ? sayDate(f.iso) : f.type === 'duration' ? sayTerm(f) : f.type === 'percent' ? sayPct(f.value) : sayMoney(f.value, f.currency));
+    if (val(x) === val(y)) { good.push(ev(doc, x), ev(doc, y)); continue; }
+    if (out.findings.some((f) => f.status === S.disagrees && f.evidence.some((e) => e.at === x.at))) continue;
+    out.findings.push({ key: `lang-line:${doc.file}:${x.at}:${x.s}`, kind: 'language-value', status: S.disagrees, title: `One line says ${say(x)} in English and ${say(y)} in Arabic`, detail: `It stands in ${the(doc)}.`, evidence: [ev(doc, x), ev(doc, y)], data: { doc: doc.file } });
+  }
+  if (!doc.bilingual && !other) { if (good.length && !out.findings.length) out.findings.push({ key: `lang-line-ok:${doc.file}`, kind: 'language-value', status: S.agrees, title: `${plural(good.length / 2, 'line')} in two languages ${good.length === 2 ? 'agrees' : 'agree'} in ${the(doc)}`, detail: '', evidence: good.slice(0, 6), data: { doc: doc.file } }); out.none = !out.findings.length; }
+  const bad = out.findings.filter((f) => f.key.startsWith('lang-line:'));
+  if (bad.length || !out.result) out.result = [bad.map((f) => f.title).join('; '), out.result].filter(Boolean).join('; ') || 'The lines in two languages agree.';
+  return out;
+}
+
+async function compareTwoLanguages(doc, other, { model, order = null } = {}) {
   const P = pairClauses(doc, other);
   const docOf = (p) => (other && p.file === other.file ? other : doc);
   const findings = [];
@@ -378,7 +417,7 @@ function otherNumbers(doc, s, l) {
 }
 
 // "40% of the contract price, AED 154,400"
-export const shareTables = (doc) => doc.sections.filter((s) => s.kind === 'items' && s.at.share >= 0 && s.at.amount >= 0 && !s.sums.some((x) => x.value !== null && ['total', 'subtotal', 'grand'].includes(x.kind)) && s.lines.filter((l) => !l.cancelled && l.share && l.amount && !l.amount.percent).length > 1);
+export const shareTables = (doc) => doc.sections.filter((s) => s.kind === 'items' && s.at.share >= 0 && s.at.amount >= 0 && s.lines.filter((l) => !l.cancelled && l.share && l.amount && !l.amount.percent).length > 1);
 
 export function recomputeParts(doc, base = null) {
   const findings = [];
@@ -719,7 +758,7 @@ export function bareTable(doc) {
 // Two different totals inside one document
 export function compareOwnTotals(doc) {
   // "The total amount is AED 11,400" in an order, over a table with a total
-  const said = (t) => ['order', 'purchase_order', 'purchase_request', 'contract'].includes(doc.type) && t.kind === 'total' && !t.table && t.strong && (/\btotal\b|اجمالي|المجموع/.test(low(passageOf(doc, t.at).text.slice(0, t.s)).slice(-40)) || /^\s*\)?\s*in total\b/.test(low(passageOf(doc, t.at).text.slice(t.e)))) && !/\b(?:per|an?|each|every|one|single) (?:month|week|quarter|day)\b|monthly|weekly|quarterly|\bper\b|\beach\b|شهري|اسبوعي|لكل|(?:كل|في|عن|لل?)\s?(?:ال)?(?:شهر|اسبوع)(?!\s(?:يناير|فبراير|مارس|ابريل|مايو|يونيو|يوليو|اغسطس|سبتمبر|اكتوبر|نوفمبر|ديسمبر))/.test(low(passageOf(doc, t.at).text.slice(Math.max(0, t.s - 60), t.e + 30)));
+  const said = (t) => ['order', 'purchase_order', 'purchase_request', 'contract'].includes(doc.type) && t.kind === 'total' && !t.table && t.strong && (/(?:^|[.\d]\s*)(?:the )?(?:(?:contract|total|agreed|full|whole|fixed) )?(?:price|value|fee|cost)(?: of (?:the|this) (?:contract|agreement|order|works?|goods|services?|project))?\s*(?:is|:|=|amounts to)\s*(?:[a-z]{3}\s*)?$/.test(low(passageOf(doc, t.at).text.slice(0, t.s))) || /\btotal\b|اجمالي|المجموع/.test(low(passageOf(doc, t.at).text.slice(0, t.s)).slice(-40)) || /^\s*\)?\s*in total\b/.test(low(passageOf(doc, t.at).text.slice(t.e)))) && !/\b(?:per|an?|each|every|one|single) (?:month|week|quarter|day)\b|monthly|weekly|quarterly|\bper\b|\beach\b|شهري|اسبوعي|لكل|(?:كل|في|عن|لل?)\s?(?:ال)?(?:شهر|اسبوع)(?!\s(?:يناير|فبراير|مارس|ابريل|مايو|يونيو|يوليو|اغسطس|سبتمبر|اكتوبر|نوفمبر|ديسمبر))/.test(low(passageOf(doc, t.at).text.slice(Math.max(0, t.s - 60), t.e + 30)));
   const T = totalsOf(doc).filter((t) => t.exact || t.kind === 'contract' || said(t)).map((t) => (t.kind === 'total' && !t.table && !t.exact ? { ...t, kind: 'contract', said: true } : t));
   const rate = vatRate(doc) ?? 5;
   const findings = [];
@@ -1062,7 +1101,16 @@ export function compareTextQuantities(doc, tableDoc) {
     const after = words(g.text.slice(f.core?.[1] ?? f.e, (f.core?.[1] ?? f.e) + 60).split(/[.,;:\n]|\b(?:and|in|for|to|at|on|by|with|of the)\b/i)[0]).slice(0, 5);
     if (!after.length) continue;
     const hit = items.filter((x) => { const w = words(x.desc); const n = after.filter((a) => (a.length > 3 || /\d/.test(a)) && w.includes(a)).length; return n >= 2 || (n === 1 && after.length === 1); });
-    if (!hit.length) continue;
+    if (!hit.length) {
+      // "45 machines" in the text, a list of machines with 45 units in all
+      const all = items.reduce((s, x) => s + x.qty.value, 0);
+      const noun = stem((/^\s*([\p{L}]{4,})/u.exec(g.text.slice(f.core?.[1] ?? f.e)) ?? [])[1] ?? '');
+      const heads = tableDoc.sections.filter((s) => s.kind === 'items' && s.at.qty >= 0);
+      if (!noun || items.length < 2 || heads.length !== 1 || !Object.values(heads[0].cols).map((c) => c.label ?? '').concat((tableDoc.tables.find((t) => t.id === heads[0].table)?.rows[heads[0].head] ?? []).map((id) => (id ? passageOf(tableDoc, id).text : ''))).some((x) => x.split(/\s+/).some((w) => stem(w) === noun))) continue;
+      if (same(all, f.value)) good.push(q, evidence(tableDoc, items[items.length - 1].qty.at, 0, null, { value: all }));
+      else if (f.value > all * 0.5 && f.value < all * 2) findings.push({ key: `textqty-all:${doc.file}:${f.at}:${f.s}|${tableDoc.file}`, kind: 'quantity', status: S.disagrees, title: `The text says ${sayNumber(f.value)} ${low(g.text.slice(f.core?.[1] ?? f.e).trim().split(/[\s.,;]/)[0])}, the list "${tableDoc.file}" has ${sayNumber(all)}`, detail: 'All rows of the list were added up.', calc: `${items.slice(0, 8).map((x) => sayNumber(x.qty.value)).join(' + ')}${items.length > 8 ? ' + ...' : ''} = ${sayNumber(all)}`, evidence: [q, evidence(tableDoc, items[0].qty.at, 0, null, { value: items[0].qty.value, item: short(items[0].desc, 80) })], data: { doc: doc.file, b: tableDoc.file } });
+      continue;
+    }
     const ok = hit.find((x) => same(x.qty.value, f.value)) ?? (hit.length > 1 && same(hit.reduce((s, x) => s + x.qty.value, 0), f.value) ? hit[0] : null);
     if (ok) { good.push(q, evidence(tableDoc, ok.qty.at, 0, null, { value: ok.qty.value, item: short(ok.desc, 80) })); continue; }
     findings.push({ key: `textqty:${doc.file}:${f.at}:${f.s}|${tableDoc.file}`, kind: 'quantity', status: hit.length === 1 ? S.disagrees : S.look, soft: true, title: `The text says ${sayNumber(f.value)}, the table says ${sayNumber(hit[0].qty.value)}: "${short(hit[0].desc)}"`, detail: `The text is in the ${titleOf(doc)}, the table is in the ${titleOf(tableDoc)}.`, calc: `${sayNumber(f.value)} - ${sayNumber(hit[0].qty.value)} = ${sayNumber(f.value - hit[0].qty.value)}`, evidence: [{ ...q, value: f.value }, evidence(tableDoc, hit[0].qty.at, 0, null, { value: hit[0].qty.value, item: short(hit[0].desc, 80) })], data: { a: doc.file, b: tableDoc.file, qa: f.value, qb: hit[0].qty.value, item: hit[0].desc } });
@@ -1075,7 +1123,7 @@ export function compareTextQuantities(doc, tableDoc) {
 
 const GENERIC = /person|people|participant|guest|visitor|delegate|attendee|member|trainee|intern|volunteer|passenger|travell?er|candidate|individual|\bnames?\b|شخص|مشارك|ضيف|ضيوف|عضو|اعضاء|متدرب|مسافر|فرد|افراد|زاير|زوار/i;
 const kindOfPeople = (w) => (/student|scholar|graduate|pupil|طالب|طلاب|طلبه|طالبات/i.test(w) ? 'student' : /staff|employee|worker|teacher|researcher|موظف|عامل|عمال/i.test(w) ? 'staff' : !w || GENERIC.test(low(w)) ? 'person' : 'job');
-const stem = (w) => (low(w).match(/[\p{L}]+/gu) ?? []).pop()?.replace(/(?:ies|es|s)$/, '') ?? '';
+const stem = (w) => (low(w).match(/[\p{L}]+/gu) ?? []).pop()?.replace(/(?:ies|(?<=s|x|z|ch|sh)es|s)$/, '') ?? '';
 
 export function compareHeadcount(docs) {
   const counts = [];
@@ -1531,7 +1579,7 @@ export function compareReferences(docs) {
     for (const d of docs) {
       if (every.some((o) => o.mailed === d)) continue;
       const owners = every.filter((o) => o === d || type !== 'quote' || o.mailed || !strangers(d, o));
-      const cited = d.refs.filter((r) => r.strong && (r.type === type || (type === 'contract' && r.type === 'policy' && every.some((o) => /insurance|تامين/.test(low(titleText(o))))) || (type === 'purchase_order' && r.type === 'order' && !docs.some((x) => x.type === 'order'))) && !(d.number && codeKey(r.code) === codeKey(d.number.code) && d.type === type));
+      const cited = d.refs.filter((r) => r.strong && (r.type === type || (type === 'contract' && r.type === 'policy' && every.some((o) => /insurance|تامين/.test(low(titleText(o))))) || (type === 'purchase_order' && r.type === 'order' && !docs.some((x) => x.type === 'order' && x.number))) && !(d.number && codeKey(r.code) === codeKey(d.number.code) && d.type === type));
       if (!cited.length || !owners.length) continue;
       if (owners.includes(d) && owners.length === 1) continue;
       const hit = cited.find((r) => owners.some((o) => o !== d && codeKey(o.number.code) === codeKey(r.code)));

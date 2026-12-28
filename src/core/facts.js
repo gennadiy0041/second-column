@@ -11,7 +11,7 @@ import { passageOf } from './read.js';
 
 // ---------- Places and quotes ----------
 
-const ABBR = /(?:^|[\s(])(?:no|nos|dr|mr|mrs|ms|st|co|ltd|max|min|dhs?|ref|art|approx|inc|p\.o|u\.a\.e|e\.g|i\.e|l\.l\.c|ذ\.م|ص|د|م)$/i;
+const ABBR = /(?:^|[\s(])(?:no|nos|dr|mr|mrs|ms|st|co|ltd|max|min|dhs?|ref|art|approx|inc|incl|excl|qty|est|p\.o|u\.a\.e|e\.g|i\.e|l\.l\.c|ذ\.م|ص|د|م)$/i;
 const lead = (text, i) => text.slice(Math.max(0, i - 24), i); // enough for an abbreviation or a clause number
 export function sentenceAt(text, s, e) {
   // A "sentence" without an end is cut: 1,500 characters on each side are more than any rule reads.
@@ -118,7 +118,7 @@ const REF_TYPES = [
   ['amendment', 'amendment|addendum|(?:ال)?تعديل|(?:ال)?ملحق'],
   ['purchase_order', 'purchase order|p\\.?\\s?o\\.?|l\\.?p\\.?o\\.?|امر (?:ال)?شراء'],
   ['delivery_note', 'delivery note|goods (?:received|delivery) note|d\\.?n\\.?|(?:سند|اذن|مذكره|بيان|محضر) (?:ال)?(?:تسليم|استلام)(?: (?:ال)?بضاعه)?'],
-  ['contract', '(?:[a-z]+ )?(?:contract|agreement)|insurance policy|(?:وثيقه|بوليصه) (?:ال)?تامين|(?:ال)?عقد|(?:ال)?اتفاقيه|عقد توريد(?: اثاث)?'],
+  ['contract', '(?:[a-z]+ )?(?:contract|agreement)|grant|tenancy|lease|insurance policy|(?:وثيقه|بوليصه) (?:ال)?تامين|(?:ال)?عقد|(?:ال)?اتفاقيه|عقد توريد(?: اثاث)?'],
   ['credit_note', '(?:credit|debit) (?:note|memo)|اشعار (?:دائن|داين|مدين)'],
   ['invoice', '(?:tax )?invoice|(?:ال)?فاتوره(?: (?:ال)?ضريبيه)?'],
   ['quote', 'quotation|quote|offer|عرض (?:ال)?(?:سعر|اسعار)|(?:ال)?عرض(?:ه|ها|هم|كم|نا)?(?=\\s+رقم)'],
@@ -191,7 +191,7 @@ function blanksIn(doc, parties = []) {
   // "Owner: ______   Contractor: ______" in one line is a place for two signatures, also in the middle of the document.
   const names = new Set(parties.map((p) => fold(p.name)));
   const labelled = (t) => FOR_PARTY.test(t) || names.has(fold(t.replace(/\s*:\s*$/, '')));
-  const signRow = (text) => { const l = text.split(/[_.…]{3,}/); const lab = l.slice(0, -1).map((x) => low(x)); return lab.length > 1 && !fold(l[l.length - 1]) && lab.every((x) => x.trim() && labelled(x)); };
+  const signRow = (text) => { const l = text.split(/[_.…]{3,}/); const lab = l.slice(0, -1).map((x) => low(x)); return lab.length > 1 && !fold(l[l.length - 1]) && lab.every((x) => x.trim() && !VALUE_WORD.test(x) && x.trim().split(/\s+/).length <= 4) && (lab.every(labelled) || (lab.length === 2 && lab.some(labelled))); };
   const order = new Map(doc.passages.map((g, i) => [g.id, i]));
   const tail = lastText(doc);
   for (const g of doc.passages) {
@@ -299,7 +299,7 @@ export function takeFacts(doc) {
       const prev = values.slice(0, i).reverse().find((x) => x.type === 'money' && x.e <= v.s);
       const next = values.slice(i + 1).find((x) => x.type === 'money');
       const own = (label ? low(label) + ' : ' : '') + low(g.text.slice(a, v.s));
-      const before = own.replace(VAT_WORDS, ' ');
+      const before = own.replace(/\(?\b(?:excl\.?|excluding|without|before|net of|incl\.?|including)\s+(?:the )?(?:vat|tax(?:es)?)\b\.?\)?|(?:بدون|قبل|شامل\S*|غير شامل\S*) (?:ال)?ضريبه(?: القيمه المضافه)?/g, ' ').replace(VAT_WORDS, ' ');
       const after = low(g.text.slice(v.e, b));
       const f = { type: v.type, file: doc.file, at: g.id, s: v.s, e: v.e, lang: g.lang, form: v.form, value: v.value ?? null, role: null, strong: false, inGrid: !!inGrid, part: g.part };
       if (v.fig) { f.fig = v.fig; f.twin = v.twin; f.oneCurrency = v.oneCurrency; }
@@ -343,12 +343,15 @@ export function takeFacts(doc) {
         if (sc > 1 && !v.scaled) { f.value *= sc; f.scale = sc; }
         const from = prev && prev.e > a ? low(g.text.slice(prev.e, v.s)) : own;
         const to = next && next.s < b ? low(g.text.slice(v.e, next.s)) : after;
-        f.vat = vatIn(label) ?? vatIn(from) ?? (/^[\s,)("']*(?:\([^)]*\))?[\s,)]*(?:and\s+)?(?:exclu|excl|incl|without|before|plus|\+|vat\b|not incl|net of|with\b|غير شامل|شامل|لا تشمل|لا يشمل|تشمل|بدون|دون|قبل|مضاف)/.test(to) ? vatIn(to.slice(0, 60)) : null);
+        const right = prev && prev.e > a ? /^[\s,)("']*((?:with|incl\S*|without|excl\S*|before|net of|plus|غير شامل\S*|شامل\S*|بدون|قبل|مع)[^.;\d]{0,26}?(?:vat|tax|ضريبه))/.exec(to)?.[1] : null;
+        f.vat = vatIn(label) ?? (right ? vatIn(right) : null) ?? vatIn(from) ?? (/^[\s,)("']*(?:\([^)]*\))?[\s,)]*(?:and\s+)?(?:exclu|excl|incl|without|before|plus|\+|vat\b|not incl|net of|with\b|غير شامل|شامل|لا تشمل|لا يشمل|تشمل|بدون|دون|قبل|مضاف)/.test(to) ? vatIn(to.slice(0, 60)) : null);
+        // "60% of USD 18,400: USD 11,040": the first amount is the whole, the second is the part.
+        const wholeOf = /(\d+(?:\.\d+)?)\s?%\s*(?:of|from|من)\s*(?:the (?:price|total|contract price|amount)(?: of)?\s*)?(?:[a-z]{3}\s*)?$/.test(before) && next && next.s < b && /^\s*\)?\s*(?:[:=,–-]|which is|that is|i\.e\.|is|اي|هو)\s*(?:[a-z]{3}\s*)?$/.test(to);
         // "40% of the contract price, AED 154,400" is a part, not the contract price.
         const part = /(\d+(?:\.\d+)?)\s?%[^%]{0,70}?\b(?:of|from)\b[^%]{0,70}$|(\d+(?:\.\d+)?)\s?%[^%]{0,40}?(?:من|قيمه|لقيمه)[^%]{0,70}$/.exec(before);
         const pctBefore = values.slice(0, i).reverse().find((x) => x.type === 'percent' && x.e <= v.s && x.s >= a);
         const afterPart = /^[\s,)(-]*(?:\(?\s*)?(?:which is|equal to|equivalent to|i\.e\.|being|representing|اي|ما يعادل|وهو ما يمثل|تمثل)?[\s(]*(\d+(?:\.\d+)?)\s?%\s*(?:of|من)/.exec(after);
-        if ((part && pctBefore) || afterPart || (pctBefore && !(prev && prev.s > pctBefore.e) && v.s - pctBefore.e < 60 && !/vat|tax|ضريبه/.test(before.slice(-90)) && !/total|contract (?:price|value)|اجمالي/.test(low(g.text.slice(pctBefore.e, v.s)).replace(/(?:of|من) .*$/, '')))) {
+        if (wholeOf) { f.role = 'total'; f.strong = true; f.word = 'of'; } else if ((part && pctBefore) || afterPart || (pctBefore && !(prev && prev.s > pctBefore.e && !/%\s*(?:of|from|من)\s*(?:[a-z ]{0,24})?$/.test(low(g.text.slice(a, prev.s)))) && v.s - pctBefore.e < 60 && !/vat|tax|ضريبه/.test(before.slice(-90)) && !/total|contract (?:price|value)|اجمالي/.test(low(g.text.slice(pctBefore.e, v.s)).replace(/(?:of|من) .*$/, '')))) {
           const pv = pctBefore && !afterPart ? pctBefore : values.slice(i + 1).find((x) => x.type === 'percent');
           const ctx = pv ? percentRole(g.text, a, b, pv, values) : nearest(PCT, low(g.text.slice(a, v.s)).replace(VAT_WORDS, ' '), low(g.text.slice(v.e, b)), 120);
           f.role = ctx?.role === 'vat' ? 'vat' : 'part';
@@ -510,6 +513,14 @@ export function takeFacts(doc) {
     const all = facts.filter((f) => f.type === 'money');
     if (!full.length && !facts.some((f) => f.type === 'money' && f.role === 'total') && all.length && all.every((f) => !f.role && !f.limit && !f.inGrid && f.value === all[0].value && all[0].value >= 100) && !/^\s*(?:per|each|a |\/)/.test(low(passageOf(doc, all[0].at).text.slice(all[0].e)))) for (const f of all) { f.role = 'total'; f.strong = true; f.guess = true; }
   }
+  // "The yearly rent is AED 186,000" in a contract for one year is its price.
+  if (type.type === 'contract' && !facts.some((f) => f.type === 'money' && ['contract_total', 'total', 'grand', 'subtotal', 'new_total'].includes(f.role)) && !sections.some((s) => s.sums.length)) {
+    const YEAR_PRICE = /\b(?:annual|yearly) (?:rent|fee|price|premium|charge|amount|cost)\b[^.;\d]{0,24}$|\b(?:rent|fee|price|premium)\b[^.;\d]{0,24}\b(?:year|annum)\b[^.;\d]{0,12}$|(?:ال)?(?:ايجار|اجره|رسوم|قيمه|قسط)\S* (?:ال)?سنوي\S*[^.;\d]{0,24}$/;
+    const l = facts.filter((f) => f.type === 'money' && !f.limit && [null, 'unit_price'].includes(f.role) && f.per !== 'month' && YEAR_PRICE.test(low(passageOf(doc, f.at).text.slice(0, f.s))));
+    const D1 = ['start', 'end'].map((r) => [...new Set(facts.filter((f) => f.type === 'date' && f.role === r && f.iso).map((f) => f.iso))]);
+    const long = facts.some((f) => f.type === 'duration' && f.whole && (f.unit === 'year' ? f.value > 1 : f.unit === 'month' && f.value > 12)) || (D1.every((x) => x.length === 1) && (Date.parse(D1[1][0]) - Date.parse(D1[0][0])) / 864e5 > 370);
+    if (l.length && !long && new Set(l.map((f) => f.value)).size === 1) for (const f of l) { f.role = 'total'; f.strong = true; f.guess = true; }
+  }
   // "Please approve the offer of X LLC for AED 38,500": the sum that a request asks for
   if (type.type === 'purchase_request' && !facts.some((f) => f.type === 'money' && ['contract_total', 'total', 'grand', 'subtotal'].includes(f.role)) && !sections.some((s) => s.sums.length)) {
     const asked = facts.filter((f) => f.type === 'money' && !f.role && !f.inGrid && (() => { const t = passageOf(doc, f.at).text; const [a, b] = sentenceAt(t, f.s, f.e); const lead = low(t.slice(a, f.s)); return /approv|authori[sz]|الموافقه|اعتماد|يعتمد/.test(low(t.slice(a, b))) && /(?:\bfor|\bof|\bat|amount|sum|price|بمبلغ|بقيمه|بسعر)\s*:?\s*$/.test(lead) && !facts.some((x) => x !== f && x.type === 'money' && x.at === f.at && x.s >= a && x.e <= b); })());
@@ -536,6 +547,13 @@ export function takeFacts(doc) {
   const out = { ...doc, type: type.type, typeSure: type.sure, typeReason: type.reason, typeAt: type.at, currency, vatBasis, facts, sections, pairs, parties, refs, people, approvers, unread, blanks: blanksIn(D, parties), bilingual: Object.values(tableOf).some((t) => t.bilingual) || twoLanguages(doc) };
   out.list = peopleList(out);
   out.number = ownNumber(out);
+  // "No. OB/918 of 21 October 2027" at the top: the date after the own number is the date of the document.
+  if (out.number) for (const f of facts) if (f.role === 'ref_date' && f.at === out.number.at && f.refCode === out.number.code) f.role = 'issue';
+  // "to Contract SP-27, dated 25 January 2027" on a paper without another date: after a comma it is the date of this paper.
+  if (['amendment', 'annex', 'record', 'delivery_note', 'invoice'].includes(out.type) && !facts.some((f) => f.type === 'date' && ['issue', 'signed'].includes(f.role) && f.part !== 'footer')) {
+    const f = facts.find((x) => x.role === 'ref_date' && doc.passages.filter((g) => g.part === 'body' && g.text.trim()).slice(0, 5).some((g) => g.id === x.at && /[,،]\s*(?:dated|date|بتاريخ|المورخ\S*)?\s*$/.test(low(g.text.slice(0, x.s)))));
+    if (f) f.role = 'issue';
+  }
   out.issued = facts.find((f) => f.type === 'date' && f.role === 'issue' && !f.partial && !f.hijri && f.part !== 'footer') ?? facts.find((f) => f.type === 'date' && f.role === 'signed') ?? null;
   // "ORDER No. 41" and a line that is only a date under it: the date of the paper.
   if (!out.issued) {
@@ -699,7 +717,7 @@ function ownNumber(doc) {
   if (!want) return null;
   const order = new Map(doc.passages.map((g, i) => [g.id, i]));
   // "Terms to Order No. 7": the number after the words "to Order" belongs to the order, not to this document.
-  const cited = (r) => { const t = passageOf(doc, r.at).text; const a = t.lastIndexOf('\n', r.s - 1) + 1; return beforeCitation(t.slice(a, r.e)) !== null; };
+  const cited = (r) => { const t = passageOf(doc, r.at).text; const a = t.lastIndexOf('\n', r.s - 1) + 1; if (doc.type === 'order' && /\byour (?:purchase )?(?:order|p\.?o\.?)\b[^\n]{0,12}$/.test(low(t.slice(a, r.s)))) return true; return beforeCitation(t.slice(a, r.e)) !== null; };
   const early = doc.refs.filter((r) => (order.get(r.at) ?? 99) < 25 && !cited(r));
   // "Policy No. IP-70031" in an insurance policy is the number of the contract itself.
   if (doc.type === 'contract' && !early.some((r) => want.includes(r.type)) && early.some((r) => r.type === 'policy')) return early.find((r) => r.type === 'policy');

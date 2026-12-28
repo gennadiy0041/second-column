@@ -130,6 +130,8 @@ export function findValues(text, opts = {}) {
       mark(m.index, m.index + m[0].length, 'clause', { num: num.replace(/-/g, '.') });
     }
   }
+  // "م د/118/2027": two single letters before the number. "و ن/204" is "and" and a number.
+  for (const m of src.matchAll(/(?<![\p{L}\p{N}])(?![ولبفك] )[\u0621-\u064A] [\u0621-\u064A][-/]\d{1,6}(?:[-/]\d{2,6}){0,2}(?![\p{L}\p{N}])/gu)) mark(m.index, m.index + m[0].length, 'code', { code: text.slice(...N.span(m.index, m.index + m[0].length)) });
   for (const m of src.matchAll(CODE)) {
     if (new RegExp(`^(?:${CUR_SRC})[-./]`, 'iu').test(m[0]) && /^[^\d]*[-./]?[\d.,]+$/.test(m[0])) continue; // AED-500
     if (/^[\u0621-\u064A.]+$/.test(m[0].replace(/[\d.,]+$/, '')) && !/[-/]/.test(m[0])) continue;

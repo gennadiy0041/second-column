@@ -39,6 +39,7 @@ export function negatedBefore(n, i) {
   return NEG_START.test(seg) || NEG_NEAR.test(seg);
 }
 const modal = (say) => (m) => (negatedBefore(m.input, m.index) ? 'must not' : say);
+const sentence = (m) => { const t = m.input; const a = Math.max(...['.', ';', '؛', '\n'].map((c) => t.lastIndexOf(`${c}`, m.index)).map((i) => (i > 0 && /\d/.test(t[i - 1]) && t[i] === '.' ? -1 : i))) + 1; const r = /[.;؛\n](?=\s|$)/.exec(t.slice(m.index)); return t.slice(a, r ? m.index + r.index : t.length); };
 const KINDS = [
   { kind: 'payer', en: PAY_EN.map((re) => [re, party]), ar: PAY_AR.map((re) => [re, party]), clash: (a, b) => AGAINST[a] === b,
     say: (a, b) => `English says that the ${a} pays, Arabic says that the ${b} pays` },
@@ -50,6 +51,10 @@ const KINDS = [
     en: [[/\b(?:exclud\w*|exclusive\s+of|excl\.?|without|before|plus|not\s+includ\w*)\s+(?:\d+\s?%\s+)?(?:the\s+)?(?:vat|value\s+added\s+tax)\b|\b(?:vat|value\s+added\s+tax)\s+(?:is\s+)?(?:not\s+included|excluded|added|extra)/gi, plain('without VAT')], [/\b(?<!not\s)(?:includ\w*|inclusive\s+of|incl\.?|with)\s+(?:\d+\s?%\s+)?(?:the\s+)?(?:vat|value\s+added\s+tax)\b|\b(?:vat|value\s+added\s+tax)\s+(?:is\s+)?included/gi, plain('with VAT')]],
     ar: [[/(?:غير\s+شامل\S*|لا\s+(?:ي|ت)شمل|بدون|دون|قبل|غير\s+متضمن\S*|لا\s+(?:ي|ت)تضمن)\s+(?:ال)?ضريبه|(?:تضاف|يضاف)\s+(?:اليه\S*\s+)?(?:ال)?ضريبه/gu, plain('without VAT')], [/(?<!غير\s)(?<!لا\s)(?<![\p{L}])(?:شامل\S*|(?:ي|ت)شمل|متضمن\S*|(?:ي|ت)تضمن|مع)\s+(?:ال)?ضريبه/gu, plain('with VAT')]],
     clash: (a, b) => a !== b, say: (a, b) => `English says "${a}", Arabic says "${b}"` },
+  { kind: 'without', // "No copies without a permission" and "Copies without a permission"
+    en: [[/\bwithout\b(?!\s+(?:undue\s+|any\s+)?(?:delay|vat|tax|value|interest|cost|charge|extra|additional|limit))/gi, (m) => (/\b(?:no|not|neither|nor|none|nothing|nobody|never|cannot|only|unless|prohibited|forbidden|refused?|excluded|invalid|void)\b|n't\b/i.test(sentence(m)) ? 'not without' : 'without')]],
+    ar: [[/(?<![\p{L}])(?:بدون|دون|من غير)(?![\p{L}])(?!\s+(?:اي\s+)?(?:تاخير|(?:ال)?ضريبه|فوايد|تكلفه|رسوم|مقابل|حد))/gu, (m) => (/(?<![\p{L}])(?:و?لا|لن|لم|ليس|و?(?:يحظر|يمنع)|ممنوع|عدم|الا|باطل\S*|مرفوض\S*)(?![\p{L}])/u.test(sentence(m)) ? 'not without' : 'without')]],
+    clash: (a, b) => a !== b, say: (a, b) => (a === 'without' ? 'English allows it, Arabic does not allow it without this condition' : 'Arabic allows it, English does not allow it without this condition') },
   { kind: 'order', alone: /\b(?:not|until|unless|no|never)\b|(?<![\p{L}])(?:لا|لن|الا|ما لم)(?![\p{L}])/iu,
     en: [[/\bbefore\b|\bprior\s+to\b/gi, plain('before')], [/\bafter\b/gi, plain('after')]],
     ar: [[/(?<!من\s)(?<![\p{L}])قبل(?![\p{L}])/gu, plain('before')], [/(?<![\p{L}])بعد(?![\p{L}])/gu, plain('after')]],

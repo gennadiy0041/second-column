@@ -164,7 +164,7 @@ export function partiesIn(text, labelFromTable = '') {
     let seg = src.slice(from, m.index);
     const cut = /^[\s\S]*(?:\bbetween\b|\bby and between\b|(?<![\p{L}])بين(?![\p{L}]))\s*:?\s*/iu.exec(seg);
     if (cut) { from += cut[0].length; seg = seg.slice(cut[0].length); }
-    const lead = /^[\s,.]*(?:and\s+|&\s*|\(?\d\)?[.)]?\s+|و(?=\s|شركه|موسسه|معهد|جامعه|مدرسه|مركز|السيد|ال))/iu.exec(seg);
+    const lead = /^[\s,.]*(?:and\s+|&\s*|\(?\d\)?[.)]?\s+|و(?=\s|شركه|موسسه|معهد|جامعه|مدرسه|مركز|السيد|ال|(?!زار|كال|ادي|احه|حد|قف|طن|رش|سط|سيط|لاي|جه|رد)\p{L}{4,}\s))/iu.exec(seg);
     if (lead) { from += lead[0].length; seg = seg.slice(lead[0].length); }
     // "X LLC, a company registered in ..., (the Buyer)": the name ends at the comma.
     const comma = seg.search(/,|،|\s+(?:a|an)\s+company\b|\s+(?:registered|located|having|represented|with\s+(?:its|registered))\b/i);

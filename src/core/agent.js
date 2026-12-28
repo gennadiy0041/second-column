@@ -17,6 +17,7 @@ import { compareOffers } from './offers.js';
 import { compareShares } from './shares.js';
 import { compareVersions } from './versions.js';
 import { findLetter, totalsAfter } from './letters.js';
+import { comparePayments } from './payments.js';
 import { compareWorks } from './works.js';
 import { needsPerson } from './notes.js';
 import { questionFor, decidedByRule } from './decide.js';
@@ -234,6 +235,7 @@ export function openDesk({ files = [], left = [], memory = null, encoder = null,
       case 'sums': return compareTextSums(d[0]);
       case 'offers': return compareOffers(d[0], d.slice(1));
       case 'works': return compareWorks(d[0], d[1]);
+      case 'payments': return comparePayments(d[0], d[1]);
       case 'shares': return compareShares(d[0]);
       case 'versions': return compareVersions(d[0], d[1]);
       case 'find-letter': {
