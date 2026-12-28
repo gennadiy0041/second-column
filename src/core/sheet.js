@@ -49,7 +49,7 @@ export function sheetDocx(s, { now } = {}) {
     { style: 'title', text: 'Sign sheet' },
     { bold: true, color: s.verdict === 'ready' ? 'good' : 'bad', text: `${s.verdictText}.` },
     { text: s.summary },
-    { style: 'small', text: `Goal: ${s.goal}${s.today ? `. Date: ${sayDate(s.today)}` : ''}` },
+    { style: 'small', text: `Goal: ${s.goal}${s.today ? `${/[.?!]$/.test(s.goal) ? '' : '.'} Date: ${sayDate(s.today)}` : ''}` },
     { style: 'heading', text: 'Documents' },
     { table: true, widths: [46, 24, 30], rows: [['File', 'What it is', 'Read'], ...s.files.map((f) => [f.file, f.what, f.read ? `Yes, ${f.print}` : `No. ${f.reason}`])] },
     ...table('Open points', s.open, 'There are no open points.'),
@@ -69,13 +69,14 @@ export function signSheet(state) {
   const line = (f) => ({ id: f.id, kind: f.kind, title: f.title, detail: f.detail || null, calc: f.calc ?? null, status: f.status, evidence: f.evidence, done: !f.open, settled: f.settled ? f.settled.text : null, explainedBy: f.explainedBy ?? null });
   const open = live.filter((f) => f.open).map(line);
   const unchecked = live.filter((f) => !f.open && [STATUS.unchecked, STATUS.missing].includes(f.status) && !f.settled);
-  const checked = live.filter((f) => !f.open && !unchecked.includes(f)).map(line);
+  // A file that the agent did not read is not a checked point, also when a person has read it.
+  const checked = live.filter((f) => !f.open && !unchecked.includes(f) && f.kind !== 'file').map(line);
   const fixed = state.findings.filter((f) => f.gone && f.settled?.how === 'fix').map(line);
   const verdict = open.length || state.stopped === 'limit' || !state.docs.length ? 'not ready' : 'ready';
   const preset = state.goal.preset;
   const letters = state.fixes.filter((x) => x.type === 'letter' && x.status === 'written').length;
   const notChecked = [
-    ...state.files.filter((f) => f.status === 'unreadable').map((f) => ({ title: `The file "${f.name}"`, why: f.reason })),
+    ...state.files.filter((f) => f.status === 'unreadable').map((f) => ({ title: `The file "${f.name}"`, why: `${f.reason}${live.some((x) => x.kind === 'file' && x.data?.doc === f.name && x.settled?.how === 'answer' && !x.open) ? ' You said that you read it yourself.' : ''}` })),
     ...unchecked.filter((f) => f.kind !== 'file').map((f) => ({ id: f.id, title: f.title, why: f.detail ?? '' })),
     ...state.plan.filter((t) => t.state === 'waiting').map((t) => ({ title: t.title, why: 'The agent stopped before this step.' })),
     ...state.docs.flatMap((d) => d.notes.filter((n) => /picture|hidden|not read|left out/i.test(n)).map((n) => ({ title: `A part of "${d.file}"`, why: n }))),
