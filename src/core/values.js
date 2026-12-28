@@ -1,0 +1,277 @@
+// Finds every value in a text: money, percents, dates, durations, counts, references. In figures and in words.
+// Phone numbers, clause numbers, licence numbers and codes are found too, so that they are never taken for amounts.
+//
+// value: { type, s, e, form:'figures'|'words', value, ... }
+//   money: currency, minor (value in fils or cents); percent; date: iso | ambiguous+alts | partial | hijri | invalid;
+//   duration: unit, working; number: noun ('person'|'unit'), after
+// A value written both ways, "nine (9)", is one value with .twin = the other form.
+
+import { normal } from './normal.js';
+import { findWords } from './words.js';
+import { findDates } from './dates.js';
+
+const L0 = '(?<![\\p{L}])';
+const L1 = '(?![\\p{L}])';
+
+const CUR = [
+  ['QAR', `QAR|Qatari\\s+ri?yals?|ريالا?\\s+قطري\\w*`],
+  ['OMR', `OMR|Omani\\s+ri?y?als?|ريالا?\\s+عماني\\w*`],
+  ['KWD', `KWD|Kuwaiti\\s+dinars?|دينارا?\\s+كويتي`],
+  ['BHD', `BHD|Bahraini\\s+dinars?|دينارا?\\s+بحريني`],
+  ['AED', `AED|Dhs?\\b\\.?|DHS\\b\\.?|(?:(?:UAE|U\\.A\\.E\\.|Emirati|United Arab Emirates)\\s+)?dirhams?|درهما?(?:\\s+امارات[\\u0621-\\u064A]*)?|دراهم(?:\\s+امارات[\\u0621-\\u064A]*)?|د\\.\\s?ا\\.?`],
+  ['USD', `USD|US\\s?\\$|U\\.S\\.\\s+dollars?|\\$|(?:US|American|United States)?\\s*dollars?|دولارا?(?:\\s+امريكي[\\u0621-\\u064A]*)?|دولارات(?:\\s+امريكي[\\u0621-\\u064A]*)?`],
+  ['EUR', `EUR|€|euros?|يورو`],
+  ['GBP', `GBP|£|pounds?\\s+sterling`],
+  ['SAR', `SAR|S\\.?R\\.?(?=\\s*\\d)|﷼|(?:Saudi\\s+)?ri?yals?|ريالا?(?:\\s+سعودي[\\u0621-\\u064A]*)?|ريالات(?:\\s+سعودي[\\u0621-\\u064A]*)?|ر\\.\\s?س\\.?`],
+  ['KZT', `KZT|₸|tenges?|тенге|тг\\.?|تنغ[هيا]|تينغي`],
+  ['INR', `INR|₹`],
+];
+const CUR_RE = new RegExp(CUR.map(([, r]) => `(${edge(r)})`).join('|'), 'giu');
+function edge(r) {
+  // Words and codes need a word edge, signs do not.
+  return r.split(/\|(?![^(]*\))/).map((x) => (/^[A-Za-z(\u0400-\u04FF\u0621-\u064A]/.test(x) ? `${L0}(?:${x})${L1}` : x)).join('|');
+}
+const CUR_SRC = CUR.map(([, r]) => r).join('|');
+const MINOR = /^\s*(?:fils|cents?|halalas?|tiyns?|baisas?|فلسا?|فلوس|سنتا?|سنتات|هلله|هللات)(?![\p{L}])/iu;
+
+const NUM = /\d{1,3}(?:,\d{3})+(?:\.\d+)?(?![\d])|\d{1,2}(?:,\d{2})+,\d{3}(?:\.\d+)?(?!\d)|\d{1,3}(?:\.\d{3})+,\d{1,2}(?!\d)|\d{1,3}(?:\.\d{3}){2,}(?![\d])|\d{1,3}(?:['\u00A0]\d{3})+(?:[.,]\d{1,2})?(?!\d)|\d{1,3}(?: \d{3})+(?:[.,]\d{1,2})?(?!\d)|\d+(?:[.,]\d+)?/g;
+
+// One figure to a number. Returns { value, alts?, grouped }.
+export function parseFigure(s) {
+  let m;
+  if (/^\d{1,3}(?:,\d{3})+(?:\.\d+)?$/.test(s) || /^\d{1,2}(?:,\d{2})+,\d{3}(?:\.\d+)?$/.test(s)) return { value: Number(s.replace(/,/g, '')), grouped: true };
+  if (/^\d{1,3}(?:\.\d{3})+,\d{1,2}$/.test(s)) return { value: Number(s.replace(/\./g, '').replace(',', '.')), grouped: true };
+  if (/^\d{1,3}(?:\.\d{3}){2,}$/.test(s)) return { value: Number(s.replace(/\./g, '')), grouped: true };
+  if (/^\d{1,3}(?:['\u00A0 ]\d{3})+(?:[.,]\d{1,2})?$/.test(s)) return { value: Number(s.replace(/['\u00A0 ]/g, '').replace(',', '.')), grouped: true, spaced: s.includes(' ') };
+  if ((m = /^([1-9]\d{0,2})\.(\d{3})$/.exec(s))) return { value: Number(s), alts: [Number(s), Number(m[1] + m[2])], grouped: false };
+  if (/^\d+,\d+$/.test(s)) return { value: Number(s.replace(',', '.')), grouped: false };
+  return { value: Number(s), grouped: false };
+}
+
+const MULT = /^\s?(?:(thousand|k(?![\p{L}])|الف(?:ا)?(?![\p{L}])|الاف(?![\p{L}]))|(million|mn(?![\p{L}])|مليون(?:ا)?(?![\p{L}])|ملايين(?![\p{L}]))|(billion|bn(?![\p{L}])|مليار(?:ا)?(?![\p{L}])))/iu;
+const MULT_M = /^\s?[mM](?![\p{L}\p{N}])/u;
+
+const PCT = /^\s*\)?\s*(?:%|per\s?cent\b|percent(?:age)?\b|pct\b|(?:بال|في ال|ب ال)(?:ميه|مايه)(?![\p{L}]))/iu;
+
+const UNIT_EN = '(?:(?:consecutive|calendar|working|business|full|more|further|additional|complete)\\s+)*';
+const DUR = new RegExp(`^\\s*\\)?\\s*[-]?\\s*(?:${UNIT_EN}(?:(days?)|(weeks?)|(months?)|(years?)|(hours?|hrs?))\\b|(يوما?|ايام)(?![\\p{L}])|(اسبوعا?|اسابيع)(?![\\p{L}])|(شهرا?|اشهر|شهور)(?![\\p{L}])|(سنه|سنوات|سنين|عاما?|اعوام)(?![\\p{L}])|(ساعه|ساعات)(?![\\p{L}]))`, 'iu');
+const UNITS = ['day', 'week', 'month', 'year', 'hour'];
+const WORK = /working|business|عمل/i;
+const DUAL = /(?<![\p{L}])[بلو]?(?:(يومين|يومان)|(اسبوعين|اسبوعان)|(شهرين|شهران)|(سنتين|سنتان|عامين|عامان)|(ساعتين|ساعتان))(?![\p{L}])/gu;
+const SINGLE = /(?<![\p{L}])(?:(?:one|a|an)\s+(?:(day)|(week)|(month)|(year)|(hour))\b|(?:خلال|مده|لمده|كل|بعد|قبل)\s+(?:(يوم)|(اسبوع)|(شهر)|(سنه|عام)|(ساعه)))(?:\s+واحده?)?(?![\p{L}\p{N}]|\s+\d)/giu;
+
+const PERSON = /^\s*\)?\s*(?:(?:enrolled|registered|selected|eligible|new|international|male|female|full-time|part-time|listed|named|following|of the|graduate|undergraduate|master'?s|bachelor'?s|university|final-year|exchange)\s+){0,3}(students?|participants?|employees?|persons?|people|workers?|trainees?|attendees?|delegates?|scholars?|candidates?|staff|members?|guests?|passengers?|volunteers?|interns?|teachers?|researchers?|travell?ers?|names?)\b/i;
+const PERSON_AR = /^\s*\)?\s*(?:من\s+)?(?:ال)?(طلاب|طالبا?|طالبات|طالبه|طلبه|مشاركا?|مشاركين|مشاركون|مشاركه|مشاركات|موظفا?|موظفين|موظفون|موظفه|موظفات|شخصا?|اشخاص|عاملا?|عمال|متدربا?|متدربين|متدربون|مرشحا?|مرشحين|عضوا?|اعضاء|اسما?|اسماء|ضيفا?|ضيوف)(?![\p{L}])/u;
+const UNIT = /^\s*\)?\s*(?:(?:new|additional|more|further|split|complete|identical|original|of the)\s+){0,2}(units?|pieces?|pcs?|sets?|items?|boxes|box|cartons?|copies|copy|originals?|devices?|laptops?|chairs?|desks?|licen[cs]es?|quotations?|quotes?|offers?|bids?|installments?|instalments?|rooms?|seats?|tables?|pumps?|cameras?|servers?|printers?|monitors?|vehicles?|cars?|bags?|rolls?|pallets?|tonnes?|tons?|kg|metres?|meters?|panels?|lamps?|tablets?)\b/i;
+const UNIT_AR = /^\s*\)?\s*(?:ال)?(وحده|وحدات|قطعه|قطع|جهازا?|اجهزه|طقما?|اطقم|صندوقا?|صناديق|نسخه|نسخ|كرسيا?|كراسي|مكتبا?|مكاتب|رخصه|رخص|عروض|عرضا?|دفعات|دفعه|اقساط|قسطا?|مقعدا?|مقاعد|طاوله|طاولات|غرفه|غرف|حاسوبا?|حواسيب|شاشه|شاشات|كاميرا|كاميرات|مضخه|مضخات|طابعه|طابعات|مركبه|مركبات)(?![\p{L}])/u;
+
+// Things that look like numbers and are not values.
+const EMAIL = /[\w.+-]+@[\w-]+\.[\w.-]+|https?:\/\/\S+|www\.\S+/gi;
+const PHONE = /(?<![\w])(?:\+|00)\d[\d\s().-]{6,}\d/g;
+const LABELLED = /(?<![\p{L}])(?:tel(?:ephone)?|phone|mobile|mob|fax|whatsapp|p\.?\s?o\.?\s?box|po box|trn|vat\s+(?:reg(?:istration)?\.?\s*)?(?:no|number)|tax\s+(?:registration\s+)?(?:no|number)|trade\s+licen[cs]e(?:\s+(?:no|number))?|licen[cs]e\s+(?:no|number)|registration\s+(?:no|number)|passport(?:\s+(?:no|number))?|emirates\s+id|id\s+(?:no|number)|iban|account\s+(?:no|number)|swift|postal\s+code|هاتف|جوال|موبايل|متحرك|فاكس|ص\.?\s?ب|صندوق بريد|الرقم الضريبي|رقم التسجيل الضريبي|رقم الرخصه|رخصه تجاريه(?: رقم)?|الرخصه التجاريه(?: رقم)?|رقم الهويه|جواز السفر(?: رقم)?|رقم الحساب|رقم الايبان|السجل التجاري(?: رقم)?)\.?\s*(?:no\.?|number|#|رقم)?\s*[:.#(]*\s*([A-Z0-9][A-Z0-9\s\-/+().]*\d)/giu;
+const IBAN = /(?<![A-Z0-9])[A-Z]{2}\d{2}(?:\s?[A-Z0-9]{3,4}){3,8}(?![A-Z0-9])/g;
+const CLAUSE = /(?<![\p{L}])(?:clauses?|articles?|sections?|sub-?clauses?|paragraphs?|annex(?:es)?|appendix|appendices|schedule|exhibit|attachments?|amendment|addendum|page|pages|step|version|rev(?:ision)?\.?|stage|milestone|instal?ments?|payment|option|batch|group|semester|week|month|day|year|table|figure|phase|lot|level|grade|floor|building|room|block|gate|part|chapter|items?\s+no|line|البند|البنود|بند|الماده|ماده|المواد|الفقره|فقره|الملحق|ملحق|المرفق|مرفق|الجدول|جدول|التعديل|تعديل|صفحه|القسم|المرحله|مرحله|الدفعه|القسط|الطابق|مبني|غرفه|الجزء|الفصل)\s*(?:no\.?|number|nos\.?|رقم)?\s*[(#:]?\s*\d{1,3}(?:[.\-/]\d{1,2})*(?![\d%]|\s*(?:%|per ?cent)|[.,]\d)\)?(?:\s*(?:,|and|to|of|&|-|او|و|من)\s*\d+(?:\.\d+)+)*/giu;
+const PAGE_OF = /(?<![\p{L}])(?:page|صفحه)\s*\d+\s*(?:of|من|\/)\s*\d+/giu;
+const CODE = /(?<![\p{L}\p{N}])(?=[A-Z0-9\u0621-\u064A/._-]*\d)(?=[A-Z0-9\u0621-\u064A/._-]*[A-Z\u0621-\u064A])[A-Z0-9\u0621-\u064A]{1,12}(?:[-/._][A-Z0-9\u0621-\u064A]{1,12}){1,6}(?![\p{L}\p{N}])/gu;
+const MODEL = /(?<![\p{L}\p{N}])(?=[A-Z0-9]*\d)(?=[A-Z0-9]*[A-Z])[A-Z0-9]{2,14}(?![\p{L}\p{N}])/gu;
+// AED500, 5KG, 3M are values written without a space, not model numbers.
+const STUCK = /^(?:AED|DHS?|USD|EUR|SAR|KZT|GBP|QAR|OMR)\d+$|^\d+(?:AED|DHS?|USD|EUR|SAR|KZT|KG|KM|M|K|MM|CM|PCS|GB|TB|W|KW)$/;
+const NUMBERED = /(?<![\p{L}])(?:(?:no|nos|number|ref(?:erence)?|رقم|الرقم|المرجع)\s*[.:#]*|#)\s*:?\s*\(?\s*(\d[\d\-/]*)/giu;
+const TIME = /(?<!\d)\d{1,2}:\d{2}(?::\d{2})?(?:\s?[ap]\.?m\.?)?(?!\d)|(?<!\d)\d{1,2}\s?[ap]\.?m\.?(?![\p{L}])/giu;
+const LEAD = /^[ \t]*(?:\(?(\d{1,2}(?:[.\-]\d{1,2}){1,3})\)?[.):]?(?=\s+[^\d\s%]|\t)|\(?(\d{1,2})[.):](?=\s|\t|[\p{L}])|\((\d{1,2})\)(?=\s))/gmu;
+
+export function findValues(text, opts = {}) {
+  const N = normal(text);
+  const src = N.n;
+  const used = [];
+  const free = (s, e) => !used.some((x) => s < x.ne && e > x.ns);
+  const out = [];
+  const mark = (ns, ne, type, more = {}) => {
+    if (!free(ns, ne)) return null;
+    const [s, e] = N.span(ns, ne);
+    const v = { type, s, e, ns, ne, ...more };
+    used.push(v);
+    out.push(v);
+    return v;
+  };
+
+  // 1. Masks: things that hold digits and are not values.
+  for (const m of src.matchAll(EMAIL)) mark(m.index, m.index + m[0].length, 'link');
+  for (const d of findDates(text, N)) { if (free(d.ns, d.ne)) { used.push(d); out.push({ ...d, form: 'figures' }); } }
+  for (const m of src.matchAll(PAGE_OF)) mark(m.index, m.index + m[0].length, 'label');
+  for (const m of src.matchAll(IBAN)) if (/\d{6}/.test(m[0].replace(/\s/g, ''))) mark(m.index, m.index + m[0].length, 'id');
+  for (const m of src.matchAll(LABELLED)) { const s = m.index + m[0].length - m[1].length; mark(s, s + m[1].length, 'id'); }
+  for (const m of src.matchAll(PHONE)) mark(m.index, m.index + m[0].length, 'phone');
+  for (const m of src.matchAll(TIME)) mark(m.index, m.index + m[0].length, 'time');
+  for (const m of src.matchAll(CLAUSE)) mark(m.index, m.index + m[0].length, 'label');
+  if (!opts.cell) {
+    for (const m of src.matchAll(LEAD)) {
+      const num = m[1] || m[2] || m[3];
+      const rest = src.slice(m.index + m[0].length, m.index + m[0].length + 24);
+      // "4.2 The price" is a clause number, "4.5 % of" and "2.5 million" are values.
+      if (m[1] && !m[0].includes('(') && (PCT.test(rest) || MULT.test(rest) || DUR.test(rest) || new RegExp(`^\\s*(?:${CUR_SRC})`, 'iu').test(rest))) continue;
+      mark(m.index, m.index + m[0].length, 'clause', { num: num.replace(/-/g, '.') });
+    }
+  }
+  for (const m of src.matchAll(CODE)) {
+    if (new RegExp(`^(?:${CUR_SRC})[-./]`, 'iu').test(m[0]) && /^[^\d]*[-./]?[\d.,]+$/.test(m[0])) continue; // AED-500
+    if (/^[\u0621-\u064A.]+$/.test(m[0].replace(/[\d.,]+$/, '')) && !/[-/]/.test(m[0])) continue;
+    mark(m.index, m.index + m[0].length, 'code', { code: text.slice(...N.span(m.index, m.index + m[0].length)) });
+  }
+  for (const m of src.matchAll(MODEL)) if (!STUCK.test(m[0])) mark(m.index, m.index + m[0].length, 'code', { code: m[0] });
+  for (const m of src.matchAll(NUMBERED)) { const s = m.index + m[0].length - m[1].length; mark(s, s + m[1].length, 'code', { code: m[1] }); }
+
+  // 2. Currency words and signs.
+  const cur = [];
+  for (const m of src.matchAll(CUR_RE)) {
+    const i = m.slice(1).findIndex((x) => x !== undefined);
+    if (free(m.index, m.index + m[0].length)) {
+      const lead = m[0].length - m[0].trimStart().length;
+      cur.push({ code: CUR[i][0], ns: m.index + lead, ne: m.index + m[0].length, used: false });
+    }
+  }
+  const curBefore = (ns) => { const c = cur.find((x) => x.ne <= ns && ns - x.ne <= 6 && /^[\s:.(-]*$/.test(src.slice(x.ne, ns))); return c && !c.used ? c : null; };
+  const curAfter = (ne) => { const c = cur.find((x) => x.ns >= ne && x.ns - ne <= 4 && /^[\s)/-]*$/.test(src.slice(ne, x.ns))); return c && !c.used ? c : null; };
+
+  // 3. Durations without a figure: "two months" is one word in Arabic, شهرين.
+  for (const m of src.matchAll(DUAL)) { const i = m.slice(1).findIndex((x) => x !== undefined); mark(m.index, m.index + m[0].length, 'duration', { value: 2, unit: UNITS[i], form: 'words', dual: true }); }
+  for (const m of src.matchAll(SINGLE)) { const i = m.slice(1).findIndex((x) => x !== undefined) % 5; mark(m.index, m.index + m[0].length, 'duration', { value: 1, unit: UNITS[i], form: 'words', soft: true }); }
+
+  // 4. Figures and number words.
+  const figs = [];
+  for (let m, re = new RegExp(NUM.source, 'g'); (m = re.exec(src));) {
+    let raw = m[0];
+    const ns = m.index;
+    const prev = src[ns - 1] || ' ';
+    if (raw.includes(' ')) {
+      // 386 000 with plain spaces: a number when a currency is next to it, or when nothing else is in the cell.
+      const alone = src.trim() === raw || /^\s*$/.test(src.slice(0, ns) + src.slice(ns + raw.length));
+      if (!(alone || curBefore(ns) || curAfter(ns + raw.length))) { raw = raw.split(' ')[0]; re.lastIndex = ns + raw.length; }
+    }
+    let ne = ns + raw.length;
+    if (!free(ns, ne)) { continue; }
+    if (/[\p{L}_#@\\]/u.test(prev) && !cur.some((c) => c.ne === ns)) { // digits stuck to a word: a model number, unless it is a currency or an Arabic prefix
+      if (!/[\u0621-\u064A]/.test(prev)) { while (ne < src.length && /[\p{L}\p{N}]/u.test(src[ne])) ne++; mark(ns, ne, 'code', { code: src.slice(ns, ne) }); re.lastIndex = ne; continue; }
+    }
+    const nextCh = src[ne] || ' ';
+    if (/[A-Za-z]/.test(nextCh) && !MULT.test(src.slice(ne)) && !MULT_M.test(src.slice(ne)) && !cur.some((c) => c.ns === ne) && !DUR.test(src.slice(ne)) && !UNIT.test(src.slice(ne)) && !/^(st|nd|rd|th)\b/i.test(src.slice(ne))) {
+      while (ne < src.length && /[\p{L}\p{N}]/u.test(src[ne])) ne++;
+      mark(ns, ne, 'code', { code: src.slice(ns, ne) }); re.lastIndex = ne; continue;
+    }
+    if (/^(st|nd|rd|th)\b/i.test(src.slice(ne))) { mark(ns, ne + 2, 'ordinal'); continue; }
+    if (raw.replace(/\D/g, '').length >= 10 && !/[.,' \u00A0]/.test(raw)) { mark(ns, ne, 'id'); continue; }
+    const f = parseFigure(raw);
+    figs.push({ ns, ne, raw, ...f });
+  }
+
+  const classify = (x, form) => {
+    const rest = () => src.slice(x.ne);
+    let { value } = x;
+    let ne = x.ne;
+    const more = { form };
+    if (x.alts) more.alts = x.alts;
+    let before = curBefore(x.ns);
+    if (form === 'figures') {
+      const mm = MULT.exec(rest());
+      if (mm) { const k = mm[1] ? 1e3 : mm[2] ? 1e6 : 1e9; value *= k; ne += mm[0].length; more.scaled = k; delete more.alts; } else if (before && MULT_M.test(rest())) { value *= 1e6; ne += MULT_M.exec(rest())[0].length; more.scaled = 1e6; delete more.alts; }
+    }
+    const tail = src.slice(ne);
+    const pct = PCT.exec(tail);
+    if (pct) return mark(x.ns, ne + pct[0].length, 'percent', { ...more, value, words: x.words });
+    let after = curAfter(ne);
+    // "100 AED 200 AED": the sign belongs to the number before it when that number has no other sign.
+    if (before && after && before.used) before = null;
+    const c = before || after;
+    if (c) {
+      c.used = true;
+      let ns = x.ns;
+      if (c === before) ns = c.ns; else ne = c.ne;
+      // "... dirhams and fifty fils"
+      const m2 = /^\s*(?:,\s*)?(?:and|و)\s*/i.exec(src.slice(ne));
+      if (m2) {
+        const at = ne + m2[0].length;
+        const q = /^(\d{1,2})(?:\s?\/\s?100)?/.exec(src.slice(at));
+        const w = q ? null : wordAt(at) || (src[ne + m2[0].trimEnd().length - 1] === 'و' ? wordAt(at) : null);
+        const end = q ? at + q[0].length : w ? w.ne : -1;
+        const small = q ? Number(q[1]) : w ? w.value : 0;
+        if (end > 0 && small < 100) {
+          const mi = MINOR.exec(src.slice(end));
+          if (mi || (q && q[0].includes('100'))) { value += small / 100; ne = end + (mi ? mi[0].length : 0); more.minorPart = true; if (w) w.taken = true; }
+        }
+      }
+      return mark(ns, ne, 'money', { ...more, value: round2(value), currency: c.code, core: [x.ns, x.ne], words: x.words });
+    }
+    if (MINOR.test(tail) && !DUR.test(tail)) return mark(x.ns, ne, 'minor', { ...more, value });
+    const du = DUR.exec(tail);
+    if (du && Number.isInteger(value * 2)) {
+      const i = du.slice(1).findIndex((z) => z !== undefined) % 5;
+      let end = ne + du[0].length;
+      const w = /^\s+(عمل)(?![\p{L}])/u.exec(src.slice(end));
+      if (w) end += w[0].length;
+      return mark(x.ns, end, 'duration', { ...more, value, unit: UNITS[i], working: WORK.test(du[0]) || !!w, core: [x.ns, x.ne] });
+    }
+    const p = PERSON.exec(tail) || PERSON_AR.exec(tail);
+    if (p && Number.isInteger(value)) return mark(x.ns, ne + p[0].length, 'number', { ...more, value, noun: 'person', nounText: p[1], core: [x.ns, x.ne] });
+    const u = UNIT.exec(tail) || UNIT_AR.exec(tail);
+    if (u) return mark(x.ns, ne + u[0].length, 'number', { ...more, value, noun: 'unit', nounText: u[1], core: [x.ns, x.ne] });
+    if (form === 'figures' && !x.grouped && /^(19|20)\d\d$/.test(x.raw)) return mark(x.ns, ne, 'year', { value });
+    return mark(x.ns, ne, 'number', { ...more, value, grouped: x.grouped, core: [x.ns, x.ne] });
+  };
+
+  const words = findWords(text, N).filter((w) => free(w.ns, w.ne));
+  const wordAt = (at) => words.find((w) => w.ns === at || (w.ns === at - 1 && src[at - 1] === 'و') || (w.ns <= at && w.ns >= at - 1));
+  const items = [...figs.map((x) => ['figures', x]), ...words.map((x) => ['words', { ...x, orig: x }])].sort((a, b) => a[1].ns - b[1].ns);
+  for (const [form, x] of items) {
+    if (x.orig?.taken || !free(x.ns, x.ne)) continue;
+    classify(x, form);
+  }
+
+  // The Arabic definite form puts the number after the noun: الطلاب التسعة
+  for (const v of out) {
+    if (v.type === 'number' && !v.noun && v.form === 'words') {
+      const p = /(?:^|[^\p{L}])(?:ال)(طلاب|طلبه|طالبات|مشاركين|مشاركون|موظفين|موظفون|عمال|اشخاص|متدربين|مرشحين)\s*$/u.exec(src.slice(0, v.ns).replace(/ال$/, ''));
+      if (p && /^ال/.test(src.slice(v.ns - 2, v.ns))) { v.noun = 'person'; v.nounText = p[1]; }
+    }
+  }
+  out.sort((a, b) => a.ns - b.ns);
+  return pairUp(out, src).map(({ ns, ne, ...v }) => { if (v.core) v.core = [N.at[v.core[0]], N.span(v.core[0], v.core[1])[1]]; return v; });
+}
+
+export const cents = (x) => Math.round(x * 100);
+export const round2 = (x) => Math.round((x + Number.EPSILON * Math.sign(x)) * 100) / 100;
+
+const FILLER = `(?:only|say|in words|in figures|i\\.e\\.?|namely|being|and|equal to|total|amount|sum|of|uae|dirhams?|فقط|لا غير|اي|كتابه|رقما|بالحروف|بالارقام|مبلغ|مبلغا|وقدره|قدره|(?:${CUR_SRC}))`;
+const GAP = new RegExp(`^[\\s"'\\[\\](){}:،,;./=-]*(?:${FILLER}[\\s"'\\[\\](){}:،,;./=-]*)*$`, 'iu');
+const STRONG_GAP = /[([{/=:-]|only|say|in words|فقط|كتابه|بالحروف/i;
+
+// "AED 386,000 (three hundred eighty-six thousand)" is one value written twice.
+function pairUp(list, src) {
+  const out = [];
+  for (let i = 0; i < list.length; i++) {
+    const a = list[i];
+    const b = list[i + 1];
+    const can = (x) => x && x.form && ['money', 'percent', 'duration', 'number'].includes(x.type) && !x.dual && !x.soft;
+    if (can(a) && can(b) && a.form !== b.form) {
+      const gap = src.slice(a.ne, b.ns);
+      const type = a.type !== 'number' ? a.type : b.type;
+      const fits = a.type === b.type || (a.type === 'number' && !a.noun) || (b.type === 'number' && !b.noun);
+      const oneCurrency = a.type !== 'money' || b.type !== 'money' || a.currency === b.currency;
+      // In "thirty (30) days" the bracket stands between the word and the figure.
+      if (fits && gap.length <= 60 && GAP.test(gap) && (STRONG_GAP.test(gap) || (type === 'money' && /^\s*$/.test(gap))) && !/\n.*\n/.test(gap)) {
+        const fig = a.form === 'figures' ? a : b;
+        const word = a.form === 'words' ? a : b;
+        const main = a.type !== 'number' ? a : b.type !== 'number' ? b : a.noun ? a : b;
+        out.push({
+          ...main, type, s: a.s, e: b.e, ns: a.ns, ne: b.ne, form: 'both', value: fig.value, alts: fig.alts, core: fig.core,
+          unit: a.unit || b.unit, working: a.working || b.working, noun: a.noun || b.noun, nounText: a.nounText || b.nounText,
+          currency: fig.currency || word.currency, oneCurrency,
+          fig: { value: fig.value, s: fig.s, e: fig.e, currency: fig.currency }, twin: { value: word.value, s: word.s, e: word.e, currency: word.currency },
+        });
+        i++;
+        continue;
+      }
+    }
+    out.push(a);
+  }
+  return out;
+}
