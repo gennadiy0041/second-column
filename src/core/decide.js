@@ -299,6 +299,10 @@ export function questionFor(finding, docs, support = null) {
     case 'invoice-twice':
       return { text: `${finding.title}. What should happen?`, options: [ask(fileOf(docs, d.b), 'Write to the supplier', `Two invoices have the number ${d.code}: "${d.a}" and "${d.b}". Please confirm that this is one invoice and that only one must be paid.`), accept('It is one invoice in two files. Only one will be paid'), SELF], suggest: null };
     case 'total': {
+      if (d.month) {
+        const inv = fileOf(docs, d.b);
+        return { text: `${finding.title}. What should happen?`, options: [ask(inv, 'Write to the supplier', `${finding.title}. Please explain the amount or send a corrected invoice.`), accept('The invoice is right'), SELF], suggest: null };
+      }
       if (d.sum) {
         const inv = docs.find((x) => x.type === 'invoice');
         return { text: `${finding.title}. Is this right?`, options: [ask(inv, 'No, write to the supplier', `Your invoices together ask for ${sayMoney(d.vb, d.currency)}. The ${titleOf(fileOf(docs, d.a))} gives a price of ${sayMoney(d.va, d.currency)}. Please say which invoice is right.`), accept('Yes, all of them must be paid'), SELF], suggest: null };

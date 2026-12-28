@@ -443,6 +443,19 @@ export function compareTotals(docA, docB) {
       if (g) return { result: `The amount ${sayMoney(t.value, t.currency)} stands in both documents.`, agree: true, findings: [{ key, kind: 'total', status: S.agrees, title: `The total of the ${titleOf(docX)} stands in the ${titleOf(docY)}`, detail: `Both say ${sayMoney(t.value, t.currency)}.`, evidence: [ev(docX, t, { value: t.value }), evidence(docY, g.id, 0, null, { value: t.value })], data: { a: docA.file, b: docB.file, va: t.value, vb: t.value } }] };
     }
   }
+  // The contract gives a price for a month, and the bill is not a number of months of it.
+  const rent = !A.length && docB.type === 'invoice' ? docA.facts.find((f) => f.type === 'money' && f.per === 'month' && f.value > 0 && !f.limit) : null;
+  if (rent && B.length && !B.some((x) => x.value < rent.value)) {
+    const k = 1 + vat / 100;
+    const m = docB.facts.filter((f) => f.type === 'duration' && f.unit === 'month' && f.role !== 'payment_days' && f.role !== 'warranty').map((f) => f.value);
+    const t = B.find((x) => x.kind !== 'grand') ?? B[0];
+    const want = m.length === 1 ? round2(rent.value * m[0]) : null;
+    if (want === null || !B.some((x) => near(x.value, want, 0.02) || near(x.value, want * k, 0.02))) {
+      const c = cur(rent, t);
+      const data = { a: docA.file, b: docB.file, va: want ?? rent.value, vb: t.value, currency: c, month: true };
+      return { result: `The invoice is not ${want ? plural(m[0], 'month') : 'a whole number of months'} of the monthly price.`, data, findings: [{ key, kind: 'total', status: want ? S.disagrees : S.look, title: want ? `${plural(m[0], 'month')} of the monthly price ${m[0] === 1 ? 'is' : 'are'} ${sayMoney(want, c)}, the invoice says ${sayMoney(t.value, c)}` : `The invoice says ${sayMoney(t.value, c)}, and the price for one month is ${sayMoney(rent.value, c)}`, detail: want ? '' : 'The invoice is not a whole number of months.', calc: want ? `${sayNumber(rent.value, 2)} x ${m[0]} = ${sayNumber(want, 2)}` : `${sayNumber(t.value, 2)} / ${sayNumber(rent.value, 2)} = ${sayNumber(round2(t.value / rent.value), 2)}`, evidence: [ev(docA, rent, { value: rent.value }), ev(docB, t, { value: t.value })], data }] };
+    }
+  }
   if (!A.length || !B.length) {
     const no = [!A.length && titleOf(docA), !B.length && titleOf(docB)].filter(Boolean);
     return { result: `No total was found in the ${list(no)}.`, findings: [{ key, kind: 'total', status: S.unchecked, title: `The totals of the ${titleOf(docA)} and the ${titleOf(docB)} were not compared`, detail: `No total was found in the ${list(no)}.`, evidence: [], data: { a: docA.file, b: docB.file } }] };
@@ -873,6 +886,9 @@ export function compareHeadcount(docs) {
       const group = [...vals, ...single(cd).slice(0, 1)];
       const sum = (a) => (a.length > 1 ? a.reduce((x, y) => x + y, 0) : null);
       const parts = escorts ? sum(vals) === n || sum(group) === n + escorts : sum(group) === n;
+      // "4 students" and a list with 3 students and a teacher: the number fits only with the teacher.
+      const mixed = hit && hit.value !== n && kindOfPeople(hit.noun ?? '') === 'student' && !single(cd).length;
+      if (mixed) { findings.push({ key, kind: 'headcount', status: S.look, title: `The ${titleOf(cd)} says ${sayNumber(hit.value)} students, the list has ${sayNumber(n)} and ${plural(escorts, 'accompanying person', 'accompanying people')}`, detail: `The number fits only when the accompanying people are counted as students. The list is in "${d.file}".`, calc: `${n} + ${escorts} = ${n + escorts}`, evidence: [ev(cd, hit, { value: hit.value }), listEv(last, { value: n })], data: { a: cd.file, b: d.file, count: hit.value, names: n, fact: hit, escorts } }); continue; }
       if (hit || parts) { findings.push({ key, kind: 'headcount', status: S.agrees, title: `The ${titleOf(cd)} says ${hit ? sayNumber(hit.value) : `${group.map((v) => sayNumber(v)).join(' + ')} people`}, and the list has ${plural(n, 'name')}${hit && hit.value === n + escorts && escorts ? ` and ${plural(escorts, 'accompanying person', 'accompanying people')}` : ''}`, detail: `List: ${d.file}.`, evidence: [ev(cd, hit ?? fs[0], { value: n }), listEv(last, { value: n })], data: { a: cd.file, b: d.file, names: n } }); continue; }
       // "two drivers" next to a list of ten people is another group.
       const close = fs.filter((f) => !(f.unsure || f.job) || Math.abs(f.value - n) <= (f.unsure ? 1 : Math.max(3, n * 0.3)) || (f.job && fs.length === 1 && f.value > 3));
