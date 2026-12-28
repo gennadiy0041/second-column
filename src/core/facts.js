@@ -111,13 +111,13 @@ function percentRole(text, a, b, v, values) {
 }
 
 const REF_TYPES = [
-  ['purchase_request', '(?:purchase|procurement|material|internal) (?:request|requisition)|(?:request|requisition)(?: form)?|p\\.?r\\.?|طلب (?:ال)?شراء'],
+  ['purchase_request', '(?:purchase|procurement|material|internal) (?:request|requisition)|(?:request|requisition)(?: form)?|p\\.?r\\.?|طلب (?:ال)?(?:شراء|اعتماد(?: (?:ال)?شراء)?|موافقه(?: علي (?:ال)?شراء)?)'],
   ['amendment', 'amendment|addendum|(?:ال)?تعديل|(?:ال)?ملحق'],
   ['purchase_order', 'purchase order|p\\.?\\s?o\\.?|l\\.?p\\.?o\\.?|امر (?:ال)?شراء'],
   ['delivery_note', 'delivery note|goods (?:received|delivery) note|d\\.?n\\.?|(?:سند|اذن|مذكره|بيان|محضر) (?:ال)?(?:تسليم|استلام)(?: (?:ال)?بضاعه)?'],
   ['contract', '(?:[a-z]+ )?(?:contract|agreement)|(?:ال)?عقد|(?:ال)?اتفاقيه|عقد توريد(?: اثاث)?'],
   ['invoice', '(?:tax )?invoice|(?:ال)?فاتوره(?: (?:ال)?ضريبيه)?'],
-  ['quote', 'quotation|quote|offer|عرض (?:ال)?(?:سعر|اسعار)'],
+  ['quote', 'quotation|quote|offer|عرض (?:ال)?(?:سعر|اسعار)|(?:ال)?عرض(?=\\s+رقم)'],
   ['order', 'order|decision|decree|(?:ال)?قرار|(?:ال)?امر'],
   ['policy', 'policy'],
 ];
@@ -143,6 +143,7 @@ const PEOPLE_ROW = /^\s*(?:\(?\d{1,3}\)?[.)\-:\t]?\s*)?([^\d,;:(\t|]{5,60}?)\s*(
 // ---------- Blanks ----------
 
 const BLANK = [
+  /(?:\.{3,}|…+|_{2,})(?:\s?[/-]\s?(?:\.{3,}|…+|_{2,}|\d{2,4}(?!\d)))+/g, // "..../..../2027" is one empty date
   /_{3,}(?:[ /.]*_{2,})*/g, /\.{6,}|…{2,}/g,
   /\[(?:\s*|[●•.…*]+|(?:insert|enter|add|date|name|amount|number|tbd|tbc|to be|please|xx|اسم|تاريخ|مبلغ|رقم|ادخل|يحدد)[^\]\n]{0,50})\]/giu,
   // "[cost centre]", "[delivery address]": words in square brackets are a place to fill in, except the notes of a copy or a translation.
@@ -150,7 +151,7 @@ const BLANK = [
   /<(?:insert|enter|date|name|amount|number|tbd)[^>\n]{0,40}>/gi, /(?<![A-Za-z])(?:TBD|TBC|T\.B\.D\.?)(?![A-Za-z])/g, /\bto be (?:confirmed|determined|agreed|advised|completed|filled in)\b/gi,
   /(?<![\p{L}\p{N}])[xX]{2,}(?:[-/.][xX]{2,}){0,3}(?![\p{L}\p{N}])/gu, /\b(?:dd|mm)[/.-](?:mm|dd)[/.-]yy(?:yy)?\b/gi, /يحدد لاحقا|سيتم تحديده|●{1,}/g,
 ];
-const FOR_PARTY = /^[\s\d.)]*(?:for |on behalf of |عن )?(?:the )?(?:buyer|purchaser|seller|supplier|vendor|client|customer|contractor|provider|consultant|lessor|lessee|landlord|tenant|employer|employee|company|university|school|(?:first|second) party|party [ab12]|name|title|position|job title|place|(?:ال)?(?:مشتري|بايع|مورد|عميل|مقاول|اسم|صفه|وظيفه|مكان|جامعه)|الطرف (?:ال)?(?:اول|ثاني))\s*[:.]?\s*$/i;
+const FOR_PARTY = /^[\s\d.)]*(?:for |on behalf of |عن )?(?:the )?(?:buyer|purchaser|seller|supplier|vendor|client|customer|(?:sub-?)?contractor|(?:service )?provider|consultant|lessor|lessee|landlord|tenant|owner|hirer|renter|lender|borrower|licen[cs]or|licen[cs]ee|guarantor|agent|principal|partner|engineer|(?:general |project |finance |purchasing |procurement )?manager|(?:managing |finance )?director|dean|rector|head(?: of [a-z ]{2,30})?|employer|employee|company|university|school|(?:first|second) party|party [ab12]|name|title|position|job title|place|(?:ال)?(?:مشتري|بايع|مورد|عميل|مقاول|مالك|موجر|مستاجر|مستشار|مدير|عميد|ريس القسم|صاحب العمل|مقدم الخدمه|كفيل|وكيل|اسم|صفه|وظيفه|مكان|جامعه)|الطرف (?:ال)?(?:اول|ثاني))\s*[:.]?\s*$/i;
 const BLANK_AFTER = /^\s*(?:%|per ?cent|(?:working |calendar )?(?:days?|weeks?|months?|years?)\b|aed\b|usd\b|eur\b|dhs?\b|dirhams?|january|february|march|april|may\b|june|july|august|september|october|november|december|20\d\d|[/.-]\s*(?:\d|x)|درهم|يوم|ايام|شهر|اشهر|سنه|سنوات|يناير|فبراير|مارس|ابريل|مايو|يونيو|يوليو|اغسطس|سبتمبر|اكتوبر|نوفمبر|ديسمبر)/i;
 const SIGN_LINE = /\bsign(?:ature|ed|atory)?\b|stamp|\bseal\b|witness|initials?|on behalf|(?:received|delivered|approved|prepared|checked|accepted|authori[sz]ed|issued) by|توقيع|ختم|الشاهد|المستلم|استلمه|اعتمده|عن (?:ال)?(?:مشتري|مورد|طرف)/i;
 export const VALUE_WORD = /price|amount|total|deliver|quantity|\bfee\b|percent|penalt|\bdue\b|start|\bend\b|period|السعر|المبلغ|الكميه|التسليم|القيمه|المده/i;
@@ -167,8 +168,12 @@ function lastText(doc) {
   return last < 0 ? Math.floor(doc.passages.length * 0.6) : last;
 }
 
-function blanksIn(doc) {
+function blanksIn(doc, parties = []) {
   const out = [];
+  // "Owner: ______   Contractor: ______" in one line is a place for two signatures, also in the middle of the document.
+  const names = new Set(parties.map((p) => fold(p.name)));
+  const labelled = (t) => FOR_PARTY.test(t) || names.has(fold(t.replace(/\s*:\s*$/, '')));
+  const signRow = (text) => { const l = text.split(/[_.…]{3,}/); const lab = l.slice(0, -1).map((x) => low(x)); return lab.length > 1 && !fold(l[l.length - 1]) && lab.every((x) => x.trim() && labelled(x)); };
   const order = new Map(doc.passages.map((g, i) => [g.id, i]));
   const tail = lastText(doc);
   for (const g of doc.passages) {
@@ -187,7 +192,7 @@ function blanksIn(doc) {
         if (drawn && /^\s*\d{1,3}\s*$/.test(g.text.slice(e).split('\n')[0]) && /^\./.test(m[0])) continue; // a table of contents
         // A line for a signature is meant to stay empty until the signature.
         const own = drawn && low(g.text.slice(g.text.lastIndexOf('\n', s - 1) + 1, s).split(/[_.…]{3,}|\t/).pop());
-        const sign = drawn && (SIGN_LINE.test(line.slice(-60)) || signBlock(doc, g, s) || (own.trim() && FOR_PARTY.test(own) && !VALUE_WORD.test(own)) || (order.get(g.id) > tail && !VALUE_WORD.test(line.slice(-40))));
+        const sign = drawn && (signRow(g.text.slice(g.text.lastIndexOf('\n', s - 1) + 1).split('\n')[0]) || SIGN_LINE.test(line.slice(-60)) || signBlock(doc, g, s) || (own.trim() && FOR_PARTY.test(own) && !VALUE_WORD.test(own)) || (order.get(g.id) > tail && !VALUE_WORD.test(line.slice(-40))));
         out.push({ at: g.id, s, e, text: m[0], sign });
       }
     }
@@ -434,7 +439,7 @@ export function takeFacts(doc) {
 
   // Names that stand in the document without a label: a letterhead is matched later against the parties of the contract.
   if (type.type === 'delivery_note' && !sections.some((s) => s.kind === 'items')) { const s = goodsInText(doc); if (s) sections.push(s); }
-  const out = { ...doc, type: type.type, typeSure: type.sure, typeReason: type.reason, typeAt: type.at, currency, vatBasis, facts, sections, pairs, parties, refs, people, approvers, unread, blanks: blanksIn(D), bilingual: Object.values(tableOf).some((t) => t.bilingual) || twoLanguages(doc) };
+  const out = { ...doc, type: type.type, typeSure: type.sure, typeReason: type.reason, typeAt: type.at, currency, vatBasis, facts, sections, pairs, parties, refs, people, approvers, unread, blanks: blanksIn(D, parties), bilingual: Object.values(tableOf).some((t) => t.bilingual) || twoLanguages(doc) };
   out.list = peopleList(out);
   out.number = ownNumber(out);
   out.issued = facts.find((f) => f.type === 'date' && f.role === 'issue' && !f.partial && !f.hijri && f.part !== 'footer') ?? facts.find((f) => f.type === 'date' && f.role === 'signed') ?? null;

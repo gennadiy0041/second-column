@@ -1258,7 +1258,12 @@ export function findBlanks(docs) {
       // "TBD", "XX", "[cost centre]", or an empty line after "price": nobody writes this on purpose in a final text.
       const g = passageOf(d, b.at);
       const mark = g.text.slice(b.s, b.e);
-      const sure = !/^[\s_.…-]*$/.test(mark) || VALUE_WORD.test(low(g.text.slice(Math.max(0, b.s - 40), b.s)));
+      const [before, after] = [g.text.slice(g.text.lastIndexOf('\n', b.s - 1) + 1, b.s), g.text.slice(b.e).split('\n')[0]];
+      const letters = (t) => (t.match(/\p{L}/gu) ?? []).length;
+      // "Mr ........ travels with the group", "Site manager: ______", "..../..../2027": something is missing in the sentence or in the field.
+      const inside = letters(before) >= 3 && letters(after) >= 3 && !/[_.…]{3,}/.test(after);
+      const field = /\p{L}\s*:\s*$/u.test(before) && !/(?:remark|note|comment|other|ملاحظ)\S*\s*:\s*$/i.test(low(before));
+      const sure = !/^[\s_.…-]*$/.test(mark) || inside || field || VALUE_WORD.test(low(g.text.slice(Math.max(0, b.s - 40), b.s)));
       findings.push({ key: `blank:${d.file}:${b.at}:${b.s}`, kind: 'blank', status: sure ? S.disagrees : S.look, soft: true, title: `A blank was left in the ${titleOf(d)}: "${short(evidence(d, b.at, b.s, b.e).quote, 80)}"`, detail: 'Fill it in or remove it before the signature.', evidence: [evidence(d, b.at, b.s, b.e)], data: { doc: d.file, at: b.at, s: b.s, e: b.e } });
     }
   }
@@ -1268,6 +1273,12 @@ export function findBlanks(docs) {
 
 // ---------- 12. References ----------
 
+// 118 and 120 are two papers of one row of numbers. 5988 and 5898 are one number with a typing mistake.
+function inRow(a, b) {
+  const [x, y] = [a, b].map((c) => /^(.*?)(\d+)$/.exec(codeKey(c)));
+  return !!x && !!y && x[1] === y[1] && x[2].length === y[2].length && Math.abs(Number(x[2]) - Number(y[2])) <= 5;
+}
+
 export function compareReferences(docs) {
   const findings = [];
   const good = [];
@@ -1276,13 +1287,22 @@ export function compareReferences(docs) {
   const strangers = (x, y) => { const [a, b] = [suppliers(x), suppliers(y)]; return a.length > 0 && b.length > 0 && a.every((p) => b.every((q) => compareOrgs(p, q) === 'different')); };
   for (const type of ['contract', 'purchase_order', 'order', 'purchase_request', 'invoice', 'delivery_note', 'quote']) {
     const every = docs.filter((d) => d.type === type && d.number);
+    const tooClose = (code) => every.some((o) => { const k = codeKey(o.number.code); return k === codeKey(code) || (editDistance(codeKey(code), k, 3) <= 2 && !inRow(code, o.number.code)); });
+    // An offer that came by e-mail: "Subject: our quotation K-20". The number is its own, and it is another offer.
+    if (type === 'quote') for (const d of docs) {
+      if (!['letter', 'unknown'].includes(d.type) || d.number) continue;
+      const head = new Set(d.passages.slice(0, 8).map((g) => g.id));
+      const mine = d.refs.filter((r) => r.strong && r.type === 'quote');
+      if (mine.length && new Set(mine.map((r) => codeKey(r.code))).size === 1 && head.has(mine[0].at) && !tooClose(mine[0].code)) every.push({ ...d, number: mine[0], mailed: d });
+    }
     for (const d of docs) {
-      const owners = every.filter((o) => o === d || type !== 'quote' || !strangers(d, o));
+      if (every.some((o) => o.mailed === d)) continue;
+      const owners = every.filter((o) => o === d || type !== 'quote' || o.mailed || !strangers(d, o));
       const cited = d.refs.filter((r) => r.strong && (r.type === type || (type === 'purchase_order' && r.type === 'order' && !docs.some((x) => x.type === 'order'))) && !(d.number && codeKey(r.code) === codeKey(d.number.code) && d.type === type));
       if (!cited.length || !owners.length) continue;
       if (owners.includes(d) && owners.length === 1) continue;
       const hit = cited.find((r) => owners.some((o) => o !== d && codeKey(o.number.code) === codeKey(r.code)));
-      if (hit) { const o = owners.find((x) => codeKey(x.number.code) === codeKey(hit.code)); good.push(ev(d, hit), ev(o, o.number)); }
+      if (hit) { const o = owners.find((x) => codeKey(x.number.code) === codeKey(hit.code)); good.push(ev(d, hit), ev(o.mailed ?? o, o.number)); }
       const wrong = cited.filter((r) => !owners.some((o) => codeKey(o.number.code) === codeKey(r.code)));
       for (const r of wrong) {
         const far = (x) => editDistance(codeKey(r.code), codeKey(x.number.code), 3);
@@ -1292,19 +1312,28 @@ export function compareReferences(docs) {
         const typo = far(o) <= 2 && codeKey(r.code).length >= 4;
         if (hit && !typo) continue; // a second contract can be cited next to the right one
         // Delivery notes, quotations and invoices have numbers in a row: 118 and 119 are two papers.
-        if (hit && ['delivery_note', 'quote', 'invoice'].includes(type)) continue;
+        const row = ['delivery_note', 'quote', 'invoice'].includes(type);
+        if (hit && row && (inRow(r.code, o.number.code) || cited.some((x) => codeKey(x.code) === codeKey(o.number.code)))) continue;
         if (findings.some((f) => f.key === `ref:${d.file}:${type}:${codeKey(r.code)}`)) continue;
-        findings.push({ key: `ref:${d.file}:${type}:${codeKey(r.code)}`, kind: 'reference', status: others.length <= 1 && (typo || cited.length === 1) ? S.disagrees : S.look, title: `The ${titleOf(d)} names ${TYPES[type]} ${r.code}, the ${TYPES[type]} in the folder is ${o.number.code}`, detail: typo ? 'The two numbers are almost the same. One of them is probably a typing mistake.' : 'It may belong to another deal.', evidence: [ev(d, r), ev(o, o.number)], data: { a: d.file, b: o.file, code: r.code, want: o.number.code, at: r.at, s: r.s, e: r.e } });
+        // One number is almost the number of a paper in the folder, and of no other paper.
+        const near2 = others.filter((x) => far(x) <= 2).length;
+        const sure = typo ? near2 === 1 && (others.length <= 1 || !row || !inRow(r.code, o.number.code)) : others.length <= 1 && cited.length === 1;
+        if (!typo && ['letter', 'unknown', 'record'].includes(d.type) && row) {
+          findings.push({ key: `ref:${d.file}:${type}:${codeKey(r.code)}`, kind: 'reference', status: S.unchecked, title: `The ${titleOf(d)} names ${TYPES[type]} ${r.code}, and it is not in the folder`, detail: 'It may be another offer or an earlier paper.', evidence: [ev(d, r)], data: { a: d.file, code: r.code } });
+          continue;
+        }
+        findings.push({ key: `ref:${d.file}:${type}:${codeKey(r.code)}`, kind: 'reference', status: sure ? S.disagrees : S.look, title: `The ${titleOf(d)} names ${TYPES[type]} ${r.code}, the ${TYPES[type]} in the folder is ${o.number.code}`, detail: typo ? 'The two numbers are almost the same. One of them is probably a typing mistake.' : 'It may belong to another deal.', evidence: [ev(d, r), ev(o.mailed ?? o, o.number)], data: { a: d.file, b: o.file, code: r.code, want: o.number.code, at: r.at, s: r.s, e: r.e } });
       }
     }
     for (const o of every) {
+      if (o.mailed) continue;
       // The number of the document itself, written differently in another place of the same document
       const own = o.refs.filter((r) => r.type === type && codeKey(r.code) !== codeKey(o.number.code) && editDistance(codeKey(r.code), codeKey(o.number.code), 2) <= 2 && codeKey(r.code).length >= 5);
       for (const r of own.slice(0, 2)) if (!every.some((x) => codeKey(x.number.code) === codeKey(r.code))) findings.push({ key: `ref-own:${o.file}:${codeKey(r.code)}`, kind: 'reference', status: S.disagrees, title: `The ${TYPES[type]} has two numbers: ${o.number.code} and ${r.code}`, detail: 'Both stand in one document.', evidence: [ev(o, o.number), ev(o, r)], data: { a: o.file, b: o.file, code: r.code, want: o.number.code } });
     }
   }
   if (good.length) findings.push({ key: 'ref-ok', kind: 'reference', status: S.agrees, title: `${plural(good.length / 2, 'document')} ${good.length === 2 ? 'names' : 'name'} the right number`, detail: '', evidence: good.slice(0, 8), data: {} });
-  const bad = findings.filter((f) => f.status !== S.agrees);
+  const bad = findings.filter((f) => ![S.agrees, S.unchecked].includes(f.status));
   return { result: bad.length ? bad.map((f) => f.title).join('; ') + '.' : good.length ? 'The documents name the right numbers.' : 'No document names the number of another one.', findings, none: !findings.length };
 }
 
