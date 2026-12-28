@@ -332,7 +332,9 @@ export function takeFacts(doc) {
         Object.assign(f, { unit: v.unit, working: !!v.working, soft: !!v.soft });
         const all = `${low(label)} ${low(g.text.slice(a, b))}`;
         const near = low(g.text.slice(a, v.s));
-        f.role = /(?:invoice|فاتوره)/.test(all) && /pay|due|دفع|تسدد|سداد|يستحق|credit|net\b/.test(all) ? 'payment_days'
+        // "Due date: 18 March 2027 (30 days)", "Payment terms: 30 days"
+        const dueBefore = type.type === 'invoice' && values.slice(0, i).some((x) => x.type === 'date' && x.s >= a && /^\s*[(,;-]\s*(?:net\s*)?$/.test(low(g.text.slice(x.e, v.s)))) && /\bdue\b|pay|استحقاق|الدفع|السداد/.test(near);
+        f.role = dueBefore || /(?:payment|credit|settlement) (?:terms?|period|days)\b|^\s*terms\s*:|شروط (?:ال)?(?:دفع|سداد)|مده (?:ال)?(?:دفع|سداد)/.test(all) && !/deliver|warrant|penalt/.test(near) || /(?:invoice|فاتوره)/.test(all) && /pay|due|دفع|تسدد|سداد|يستحق|credit|net\b/.test(all) ? 'payment_days'
           : /warrant|guarantee|ضمان/.test(all) ? 'warranty' : /penalt|delay|late|غرام|تاخ/.test(near) ? 'penalty' : /deliver|تسليم|توريد/.test(near) ? 'delivery_days'
             : /valid|صالح|سار/.test(all) ? 'validity' : /notice|اشعار/.test(all) ? 'notice' : /(?:term|period|duration|valid for|for a|for)\b|مده/.test(near) ? 'term' : null;
         f.from = /(?:from|after|of|following)\s+(?:the\s+)?(?:date\s+(?:of|on)\s+)?(?:the\s+|an?\s+|this\s+|each\s+)*(?:tax\s+)?invoice|invoice date|من (?:تاريخ )?(?:ال)?(?:فاتوره|اصدار)/.test(low(g.text.slice(v.e, b))) ? 'invoice'
@@ -358,6 +360,10 @@ export function takeFacts(doc) {
   const currency = Object.entries(curCount).sort((a, b) => b[1] - a[1])[0]?.[0] ?? currencyIn(bodyText.slice(0, 20000));
   for (const s of sections) for (const x of s.sums) { x.currency ??= currency; }
   for (const f of facts) if (f.type === 'money') f.currency ??= currency;
+
+  // "Contractor: A. Supplier: B." In a subcontract the contractor is the one who buys.
+  const sellers = [...new Set(parties.filter((x) => x.role === 'supplier' && x.lang !== 'ar').map((x) => x.name))];
+  if (sellers.length === 2 && !parties.some((x) => x.role === 'buyer')) for (const x of parties) if (x.name === sellers[0]) x.role = 'buyer';
 
   // Names that stand in the document without a label: a letterhead is matched later against the parties of the contract.
   const out = { ...doc, type: type.type, typeSure: type.sure, typeReason: type.reason, typeAt: type.at, currency, vatBasis, facts, sections, pairs, parties, refs, people, approvers, blanks: blanksIn(D), bilingual: Object.values(tableOf).some((t) => t.bilingual) || twoLanguages(doc) };

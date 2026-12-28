@@ -91,7 +91,7 @@ export function compareNames(a, b) {
   return S.length >= 2 && exact + near >= 2 && rest.length <= 2 ? 'shorter' : 'different';
 }
 
-const LEGAL = /(?<![\p{L}])(?:l\.?\s?l\.?\s?c|f\.?z\.?\s?e|fzco|fz-?llc|fz|l\.?t\.?d|limited|co|company|corp|inc|est|establishment|llp|plc|pjsc|psc|branch|the|ذ\.?\s?م\.?\s?م|ش\.?\s?م\.?\s?[حعم]|شركه|موسسه)\.?(?![\p{L}])/giu;
+const LEGAL = /(?<![\p{L}])(?:l\.?\s?l\.?\s?c|f\.?z\.?\s?e|fzco|fz-?llc|fz|l\.?t\.?d|limited|co|company|corp|inc|est|establishment|llp|plc|pjsc|psc|oy|ab|gmbh|b\.?v|s\.?r\.?l|a\.?s|pte|branch|the|ذ\.?\s?م\.?\s?م|ش\.?\s?م\.?\s?[حعم]|شركه|موسسه)\.?(?![\p{L}])/giu;
 export const orgKey = (s) => normal(s).n.toLowerCase().replace(LEGAL, ' ').replace(/[^\p{L}\p{N}]+/gu, ' ').trim();
 
 // 'same' | 'spelling' | 'close' | 'different'
@@ -118,7 +118,10 @@ const SECOND = 'second\\s+party|الطرف الثاني';
 const roleOf = (w) => (new RegExp(`^(?:${BUYER})$`, 'i').test(w) ? 'buyer' : new RegExp(`^(?:${SELLER})$`, 'i').test(w) ? 'supplier' : new RegExp(`^(?:${FIRST})$`, 'i').test(w) ? 'party1' : 'party2');
 const ANY = `${BUYER}|${SELLER}|${FIRST}|${SECOND}`;
 const DEFINED = new RegExp(`\\((?:[^()]{0,70}?[\\s"'])?(${ANY})["']?\\s*[^()]{0,3}\\)|,?\\s*(?:hereinafter|hereafter)[^,.;()]{0,40}["']\\s*(?:the\\s+)?(${ANY})["']`, 'giu');
-const LABEL = new RegExp(`(?:^|\\n|\\t|\\s{2,}|;\\s*)[ \\t]*(?:the\\s+)?(${ANY})(?:\\s+name)?\\s*(?:/\\s*[^:\\n/]{2,25})?\\s*:\\s*([^\\n;]{3,120})`, 'giu');
+const LABEL = new RegExp(`(?:^|\\n|\\t|\\s{2,}|;\\s*|[.]\\s+|\\d[.)]\\s*)[ \\t]*(?:the\\s+)?(${ANY})(?:\\s+name)?\\s*(?:\\(\\s*(?:the\\s+)?["']?(${ANY})["']?\\s*\\)\\s*)?(?:/\\s*[^:\\n/]{2,25})?\\s*:\\s*([^\\n;]{3,120})`, 'giu');
+
+const NEXT = new RegExp(`(?:[.,;]|\\s)\\s*(?:and\\s+)?(?:the\\s+)?(?:${ANY})\\s*:`, 'iu');
+const ONLY_ROLE = new RegExp(`^(?:the\\s+)?(?:${ANY}|party [ab12])$`, 'iu');
 
 function cleanOrg(s) {
   return s.replace(/^[\s,:;."'-]+|[\s,:;"'-]+$/g, '');
@@ -132,7 +135,7 @@ export function partiesIn(text, labelFromTable = '') {
   const add = (role, ns, ne) => {
     const raw = src.slice(ns, ne);
     const t = cleanOrg(raw);
-    if (t.length < 3 || t.length > 110 || !/\p{L}{2}/u.test(t)) return;
+    if (t.length < 3 || t.length > 110 || !/\p{L}{2}/u.test(t) || ONLY_ROLE.test(t)) return;
     const a = ns + raw.indexOf(t);
     const [s, e] = N.span(a, a + t.length);
     if (out.some((x) => x.s === s)) return;
@@ -150,14 +153,18 @@ export function partiesIn(text, labelFromTable = '') {
     const comma = seg.search(/,|،|\s+(?:a|an)\s+company\b|\s+(?:registered|located|having|represented|with\s+(?:its|registered))\b/i);
     add(role, from, from + (comma > 2 ? comma : seg.length));
   }
-  for (const m of src.matchAll(LABEL)) {
-    const s = m.index + m[0].length - m[2].length;
-    let v = m[2];
+  LABEL.lastIndex = 0;
+  for (let m = LABEL.exec(src); m; m = LABEL.exec(src)) {
+    const s = m.index + m[0].length - m[3].length;
+    let v = m[3];
+    const next = v.search(NEXT); // "Supplier: X LLC. Buyer: Y Est."
+    if (next > 2) { v = v.slice(0, next); LABEL.lastIndex = s + next; }
     const stop = v.search(/,|،|\s\(|\t|\s{3,}|\b(?:P\.?O\.?|Tel|Phone|TRN|Address)\b|ص\.ب|هاتف/i);
     if (stop > 2) v = v.slice(0, stop);
     if (/^(?:tel|phone|telephone|p\.?o|email|address|ص\.|هاتف)/i.test(v.trim()) || /^[\d+(]/.test(v.trim())) continue;
     if (/\b(?:shall|will|must|pays?|may|agrees?|sends?|is|are)\b/i.test(v)) continue;
-    add(roleOf(m[1].replace(/\s+/g, ' ')), s, s + v.length);
+    const roles = [m[2], m[1]].filter(Boolean).map((w) => roleOf(w.replace(/\s+/g, ' ')));
+    add(roles.find((r) => r === 'buyer' || r === 'supplier') ?? roles[0], s, s + v.length);
   }
   if (labelFromTable) {
     const l = fold(labelFromTable);

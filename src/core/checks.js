@@ -799,7 +799,13 @@ export function compareParties(docs, main, rules = []) {
     for (const p of d.parties) (bySide[p.role] ||= []).push(p);
     for (const k of known.filter((x) => x.lang !== 'ar' || !known.some((y) => y.role === x.role && y.lang !== 'ar'))) {
       const at = findText(d, k.name);
-      if (at) { good.push(ev(main, k), at); continue; }
+      if (at) {
+        // The right name is there, and another line of the same document spells it in another way.
+        const odd = (bySide[k.role] ?? []).find((p) => compareOrgs(k.name, p.name) === 'spelling' && !sameBy(k.name, p.name)) ?? (() => { const l = nearLine(d, k.name); return l?.c === 'spelling' && !sameBy(k.name, l.p.name) ? l.p : null; })();
+        if (!odd) { good.push(ev(main, k), at); continue; }
+        findings.push({ key: `party:${d.file}:${k.role}`, kind: 'party', status: S.look, title: `The ${k.role} is written in two ways: "${k.name}" and "${odd.name}"`, detail: 'It may be one company with a typing mistake, or two companies.', evidence: [ev(main, k), ev(d, odd)], data: { a: k.name, b: odd.name, docA: main.file, docB: d.file, role: k.role } });
+        continue;
+      }
       const cand = (bySide[k.role] ?? []).map((p) => ({ p, c: compareOrgs(k.name, p.name) }));
       const hit = cand.find((x) => x.c === 'same');
       if (hit) { good.push(ev(main, k), ev(d, hit.p)); continue; }
@@ -844,16 +850,18 @@ export function findText(doc, name) {
 }
 function nearLine(doc, name) {
   for (const g of doc.passages.slice(0, 40)) {
-    const t = g.text.split('\n')[0].trim();
+    const line = g.text.split('\n')[0];
+    const lead = /^\s*(?:[^:\n]{1,25}:\s*)?/.exec(line)[0].length; // "To: Alder Pumps Oy"
+    const t = line.slice(lead).trim();
     if (t.length < 4 || t.length > 80) continue;
     const c = compareOrgs(name, t);
-    if (c === 'spelling' || (c === 'close' && /\b(?:llc|ltd|fze|co|est|company)\b|l\.l\.c|ذ\.م/i.test(low(t)))) return { c, p: { name: t, at: g.id, s: 0, e: g.text.split('\n')[0].length } };
+    if (c === 'spelling' || (c === 'close' && /\b(?:llc|ltd|fze|co|est|company)\b|l\.l\.c|ذ\.م/i.test(low(t)))) return { c, p: { name: t, at: g.id, s: lead, e: lead + line.slice(lead).trimEnd().length } };
   }
   return null;
 }
 export function sameSupplier(main, quote) {
   const s = main.parties.filter((p) => ['supplier', 'party2', 'party1'].includes(p.role));
-  return s.some((p) => findText(quote, p.name) || quote.parties.some((q) => q.role === 'supplier' && ['same', 'spelling'].includes(compareOrgs(p.name, q.name))));
+  return s.some((p) => findText(quote, p.name) || nearLine(quote, p.name)?.c === 'spelling' || quote.parties.some((q) => q.role === 'supplier' && ['same', 'spelling'].includes(compareOrgs(p.name, q.name))));
 }
 
 // ---------- 9. Dates ----------
