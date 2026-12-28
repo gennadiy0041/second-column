@@ -116,8 +116,19 @@ export function textSums(doc) {
     const want = round2(terms[0] * p.value);
     out.push({ ok: [1, 1 + (rate ?? 5) / 100].some((k) => near(want * k, t[0].value, 0.02)), sure: true, want, was: t[0].value, currency: t[0].currency, calc: `${sayNumber(terms[0])} x ${say(p.value)} = ${say(want)}`, at: t[0].at, s: t[0].s, e: t[0].e, more: [E(p)] });
   }
+  // "6 printers at AED 4,150 each: AED 24,900": the amount right after the price for one is the whole sum
+  for (const x of sentences(doc)) {
+    const mine = money.filter((f) => f.at === x.g.id && f.s >= x.s && f.e <= x.e).sort((a, b) => a.s - b.s);
+    if (mine.length !== 2 || TOTAL.test(low(x.text)) || /%/.test(x.text)) continue;
+    const [p, t] = mine;
+    if (!/^\s*(?:each|apiece|per [a-z]+|for (?:one|each)|للوحده|لكل \p{L}+|للقطعه|للواحد)\s*[:=–-]\s*$/u.test(low(x.g.text.slice(p.e, t.s)))) continue;
+    const q = findValues(x.g.text.slice(x.s, p.s)).filter((v) => ['number', 'count'].includes(v.type) && v.value > 1 && v.form === 'figures');
+    if (q.length !== 1) continue;
+    const want = round2(q[0].value * p.value);
+    out.push({ ok: near(want, t.value, 0.0051 * q[0].value + 0.011), sure: true, want, was: t.value, currency: t.currency, calc: `${sayNumber(q[0].value)} x ${say(p.value)} = ${say(want)}`, at: t.at, s: t.s, e: t.e, more: [E(p)] });
+  }
   // "AED 90 an hour" in the text and 90 in every row of the table
-  for (const s of doc.sections.filter((q) => q.kind === 'items' && q.at.price >= 0)) {
+  for (const s of doc.sections.filter((q) => q.at.price >= 0)) {
     const L = s.lines.filter((l) => l.price && !l.cancelled);
     const told = [...new Map(money.filter((f) => f.role === 'unit_price' && f.strong && !f.limit).map((f) => [f.value, f])).values()];
     if (L.length < 3 || new Set(L.map((l) => l.price.value)).size !== 1 || told.length !== 1 || doc.sections.filter((q) => q.lines.some((l) => l.price)).length !== 1) continue;
@@ -205,7 +216,7 @@ export function textSums(doc) {
     for (const l of g.text.split('\n')) {
       const mine = money.filter((f) => f.at === g.id && f.s >= from && f.e <= from + l.length);
       // "Hosting: 3 months x USD 2,150 = USD 6,450": the amount of the line is the last one.
-      if (mine.length > 1 && formulas.some((y) => y.at === g.id && y.s === mine[mine.length - 1].s)) mine.splice(0, mine.length - 1);
+      if (mine.length > 1 && formulas.some((y) => y.at === g.id && y.s < mine[mine.length - 1].e && y.e > mine[mine.length - 1].s)) mine.splice(0, mine.length - 1);
       const end = mine.length === 1 && /^[\s.]*(?:[a-z]{3}|درهم\S*)?[\s.]*$/i.test(l.slice(mine[0].e - from));
       if (!l.trim()) lines.push(null); else lines.push(end && mine[0].role !== 'unit_price' ? { f: mine[0], t: low(l) } : null);
       from += l.length + 1;

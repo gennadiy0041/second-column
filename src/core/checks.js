@@ -780,11 +780,11 @@ export const sayTerm = (f) => (f.type === 'percent' ? sayPct(f.value) : `${sayNu
 // "300 guests" in the offer and "350 guests" in the contract
 function groupsOf(doc) {
   const out = {};
-  for (const f of doc.facts) if (f.role === 'headcount' && f.strong && !f.limit && !f.inGrid && f.value > 1 && f.noun) (out[stem(f.noun)] ||= []).push(f);
-  for (const k of Object.keys(out)) if (new Set(out[k].map((f) => f.value)).size !== 1) delete out[k];
+  for (const f of doc.facts) if (f.role === 'headcount' && !f.unsure && !f.job && (!f.limit || f.group) && !f.inGrid && f.value > 1 && f.noun) (out[stem(f.noun)] ||= []).push(f);
+  for (const k of Object.keys(out)) if (new Set(out[k].map((f) => f.value)).size !== 1) delete out[k]; else out[k].sort((a, b) => !!b.strong - !!a.strong);
   return out;
 }
-const sameGroup = (a, b) => { const [x, y] = [groupsOf(a), groupsOf(b)]; return Object.keys(x).filter((k) => k && y[k]).map((k) => [x[k][0], y[k][0]]); };
+const sameGroup = (a, b) => { const [x, y] = [groupsOf(a), groupsOf(b)]; return Object.keys(x).filter((k) => k && y[k] && (x[k][0].strong || y[k][0].strong) && Math.max(x[k][0].value, y[k][0].value) <= 2 * Math.min(x[k][0].value, y[k][0].value)).map((k) => [x[k][0], y[k][0]]); };
 export const hasTerms = (a, b) => { if (sameGroup(a, b).length) return true; const [x, y] = [termsOf(a), termsOf(b)]; return Object.keys(x).some((k) => y[k]); };
 
 export function compareTerms(docA, docB, { amendments = [] } = {}) {

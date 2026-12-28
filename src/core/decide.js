@@ -348,6 +348,7 @@ export function questionFor(finding, docs, support = null) {
         { id: 'b', label: `${sayNumber(b)}, the ${titleOf(B)}`, effect: letter(A, `Please correct the ${what} of "${d.item}" to ${sayNumber(b)}, as in the ${titleOf(B)}.`) }, accept('Both are right'), SELF], suggest: null };
     }
     case 'headcount': {
+      if (!d.fact) break;
       const A = fileOf(docs, d.a);
       const B = fileOf(docs, d.b);
       const n = d.names;

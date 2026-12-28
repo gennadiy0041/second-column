@@ -6,6 +6,7 @@ import { fold, low } from './normal.js';
 import { findValues } from './values.js';
 import { cellNumber } from './tables.js';
 import { STATUS as S, codeKey, titleOf } from './checks.js';
+import { compareOrgs } from './names.js';
 import { plural, sayMoney } from './say.js';
 
 const FIRM = /(?:\p{Lu}[\p{L}&'’.-]*\s+){1,5}(?:LLC|L\.L\.C\.?|FZE|FZCO|FZC|Ltd\.?|Limited|Inc\.?|Est\.?|GmbH|Company|Co\.?)(?![\p{L}])|(?:شركة|مؤسسة)(?:\s+\p{L}+){1,4}/gu;
@@ -106,6 +107,18 @@ export function compareOffers(doc, quotes) {
       key: `offer:${q.file}|${doc.file}`, kind: 'total', status: sure ? S.disagrees : S.look, title: `The ${titleOf(q)} says ${sayMoney(t.value, t.currency ?? q.currency)}, "${doc.file}" gives ${sayMoney(p.value, t.currency ?? q.currency)} for this offer`, detail: 'The price of an offer must be copied without a change.', calc: null,
       evidence: [evidence(q, t.at, t.s, t.e, { value: t.value }), evidence(doc, p.at, p.s, p.e, { value: p.value })], data: { a: q.file, b: doc.file, va: t.value, vb: p.value, currency: t.currency ?? q.currency },
     });
+  }
+  // "Office Paint LLC" in the request, "Office Point LLC" on the offer
+  const owners = [...new Set(quotes.map(ownerOf).filter(Boolean))];
+  const named = new Map();
+  for (const g of doc.passages) for (const m of g.text.matchAll(FIRM)) if (!named.has(firmName(m[0]))) named.set(firmName(m[0]), { at: g.id, s: m.index, e: m.index + firmName(m[0]).length });
+  for (const [name, x] of named) {
+    if (owners.some((o) => compareOrgs(o, name) !== 'different' && compareOrgs(o, name) !== 'spelling')) continue;
+    const o = owners.find((y) => compareOrgs(y, name) === 'spelling');
+    const q = o && quotes.find((y) => ownerOf(y) === o);
+    if (!q) continue;
+    const g = q.passages.find((y) => y.text.includes(o));
+    findings.push({ key: `offer-name:${q.file}|${doc.file}:${name}`, kind: 'party', status: S.disagrees, title: `"${o}" on the offer is "${name}" in "${doc.file}"`, detail: 'It can be one firm that is spelled in two ways, or another firm.', evidence: [evidence(q, g.id, g.text.indexOf(o), g.text.indexOf(o) + o.length), evidence(doc, x.at, x.s, x.e)], data: { a: o, b: name, docs: [q.file, doc.file] } });
   }
   if (good.length) findings.push({ key: `offer-ok:${doc.file}`, kind: 'total', status: S.agrees, title: `The price of ${plural(good.length, 'offer')} is the same in "${doc.file}"`, detail: '', evidence: good.slice(0, 3).flatMap(([p, t, q]) => [evidence(q, t.at, t.s, t.e, { value: t.value }), evidence(doc, p.at, p.s, p.e, { value: p.value })]), data: { doc: doc.file } });
   const bad = findings.filter((f) => f.status !== S.agrees);
