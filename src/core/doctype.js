@@ -44,7 +44,7 @@ export function beforeCitation(line) {
   const m = CITED_EN.exec(t) ?? CITED_AR.exec(t);
   if (m) return m[1].trim();
   // "Deliveries in March 2027, contract WD-5"
-  const c = /^(\p{L}{4,}[^,;:]{4,60})[,;]\s*(?:the )?(?:contract|agreement|(?:purchase )?order|عقد|(?:ال)?اتفاقيه|(?:ال)?عقد)\s*(?:(?:no|number|رقم)\.?\s*)?\S*\d\S*$/u.exec(t);
+  const c = /^(\p{L}{4,}[^,;:]{4,60})[,;]\s*(?:the )?(?:\p{L}+ ){0,2}(?:contract|agreement|(?:purchase )?order|عقد|(?:ال)?اتفاقيه|(?:ال)?عقد)\s*(?:(?:no|number|رقم)\.?\s*)?\S*\d\S*$/u.exec(t);
   return c && !/contract|agreement|order|invoice|عقد|اتفاقيه|امر|قرار|فاتوره/.test(c[1]) ? c[1].trim() : null;
 }
 // "العقد رقم 5" with the article is "the contract No. 5", said about another document. A title has no article.
@@ -150,6 +150,10 @@ export function documentType(doc) {
   const best = rank[0];
   if (best && best.w >= 3) {
     let { type } = best;
+    // "To ..., Sponsorship agreement SP-12, Thank you ..., With best regards": a letter about the contract
+    const bestG = doc.passages.find((g) => g.id === best.at);
+    const closing = doc.passages.filter((g) => g.part === 'body' && g.text.trim()).slice(-4).some((g) => /^(?:(?:with )?(?:(?:best|kind|warm) )?regards|(?:with )?best wishes|yours (?:sincerely|faithfully|truly)|sincerely|respectfully)\b|^(?:مع (?:خالص )?(?:ال)?(?:تحيه|شكر|تقدير|تحيات)|وتفضلوا)/.test(low(g.text).trim()));
+    if (type === 'contract' && !bestG?.bold && !bestG?.heading && closing && first.slice(0, 8).some((g) => /^(?:to\b|dear\b|attention\b|attn\b|الي |السيد|الساده)/.test(low(g.text).trim()))) return { type: 'letter', sure: true, reason: 'It is written to a person and ends with a greeting.', at: first[0].id };
     if (['people_list', 'record'].includes(type) && people?.at.amount >= 0) type = 'payment_table';
     const s = structure.find(([t]) => t === type);
     return { type, sure: best.w >= 7 || byName === type, reason: `The ${best.header ? 'page header' : 'title'} says "${best.line.slice(0, 90)}"${s ? ' and ' + s[2] : ''}.`, at: best.at };

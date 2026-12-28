@@ -731,6 +731,102 @@ F.lab2 = () => [
   D('Quotation.docx', 'ChemTrade Gulf LLC', { b: 'QUOTATION' }, 'No: CTG/09/27/114   Date: 9 September 2027   Customer: Chemistry laboratory, Dr Anna Berg', [['Article', 'Description', 'Pack', 'Packs', 'Price per pack', 'Total'], ['100983', 'Ethanol 96%', '5 l', '12', '310.00', '3,720.00'], ['106404', 'Sodium chloride', '1 kg', '10', '85.00', '850.00'], ['BK-250', 'Beaker 250 ml', '10 pcs', '6', '240.00', '1,440.00'], ['', 'Sum', '', '', '', '6,010.00'], ['', 'Delivery', '', '', '', '150.00'], ['', 'Total excl. VAT', '', '', '', '6,160.00']], 'Delivery within 2 weeks. Payment 30 days. Valid for 30 days.'),
   D('Order.docx', { b: 'PURCHASE ORDER PO-CH-27-58' }, '14 September 2027', 'To ChemTrade Gulf LLC', 'We order according to your quotation CTG/09/27/114 for AED 6,160.00 excluding VAT:', [['Description', 'Packs', 'Price', 'Total'], ['Ethanol 96%, 5 l', '12', '310.00', '3,720.00'], ['Sodium chloride, 1 kg', '10', '85.00', '850.00'], ['Beaker 250 ml, 10 pcs', '6', '240.00', '1,440.00'], ['Delivery', '', '', '150.00'], ['Total', '', '', '6,160.00']], 'Delivery: within 2 weeks, chemistry store, room 014.', 'Payment: 30 days after the invoice.'),
 ];
+F.hrOffer = () => [
+  D('Employment contract.docx', { b: 'EMPLOYMENT CONTRACT No. HR-318' }, 'Dated 3 May 2027', 'Employer: Coral Bay Software LLC', 'Employee: Mr. Anders Holm', '1. The Employee works as a test engineer from 1 June 2027.', '2. The basic salary is AED 9,000 a month. The housing allowance is AED 4,000 a month and the transport allowance is AED 1,000 a month. The monthly salary in total is AED 14,000.', '3. The probation period is three months.', '4. The Employee has 30 calendar days of leave a year.', '5. Either party may end the contract with a written notice of 60 days.', 'Employer ____________  Employee ____________'),
+  D('Offer letter.docx', 'Coral Bay Software LLC', '20 April 2027', 'Dear Mr. Holm,', 'We are glad to offer you the position of test engineer. Your start date is 1 June 2027.', [['Part of the pay', 'AED per month'], ['Basic salary', '9,000'], ['Housing allowance', '4,000'], ['Transport allowance', '1,000'], ['Total', '14,000']], 'During the probation period of three months the notice is 14 days.', 'Please answer by 30 April 2027.', 'Kind regards,', 'Mona Rashed, HR Manager'),
+];
+F.flat = () => [
+  D('Tenancy.docx', { b: 'TENANCY CONTRACT' }, 'Contract number: T-5540, date 12 August 2027', 'Landlord: Mr. Khaled Mansoor', 'Tenant: Ms. Elena Vidal', 'Flat 1203, Marina Pearl Tower', '1. The rent is AED 84,000 a year, paid in four cheques of AED 21,000 each.', '2. The security deposit is AED 4,200. The Landlord gives it back within 14 days after the Tenant has left the flat.', '3. The contract runs from 1 September 2027 to 31 August 2028.', '4. The Tenant pays water and electricity.', 'Landlord ____________ Tenant ____________'),
+  T('mail from agent.txt', 'From: Marina Homes\nTo: Elena Vidal\nDate: 10 August 2027\nSubject: Flat 1203\n\nDear Ms. Vidal,\n\nplease bring four cheques of AED 21,000 each and AED 4,200 for the deposit. Our own fee is AED 2,000 plus VAT.\nThe electricity company takes a separate deposit of AED 2,000 from you, this is not a part of the contract.\n\nBest regards,\nJude Farrell'),
+];
+F.desertTrip = () => [
+  D('Order trip.docx', { b: 'ORDER No. 212' }, 'Date: 4 October 2027', 'On a field trip of students to the desert research station', '1. Send eight students of the group GEO-3 to the desert research station from 18 to 20 October 2027. The list is in the annex.', '2. Dr. Omar Salem leads the group. Ms. Rana Haddad helps him.', '3. The Transport Office gives one bus for 12 persons.', 'Rector ____________ Prof. L. Hartmann'),
+  D('Annex.docx', 'Annex to the Order No. 212 of 4 October 2027', [['No.', 'Student', 'ID'], ['1', 'Omar Saleh', '20231'], ['2', 'Rania Haddad', '20240'], ['3', 'Lea Brandt', '20255'], ['4', 'Yusuf Aziz', '20260'], ['5', 'Noor Karimi', '20261'], ['6', 'Pavel Orlov', '20277'], ['7', 'Mina Farouk', '20280'], ['8', 'Jonas Lund', '20291']]),
+  D('Safety note.docx', 'SAFETY NOTE FOR THE TRIP', 'Trip of 18 to 20 October 2027, Order No. 212', 'Mina Farouk and Jonas Lund carry the first aid bags. Dr. Salem has the satellite phone.', 'Two students, Lea Brandt and Pavel Orlov, check the water: at least 4 litres for each person a day.', 'Do not leave the camp after 19:00.'),
+];
+F.schoolDesks = () => [
+  D('Contract.docx', { b: 'SUPPLY CONTRACT No. SC-77/27' }, 'Date: 9 June 2027', 'Buyer: Palm Grove School', 'Seller: Little Oak Furniture LLC', '1. The Seller delivers 60 desks and 120 chairs, together 180 pieces, and puts them in the classrooms.', [['Item', 'Quantity', 'Price, AED', 'Sum, AED'], ['Desk for two', '60', '340', '20,400'], ['Chair', '120', '95', '11,400'], ['Total without VAT', '', '', '31,800']], '2. The price is AED 31,800 without VAT. VAT of 5% is added, together AED 33,390.', '3. The first delivery has 30 desks and 60 chairs, on 1 August 2027. The second delivery has the rest, on 15 August 2027.', '4. For each classroom the Seller puts 10 desks and 20 chairs.', '5. The Seller keeps 5 spare chairs in his store for one year.', '6. The Buyer pays within 30 days after the second delivery.', 'Buyer ____________ Seller ____________'),
+  D('Minutes.docx', { b: 'MINUTES OF THE PURCHASE COMMITTEE' }, 'Palm Grove School, 2 June 2027', 'Three offers came in:', [['Supplier', 'Price without VAT, AED', 'Delivery'], ['Little Oak Furniture LLC', '31,800', '15 August'], ['Desk World FZE', '33,150', '1 September'], ['Class Line LLC', '35,000', '10 August']], 'Decision: the committee gives the order to Little Oak Furniture LLC for AED 31,800 without VAT.', 'Chair of the committee: Mr. P. Osei'),
+];
+F.arSalary = () => [
+  D('عقد العمل.docx', { b: 'عقد عمل رقم 512' }, 'التاريخ: 2 مارس 2027', 'صاحب العمل: شركة الواحة للتقنية ذ.م.م', 'الموظف: السيد سامر نصار', '1. يعمل الموظف محاسباً اعتباراً من 1 أبريل 2027.', '2. الراتب الأساسي 6,500 درهم شهرياً، وبدل السكن 2,500 درهم شهرياً، وبدل المواصلات 800 درهم شهرياً، والراتب الإجمالي 9,800 درهم شهرياً.', '3. فترة التجربة ثلاثة أشهر.', '4. الإجازة السنوية 30 يوماً.', 'صاحب العمل ____________ الموظف ____________'),
+  D('عرض وظيفي.docx', 'شركة الواحة للتقنية ذ.م.م', '15 فبراير 2027', 'السيد سامر نصار المحترم،', 'يسرنا أن نعرض عليكم وظيفة محاسب براتب إجمالي 9,800 درهم شهرياً، منها 6,500 درهم راتب أساسي.', 'تاريخ المباشرة 1 أبريل 2027، وفترة التجربة ثلاثة أشهر.', 'نرجو الرد قبل 25 فبراير 2027.', 'إدارة الموارد البشرية'),
+];
+F.gala = () => [
+  D('Catering contract.docx', { b: 'CATERING CONTRACT 27/088' }, 'Signed on 5 September 2027', 'Client: Blue Dune Events FZE', 'Caterer: Saffron Table LLC', '1. The Caterer serves a dinner for about 180 guests on 12 November 2027 in the Dune Hall.', '2. The price for one guest is AED 140 without VAT. The bill follows the final number of guests, which the Client gives 7 days before the dinner.', '3. At least 150 guests are paid in any case.', '4. The Client pays 14 days after the date of the invoice.', 'Client ____________ Caterer ____________'),
+  T('final number.txt', 'From: Blue Dune Events\nTo: Saffron Table\nDate: 4 November 2027\nSubject: Contract 27/088, final number\n\nHello,\n\nthe final number of guests is 194. Twelve of them do not eat meat.\n\nThank you,\nIsmail Cho'),
+  D('Invoice.docx', { b: 'TAX INVOICE ST-611' }, 'Saffron Table LLC', 'Date: 15 November 2027', 'To: Blue Dune Events FZE, contract 27/088', [['Description', 'Guests', 'Price', 'AED'], ['Dinner on 12 November', '194', '140.00', '27,160.00'], ['VAT 5%', '', '', '1,358.00'], ['To pay', '', '', '28,518.00']], 'Pay by 29 November 2027.'),
+];
+F.printers = () => [
+  D('Request.docx', { b: 'PURCHASE REQUEST PR-90' }, 'Department: Library, date 3 February 2027', 'We need new printers, because the old ones stop every day.', [['Item', 'Number', 'Approximate price, AED', 'Approximate sum, AED'], ['Laser printer', '4', '1,600', '6,400'], ['Toner', '8', '300', '2,400'], ['In all', '', '', '8,800']], 'Head of the Library: S. Adeyemi'),
+  D('Quotation.docx', { b: 'QUOTATION Q-1187' }, 'Print House Trading LLC, 10 February 2027', 'For: Harbour College', [['Item', 'Qty', 'Unit price', 'Amount'], ['Laser printer', '4', '1,480.00', '5,920.00'], ['Toner', '8', '265.00', '2,120.00'], ['Sum', '', '', '8,040.00'], ['VAT 5%', '', '', '402.00'], ['Total', '', '', '8,442.00']], 'This offer is good for 45 days.'),
+  D('Order.docx', { b: 'PURCHASE ORDER 0227-14' }, 'Date: 17 February 2027', 'Buyer: Harbour College', 'Supplier: Print House Trading LLC', 'We order according to your quotation Q-1187 and our request PR-90:', [['Item', 'Qty', 'Unit price', 'Amount'], ['Laser printer', '4', '1,480.00', '5,920.00'], ['Toner', '8', '265.00', '2,120.00'], ['Sum', '', '', '8,040.00'], ['VAT 5%', '', '', '402.00'], ['Total', '', '', '8,442.00']], 'Delivery within 10 days to the Library.', 'Signature ____________'),
+];
+F.sponsor = () => [
+  D('Agreement.docx', { b: 'SPONSORSHIP AGREEMENT' }, 'No. SP-12 of 1 March 2027', 'Organizer: Desert Run Club', 'Sponsor: Falcon Sports Drinks LLC', '1. The Sponsor supports the Desert Run on 20 November 2027 with AED 60,000.', '2. The Sponsor pays AED 25,000 by 1 April 2027 and AED 35,000 by 1 October 2027.', '3. In addition the Sponsor gives 4,000 bottles of drink with a value of AED 8,000.', '4. The Organizer puts the logo on 1,500 shirts and on 6 banners.', '5. If the run does not take place, the Organizer pays the money back within 30 days.', 'Organizer ____________ Sponsor ____________'),
+  D('Letter.docx', 'Desert Run Club', '3 March 2027', 'To Falcon Sports Drinks LLC', 'Sponsorship agreement SP-12', 'Thank you for your support. The first payment of AED 25,000 is due by 1 April 2027. Please send the logo by 15 May 2027 and the bottles by 18 November 2027.', 'With best regards,', 'Hana Brooks'),
+];
+F.interns = () => [
+  D('Agreement.docx', { b: 'AGREEMENT ON STUDENT INTERNSHIP No. 45/27' }, 'Date: 10 January 2027', 'University: Eastern Lakes University', 'Company: Bright Grid Energy LLC', '1. The Company takes five students for an internship from 1 February to 26 March 2027. The names are in the annex.', '2. The Company names a mentor. The mentor is Eng. Karim Aziz.', '3. The Company pays each student AED 1,500 a month.', '4. The University insures the students.', 'University ____________ Company ____________'),
+  D('Annex.docx', 'Annex to Agreement No. 45/27', [['Name', 'Year', 'Department at the company'], ['Karima Aziz', '3', 'Metering'], ['Liam Porter', '4', 'Networks'], ['Sofia Lindqvist', '4', 'Networks'], ['Tariq Hamdan', '3', 'Metering'], ['Wei Zhang', '4', 'Planning']]),
+  T('mail.txt', 'From: Eastern Lakes University\nTo: Bright Grid Energy\nDate: 28 January 2027\n\nDear Mr. Aziz,\n\nthe students of the agreement 45/27 come on 1 February at 08:30. Tariq Hamdan and Karima Aziz need a parking place. Wei Zhang has a doctor\'s visit on 3 February and comes at 11:00.\n\nBest regards,\nInternship Office'),
+];
+F.exam = () => [
+  D('أمر.docx', { b: 'أمر إداري رقم 73' }, 'التاريخ: 5 مايو 2027', 'بشأن لجنة مناقشة مشاريع التخرج', '1. تناقش اللجنة أربعة مشاريع حسب الجدول التالي:', [['الطالب', 'عنوان المشروع', 'تاريخ المناقشة'], ['يوسف العلي', 'نظام ري ذكي', '1 يونيو 2027'], ['سارة منصور', 'تطبيق للمكتبات', '1 يونيو 2027'], ['حسن درويش', 'روبوت للمخازن', '3 يونيو 2027'], ['لمى خوري', 'خرائط صوتية', '3 يونيو 2027']], '2. رئيس اللجنة الدكتور يوسف العلمي.', 'العميد ____________'),
+  D('إعلان.docx', 'إعلان للطلاب', 'مواعيد المناقشة حسب الأمر الإداري رقم 73:', 'يوسف العلي - 1 يونيو 2027، الساعة 9:00', 'سارة منصور - 1 يونيو 2027، الساعة 10:30', 'حسن درويش - 3 يونيو 2027، الساعة 9:00', 'لمى خوري - 3 يونيو 2027، الساعة 10:30', 'يسلم كل طالب نسختين من التقرير قبل 25 مايو 2027.'),
+];
+F.forklift = () => [
+  D('Rental contract.docx', { b: 'EQUIPMENT RENTAL CONTRACT' }, 'No. ER-0519, 11 January 2027', 'Owner: Iron Horse Rentals LLC', 'Renter: Delta Warehouse Services LLC', '1. The Owner rents out two forklifts. The monthly rent is AED 5,200 for both, without VAT.', '2. One forklift may work 200 hours a month. Each further hour costs AED 18.', '3. The rental runs for six months from 15 January 2027.', '4. The Renter pays a deposit of AED 5,000 before the delivery and gets it back at the end.', 'Owner ____________ Renter ____________'),
+  D('Invoice.docx', { b: 'TAX INVOICE' }, 'Number IH-3304', 'Iron Horse Rentals LLC', 'Date: 15 March 2027', 'For Delta Warehouse Services LLC, contract ER-0519', [['Position', 'Amount, AED'], ['Rent from 15 February to 14 March 2027', '5,200.00'], ['Extra hours: 22 h x 18.00', '396.00'], ['Sum', '5,596.00'], ['VAT 5%', '279.80'], ['Invoice total', '5,875.80']], 'Payment within 10 days.'),
+];
+F.lamps = () => [
+  D('Order.docx', { b: 'ORDER' }, 'Order No. 6120, 8 April 2027', 'To: Lumen Trade LLC', 'From: Hotel Oasis Gate', 'We order 220 lamps for the rooms: 140 table lamps and 80 floor lamps.', [['Article', 'Pieces', 'AED each', 'AED'], ['Table lamp Vela', '140', '65.00', '9,100.00'], ['Floor lamp Arco', '80', '148.00', '11,840.00'], ['Discount 5%', '', '', '-1,047.00'], ['Net', '', '', '19,893.00']], 'VAT is extra. Each room gets 2 table lamps. Please pack 4 lamps in one box.', 'Delivery by 10 May 2027. Payment 30 days after the invoice.', 'Purchasing ____________'),
+  D('Delivery note.docx', { b: 'DELIVERY NOTE 40-882' }, 'Lumen Trade LLC, 6 May 2027', 'Your order No. 6120', [['Article', 'Pieces', 'Boxes'], ['Table lamp Vela', '140', '35'], ['Floor lamp Arco', '80', '20']], 'Received by: Tom Reyes, 6 May 2027'),
+];
+F.nurse = () => [
+  D('Contract nurse.docx', { b: 'CONTRACT OF EMPLOYMENT' }, 'No. 2027-CL-41, 6 January 2027', 'Between: Green Valley Clinic LLC (the Employer) and Ms. Teresa Alvarado (the Employee)', '1. Position: nurse. First working day: 1 February 2027.', '2. Pay per month:', [['Basic salary', 'AED 7,200'], ['Housing', 'AED 2,800'], ['Transport', 'AED 700'], ['Gross salary', 'AED 10,700']], '3. Working time: 48 hours a week.', '4. Notice: one month for each side.', 'Employer ____________ Employee ____________'),
+  D('HR memo.docx', 'MEMO', 'From: Human Resources', 'To: Payroll', 'Date: 20 January 2027', 'Subject: new nurse', 'Ms. Teresa Alvarado starts on 1 February 2027. Please pay AED 10,700 a month from February. She gets an additional payment of AED 1,500 for the flight once, with the first salary.', 'Her badge is ready on 31 January 2027.'),
+];
+F.workshop = () => [
+  D('Order.docx', { b: 'ORDER No. 88-W' }, '2 March 2027', 'On a workshop for teachers', '1. Hold the workshop "Active lessons" from 5 to 7 April 2027.', '2. Twelve teachers take part, the list is in the annex.', '3. The workshop has three parts: part one on 5 April for two hours, part two on 6 April for four hours, part three on 7 April for four hours.', '4. Each teacher gets AED 200 for the travel, in total AED 2,400.', 'Director ____________ Amal Tiwari'),
+  T('Annex.csv', 'No;Name;School\n1;Ben Okafor;North School\n2;Carla Mendez;North School\n3;Dina Sabry;Lake School\n4;Emil Novak;Lake School\n5;Farah Idris;Hill School\n6;Goran Petric;Hill School\n7;Hala Zayed;Hill School\n8;Ivan Dimov;City School\n9;Jana Klein;City School\n10;Khalid Omari;City School\n11;Lina Berg;Sea School\n12;Marco Ricci;Sea School'),
+  T('programme.txt', 'PROGRAMME\nWorkshop "Active lessons", 5 to 7 April 2027, Order No. 88-W\n\n5 April, 15:00 to 17:00: opening, Prof. Lena Berg\n6 April, 9:00 to 13:00: group work\n7 April, 9:00 to 13:00: lessons of the teachers. Ivan Dimov, Hala Zayed and Marco Ricci show their lessons.\n\nWater and fruit are on the table for 15 persons.'),
+];
+F.printing = () => [
+  D('Contract.docx', { b: 'CONTRACT FOR PRINTING No. 19-P' }, 'Date: 11 May 2027', 'Customer: Museum of the Coast', 'Printer: Fine Line Press LLC', '1. The Printer makes 3,000 guide books and 500 posters:', [['Work', 'Copies', 'Price for one, AED', 'AED'], ['Guide book, 48 pages', '3,000', '6.20', '18,600'], ['Poster A2', '500', '4.40', '2,200'], ['Total', '', '', '20,800']], '2. VAT of 5% comes on top, which makes AED 21,840.', '3. The Printer sends 2 sample books and 1 sample poster before the print. The Customer answers within 3 days.', '4. The first 1,000 books come by 10 June 2027, the other 2,000 books by 30 June 2027 with the posters.', '5. Books are packed 25 in a box.', '6. Payment: 40% after the signature, 60% within 14 days after the last delivery.', 'Customer ____________ Printer ____________'),
+  D('Invoice 1.docx', { b: 'TAX INVOICE FL-900' }, 'Fine Line Press LLC', 'Date: 14 May 2027', 'To: Museum of the Coast', 'Contract 19-P, first payment 40%', [['Text', 'AED'], ['40% of AED 20,800', '8,320.00'], ['VAT 5%', '416.00'], ['Due now', '8,736.00']]),
+];
+F.arOffice = () => [
+  D('عقد إيجار.docx', { b: 'عقد إيجار مكتب' }, 'رقم العقد: م-77، التاريخ: 3 يناير 2027', 'المؤجر: شركة الميناء العقارية ذ.م.م', 'المستأجر: مكتب الأفق للاستشارات', '1. الإيجار الشهري 6,000 درهم، ومدة العقد 12 شهراً من 1 فبراير 2027، والإيجار الإجمالي 72,000 درهم.', '2. مبلغ التأمين 6,000 درهم، ويعاد عند نهاية العقد.', '3. يدفع الإيجار بأربعة شيكات، قيمة كل شيك 18,000 درهم.', '4. لا يجوز للمستأجر تأجير المكتب للغير إلا بموافقة خطية.', 'المؤجر ____________ المستأجر ____________'),
+  D('كتاب.docx', 'شركة الميناء العقارية ذ.م.م', '20 يناير 2027', 'السادة مكتب الأفق للاستشارات المحترمين،', 'بالإشارة إلى العقد رقم م-77، نرجو تسليم أربعة شيكات بقيمة 18,000 درهم لكل شيك ومبلغ التأمين 6,000 درهم قبل 31 يناير 2027.', 'كما ندعوكم إلى دفع رسوم موقف إضافي بقيمة 1,200 درهم إذا رغبتم في ذلك.', 'مع خالص التحية،', 'إدارة العقارات'),
+];
+F.seaGrant = () => [
+  D('Agreement.docx', { b: 'GRANT AGREEMENT' }, 'Number: GA-3107, date: 15 February 2027', 'Foundation: Open Sea Foundation', 'University: Harbour University', '1. The Foundation supports the project "Clean Bay" with USD 90,000.', '2. The Foundation pays USD 45,000 within 10 days after the signature, USD 30,000 by 1 December 2027 and USD 15,000 after the final report.', '3. The University spends at most USD 20,000 on travel.', '4. The project runs from 1 March 2027 to 30 June 2028. The final report is due by 31 August 2028.', 'Foundation ____________ University ____________'),
+  D('Budget.docx', 'Budget of the project "Clean Bay", Grant agreement GA-3107', [['Line', 'USD'], ['Boat and sensors', '41,000'], ['Two assistants', '30,000'], ['Travel', '14,500'], ['Reports and printing', '4,500'], ['All lines', '90,000']]),
+  D('Letter.docx', 'Open Sea Foundation', '18 February 2027', 'To Harbour University', 'Grant agreement GA-3107', 'We are glad that the agreement is signed. You will get USD 45,000 by 25 February 2027. Please send the interim report by 15 November 2027.', 'Kind regards,', 'Ruth Calder'),
+];
+F.team = () => [
+  D('Decision.docx', { b: 'DECISION OF THE SPORTS COMMITTEE' }, 'No. 14 of 9 September 2027', '1. The university team of six players goes to the regional tournament in Fujairah from 23 to 26 September 2027:', [['Player', 'Faculty', 'Shirt'], ['Adam Reyes', 'Law', '4'], ['Bilal Kassem', 'Engineering', '7'], ['Chen Yu', 'Medicine', '9'], ['Deniz Kaya', 'Law', '10'], ['Elias Haddad', 'Arts', '11'], ['Faisal Noor', 'Engineering', '1']], '2. The coach is Mr. Elias Hadad.', '3. The hotel is paid for seven persons and three nights, AED 210 for each person and night, in total AED 4,410.', 'Chair ____________ Prof. I. Sommer'),
+  D('Hotel.docx', { b: 'BOOKING CONFIRMATION' }, 'Palm Court Hotel, Fujairah', 'Booking 55120, date: 10 September 2027', 'Guest: Sports Committee, Decision No. 14', 'Arrival: 23 September 2027', 'Departure: 26 September 2027', 'Rooms: 3 double rooms and 1 single room', 'Price: 7 persons x 3 nights x AED 210 = AED 4,410'),
+];
+F.dinner = () => [
+  D('Contract.docx', { b: 'SERVICE CONTRACT EV-61' }, 'Date: 1 October 2027', 'Client: Northern Tech Club', 'Supplier: Olive and Thyme Catering LLC', '1. Lunch for 90 to 120 participants of the conference on 24 November 2027.', '2. The price is AED 75 for one participant without VAT. It covers water, juice and coffee.', '3. The Client tells the final number by 17 November 2027. Later changes are not possible.', '4. Payment within 14 days from the date of the invoice.', 'Client ____________ Supplier ____________'),
+  T('Re lunch.txt', 'From: Northern Tech Club\nTo: Olive and Thyme Catering\nDate: 16 November 2027\nSubject: EV-61 lunch\n\nDear all,\n\nour final count is 112 participants, 9 of them vegetarian. We need 14 tables with 8 chairs.\n\nRegards,\nPaula Stein'),
+  D('Bill.docx', { b: 'INVOICE' }, 'No. OT-2711', 'Olive and Thyme Catering LLC', 'Date: 25 November 2027', 'To: Northern Tech Club, contract EV-61', [['Service', 'Persons', 'AED', 'Sum'], ['Lunch on 24 November', '112', '75.00', '8,400.00'], ['VAT 5%', '', '', '420.00'], ['Total', '', '', '8,820.00']], 'Payable by 9 December 2027'),
+];
+F.floors = () => [
+  D('Cleaning contract.docx', { b: 'CLEANING CONTRACT' }, 'Contract No. CC-208, dated 20 December 2026', 'Client: Sky Office Center LLC', 'Contractor: Shine Services LLC', '1. The Contractor cleans four floors every working day.', '2. The Client pays AED 7,500 per month without VAT.', '3. Windows are cleaned on request. The price is AED 6 for one window.', '4. The contract is valid for one year from 1 January 2027.', '5. Four workers come each day, one worker for each floor.', 'Client ____________ Contractor ____________'),
+  D('Invoice May.docx', { b: 'TAX INVOICE SH-0533' }, 'Shine Services LLC, 31 May 2027', 'Sky Office Center LLC, contract CC-208', [['Service', 'Quantity', 'Price', 'Amount'], ['Cleaning, May 2027', '1', '7,500.00', '7,500.00'], ['Windows', '85', '6.00', '510.00'], ['Subtotal', '', '', '8,010.00'], ['VAT 5%', '', '', '400.50'], ['Total', '', '', '8,410.50']]),
+  D('Request windows.docx', 'Sky Office Center LLC', '12 May 2027', 'To: Shine Services LLC', 'Contract CC-208', 'Please clean 85 windows on the floors 2 and 3 before 20 May 2027.', 'Best regards,', 'Office manager Nora Lind'),
+];
+F.arCourse = () => [
+  D('قرار.docx', { b: 'قرار رقم 140' }, 'التاريخ: 12 سبتمبر 2027', 'بشأن دورة تدريبية للموظفين', '1. تعقد دورة السلامة من 3 إلى 5 أكتوبر 2027 لخمسة موظفين.', '2. المدرب هو المهندس كريم الحداد.', '3. أسماء الموظفين:', [['م', 'الاسم', 'القسم'], ['1', 'كريمة الحداد', 'المخازن'], ['2', 'رائد سليم', 'الصيانة'], ['3', 'نوال شريف', 'المختبر'], ['4', 'جمال وهبة', 'النقل'], ['5', 'هدى ناصر', 'المختبر']], 'المدير العام ____________'),
+  D('دعوة.docx', 'إلى: السيد رائد سليم', '15 سبتمبر 2027', 'ندعوكم إلى دورة السلامة من 3 إلى 5 أكتوبر 2027 حسب القرار رقم 140.', 'يشارك معكم جمال وهبة وهدى ناصر من الأقسام الأخرى.', 'مع التحية، قسم التدريب'),
+];
+F.chairs = () => [
+  D('Order.docx', { b: 'PURCHASE ORDER PO-7741' }, 'Date: 3 June 2027', 'Buyer: City Theatre', 'Supplier: Comfort Seat Trading LLC', 'Please deliver 260 seats for the hall: 180 seats for the floor and 80 seats for the balcony.', [['Seat', 'Qty', 'Price', 'Amount'], ['Seat Roma, red, floor', '180', '310.00', '55,800.00'], ['Seat Roma, red, balcony', '80', '295.00', '23,600.00'], ['Total', '', '', '79,400.00'], ['VAT 5%', '', '', '3,970.00'], ['Total with VAT', '', '', '83,370.00']], 'The first 100 seats must be in the theatre by 1 July 2027, all seats by 20 July 2027.', 'We pay 30 days after the last delivery.', 'For the Buyer ____________'),
+  D('Confirmation.docx', { b: 'ORDER CONFIRMATION' }, 'Comfort Seat Trading LLC, 5 June 2027', 'Your order PO-7741', 'We confirm 260 seats Roma, red, for AED 83,370.00 with VAT. We deliver 100 seats on 30 June 2027 and 160 seats on 18 July 2027.', 'Kind regards,', 'Sales office'),
+];
 
 // [folder, file, right value, wrong value]
 const FAULTS = [
@@ -1450,6 +1546,90 @@ const FAULTS = [
   ['lab2', 'Order.docx', 'CTG/09/27/114', 'CTG/09/27/141'],
   ['lab2', 'Quotation.docx', '6,010.00', '6,100.00'],
   ['lab2', 'Order.docx', '12', '15'],
+  ['hrOffer', 'Offer letter.docx', '9,000', '9,500'],
+  ['hrOffer', 'Offer letter.docx', '1 June 2027', '1 July 2027'],
+  ['hrOffer', 'Employment contract.docx', 'AED 14,000', 'AED 14,500'],
+  ['flat', 'Tenancy.docx', 'AED 4,200', 'AED 2,400'],
+  ['flat', 'Tenancy.docx', 'AED 21,000', 'AED 12,000'],
+  ['flat', 'mail from agent.txt', 'AED 21,000', 'AED 22,000'],
+  ['desertTrip', 'Order trip.docx', 'eight students', 'nine students'],
+  ['desertTrip', 'Safety note.docx', 'No. 212', 'No. 221'],
+  ['desertTrip', 'Safety note.docx', 'Pavel Orlov', 'Pavel Orlow'],
+  ['desertTrip', 'Safety note.docx', '18 to 20 October', '18 to 22 October'],
+  ['schoolDesks', 'Contract.docx', '60 desks', '50 desks'],
+  ['schoolDesks', 'Contract.docx', 'AED 31,800', 'AED 38,100'],
+  ['schoolDesks', 'Minutes.docx', 'for AED 31,800', 'for AED 38,100'],
+  ['schoolDesks', 'Contract.docx', '11,400', '14,400'],
+  ['schoolDesks', 'Contract.docx', 'AED 33,390', 'AED 33,930'],
+  ['arSalary', 'عرض وظيفي.docx', '9,800', '8,900'],
+  ['arSalary', 'عرض وظيفي.docx', '1 أبريل 2027', '1 مايو 2027'],
+  ['arSalary', 'عقد العمل.docx', '2,500', '3,500'],
+  ['gala', 'Invoice.docx', '194', '199'],
+  ['gala', 'Invoice.docx', '27/088', '27/080'],
+  ['gala', 'final number.txt', '194', '184'],
+  ['gala', 'Invoice.docx', '28,518.00', '28,581.00'],
+  ['printers', 'Order.docx', '265.00', '285.00'],
+  ['printers', 'Order.docx', 'Q-1187', 'Q-1178'],
+  ['printers', 'Order.docx', 'PR-90', 'PR-96'],
+  ['printers', 'Quotation.docx', '5,920.00', '5,290.00'],
+  ['sponsor', 'Agreement.docx', 'AED 35,000', 'AED 30,000'],
+  ['sponsor', 'Letter.docx', 'AED 25,000', 'AED 20,000'],
+  ['sponsor', 'Letter.docx', '1 April 2027', '1 May 2027'],
+  ['sponsor', 'Letter.docx', 'SP-12', 'SP-21'],
+  ['interns', 'Agreement.docx', 'five students', 'six students'],
+  ['interns', 'mail.txt', 'Tariq Hamdan', 'Tarek Hamdan'],
+  ['interns', 'mail.txt', '45/27', '54/27'],
+  ['exam', 'أمر.docx', 'أربعة مشاريع', 'خمسة مشاريع'],
+  ['exam', 'إعلان.docx', 'حسن درويش - 3 يونيو', 'حسن درويش - 4 يونيو'],
+  ['exam', 'إعلان.docx', 'رقم 73', 'رقم 37'],
+  ['forklift', 'Invoice.docx', '396.00', '369.00'],
+  ['forklift', 'Invoice.docx', '5,200.00', '5,400.00'],
+  ['forklift', 'Rental contract.docx', 'AED 18', 'AED 15'],
+  ['forklift', 'Invoice.docx', 'ER-0519', 'ER-0591'],
+  ['lamps', 'Order.docx', '140 table lamps', '150 table lamps'],
+  ['lamps', 'Order.docx', '220 lamps', '240 lamps'],
+  ['lamps', 'Delivery note.docx',"80","70"],
+  ['lamps', 'Order.docx', '-1,047.00', '-1,407.00'],
+  ['lamps', 'Delivery note.docx', '6120', '6210'],
+  ['nurse', 'Contract nurse.docx', 'AED 10,700', 'AED 10,200'],
+  ['nurse', 'HR memo.docx', 'AED 10,700', 'AED 10,900'],
+  ['nurse', 'HR memo.docx', 'starts on 1 February', 'starts on 15 February'],
+  ['workshop', 'Order.docx', 'Twelve teachers', 'Thirteen teachers'],
+  ['workshop', 'Order.docx', 'AED 2,400', 'AED 2,600'],
+  ['workshop', 'programme.txt', '88-W', '83-W'],
+  ['workshop', 'programme.txt', '5 to 7 April', '5 to 8 April'],
+  ['printing', 'Contract.docx', 'AED 21,840', 'AED 21,480'],
+  ['printing', 'Contract.docx', '3,000 guide', '3,500 guide'],
+  ['printing', 'Invoice 1.docx', '8,320.00', '8,230.00'],
+  ['printing', 'Contract.docx', '60% within', '50% within'],
+  ['arOffice', 'عقد إيجار.docx', '72,000', '27,000'],
+  ['arOffice', 'كتاب.docx', '18,000', '16,000'],
+  ['arOffice', 'كتاب.docx', '6,000', '5,000'],
+  ['arOffice', 'كتاب.docx', 'م-77', 'م-71'],
+  ['arOffice', 'عقد إيجار.docx', '18,000', '19,000'],
+  ['seaGrant', 'Agreement.docx', 'USD 30,000', 'USD 35,000'],
+  ['seaGrant', 'Budget.docx', '14,500', '15,400'],
+  ['seaGrant', 'Agreement.docx', 'USD 90,000', 'USD 95,000'],
+  ['seaGrant', 'Letter.docx', 'GA-3107', 'GA-3170'],
+  ['team', 'Decision.docx', 'six players', 'seven players'],
+  ['team', 'Decision.docx', 'AED 4,410', 'AED 4,140'],
+  ['team', 'Hotel.docx', '26 September', '25 September'],
+  ['team', 'Hotel.docx', 'No. 14', 'No. 41'],
+  ['dinner', 'Bill.docx', '112', '121'],
+  ['dinner', 'Bill.docx', '75.00', '78.00'],
+  ['dinner', 'Re lunch.txt', '112', '102'],
+  ['dinner', 'Bill.docx', 'EV-61', 'EV-16'],
+  ['floors', 'Invoice May.docx', '6.00', '8.00'],
+  ['floors', 'Cleaning contract.docx', 'AED 7,500', 'AED 7,200'],
+  ['floors', 'Invoice May.docx', 'CC-208', 'CC-280'],
+  ['arCourse', 'قرار.docx', 'لخمسة موظفين', 'لستة موظفين'],
+  ['arCourse', 'دعوة.docx', 'رقم 140', 'رقم 104'],
+  ['arCourse', 'دعوة.docx', '5 أكتوبر', '6 أكتوبر'],
+  ['chairs', 'Order.docx', '260 seats', '280 seats'],
+  ['chairs', 'Confirmation.docx', '83,370.00', '83,730.00'],
+  ['chairs', 'Confirmation.docx', '260 seats', '250 seats'],
+  ['chairs', 'Order.docx', '23,600.00', '26,300.00'],
+  ['chairs', 'Confirmation.docx', 'PO-7741', 'PO-7714'],
 ];
 
 test('correct folders of an office are ready', async (t) => {

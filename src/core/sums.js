@@ -13,7 +13,7 @@ import { sayMoney, sayNumber } from './say.js';
 
 const near = (a, b, tol = 0.011) => Math.abs(a - b) <= tol;
 const TOTAL = /\btotal\w*|\bin all\b|altogether|\bin sum\b|اجمالي|المجموع|مجموعها|بمجموع/;
-const EQUAL = /\bequal\b|متساوي|\b(?:quarterly|monthly|yearly|half-yearly|weekly) (?:instal?lments?|payments?|parts)\b|\b(?:instal?lments?|cheques|checks|payments) of (?:aed|usd|eur|sar|\d)|(?:اقساط|دفعات|شيكات) (?:شهريه|ربع سنويه|سنويه)/;
+const EQUAL = /\bequal\b|متساوي|\b(?:quarterly|monthly|yearly|half-yearly|weekly) (?:instal?lments?|payments?|parts)\b|\b(?:instal?lments?|cheques|checks|payments) of (?:aed|usd|eur|sar|\d)|(?:اقساط|دفعات|شيكات) (?:شهريه|ربع سنويه|سنويه)|(?:شيكات|دفعات|اقساط)[^.]{0,20}(?:قيمه|بقيمه|مبلغ) (?:كل|\d)/;
 const PERSON = /^\s*\)?\s*(?:per|for (?:each|every|one)|each|every|لكل|عن كل)\s+(?:person|participant|employee|student|trainee|head|attendee|guest|شخص|مشارك|موظف|طالب|متدرب)/;
 // "8 pcs x 1,850.00 = 14,800.00"
 const FORMULA = /(?<![\d.,])(\d[\d,]*(?:\.\d+)?)\s*(?:\p{L}+\.?\s+){0,3}(?:[x×*]|في)\s*(?:[A-Z]{3}\s*)?(\d[\d,]*(?:\.\d+)?)\s*(?:[A-Z]{3}\s*|\p{L}+\s*)?=\s*(?:[A-Z]{3}\s*)?(\d[\d,]*(?:\.\d+)?)(?![\d])/giu;
@@ -70,9 +70,13 @@ export function textSums(doc) {
       const before = counts.filter((v) => x.s + v.e <= p.s);
       // "a daily allowance of SAR 300 to each employee for 4 days": the people and the days
       const around = `${low(text.slice(Math.max(0, p.s - x.s - 50), p.s - x.s))} ${after}`;
-      if (/\b(?:daily|per day|a day|each day)\b|يومي|عن كل يوم|في اليوم/.test(around) && /\b(?:to|for|per) (?:each|every|one)? ?(?:employee|person|participant|student|trainee|guest|delegate)|لكل (?:موظف|شخص|مشارك|طالب)/.test(around)) {
-        const days = [...new Set(vals.filter((v) => v.type === 'duration' && v.unit === 'day').map((v) => v.value))];
-        const heads = [...new Set([...people, ...doc.list.map((l) => l.rows.filter((r) => !r.cancelled).length)])];
+      if (/\b(?:daily|per day|a day|each day)\b|\b(?:person|participant|employee|student|guest) (?:and|per|a|each) (?:night|day)\b|يومي|عن كل يوم|في اليوم/.test(around) && /\b(?:to|for|per) (?:each|every|one)? ?(?:employee|person|participant|student|trainee|guest|delegate)|لكل (?:موظف|شخص|مشارك|طالب)/.test(around)) {
+        const by = (re) => counts.filter((v) => re.test(low(text.slice(v.core?.[1] ?? v.e)))).map((v) => v.value);
+        const nights = /\bnight\b/.test(around) ? by(/^\s*nights?\b/) : [];
+        const days = nights.length ? [...new Set(nights)] : [...new Set(vals.filter((v) => v.type === 'duration' && v.unit === 'day').map((v) => v.value))];
+        // "for seven persons and three nights": the people of the same sentence
+        const here = by(/^\s*(?:persons?|people|participants?|guests?|students?|employees?|اشخاص|مشاركين|ضيوف)(?!\p{L})/u);
+        const heads = here.length ? [...new Set(here)] : [...new Set([...people, ...doc.list.map((l) => l.rows.filter((r) => !r.cancelled).length)])];
         if (days.length === 1 && heads.length) {
           const ok = heads.some((n) => near(n * days[0] * p.value, t.value, 0.02));
           if (ok || heads.length === 1) out.push({ ok, sure: true, want: round2(heads[0] * days[0] * p.value), was: t.value, currency: t.currency, calc: `${sayNumber(heads[0])} x ${sayNumber(days[0])} x ${sayNumber(p.value, 2)} = ${sayNumber(round2(heads[0] * days[0] * p.value), 2)}`, at: t.at, s: t.s, e: t.e, more: [E(p)] });
@@ -80,7 +84,7 @@ export function textSums(doc) {
         continue;
       }
       // "The price for one person is 95, in total 23,750" with 250 guests in another clause
-      const each = (PERSON.test(after) || /(?:price|cost|fee|rate) (?:of|for|per) (?:one |each |every |a )?(?:person|participant|employee|student|trainee|guest|attendee)\s*(?:is|:|=)?\s*(?:[a-z]{3}\s*)?$|(?:سعر|تكلفه|رسوم) (?:ال)?(?:شخص|ضيف|مشارك|طالب|موظف|متدرب)(?: (?:ال)?واحد)?\s*(?:هو|هي|:)?\s*$/.test(low(text.slice(0, p.s - x.s)))) && !before.length;
+      const each = (PERSON.test(after) || /(?:price|cost|fee|rate) (?:of|for|per) (?:one |each |every |a )?(?:person|participant|employee|student|trainee|guest|attendee)\s*(?:is|:|=)?\s*(?:[a-z]{3}\s*)?$|\b(?:each|every) (?:person|participant|employee|student|trainee|guest|attendee|teacher|worker|volunteer|speaker|member) (?:gets|receives|is paid|has|pays)\s*(?:[a-z]{3}\s*)?$|(?:يحصل|يتقاضي|يستلم|يدفع) كل (?:شخص|مشارك|موظف|طالب|متدرب|معلم|عامل)[^\d.]{0,20}$|(?:سعر|تكلفه|رسوم) (?:ال)?(?:شخص|ضيف|مشارك|طالب|موظف|متدرب)(?: (?:ال)?واحد)?\s*(?:هو|هي|:)?\s*$/.test(low(text.slice(0, p.s - x.s)))) && !before.length;
       const q = each ? (people.length ? people : []) : before.length === 1 && counts.length === 1 && p.s - (x.s + before[0].e) <= 60 ? [before[0].value] : [];
       const k = [1, 1 + (rate ?? 5) / 100];
       const twice = /\b(?:per|each|every)\b.*\b(?:per|each|every|for \d)\b|(?:لكل|عن كل).*(?:لكل|عن كل|في اليوم|يوميا)/.test(after.split(/[,;.،]\s/)[0]);
@@ -108,6 +112,44 @@ export function textSums(doc) {
   const E = (f) => evidence(doc, f.at, f.s, f.e, { value: f.value });
   const money = free.filter((f) => f.type === 'money');
   const say = (n) => sayNumber(n, 2);
+  // "The basic salary is 9,000, the housing allowance 4,000 and the transport allowance 1,000. The monthly salary in total is 14,000."
+  for (const g of doc.passages) {
+    const mine = money.filter((f) => f.at === g.id && f.value > 0 && !f.limit).sort((a, b) => a.s - b.s);
+    if (g.table || mine.length < 3 || /of which|including|\bincl\b|منها|شامل/.test(low(g.text))) continue;
+    const lead = mine.map((f, i) => low(g.text.slice(i ? mine[i - 1].e : 0, f.s)));
+    const last = mine.length - 1;
+    if (!/\btotal\b|\bgross\b|in all|altogether|اجمالي|المجموع/.test(lead[last]) || !lead.slice(0, last).every((t) => /salary|allowance|wage|راتب|بدل|علاوه/.test(t) && !/\btotal\b|\bgross\b|اجمالي/.test(t)) || new Set(mine.map((f) => f.per ?? null)).size > 1) continue;
+    const want = round2(mine.slice(0, last).reduce((z, f) => z + f.value, 0));
+    const f = mine[last];
+    out.push({ ok: near(want, f.value, 0.02), sure: true, want, was: f.value, currency: f.currency, calc: `${mine.slice(0, last).map((x) => say(x.value)).join(' + ')} = ${say(want)}`, at: f.at, s: f.s, e: f.e, more: mine.slice(0, 2).map(E) });
+  }
+  // "220 lamps for the rooms: 140 table lamps and 80 floor lamps"
+  const nounAfter = (t) => /^\s*((?:\p{Ll}[\p{L}-]*\s+){0,2}?\p{Ll}[\p{L}-]*s)(?![\p{L}])/u.exec(t)?.[1].split(/\s+/).pop();
+  for (const g of doc.passages) {
+    if (g.table) continue;
+    for (const m of g.text.matchAll(/(?<![\d.,-])(\d[\d,]*)\s+([a-z]{3,}s)\b([^:.;\d]{0,40}):\s*([^.:;\n]+)/g)) {
+      const parts = [...m[4].matchAll(/(?:^|,\s*|\band\s+)(\d[\d,]*)(?=\s+[a-z])/g)].map((x) => ({ n: num(x[1]), noun: nounAfter(m[4].slice(x.index + x[0].length)) }));
+      if (parts.length < 2 || parts.some((p) => p.noun !== m[2]) || parts.length !== (m[4].match(/\d[\d,]*/g) ?? []).length) continue;
+      const want = parts.reduce((z, p) => z + p.n, 0);
+      out.push({ ok: want === num(m[1]), sure: true, unit: m[2], want, was: num(m[1]), calc: `${parts.map((p) => sayNumber(p.n)).join(' + ')} = ${sayNumber(want)}`, at: g.id, s: m.index, e: m.index + m[1].length, more: [] });
+    }
+  }
+  // "The committee hears four projects by the following table:" over a table with a column "Project title"
+  const bone = (w) => (/[\u0600-\u06ff]/.test(w) ? low(w).replace(/^(?:ال|لل)/, '').replace(/[اويهءئؤ]/g, '') : low(w).replace(/(?:ies|es|s|y|e)$/, ''));
+  for (const t of doc.tables) {
+    const i = doc.passages.findIndex((g) => g.table === t.id);
+    const g = doc.passages[i - 1];
+    if (i < 1 || !g || g.table || !/following|below|next table|التالي|الاتي|ادناه/.test(low(g.text)) || !/:\s*$/.test(g.text)) continue;
+    const V = findValues(g.text).filter((v) => ['number', 'count'].includes(v.type) && Number.isInteger(v.value) && v.value > 1 && !(v.s <= 3 && /^\s*[).]/.test(g.text.slice(v.e))));
+    if (V.length !== 1) continue;
+    const noun = /^\s*(\p{L}{3,})/u.exec(g.text.slice(V[0].core?.[1] ?? V[0].e))?.[1];
+    const head = (t.rows[0] ?? []).map((id) => (id ? passageOf(doc, id).text : ''));
+    const k = noun && bone(noun).length > 2 ? head.findIndex((h) => h.split(/\s+/).some((w) => bone(w) === bone(noun))) : -1;
+    if (k < 0 || head.some((h) => /qty|quantity|number of|pieces|الكميه|عدد/.test(low(h)))) continue;
+    const rows = t.rows.slice(1).filter((r) => r[k] && passageOf(doc, r[k]).text.trim() && !TOTAL.test(low(r.map((id) => (id ? passageOf(doc, id).text : '')).join(' '))));
+    if (rows.length < 2) continue;
+    out.push({ ok: rows.length === V[0].value, sure: true, unit: rows.length === 1 ? 'row' : 'rows', want: rows.length, was: V[0].value, calc: `${sayNumber(rows.length)} rows in the table`, at: g.id, s: V[0].s, e: V[0].core?.[1] ?? V[0].e, more: [evidence(doc, rows[rows.length - 1][k])] });
+  }
   // "The rent for one car is AED 2,400 a month. The rent for three cars is AED 7,200 a month."
   for (const g of doc.passages) {
     const mine = money.filter((f) => f.at === g.id);

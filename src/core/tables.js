@@ -94,7 +94,7 @@ const SUM = {
   extra: /^(?:delivery|installation|packing|insurance|التوصيل|التركيب)$|shipping|freight|delivery (?:charge|fee|cost)|transport|handling|installation (?:charge|fee)|customs|rounding|^(?:رسوم |تكلفه |تكاليف |اجور |خدمه |مصاريف |قيمه )?(?:ال)?(?:شحن|نقل|توصيل)(?!\p{L})|تقريب/u,
   retention: /retention|retained|محتجز|استقطاع/,
   advance: /(?:less|minus|deduct\w*).{0,20}(?:advance|pre-?pay|paid|deposit)|(?:advance|deposit|pre-?payment)(?: payment)? (?:paid|received|deducted|invoiced|settled)|(?:already|previously) (?:paid|invoiced|received)|^(?:amount |total |sum )?(?:paid|received|settled)(?: (?:in advance|to date|on account|before|earlier|so far|by you))?\b(?! ?by\b)|^(?:advance|pre-?payment|deposit|down ?payment)$|payments? (?:received|to date|on account)|المدفوع|خصم الدفعه|(?:الدفعه|دفعه) المقدمه (?:المدفوعه|المستلمه|المخصومه)|مدفوع مقدما|سبق (?:دفعه|سداده)/,
-  total: /^(?:the )?(?:rest|remaining|remainder)(?: (?:amount|sum|balance|payment))?(?: to pay)?$|^(?:ال)?(?:مبلغ (?:ال)?)?(?:متبقي|باقي)$|^(?:all|in all|altogether|all together|all (?:costs|expenses|items|amounts|goods|works|parts)|overall)$|^(?:amount |sum |balance |total )?(?:to pay|to be paid|for payment)$|(?:^| )للدفع$|(?:المطلوب|الواجب) (?:سداده?|دفعه?)|\btotals?\b|\bsum\b|amount (?:due|payable)|balance (?:due|payable|to pay)|^balance$|(?:^| )مجموع(?= |$)|^gross(?: (?:amount|total|value|price|sum))?$|\bpayable\b|المجموع|الاجمالي|اجمالي|المستحق|الكلي/,
+  total: /^all (?:lines|items|rows|costs|parts|positions)$|^gross (?:salary|pay|amount|total|sum)$|^(?:the )?(?:rest|remaining|remainder)(?: (?:amount|sum|balance|payment))?(?: to pay)?$|^(?:ال)?(?:مبلغ (?:ال)?)?(?:متبقي|باقي)$|^(?:all|in all|altogether|all together|all (?:costs|expenses|items|amounts|goods|works|parts)|overall)$|^(?:amount |sum |balance |total )?(?:to pay|to be paid|for payment)$|(?:^| )للدفع$|(?:المطلوب|الواجب) (?:سداده?|دفعه?)|\btotals?\b|\bsum\b|amount (?:due|payable)|balance (?:due|payable|to pay)|^balance$|(?:^| )مجموع(?= |$)|^gross(?: (?:amount|total|value|price|sum))?$|\bpayable\b|المجموع|الاجمالي|اجمالي|المستحق|الكلي/,
   grand: /^(?:the )?(?:rest|remaining|remainder)\b|(?:متبقي|باقي)$|grand|incl\w*|with (?:vat|tax)|\bdue\b|payable|invoice total|total (?:to pay|invoice)|gross|^balance$|to pay|شامل|الكلي|النهائي|المستحق|العام|مع الضريبه|للدفع/,
 };
 
@@ -289,7 +289,9 @@ export function analyseTable(doc, t) {
     if (moneyCols.length === 2 && qCol !== undefined && !Object.values(cols).some((x) => x.kind === 'unitPrice')) {
       const rows = [...Array(end - h.r - 1).keys()].map((i) => h.r + 1 + i).map((r) => [qCol, ...moneyCols].map((c) => cellNumber(cell(r, c))?.value)).filter((v) => v.every((x) => typeof x === 'number'));
       const fit = rows.filter(([q, p, a]) => q !== 1 && Math.abs(q * p - a) < 0.02 * Math.max(1, q)).length;
-      if (fit && fit >= rows.length * 0.5) cols[moneyCols[0]].kind = 'unitPrice';
+      // "Persons | AED | Sum": the first money column is the price for one, also when the sum is wrong.
+      const bare = /^(?:in )?(?:aed|usd|eur|sar|kzt|dhs|درهم|ريال)(?: each)?$/.test(low(cols[moneyCols[0]].label ?? '').trim()) && /sum|amount|total|مبلغ|مجموع|اجمالي|قيمه/.test(low(cols[moneyCols[1]].label ?? '')) && Number(qCol) < Number(moneyCols[0]);
+      if ((fit && fit >= rows.length * 0.5) || bare) cols[moneyCols[0]].kind = 'unitPrice';
     }
     // "Material | Description": a column of short codes next to a column of words is the code of the goods.
     const descs = Object.keys(cols).map(Number).filter((c) => cols[c].kind === 'desc');
@@ -350,7 +352,9 @@ export function analyseTable(doc, t) {
       const p = num(at.price);
       const lead = full[0].text;
       // "All together | 390 | 11 | 4,290": a total can have a number of units and a price for one, too.
-      const kind = (q && p && !SURE_TOTAL.test(low(label).trim())) ? null : label.split(' / ').map(sumKind).find(Boolean) ?? null;
+      const kind0 = (q && p && !SURE_TOTAL.test(low(label).trim())) ? null : label.split(' / ').map(sumKind).find(Boolean) ?? null;
+      // "Karim Ali | Transport": a person of the transport department is not a row for transport costs.
+      const kind = kind0 === 'extra' && at.name >= 0 && looksLikeName(cells[at.name]?.text.trim() ?? '') && !sumKind(cells[at.name].text) ? null : kind0;
       const said = norm(label + ' ' + (cells[at.status]?.text ?? ''));
       const cancelled = full.some((g) => g.strike) || CANCEL.test(said);
       if (!kind && !(q && p) && aboutRow(label)) { about.push({ r, label, at: full[0].id }); continue; }

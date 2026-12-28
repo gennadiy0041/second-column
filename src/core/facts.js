@@ -77,7 +77,7 @@ const PCT = [
   ['vat', word('vat')], ['prepayment', word('prepayment')], ['retention', word('retention')], ['penalty', word('penalty')], ['guarantee', /guarantee|\bbond\b|ضمان بنكي|خطاب ضمان|كفاله|حسن التنفيذ|performance/g], ['discount', word('discount')], ['interest', /interest|فايده/g], ['stage', word('stage')],
 ];
 // "The price of one lunch is ...", "Each visit costs ...", "سعر الوجبة الواحدة": the price of one unit stands before the amount.
-const ONE_BEFORE = /\b(?:price|cost|fee|rate|charge|pay)s? (?:of|for|per) (?:one|each|every|a single) (?!year)[a-z][a-z-]*(?: [a-z-]+)?(?: (?:is|are|was|of|comes to|will be|shall be))?\s*[:=]?\s*$|\b(?:each|every|one) (?!year)[a-z][a-z-]*(?: [a-z-]+)? (?:costs?|is charged at|is paid at|is priced at|at)\s*$|(?:سعر|ثمن|تكلفه|اجر|رسوم) (?:(?:ال)?\p{L}+ (?:ال)?واحد(?:ه)?|كل \p{L}+)(?: (?:هو|هي|يبلغ|تبلغ))?\s*[:=]?\s*$/u;
+const ONE_BEFORE = /\b(?:price|cost|fee|rate|charge|pay)s? (?:of|for|per) (?:one|each|every|a single) (?!year)[a-z][a-z-]*(?: [a-z-]+)?(?: (?:is|are|was|of|comes to|will be|shall be))?\s*[:=]?\s*$|\b(?:each|every|one) (?!year)[a-z][a-z-]*(?: [a-z-]+)? (?:costs?|is charged at|is paid at|is priced at|at|gets|receives|is paid)\s*$|(?:سعر|ثمن|تكلفه|اجر|رسوم) (?:(?:ال)?\p{L}+ (?:ال)?واحد(?:ه)?|كل \p{L}+)(?: (?:هو|هي|يبلغ|تبلغ))?\s*[:=]?\s*$/u;
 const WHOLE_TERM = /(?:^|[.;:]\s+|\d[.)]\s*)(?:the\s+)?(?:(?:contract|agreement|service|lease|licen[cs]e|subscription)\s+)?(?:term|period|duration)(?:\s+of\s+(?:the\s+|this\s+)?(?:contract|agreement|lease|licen[cs]e|services?))?\s*(?:is|:|\.|=|shall be|of)?\s*(?:for\s+)?$|(?:contract|agreement|lease|licen[cs]e)\s+(?:is\s+)?(?:made|runs?|signed|concluded|valid|in force|lasts?)\s+(?:for\s+)?(?:a\s+(?:period|term)\s+of\s+)?$|(?:مده (?:ال)?(?:عقد|اتفاقيه|ترخيص|ايجار)|(?:يسري|تسري|يستمر) (?:هذا |هذه )?(?:ال)?(?:عقد|اتفاقيه) (?:لمده|مده))\s*(?:هي|:)?\s*$/;
 const PER = /^\s*\)?\s*(?:for an? [a-z-]+ (?:per|a|each)\b|لل\S+ (?:في|عن|كل|خلال) |لل\S+ (?:ال)?واحده?(?:\s|$)|per\b|each\b|every\b|(?:for|to) (?:each|every|one)\b|\/\s*(?:unit|month|day|hour|pc|piece|year|kg|m)|an? (?:day|week|month|year|hour|visit|trip|night|piece|page|unit|head|person)(?![a-z])|monthly|daily|yearly|للوحده|لكل|عن كل|شهريا|يوميا|سنويا|لل(?:وحده|قطعه))/;
 
@@ -401,10 +401,16 @@ export function takeFacts(doc) {
         }
         // "The Sponsor takes the Gold package for USD 40,000", "We order according to your quotation for AED 6,160": the one amount of the sentence is the price.
         if (!f.role && !f.limit && !inGrid && !label && ['contract', 'purchase_order', 'order'].includes(type.type) && values.filter((x) => x.type === 'money' && x.s >= a && x.s < b).length === 1 && /\b(?:takes?|buys?|purchases?|orders?|sells?|books?|hires?|acquires?)\b[^.;]{3,110}\bfor (?:the (?:price|sum|amount) of )?(?:[a-z]{3}\s*)?$/.test(before) && !PER.test(after)) { f.role = 'total'; f.strong = true; }
+        // "VAT of 5% is added, together AED 33,390"
+        if (f.role === 'vat' && !f.limit && !inGrid && !label && /(?:vat|tax|ضريبه).{0,60}(?:\b(?:together|in total|in all|altogether|which (?:makes|gives)|it makes)|(?:^|\s)(?:معا|ليصبح|فيصبح|اي ما مجموعه|بمجموع))\s*:?\s*(?:[a-z]{3}\s*)?$/.test(low(g.text.slice(Math.max(0, v.s - 90), v.s)))) { f.role = 'total'; f.strong = true; f.vat = 'incl'; f.addsVat = true; }
+        // "The Sponsor supports the race with AED 60,000"
+        if (!f.role && !f.limit && !inGrid && !label && type.type === 'contract' && values.filter((x) => x.type === 'money' && x.s >= a && x.s < b).length === 1 && /\b(?:supports?|sponsors?|funds?|finances?)\b[^.;]{3,110}\bwith (?:(?:the|a) (?:sum|amount|total) of )?(?:[a-z]{3}\s*)?$/.test(before) && !PER.test(after)) { f.role = 'total'; f.strong = true; }
         // "from AED 127,000.00 to AED 146,050.00"
         if (/\bfrom\s*$|(?:^|\s)من\s*$|بدلا من\s*$|instead of\s*$/.test(before) && next && /^[^.]{0,80}?\b(?:to|becomes?)\b|^[^.]{0,80}?(?:الي|ليصبح|لتصبح)/.test(after)) { f.role = 'old_total'; f.strong = true; }
         else if (prev && prev.e > a && /\bto\s*(?:a (?:new )?total of\s*)?$|(?:الي|ليصبح|لتصبح)\s*$/.test(before) && /\bfrom\b|(?:^|\s)من(?:\s|$)|by|بمقدار|بمبلغ/.test(low(g.text.slice(a, prev.s)))) { f.role = 'new_total'; f.strong = true; }
         else if (/(?:old|previous|original|initial)\s+(?:total\s+)?(?:contract\s+)?(?:price|value|total|amount|sum)[^.]{0,20}$|(?:القيمه|السعر|المبلغ) (?:السابق\S?|الاصلي\S?|القديم\S?)[^.]{0,20}$/.test(before)) { f.role = 'old_total'; f.strong = true; }
+        // "3,000 guide books": a number of things
+        if (f.bare && !f.role && !label && !inGrid && Number.isInteger(f.value) && /^\s+(?!thousand|million)(?:[a-z-]{3,}\s+){0,2}[a-z-]{3,}s\b/.test(low(g.text.slice(v.core?.[1] ?? v.e, (v.core?.[1] ?? v.e) + 40)))) { add({ ...f, type: 'number', bare: undefined, currency: undefined }); return; }
         if (f.bare && !f.role && !label) return; // a grouped number without currency and without a money word
         if (f.bare && !inGrid && !label && !f.strong) return;
         add(f);
