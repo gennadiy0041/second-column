@@ -90,9 +90,11 @@ export function signSheet(state) {
   // Two languages: something must have been compared.
   const compared = (preset !== 'languages' && state.goal.also !== 'languages') || live.concat(state.findings.filter((f) => f.settled?.how === 'fix')).some((f) => ['language-value', 'language-amount', 'language-wording', 'clause-alone'].includes(f.kind) && (f.status === STATUS.agrees || f.settled)) || live.some((f) => f.kind === 'meaning' && f.status === STATUS.agrees);
   const noTwo = preset === 'languages' && without;
-  const bare = preset === 'languages' || state.goal.only || state.goal.avoid ? [] : notCompared(state.docs.filter((d) => !(state.aside ?? []).includes(d.file)), live, preset === 'pay' ? null : mainDoc(state.docs) ?? state.docs.find((d) => d.file === state.paper) ?? null);
+  // The page asks for the sheet while the agent still reads: then there is nothing to say about the comparisons.
+  const known = state.docs.filter((d) => d.facts && !(state.aside ?? []).includes(d.file));
+  const bare = !state.done && state.phase !== 'stop' || preset === 'languages' || state.goal.only || state.goal.avoid ? [] : notCompared(known, live, preset === 'pay' ? null : mainDoc(known) ?? known.find((d) => d.file === state.paper) ?? null);
   // The paper that the goal names met nothing in the other files: nobody can say that it is right.
-  const lonely = !!state.paper && state.docs.length > 1 && !meets(state.docs, live, state.paper);
+  const lonely = !!state.paper && state.docs.length > 1 && !meets(known, live, state.paper);
   const verdict = open.length || state.stopped === 'limit' || !state.docs.length || without || !compared || lonely ? 'not ready' : 'ready';
   const part = state.goal.only || state.goal.avoid;
   const said = verdict === 'ready' && part ? 'No open points in the part that you asked for' : verdict === 'not ready' && (noTwo || (!compared && !open.length)) ? 'The two languages were not compared' : SAY[verdict][preset] ?? cap(verdict);

@@ -4,6 +4,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { go, contract, invoice, policy, two, D, T } from './desk.js';
 import { readGoal, openDesk, createMemory } from '../src/core/index.js';
+import { signSheet } from '../src/core/sheet.js';
 
 const clean = (r) => { assert.deepEqual(r.open, []); assert.equal(r.verdict, 'ready', r.s.sheet.summary); };
 const says = (...res) => (r) => { for (const re of res) assert.ok(r.not.some((x) => re.test(x)), `${re} is not under "not checked"\n${r.not.join('\n')}`); };
@@ -185,4 +186,10 @@ test('a wrong row and the total that follows from it are one point', async () =>
 test('one amount in two languages is counted once', async () => {
   const r = await go([two(['1.2 The deposit is AED 5,000 (five thousand dirhams).', '١-٢ مبلغ التأمين 5,000 درهم (خمسة آلاف درهم).'])]);
   assert.ok(r.s.sheet.checked.some((x) => /^1 amount in figures and in words agrees/.test(x.title)), r.s.sheet.checked.map((x) => x.title).join('\n'));
+});
+
+test('the page can ask for the sheet at every step', async () => {
+  const desk = openDesk({ files: await Promise.all([contract(), invoice('71')]), memory: createMemory() });
+  let s = desk.start('pay');
+  while (!s.done && !s.waiting) { s = (await desk.next(s)).state; assert.ok(signSheet(s).verdictText); }
 });
