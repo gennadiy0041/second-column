@@ -225,7 +225,9 @@ function loose(E, A, out, all = null) {
     return out;
   }
   if (all) {
-    const long = all.filter(longEnough);
+    // "مدة العقد 4 سنوات." is short, and it holds a value: it is the pair of the English line above it.
+    const short = (p, i) => p.lang === 'ar' && all[i - 1]?.lang === 'en' && longEnough(all[i - 1]) && /\d/.test(normal(p.text).n) && normal(p.text).n.replace(/[^\p{L}]/gu, '').length >= 8;
+    const long = all.filter((p, i) => longEnough(p) || short(p, i));
     let alt = 0;
     const pairs = [];
     for (let i = 0; i + 1 < long.length; i++) if (long[i].lang === 'en' && long[i + 1].lang === 'ar') { alt++; pairs.push({ en: long[i], ar: long[i + 1], how: 'order' }); i++; }
@@ -235,6 +237,10 @@ function loose(E, A, out, all = null) {
       if (alt >= 3) {
         const used = new Set(pairs.flatMap((x) => [x.en, x.ar]));
         for (const p of long.slice(long.indexOf(pairs[0].en), long.indexOf(pairs[alt - 1].ar))) if (!used.has(p) && ['en', 'ar'].includes(p.lang) && normal(p.text).n.replace(/[^\p{L}]/gu, '').length >= 30) (p.lang === 'en' ? out.enAlone : out.arAlone).push(p);
+        // "5. Term / المدة" in both languages, and below it the text in one language only
+        const last = long.indexOf(pairs[alt - 1].ar);
+        const titled = (p) => { const i = all.indexOf(p); const h = all[i - 1]; return !!h && h.text.length < 80 && /[a-z]{3}/i.test(h.text) && /[\u0621-\u064A]{3}/.test(h.text); };
+        for (const p of long.slice(last + 1)) if (!used.has(p) && ['en', 'ar'].includes(p.lang) && titled(p) && !/_{3}/.test(p.text)) (p.lang === 'en' ? out.enAlone : out.arAlone).push(p);
       }
       return out;
     }

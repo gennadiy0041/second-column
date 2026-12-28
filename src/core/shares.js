@@ -39,7 +39,14 @@ export function shareGroups(doc) {
   return out;
 }
 
-const add = (l) => round2(l.reduce((x, f) => x + f.value, 0));
+// "in two instalments of AED 25,500": the amount counts twice.
+const WORDS = { two: 2, three: 3, four: 4, five: 5, six: 6, eight: 8, ten: 10, twelve: 12 };
+const TIMES = /(\d{1,2}|two|three|four|five|six|eight|ten|twelve)\)?(?: (?:equal|quarterly|monthly|yearly|annual|half-yearly))* (?:instal?ments?|payments?|parts|cheques|checks) of (?:[a-z]{3}\s*)?$/;
+const times = (doc, f) => { const m = TIMES.exec(low(passageOf(doc, f.at).text.slice(Math.max(0, f.s - 70), f.s))); return m ? WORDS[m[1]] ?? Number(m[1]) : 1; };
+// A deposit that comes back is not a part of the price.
+const BACK = /return|refund|given back|paid back|يعاد|تعاد|يرد|ترد|مسترد|استرداد/;
+const comesBack = (doc, f) => /deposit|تامين|عربون|وديعه/.test(low(evidence(doc, f.at, f.s, f.e).quote)) && BACK.test(low(passageOf(doc, f.at).text));
+const add = (l) => round2(l.reduce((x, f) => x + f.value * (f.times ?? 1), 0));
 const unique = (l) => l.filter((f, i) => l.findIndex((x) => x.value === f.value && x.role === f.role) === i);
 
 export function compareShares(doc) {
@@ -67,7 +74,7 @@ export function compareShares(doc) {
     });
   }
   // Amounts without percents: AED 10,000 and AED 10,000 of AED 25,000
-  for (const b of groups.filter((x) => x.type === 'money' && x.facts.length > 1)) {
+  for (const b of groups.filter((x) => x.type === 'money').map((x) => ({ ...x, facts: x.facts.filter((f) => !comesBack(doc, f)).map((f) => ({ ...f, times: times(doc, f) })) })).filter((x) => x.facts.length > 1 || x.facts[0]?.times > 1).map((x) => ({ ...x, one: new Set(x.facts.map((f) => f.at)).size === 1 }))) {
     if (groups.some((x) => x.type === 'percent' && x.facts.length > 1 && x.at.some((id) => b.at.includes(id))) || !T.length) continue;
     const sets = [b.facts, unique(b.facts)];
     if (sets.some((l) => T.some((t) => near(add(l), t.value, 0.51)))) { good.push(...b.facts.map(E)); continue; }
@@ -75,8 +82,8 @@ export function compareShares(doc) {
     const t = T.find((x) => x.kind === 'contract') ?? T[0];
     if (sum < t.value && REST.test(low(b.text)) && !b.facts.some((f) => REST.test(low(near60(doc, f))))) continue;
     findings.push({
-      key: `shares-sum:${doc.file}:${b.at[0]}`, kind: 'shares', status: (b.one && sum > Math.max(...T.map((x) => x.value))) || (b.facts.length > 1 && new Set(T.map((x) => x.value)).size === 1 && !REST.test(low(b.text)) && Math.abs(sum - t.value) < t.value * 0.2) ? STATUS.disagrees : STATUS.look, title: `The payments add up to ${sayMoney(sum, t.currency)}, the price is ${sayMoney(t.value, t.currency)}`, detail: `Both stand in the ${titleOf(doc)}.`,
-      calc: `${b.facts.map((f) => sayNumber(f.value, 2)).join(' + ')} = ${sayNumber(sum, 2)}`, evidence: [...b.facts.slice(0, 4).map(E), evidence(doc, t.at, t.s, t.e, { value: t.value })], data: { doc: doc.file, sum, want: t.value, lang: b.lang },
+      key: `shares-sum:${doc.file}:${b.at[0]}`, kind: 'shares', status: (b.one && sum > Math.max(...T.map((x) => x.value))) || ((b.facts.length > 1 || b.facts[0].times > 1) && new Set(T.map((x) => x.value)).size === 1 && !REST.test(low(b.text)) && Math.abs(sum - t.value) < t.value * 0.2) ? STATUS.disagrees : STATUS.look, title: `The payments add up to ${sayMoney(sum, t.currency)}, the price is ${sayMoney(t.value, t.currency)}`, detail: `Both stand in the ${titleOf(doc)}.`,
+      calc: `${b.facts.map((f) => `${f.times > 1 ? `${f.times} x ` : ''}${sayNumber(f.value, 2)}`).join(' + ')} = ${sayNumber(sum, 2)}`, evidence: [...b.facts.slice(0, 4).map(E), evidence(doc, t.at, t.s, t.e, { value: t.value })], data: { doc: doc.file, sum, want: t.value, lang: b.lang },
     });
   }
   if (good.length) findings.push({ key: `shares-ok:${doc.file}`, kind: 'shares', status: STATUS.agrees, title: `The parts of the payment make the whole price in the ${titleOf(doc)}`, detail: '', evidence: good.slice(0, 6), data: { doc: doc.file } });
@@ -85,4 +92,4 @@ export function compareShares(doc) {
 }
 const near60 = (doc, f) => { const t = passageOf(doc, f.at).text; return t.slice(Math.max(0, f.s - 30), Math.min(t.length, f.e + 12)); };
 
-export const hasShares = (doc) => shareGroups(doc).some((b) => b.facts.length > 1);
+export const hasShares = (doc) => shareGroups(doc).some((b) => b.facts.length > 1 || (b.type === 'money' && b.facts.some((f) => times(doc, f) > 1)));

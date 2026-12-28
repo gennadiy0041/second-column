@@ -18,7 +18,7 @@ export function agreed(doc) {
 }
 
 const SMALL = new Set(['the', 'and', 'for', 'with', 'of', 'to', 'in', 'on', 'من', 'مع', 'في', 'علي', 'او']);
-const stem = (w) => w.replace(/^(?:وال|بال|لل|ال)(?=\p{L}{3})/u, '').replace(/^([a-z]{3,}?)(?:e?s)$/, '$1').replace(/^([a-z]{3,})e$/, '$1');
+const stem = (w) => w.replace(/^(?:وال|بال|لل|ال)(?=\p{L}{3})/u, '').replace(/^([a-z]{3,}?)(?:es|(?<!s)s)$/, '$1').replace(/^([a-z]{3,})e$/, '$1');
 const tokens = (t) => [...t.matchAll(/[\p{L}\p{M}\p{N}]+/gu)].map((m) => ({ w: stem(fold(m[0]).replace(/ /g, '')), s: m.index, e: m.index + m[0].length })).filter((x) => x.w && !SMALL.has(x.w));
 const names = (x) => [...new Set([x.desc, x.alt, ...(x.desc ?? '').split(/\n|\s\/\s|(?<=[A-Za-z0-9)])\s+(?=[\u0621-\u064A])|(?<=[\u0621-\u064A])\s+(?=[A-Za-z])/)].filter((n) => n && /\p{L}{2}/u.test(n)))];
 

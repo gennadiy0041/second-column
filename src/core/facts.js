@@ -118,12 +118,12 @@ const REF_TYPES = [
   ['purchase_request', '(?:purchase|procurement|material|internal) (?:request|requisition)|(?:request|requisition)(?: form)?|p\\.?r\\.?|طلب (?:ال)?(?:شراء|اعتماد(?: (?:ال)?شراء)?|موافقه(?: علي (?:ال)?شراء)?)'],
   ['amendment', 'amendment|addendum|(?:ال)?تعديل|(?:ال)?ملحق'],
   ['purchase_order', 'purchase order|p\\.?\\s?o\\.?|l\\.?p\\.?o\\.?|امر (?:ال)?شراء'],
-  ['delivery_note', 'delivery note|goods (?:received|delivery) note|d\\.?n\\.?|(?:سند|اذن|مذكره|بيان|محضر) (?:ال)?(?:تسليم|استلام)(?: (?:ال)?بضاعه)?'],
-  ['contract', '(?:[a-z]+ )?(?:contract|agreement)|grant|tenancy|lease|insurance policy|(?:وثيقه|بوليصه) (?:ال)?تامين|(?:ال)?عقد|(?:ال)?اتفاقيه|عقد توريد(?: اثاث)?'],
+  ['delivery_note', 'delivery note|goods (?:received|delivery) note|grn|d\\.?n\\.?|(?:سند|اذن|مذكره|بيان|محضر) (?:ال)?(?:تسليم|استلام)(?: (?:ال)?بضاعه)?'],
+  ['contract', '(?:[a-z]+ )?(?:contract|agreement)|engagement letter|letter of engagement|خطاب (?:ال)?ارتباط|grant|tenancy|lease|insurance policy|(?:وثيقه|بوليصه) (?:ال)?تامين|(?:ال)?عقد|(?:ال)?اتفاقيه|عقد توريد(?: اثاث)?'],
   ['credit_note', '(?:credit|debit) (?:note|memo)|اشعار (?:دائن|داين|مدين)'],
   ['invoice', '(?:tax )?invoice|(?:ال)?فاتوره(?: (?:ال)?ضريبيه)?'],
   ['quote', 'quotation|quote|offer|عرض (?:ال)?(?:سعر|اسعار)|(?:ال)?عرض(?:ه|ها|هم|كم|نا)?(?=\\s+رقم)'],
-  ['order', 'order(?: form)?|decision|decree|(?:ال)?قرار(?: (?!رقم)\\p{L}+){0,3}(?= رقم)|(?:ال)?قرار|(?:ال)?امر(?: (?:ال)?اداري)?'],
+  ['order', 'order(?: form| confirmation| acknowledge?ment)?|decision|decree|(?:ال)?قرار(?: (?!رقم)\\p{L}+){0,3}(?= رقم)|(?:ال)?قرار|(?:ال)?امر(?: (?:ال)?اداري)?'],
   ['policy', 'policy'],
 ];
 const REF_BEFORE = REF_TYPES.map(([t, r]) => [t, new RegExp(`(?:^|[^\\p{L}])(?:ل|ب|ال)?(?:${r})\\s*(?:\\/\\s*[^:/]{2,20})?(?:(?:ref(?:erence)?|no|nos|number|رقم)\\s*[.:]?|#)?\\s*[:.(#-]*\\s*$`, 'iu')]);
@@ -163,7 +163,7 @@ const PEOPLE_ROW = /^\s*(?:\(?\d{1,3}\)?[.)\-:\t]?\s*)?([^\d,;:(\t|]{5,60}?)\s*(
 
 const BLANK = [
   /(?:\.{3,}|…+|_{2,})(?:\s?[/-]\s?(?:\.{3,}|…+|_{2,}|\d{2,4}(?!\d)))+/g, // "..../..../2027" is one empty date
-  /_{3,}(?:[ /.]*_{2,})*/g, /(?<=\p{L}[ \u00a0]|\d[ \u00a0])__(?=[ \u00a0]\p{L}|[ \u00a0]?[.,;]|$)/gu, /\.{6,}|…{2,}/g,
+  /_{3,}(?:[ /.]*_{2,})*/g, /(?<=\p{L}:?[ \u00a0]|\d[ \u00a0])__(?=[ \u00a0]\p{L}|[ \u00a0]?[.,;]|$)/gu, /\.{6,}|…{2,}/g,
   /\[(?:\s*|[●•.…*]+|(?:insert|enter|add|date|name|amount|number|tbd|tbc|to be|please|xx|اسم|تاريخ|مبلغ|رقم|ادخل|يحدد)[^\]\n]{0,50})\]/giu,
   // "[cost centre]", "[delivery address]": words in square brackets are a place to fill in, except the notes of a copy or a translation.
   /\[(?!\s*(?:signed|sic|stamp\w*|seal\w*|copy|original|end|blank|translat\w+|notes?|confidential|draft|page|logo|signature|initials?|annex|appendix|clause|schedule|table|figure|see|ref|picture|image|illegible|omitted|continued|emphasis|توقيع|ختم|صوره|ترجمه|شعار|موقع)(?![\p{L}]))\s*\p{L}[\p{L}'’&/ -]{2,40}\]/giu,
@@ -321,7 +321,7 @@ export function takeFacts(doc) {
       // "TAX INVOICE 558" as a line of its own near the top
       const ls = plain ? g.text.lastIndexOf('\n', v.s) + 1 : 0;
       const le = plain ? (g.text + '\n').indexOf('\n', v.e) : 0;
-      const titled = plain && !g.table && g.part === 'body' && doc.passages.indexOf(g) < 5 && /^\s*(?:$|[,(]|of\b|dated\b|from\b|بتاريخ)/i.test(g.text.slice(v.e, le)) ? refLabel(fold(g.text.slice(ls, v.s))) : null;
+      const titled = plain && !g.table && g.part === 'body' && doc.passages.indexOf(g) < 5 && /^\s*(?:$|[,(]|[-–|]\s*\d{1,2}[ ./]|of\b|dated\b|from\b|بتاريخ)/i.test(g.text.slice(v.e, le)) ? refLabel(fold(g.text.slice(ls, v.s))) : null;
       const plainRef = titled ? titled : !plain ? null : g.text.trim() === g.text.slice(v.s, v.e).trim() ? refLabel()
         // "Delivery note: 118" in a line of text
         : /(?:[:#]|(?:no|nos|number|رقم)\.?)\s*$/i.test(normal(g.text.slice(Math.max(0, v.s - 14), v.s)).n) && /^\s*(?:$|[.,;)\n،؛]|dated\b|of\b|بتاريخ)/i.test(normal(g.text.slice(v.e, v.e + 12)).n) ? REF_BEFORE.find(([, re]) => re.test(normal(g.text.slice(Math.max(a, v.s - 70), v.s)).n))?.[0] ?? null : null;
@@ -445,6 +445,8 @@ export function takeFacts(doc) {
           const dur = values.slice(0, i).reverse().find((x) => x.type === 'duration' && x.s >= a);
           if (!f.role || (f.role === 'issue' && !n?.after)) { if (dur && /invoice|payment|\bpay|\bdue\b|فاتور|دفع|سداد/.test(low(g.text.slice(a, v.s))) && /(?:that is|i\.?e\.?|=|\bso\b|which is|meaning|\bon\b|\bby\b|اي|يعني|وهو)\s*(?:by|on|until|no later than|في|يوم)?\s*$/.test(low(g.text.slice(dur.e, v.s))) && /[,(;=،]|that is|which is|اي/.test(low(g.text.slice(dur.e, v.s)))) { f.role = 'due'; f.strong = true; } }
           if (!joined && /(?:\bfrom|\bbetween|(?:^|\s)(?:من|بين))\s+(?:the\s+)?\d{1,2}(?:st|nd|rd|th)?\s*(?:to|until|till|and|-|–|الي|حتي|و)\s*(?:the\s+)?$/.test(low(g.text.slice(a, v.s)))) { f.role = 'end'; f.strong = true; }
+          // "the accounts for the year that ends on 31 December": the end of a year, not of the contract
+          if (f.role === 'end' && /\b(?:financial |fiscal |accounting |tax )?(?:year|quarter|month|period) (?:that |which )?(?:ends?|ended|ending)(?: on)?\s*(?:the\s+)?$|(?:ال)?سنه (?:ال)?(?:ماليه )?(?:ال)?منتهيه (?:في)?\s*$/.test(low(g.text.slice(a, v.s)))) { f.role = null; f.strong = false; }
           if (n?.role === 'issue' && /signed|وقع/.test(n.word)) f.role = 'signed';
           if (f.role === 'end' && /valid|offer|quot|صالح|صلاحي|العرض/.test(nb) && !/contract|agreement|عقد|اتفاقيه/.test(nb)) f.role = 'valid';
           if (n?.role === 'due' && /payment|الدفع/.test(n.word) && n.dist > 25) f.strong = false;
@@ -461,7 +463,9 @@ export function takeFacts(doc) {
         const near = low(g.text.slice(a, v.s));
         // "Due date: 18 March 2027 (30 days)", "Payment terms: 30 days"
         // "Payment: 90 days after the delivery.", "net 90", "The Buyer pays within 90 days". Not an advance, a refund or a delay.
-        const payLine = `${low(label)} ${near}`;
+        // "Advance 25%, the rest 30 days after the delivery": the last words before the days say what is paid.
+        const restOf = /(?:\bbalance|\brest|\bremaining|\bremainder|(?:ال)?باقي|(?:ال)?متبقي)(?:[^.;\d]*)$/.exec(near)?.[0];
+        const payLine = restOf ? `payment ${restOf}` : `${low(label)} ${near}`;
         const pays = (/\b(?:pay(?:ment|s|able|ing)?|paid|settles?|settled|credit|net)\b|(?:^|\s)(?:ال)?(?:دفع|سداد)|(?:ي|ت)(?:دفع|سدد)/.test(payLine) || /^\s*\)?\s*(?:net|credit)\b/.test(low(g.text.slice(v.e, b))))
           && !/advance|pre-?pay|prepaid|deposit|retention|retain|guarantee|refund|return|reimburs|penalt|\blate\b|delay|overdue|fail|\bnot pay|does not|terminat|suspend|interest|warrant|instal?ment|\bstage\b|\bfirst\b|\bsecond\b|deliver\w*\s+(?:is\s+)?(?:within|in)|\d\s?%|مقدم|محتجز|ضمان|غرام|تاخ|فسخ|رد |اعاد/.test(payLine);
         // "Pay a daily allowance for 4 days": the time that is paid for
@@ -489,6 +493,8 @@ export function takeFacts(doc) {
           f.type = 'count'; f.role = 'headcount'; f.noun = v.nounText;
           f.limit = PEOPLE_LIMIT.test(low(g.text.slice(a, v.s))) || /^\s*(?:or more|or fewer|maximum|minimum|per\b|each\b|in each|لكل)/.test(after) || /\bquorum|capacity|maximum|يتسع/.test(low(g.text.slice(a, v.s)).slice(-40));
           f.group = f.limit && /(?<!price |cost |fee |rate |charge )\bfor\s*$/.test(low(g.text.slice(a, v.s))) && !/^\s*(?:or more|or fewer|maximum|minimum|per\b|each\b|in each)/.test(after); // "the dinner for 300 guests"
+          // "The tour is for five students": this is the number of people.
+          if (f.limit && /\b(?:tour|trip|training|course|visit|programme|program|workshop|seminar|internship|travel|excursion|camp) (?:is|are|was|takes place|is (?:organi[sz]ed|planned|held)) for\s*$/.test(low(g.text.slice(a, v.s)))) f.limit = false;
           f.strong = !f.limit && f.value > 1;
         } else if (v.like && !label) {
           // "nine surveyors": a noun that is built like a profession. It counts only when the folder has a list of names.
@@ -584,7 +590,7 @@ export function limitOf(before, after) {
   // "not earlier than 30 days after the invoice", "no later than 45 days"
   if (/(?:not|no|never) (?:earlier|sooner) than\s*$|not before\s*$|ليس قبل\s*$|لا (?:ي|ت)\p{L}+ قبل\s*$/u.test(before)) return 'min';
   if (/(?:not|no) later than\s*$|(?:في )?موعد اقصاه\s*$/.test(before)) return 'max';
-  if (/\b(?:not|never|no)\b(?: [\p{L}-]+){0,3} (?:more|higher|greater|longer|bigger|larger|above|over|beyond)(?: than)?\s*$|(?:لا|الا|لن|عدم) (?:ي|ت)?(?:زيد|تجاوز|تعدي|زياده)\S*[^.%]{0,60}(?:عن|علي)\s*$|الحد الاعلي[^.%]{0,50}$/u.test(before)) return 'max';
+  if (/\b(?:not|never|no)\b(?: [\p{L}-]+){0,3} (?:more|higher|greater|longer|bigger|larger|above|over|beyond)(?: than)?\s*$|\bno\b(?: [\p{L}-]+){1,4} (?:may|can|shall|must|will|should) (?:be (?:more|higher|greater|longer|larger) than|exceed|be (?:above|over))\s*$|(?:لا|الا|لن|عدم) (?:ي|ت)?(?:زيد|تجاوز|تعدي|زياده)\S*[^.%]{0,60}(?:عن|علي)\s*$|الحد الاعلي[^.%]{0,50}$/u.test(before)) return 'max';
   if (/\b(?:not|never|no)\b(?: [\p{L}-]+){0,3} (?:less|lower|shorter|smaller|below|under|fewer)(?: than)?\s*$|(?:لا|الا|لن|عدم) (?:ي|ت)قل\S*[^.%]{0,60}عن\s*$/u.test(before)) return 'min';
   if (/(?:not (?:to )?exceed\w*|may not be (?:more|higher|greater|longer) than|not (?:be )?(?:more|higher|greater|longer|above|over) (?:than)?|no (?:more|longer|higher) than|at most|up to|\bmax(?:imum)?\b\.?(?: of)?|limited to|limit(?: is| of)?|لا يتجاوز|لا تتجاوز|الا (?:ي|ت)(?:تجاوز|زيد)|لا يجوز ان (?:ي|ت)(?:تجاوز|زيد)|لا يزيد علي|لا يزيد عن|لا تزيد عن|لا تزيد علي|بحد اقصي|الحد الاقصي|حد اقصي)[^.%]{0,40}$/.test(before)) return 'max';
   if (/(?:at least|not (?:be )?(?:less|shorter|lower|below|under) (?:than)?|no (?:less|shorter|lower) than|\bmin(?:imum)?\b\.?(?: of)?|لا يقل عن|لا تقل عن|الا (?:ي|ت)قل عن|بحد ادني|الحد الادني|حد ادني)[^.%]{0,40}$/.test(before)) return 'min';

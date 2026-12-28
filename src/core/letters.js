@@ -41,6 +41,8 @@ export function findLetter(findings, letters, main = []) {
       if (!g.table && !CHANGE.test(t)) continue;
       const vals = findValues(g.text, { cell: !!g.table });
       const v = vals.find((y) => (x.type === 'date' ? y.iso === x.vals[0] : ['money', 'number', 'count', 'duration'].includes(y.type) && near(y.value ?? NaN, x.vals[0])))
+        // "The new total without VAT is AED 48,200" in the letter, and the total with VAT in the bill
+        ?? (x.type === 'money' && /total|price|amount|sum|اجمالي|مجموع|سعر|قيمه|مبلغ/.test(t) ? vals.find((y) => ['money', 'number'].includes(y.type) && y.value > 100 && [1 + (f.data.rate ?? 5) / 100, 1 / (1 + (f.data.rate ?? 5) / 100)].some((k) => near(y.value * k, x.vals[0], 0.011))) : null)
         // "We give you a discount of 3% on the whole order."
         ?? (x.type === 'money' && OFF.test(t) ? vals.find((y) => y.type === 'percent' && near(x.vals[1] * (1 - y.value / 100), x.vals[0], 0.02)) : null);
       if (!v) continue;

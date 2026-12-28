@@ -167,6 +167,17 @@ export function textSums(doc) {
     const want = round2(heads[0] * p.value);
     out.push({ ok: [1, 1 + (rate ?? 5) / 100].some((k) => near(want * k, t.value, 0.02)), sure: true, want, was: t.value, currency: t.currency, calc: `${sayNumber(heads[0])} x ${say(p.value)} = ${say(want)}`, at: t.at, s: t.s, e: t.e, more: [E(p)] });
   }
+  // "Two mowers at AED 34,000 each" and the line "Total: AED 68,000": one price, one number, one total in the whole paper
+  if (!doc.sections.some((s) => s.kind === 'items')) {
+    const each = money.filter((f) => f.role === 'unit_price' && !f.per && !f.limit);
+    const T = [...new Map(money.filter((f) => ['total', 'contract_total'].includes(f.role) && !f.limit).map((f) => [f.value, f])).values()];
+    const x = each.length === 1 && T.length === 1 && T[0].at !== each[0].at ? sentences(doc).find((y) => y.g.id === each[0].at && y.s <= each[0].s && y.e >= each[0].e) : null;
+    const n = x ? findValues(x.text).filter((v) => v.type === 'number' && v.value > 1 && Number.isInteger(v.value) && x.s + v.e <= each[0].s && !/[\p{L}\d]-$|(?:no|nos|number|clause|article|item|rx|رقم|البند)\.?\s*$/iu.test(x.text.slice(0, v.s))) : [];
+    if (n.length === 1 && /\bat (?:[a-z]{3}\s*)?$|[x×*]\s*(?:[a-z]{3}\s*)?$|بسعر\s*$/i.test(low(x.g.text.slice(0, each[0].s))) && !out.some((y) => y.at === T[0].at && y.s === T[0].s)) {
+      const want = round2(n[0].value * each[0].value);
+      out.push({ ok: [1, 1 + (rate ?? 5) / 100].some((k) => near(want * k, T[0].value, 0.02)), sure: true, want, was: T[0].value, currency: T[0].currency, calc: `${sayNumber(n[0].value)} x ${say(each[0].value)} = ${say(want)}`, at: T[0].at, s: T[0].s, e: T[0].e, more: [E(each[0])] });
+    }
+  }
   // "Total 40,572 / advance received 16,228.80 / balance to pay 24,343.20": lines that make one calculation
   for (const r of ledger(doc, money)) if (!out.some((x) => x.at === r.at && x.s === r.s)) out.push(r);
   // "One copy costs AED 22.40. The total is AED 33,600" and "1,500 copies"

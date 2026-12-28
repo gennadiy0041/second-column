@@ -49,11 +49,12 @@ const HEAD = [
   ['vatRate', /(?:vat|tax) (?:rate|percent)|^vat$(?=%)|نسبه الضريبه/],
   ['amountIncl', /(?:total|amount|price).*(?:incl|with|including|inclusive).*(?:vat|tax)|gross|الاجمالي (?:شامل|مع)|المبلغ شامل/],
   ['vatAmt', /^(?:vat|tax|value added tax)(?: \d+)?(?: amount)?$|^(?:amount of )?vat$|^(?:ضريبه القيمه المضافه|الضريبه|مبلغ الضريبه|قيمه الضريبه)(?: \d+)?$/],
-  ['discount', /discount|rebate|خصم/],
+  ['discount', /discount|rebate|^disc$|خصم/],
   ['unitPrice', /^per (?!cent$|centage$|annum$)[a-z]{2,}$/],
   ['qty', /^(?:q ty|qty|quantity|quantities|qnty|units?|pcs|pieces|packs?|packages|packets|boxes|cartons|crates|bags|bottles|rolls|sheets|pairs|sets|pallets|litres|liters|kg|kgs|tons|tonnes|metres|meters|count|number of units|no of units|الكميه|كميه|العدد|عدد|عدد الوحدات)$|^(?:qty|quantity)\b|^الكميه/],
   ['qtyTime', /^(?:(?:number|no) of |total )?(?:hours?|days?|nights?|weeks?|months?|visits?|sessions?|copies|seats|licen[cs]es|trips?|pages)(?: worked)?$|^(?:عدد )?(?:ال)?(?:ساعات|ايام|ليالي|اسابيع|اشهر|شهور|زيارات|جلسات|نسخ|تراخيص|مقاعد)$/],
   ['qtyTime', /^(?:number|no) of (?!(?:items|lines|rows|positions|products|pages)$)[a-z]{3,}(?: [a-z]+)?$|^عدد (?!(?:الاصناف|البنود|الاسطر)$)\p{L}{3,}(?: \p{L}+)?$/u],
+  ['qtyTime', /^(?:net |gross |total )?weight(?: (?:in )?(?:kgs?|g|t|tons?|tonnes|kilograms?))?$|^(?:ال)?وزن(?: (?:ال)?(?:صافي|كلي))?(?: (?:كغ|كجم|طن|كيلوغرام|كيلو))?$/],
   ['unit', /^(?:unit of measure|uom|measure|u o m|الوحده|وحده القياس)$/],
   ['name', /^(?:full |student s? ?|employee |participant |family and |surname and |first and last )?names?(?: of (?:the )?(?:student|employee|participant|trainee)s?)?(?: (?:in )?(?:english|arabic|as in passport))?$|^(?:students?|participants?|employees?|trainees?|attendees?|persons?|candidates?|members?|delegates?|travell?ers?|passengers?|guests?|visitors?|insured(?: persons?)?|card ?holders?|bearer|applicants?|person insured)$|^(?:اسم (?:ال)?(?:طالب|موظف|مشارك|متدرب|مرشح)\S*|الاسم(?: الكامل| الثلاثي| الرباعي| بالعربيه| بالانجليزيه)?|اسم|الطالب|الطلاب|المشارك|المشاركون|الموظف)$/],
   ['name', /^(?:sur ?name|last name|family name|first name|given names?|fore ?name|اسم العائله|اللقب|الاسم الاول)$|^(?:technician|teacher|lecturer|trainer|coach|driver|nurse|doctor|engineer|worker|guard|operator|cleaner|cook|volunteer|researcher|inspector|speaker|player|musician|artist|intern|الفني|المعلم|المدرب|السايق|الممرض|الطبيب|المهندس|العامل|الحارس|المتطوع|الباحث)s?$/],
@@ -209,7 +210,7 @@ export function analyseTable(doc, t) {
     // "No | Name | Mon | Tue": a register of people
     else if (known >= 1 && uniq.has('name') && [...uniq].every((k) => ['no', 'name', 'pid', 'code', 'info'].includes(k)) && !numbers && !long && R - r > 2 && (() => { const c = Number(Object.keys(kinds).find((k) => kinds[k] === 'name')); const v = t.rows.slice(r + 1).map((_, i) => text(r + 1 + i, c)).filter(Boolean); return v.length > 1 && v.filter((s) => looksLikeName(s)).length >= v.length * 0.8; })()) heads.push({ r, kinds });
     // "Club | Machine | Units": words, and one column of quantities
-    else if (r === 0 && known >= 1 && uniq.has('qty') && !numbers && !long && filled >= 2 && filled === t.rows[r].length && R > 2 && (() => { const c = Number(Object.keys(kinds).find((k) => kinds[k] === 'qty')); return t.rows.slice(1).every((_, i) => cellNumber(cell(1 + i, c)) || !text(1 + i, c)); })()) heads.push({ r, kinds });
+    else if ((r === 0 || (!heads.length && t.rows.slice(0, r).every((x, i) => x.filter((_, c) => text(i, c)).length <= 1))) && known >= 1 && (uniq.has('qty') || (uniq.has('qtyTime') && filled === 2)) && !numbers && !long && filled >= 2 && filled === t.rows[r].length && R > 2 && (() => { const c = Number(Object.keys(kinds).find((k) => ['qty', 'qtyTime'].includes(kinds[k]))); return t.rows.slice(r + 1).every((_, i) => cellNumber(cell(r + 1 + i, c)) || !text(r + 1 + i, c)); })()) heads.push({ r, kinds });
     // "Name | 1 March | 2 March": a list of people with other columns
     else if (known === 1 && uniq.has('name') && !long && R - r > 2 && (() => { const c = Number(Object.keys(kinds)[0]); const v = t.rows.slice(r + 1).map((_, i) => text(r + 1 + i, c)).filter(Boolean); return v.length > 1 && v.filter((s) => looksLikeName(s)).length >= v.length * 0.8; })()) heads.push({ r, kinds });
     else if (known === 1 && filled === 1 && uniq.has('name') && !numbers && !long && R - r > 2) heads.push({ r, kinds });
@@ -273,7 +274,10 @@ export function analyseTable(doc, t) {
       const rows = [...Array(end - h.r - 1).keys()].map((i) => h.r + 1 + i).filter((r) => [pc, ac].every((c) => cellNumber(cell(r, c))));
       const right = (c) => rows.filter((r) => { const q = cellNumber(cell(r, c)); return q && Math.abs(q.value * cellNumber(cell(r, pc)).value - cellNumber(cell(r, ac)).value) < 0.02 * Math.max(1, q.value); }).length;
       const best = qs.slice().sort((a, b) => right(b) - right(a))[0];
-      if (rows.length && right(best) >= rows.length * 0.5) for (const c of qs) if (c !== best) cols[c].kind = 'told';
+      // "Persons | Rate | Nights | Amount": persons x rate x nights are the amount.
+      const all3 = qs.length === 2 ? rows.filter((r) => { const [x, y] = qs.map((c) => cellNumber(cell(r, c))); return x && y && Math.abs(x.value * y.value * cellNumber(cell(r, pc)).value - cellNumber(cell(r, ac)).value) < 0.02 * Math.max(1, x.value * y.value); }).length : 0;
+      if (all3 > right(best) && all3 >= rows.length * 0.5) cols[qs[1]].kind = 'factor';
+      else if (rows.length && right(best) >= rows.length * 0.5) for (const c of qs) if (c !== best) cols[c].kind = 'told';
     }
     // "Mask | 10 | 92 | 920" under "Article | Qty | AED | Sum": the first amount times the quantity is the second one.
     const moneyCols = Object.keys(cols).map(Number).filter((c) => cols[c].kind === 'amount');
@@ -312,7 +316,7 @@ export function analyseTable(doc, t) {
     const of = (...k) => { for (const x of k) { const c = Object.keys(cols).find((i) => cols[i].kind === x); if (c !== undefined) return Number(c); } return -1; };
     // "Unit" next to "Quantity" is the unit of measure; "Total" can stand twice (before and with VAT).
     const amounts = Object.keys(cols).filter((c) => cols[c].kind === 'amount').map(Number);
-    const at = { no: of('no'), code: of('code'), desc: of('desc'), qty: of('qty', 'qtyTime'), qtyOld: of('qtyOld'), qtyNew: of('qtyNew'), qtyDelta: of('qtyDelta'), qtyOrdered: of('qtyOrdered'), qtyDelivered: of('qtyDelivered'), price: of('unitPrice'), amount: amounts.length ? amounts[amounts.length > 1 && of('vatAmt') > amounts[0] ? 0 : amounts.length - 1] : -1, vat: of('vatAmt'), incl: of('amountIncl'), discount: of('discount'), share: of('share'), name: of('name'), pid: of('pid'), status: of('status'), approver: of('approver'), date: of('date') };
+    const at = { no: of('no'), code: of('code'), desc: of('desc'), qty: of('qty', 'qtyTime'), qtyOld: of('qtyOld'), qtyNew: of('qtyNew'), qtyDelta: of('qtyDelta'), qtyOrdered: of('qtyOrdered'), qtyDelivered: of('qtyDelivered'), price: of('unitPrice'), factor: of('factor'), amount: amounts.length ? amounts[amounts.length > 1 && of('vatAmt') > amounts[0] ? 0 : amounts.length - 1] : -1, vat: of('vatAmt'), incl: of('amountIncl'), discount: of('discount'), share: of('share'), name: of('name'), pid: of('pid'), status: of('status'), approver: of('approver'), date: of('date') };
     // "Surname | First name": one name in two cells
     const [family, given] = [/^(?:sur ?name|last name|family name|اسم العائله|اللقب)$/, /^(?:first name|given names?|fore ?name|name|الاسم(?: الاول)?)$/].map((re) => Object.keys(cols).map(Number).find((c) => cols[c].kind === 'name' && re.test(fold(cols[c].label))) ?? -1);
     at.name2 = -1;
@@ -370,7 +374,7 @@ export function analyseTable(doc, t) {
       const line = {
         r, cancelled, ...(OPTIONAL.test(said) ? { optional: true } : {}), desc, code: at.code >= 0 ? cells[at.code]?.text.trim() ?? '' : '', descAt: (cells[at.desc] ?? cells[at.name] ?? full[0])?.id, lead,
         qty: val(at.qty), qtyOld: val(at.qtyOld), qtyNew: val(at.qtyNew), qtyDelta: val(at.qtyDelta), qtyOrdered: val(at.qtyOrdered), qtyDelivered: val(at.qtyDelivered),
-        price: val(at.price), amount: val(at.amount), vat: val(at.vat), incl: val(at.incl), discount: val(at.discount), share: val(at.share),
+        price: val(at.price), factor: val(at.factor), amount: val(at.amount), vat: val(at.vat), incl: val(at.incl), discount: val(at.discount), share: val(at.share),
         name, nameAt: at.name >= 0 ? cells[at.name]?.id : null, pid: at.pid >= 0 ? cells[at.pid]?.text.trim() ?? '' : '', pidAt: at.pid >= 0 ? cells[at.pid]?.id : null,
         cells: full.length,
       };

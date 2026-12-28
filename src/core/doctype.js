@@ -19,12 +19,12 @@ const TITLE = [
   ['quote', /\b(?:quotation|quote|price offer|commercial offer|proposal|offer (?:no|ref|number)|estimate|bid)\b|^offer\b|عرض (?:ال)?(?:سعر|اسعار|مالي|فني)|(?:ال)?عرض السعر/],
   ['purchase_order', /\bpurchase order\b|\blocal purchase order\b|\bl\.?p\.?o\b|\bp\.?o\.? (?:no|number|#)|امر (?:ال)?شراء/],
   ['purchase_request', /\b(?:purchase|procurement|material|internal|supply|trip|travel|event|training|expense|budget|spending|payment) (?:request|requisition|application)\b|طلب (?:ال)?(?:سفر|مهمه|صرف|تدريب)|\brequest (?:for|to) (?:the )?(?:purchase|buy|procure|order)\b|\b(?:purchase |spending |expense )?approval (?:form|request)\b|\brequest for (?:the )?approval\b|\bapproval of (?:a |the )?(?:purchase|procurement)\b|^(?:request|requisition)(?: form)?(?: (?:no|number)\b.*)?$|طلب (?:ال)?(?:شراء|اعتماد|موافقه)|نموذج (?:ال)?(?:اعتماد|موافقه)/],
-  ['policy', /\b(?:(?<!\b(?:insurance|insured|motor|medical|travel) )policy|policies|regulations?|rules|guidelines|manual|procedures?|delegation of authority|authority matrix|approval matrix|(?:approval|signing|signature|authority|purchas\w+|spending|financial) limits?|limits of (?:authority|approval))\b|حدود (?:ال)?(?:صلاحيات|اعتماد|موافقه|شراء|صرف)|(?:ال)?صلاحيات (?:ال)?(?:ماليه|شراء)|سياسه|لايحه|(?:ال)?ضوابط|قواعد|دليل (?:ال)?(?:مشتريات|اجراءات)|مصفوفه (?:ال)?صلاحيات/],
+  ['policy', /\b(?:(?<!\b(?:insurance|insured|motor|medical|travel) )policy|policies|regulations?|rules|guidelines|manual|procedures?|delegation of authority|authority matrix|approval matrix|(?:approval|signing|signature|authority|purchas\w+|spending|financial) limits?|limits of (?:authority|approval))\b|حدود (?:ال)?(?:صلاحيات|اعتماد|موافقه|شراء|صرف)|(?:ال)?صلاحيات (?:ال)?(?:ماليه|شراء)|سياسه|لايحه|^نظام (?:ال)?(?:مشتريات|شراء|صلاحيات|اعتماد|توقيع)|(?:ال)?ضوابط|قواعد|دليل (?:ال)?(?:مشتريات|اجراءات)|مصفوفه (?:ال)?صلاحيات/],
   ['payment_table', /\b(?:list|table|schedule|plan) of (?:the )?(?:post-?dated )?(?:cheques|checks|payments|instal?lments)\b|\b(?:cheque|check|instal?lment|payment) (?:list|plan|table)s?\b|(?:كشف|جدول|قايمه|بيان) (?:ال|ب?ال)?(?:شيكات|دفعات|اقساط)|\b(?:scholarship|stipend|payroll|salary|allowance|grant|payment)s? (?:table|list|schedule|sheet|register)\b|جدول (?:ال)?(?:منح|مكافات|رواتب|مخصصات|بدلات)|كشف (?:ال)?(?:رواتب|مكافات|منح)/],
   ['people_list', /\b(?:list|register|roster) of (?:the )?(?:students?|participants?|employees?|names|trainees?|attendees?|staff|delegates?|candidates?|persons)\b|\b(?:students?|participants?|employees?|staff|names?|trainees?|attend(?:ees?|ance)|delegates?|candidates?|passengers?) (?:list|register|roster|sheet)\b|(?:قايمه|كشف|جدول|بيان) (?:ب?(?:ال)?)?(?:اسماء|طلاب|طلبه|طالبات|مشاركين|موظفين|متدربين)|قايمه باسماء/],
   ['order', /^(?:university |rector'?s |dean'?s |internal |administrative |service |work |job |task |sales |supply |rental |hire )*(?:order|decision|decree|directive|resolution)\b|\b(?:order|decision) (?:no|number|#)|^(?:قرار|امر)(?: اداري| جامعي)?(?:$|\s)|قرار رقم|امر رقم|امر اداري/],
   ['letter', /^(?:dear\b|subject:|re:|(?:letter|invitation)\b|(?:cover|official|guarantee) letter)|^(?:الموضوع|تحيه طيبه|السيد)/],
-  ['contract', /\b(?:contract|agreement|memorandum of understanding|terms and conditions|lease)\b|\b(?:insurance|motor|medical|travel) policy\b|(?:^|\s)(?:ال)?(?:عقد|اتفاقيه|مذكره تفاهم)|(?:وثيقه|بوليصه) (?:ال)?تامين/],
+  ['contract', /\bengagement letter\b|\bletter of engagement\b|خطاب (?:ال)?ارتباط|\b(?:contract|agreement|memorandum of understanding|terms and conditions|lease)\b|\b(?:insurance|motor|medical|travel) policy\b|(?:^|\s)(?:ال)?(?:عقد|اتفاقيه|مذكره تفاهم)|(?:وثيقه|بوليصه) (?:ال)?تامين/],
 ];
 const CHANGE = /\b(?:is|are|shall be) (?:replaced|amended|changed|increased|reduced|extended)\b|\binstead of\b|\bagree(?:d)? to (?:change|extend|increase|reduce|amend)|\b(?:increase|reduce|raise)[sd]? (?:the )?(?:contract )?(?:price|value|amount)|\bis read as\b|تعدل|يعدل|تعديل|بدلا من|زياده قيمه|تمديد|يستبدل|ليصبح|لتصبح|(?:^|\s)و?[يت]صبح(?!\p{L})|اتفق\S*(?: \S+){0,2} علي (?:زياده|تخفيض|تغيير|رفع|خفض|اضافه|الغاء)|\bbecomes?\b/u;
 const ANNEX = /^(?:annex|appendix|attachment|enclosure|schedule)\b|^(?:ال)?(?:ملحق|مرفق)(?![\p{L}])/u;
@@ -32,7 +32,7 @@ const ANNEX = /^(?:annex|appendix|attachment|enclosure|schedule)\b|^(?:ال)?(?:
 const NAMED = '(?:(?:the )?(?:contract|agreement|order|purchase order|(?:purchase )?request|po|p\\.o\\.|invoice|quotation|quote|amendment|delivery note|policy|ref(?:erence)?|our ref|your ref)\\s*(?:no\\.?|number|ref\\.?|date|#)?|(?:رقم|تاريخ|مرجع) (?:ال)?\\S+)';
 const CITES_PLAIN = new RegExp(`^${NAMED}\\s*[:.]?\\s*\\S*\\d`);
 const CITES = new RegExp(`^${NAMED}\\s*:`);
-const NAMED_ONLY = /^(?:the )?(?:contract|agreement|order|purchase order|po|p\.o\.|invoice|quotation|quote|decision|(?:ال)?(?:عقد|قرار|امر|امر الشراء|اتفاقيه|فاتوره))(?: (?:no\.?|number|ref\.?|رقم))?\s*:?$/;
+const NAMED_ONLY = /^(?:the )?(?:engagement letter|contract|agreement|order|purchase order|po|p\.o\.|invoice|quotation|quote|decision|(?:ال)?(?:عقد|قرار|امر|امر الشراء|اتفاقيه|فاتوره))(?: (?:no\.?|number|ref\.?|رقم))?\s*:?$/;
 const UNDER = /^(?:to|under|as per|ref|reference|according to|annex \d+ to|pursuant to|related to|in reference to|الي|وفقا|بموجب|المرجع)(?![\p{L}])/u;
 
 // "Payments under Order No. 7", "List to Contract No. 5", "محضر أعمال للعقد رقم 5": the words before the citation name the
@@ -64,7 +64,7 @@ export function documentType(doc) {
   // An invoice can say "From: ... To: ..." too. A message begins with such a line or has a subject.
   const head0 = low(first.find((g) => g.text.trim())?.text.trim().split('\n')[0] ?? '');
   const message = new Set(top).size >= 2 && top.some((x) => /^(?:from|subject|re|من|الموضوع)$/.test(x)) && (top.some((x) => /^(?:subject|re|الموضوع)$/.test(x)) || MESSAGE.test(head0) || /^(?:memo|memorandum|e-?mail|message|letter|note|مذكره|رساله)\b|^(?:مذكره|رساله)/.test(head0));
-  const pairCell = (g, i) => { if (!g.table || i < 1) return false; const next = first.find((x) => x.table === g.table && x.r === g.r && x.c > g.c); return !!next && /\d/.test(next.text) && NAMED_ONLY.test(low(g.text).trim()); };
+  const pairCell = (g, i) => { if (!g.table || i < 1) return false; const next = first.find((x) => x.table === g.table && x.r === g.r && x.c > g.c); return !!next && /\d/.test(next.text) && NAMED_ONLY.test(low(g.text.split(/\s+\/\s+/)[0]).trim()); };
   first.forEach((g, i) => {
     if (pairCell(g, i) && first.slice(0, i).some((x) => LISTING.test(low(x.text).trim()) || TITLE.some(([k, re]) => k !== 'letter' && re.test(low(x.text))))) return;
     for (const line of g.text.split('\n').slice(0, 3)) {
@@ -100,6 +100,12 @@ export function documentType(doc) {
       if (!named && !cited && (list0 || pays) && i < 3 && LISTING.test(own ?? t)) votes.push({ type: pays || list0.at.amount >= 0 ? 'payment_table' : 'people_list', w: 10 - i * 0.8 + (loud ? 4 : 0), line: line.trim(), at: g.id });
     }
   });
+  // "Schedule A" over a table with prices: the words below it ("Contract No. 5") name the contract that it belongs to.
+  const priced = (doc.sections || []).some((s) => s.kind === 'items' && s.at.price >= 0 && s.lines.length > 0);
+  const f0 = first.find((g) => g.text.trim());
+  if (priced && f0 && /^(?:schedule|annex|appendix|(?:ال)?ملحق|(?:ال)?جدول|(?:ال)?مرفق)\s*(?:(?:no\.?|رقم)\s*)?\(?[\p{L}\d]{0,2}\)?(?!\p{L})(?:$|\s*[-–:.,/|])/u.test(low(f0.text).trim()) && f0.text.length < 90 && beforeCitation(f0.text) === null && !votes.some((v) => v.at === f0.id)) votes.push({ type: 'price_schedule', w: 14, line: f0.text.trim().split('\n')[0], at: f0.id });
+  // A memo "Subject: purchase of two mowers" asks for a purchase.
+  if (message && /^(?:memo|memorandum|internal memo|مذكره)/.test(head0)) { const g = first.find((x) => /^(?:subject|re|الموضوع)\s*:\s*(?:request|purchase|procurement|buying|شراء|طلب|توريد)(?!\p{L})/u.test(low(x.text).trim())); if (g) votes.push({ type: 'purchase_request', w: 9, line: g.text.trim().split('\n')[0], at: g.id }); }
   // "ملحق رقم 1 للعقد" and "Annex 2 to the contract" can be a list of prices or a change of the contract. The words of a change decide.
   const under = first.slice(0, 5).find((g) => ANNEX.test(low(g.text).trim()) && /contract|agreement|عقد|اتفاقيه/.test(low(g.text)) && g.text.length < 130);
   if (under && CHANGE.test(low(doc.passages.slice(0, 60).map((g) => g.text).join('\n')))) votes.push({ type: 'amendment', w: 13, line: under.text.trim().split('\n')[0], at: under.id });
@@ -141,7 +147,7 @@ export function documentType(doc) {
   const best = rank[0];
   if (best && best.w >= 3) {
     let { type } = best;
-    if (type === 'people_list' && people?.at.amount >= 0) type = 'payment_table';
+    if (['people_list', 'record'].includes(type) && people?.at.amount >= 0) type = 'payment_table';
     const s = structure.find(([t]) => t === type);
     return { type, sure: best.w >= 7 || byName === type, reason: `The ${best.header ? 'page header' : 'title'} says "${best.line.slice(0, 90)}"${s ? ' and ' + s[2] : ''}.`, at: best.at };
   }
