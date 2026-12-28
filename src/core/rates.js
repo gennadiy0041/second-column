@@ -5,6 +5,7 @@ import { daysCharged } from './trips.js';
 import { STATUS as S, itemsOf, titleOf, same } from './checks.js';
 import { evidence, PER, totalsOf } from './facts.js';
 import { asksPayment } from './doctype.js';
+import { round2 } from './values.js';
 import { passageOf } from './read.js';
 import { low, fold } from './normal.js';
 import { moreFor } from './changes.js';
@@ -105,7 +106,7 @@ export function comparePriced(bills, docs, findings) {
   const out = [];
   for (const bill of bills) {
     const all = unpriced(bill, docs, findings).total && findings.some((f) => !f.gone && f.kind === 'total' && [S.agrees, S.explained].includes(f.status) && (f.evidence ?? []).some((e) => e.file === bill.file));
-    out.push(...daysCharged(bill, docs));
+    out.push(...daysCharged(bill, docs), ...hoursAllowed(bill, docs));
     // The whole sum is the agreed one: then the charges in it are agreed, too.
     out.push(...compareExtras(bill, docs).filter((f) => !all || f.status !== S.look));
     out.push(...namedRows(bill, docs, unpriced(bill, docs, findings).rows));
@@ -119,6 +120,25 @@ export function comparePriced(bills, docs, findings) {
     else if (u.rows.length) out.push({ key: `unpriced:${bill.file}`, kind: 'unpriced', status: S.unchecked, title: `${plural(u.rows.length, 'price')} in the ${titleOf(bill)} ${u.rows.length === 1 ? 'was' : 'were'} not compared`, detail: `The agent found no price for ${list(u.rows.slice(0, 5).map((x) => `"${short(x.desc ?? '', 40)}"`))}${u.rows.length > 5 ? ` and ${u.rows.length - 5} more` : ''} in the other papers. Compare ${u.rows.length === 1 ? 'it' : 'them'} yourself.`, evidence: [evidence(bill, (u.rows[0].price ?? u.rows[0].amount).at, 0, null, { value: (u.rows[0].price ?? u.rows[0].amount).value })], data: { doc: bill.file, prices: u.rows.length } });
   }
   return { result: out.length ? `${list(out.map((f) => f.title))}.` : 'The prices of the bill met the prices of the deal.', findings: out };
+}
+
+// "yes, please do the extra editing, 4 hours at most": the bill cannot have more hours than the letter allows.
+function hoursAllowed(bill, docs) {
+  const out = [];
+  const papers = docs.filter((d) => ['letter', 'record', 'order', 'purchase_request', 'unknown'].includes(d.type));
+  for (const x of itemsOf(bill).filter((y) => !y.cancelled)) {
+    const words = wordsOf((x.desc ?? '').split(/[,،;(]/)[0]);
+    if (x.qty?.value > 1 && /hour|\bhrs?\b|ساع/.test(low(`${x.desc ?? ''} ${x.unit ?? ''}`))) for (const d of papers) for (const f of d.facts) {
+      if (f.type !== 'duration' || f.unit !== 'hour' || out.some((o) => o.key === `hours:${bill.file}:${x.qty.at}`)) continue;
+      const t = passageOf(d, f.at).text;
+      const have = wordsOf(t.slice(Math.max(0, f.s - 90), f.e + 40));
+      const w = words.filter((y) => !/^(?:hours?|hrs?|ساع\S*)$/.test(y));
+      const most = f.limit === 'max' || /^\s*(?:at (?:the )?most|maximum|max\b|or less|and not more|كحد اقصي|علي الاكثر)/.test(low(t.slice(f.e, f.e + 30)));
+      if (!most || !w.length || !w.every((y) => have.includes(y)) || x.qty.value <= f.value) continue;
+      out.push({ key: `hours:${bill.file}:${x.qty.at}`, kind: 'quantity', status: S.disagrees, title: `The ${titleOf(bill)} has ${sayNumber(x.qty.value)} hours for "${short(x.desc, 50)}", and "${d.file}" allows not more than ${sayNumber(f.value)}`, detail: '', evidence: [evidence(bill, x.qty.at, 0, null, { value: x.qty.value }), evidence(d, f.at, f.s, f.e, { value: f.value })], data: { a: d.file, b: bill.file, item: x.desc } });
+    }
+  }
+  return out;
 }
 
 // "New pump seal, approval of 12 January | 420.00" in the bill, "We approve the new pump seal for AED 240" in a letter:
@@ -141,6 +161,13 @@ function namedRows(bill, docs, rows) {
       }
     }
     const vals = [x.price?.value, x.amount?.value].filter((v) => v);
+    // "Parts cost the purchase price plus 10%", and the report gives the purchase price
+    const plus = docs.filter((d) => ['contract', 'order', 'purchase_order', 'quote'].includes(d.type)).flatMap((d) => d.facts.filter((y) => y.type === 'percent' && y.role !== 'vat' && /\bplus|\badd|mark-?up|\bon top|surcharge|اضافه|زياده|زايد/.test(low(passageOf(d, y.at).text.slice(Math.max(0, y.s - 50), y.e + 30)))).map((y) => 1 + y.value / 100));
+    if (hits.length && vals.some((v) => plus.some((k) => same(v, round2(hits[0].f.value * k))))) {
+      const c = x.price ?? x.amount;
+      out.push({ key: `price:named:${bill.file}:${c.at}`, kind: 'price', status: S.agrees, title: `"${short(x.desc ?? '', 60)}" is the price in "${hits[0].d.file}" with the percent of the ${titleOf(docs.find((d) => ['contract', 'order', 'purchase_order', 'quote'].includes(d.type)))}`, detail: '', evidence: [evidence(bill, c.at, 0, null, { value: c.value }), evidence(hits[0].d, hits[0].f.at, hits[0].f.s, hits[0].f.e, { value: hits[0].f.value })], data: { a: hits[0].d.file, b: bill.file, item: x.desc } });
+      continue;
+    }
     if (!hits.length || new Set(hits.map((h) => h.f.value)).size !== 1 || vals.some((v) => same(v, hits[0].f.value)) || Math.max(...vals) > 5 * hits[0].f.value || hits[0].f.value > 5 * Math.max(...vals)) continue;
     const c = x.price ?? x.amount;
     out.push({ key: `price:named:${bill.file}:${c.at}`, kind: 'price', status: S.disagrees, title: `"${short(x.desc ?? '', 60)}" is ${sayMoney(c.value, c.currency ?? bill.currency)} in the ${titleOf(bill)} and ${sayMoney(hits[0].f.value, hits[0].f.currency ?? bill.currency)} in "${hits[0].d.file}"`, detail: 'The bill must have the price that was agreed.', evidence: [evidence(bill, c.at, 0, null, { value: c.value }), evidence(hits[0].d, hits[0].f.at, hits[0].f.s, hits[0].f.e, { value: hits[0].f.value })], data: { a: hits[0].d.file, b: bill.file, item: x.desc } });

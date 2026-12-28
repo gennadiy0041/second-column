@@ -620,7 +620,7 @@ export function textSums(doc) {
   const two2 = money.filter((f) => /^\s*\)?\s*(?:per|for (?:an?|one|each|every)|an?|each|every|\/)\s*[a-z]+\s*(?:,|and)?\s*(?:per|for (?:one|each|every)|an?|each|every|\/)\s*[a-z]{3,}|^\s*(?:\S+\s+)?(?:لل|لكل |عن كل )\p{L}{3,}\s+(?:في ال|لكل |كل |بال|عن كل )\p{L}{3,}/u.test(low(textOf(doc, f).slice(f.e, f.e + 60))));
   const timed = (o) => PER.test(low(passageOf(doc, o.at).text.slice(o.e, o.e + 40))) || YEARLY.test(low(passageOf(doc, o.at).text.slice(o.e, o.e + 40)));
   const short1 = (o) => (o.calc.match(/ x /g) ?? []).length === 1 && !timed(o) && o.more.some((e) => two2.some((f) => e.at === f.at && e.s === f.s));
-  return out.filter((o) => o.ok || o.keep || !(short1(o) || out.some((p) => p.ok && p !== o && p.at === o.at && p.s === o.s)));
+  return out.filter((o) => o.ok || o.keep === true || !((!o.keep && short1(o)) || out.some((p) => p.ok && p !== o && p.at === o.at && p.s === o.s)));
 }
 
 // Lines below each other, each with one amount: a total, what is taken off, the tax, and what is left to pay.
@@ -684,7 +684,7 @@ export function compareTextSums(doc) {
   const all = textSums(doc);
   const findings = all.filter((x) => !x.ok).map((x) => ({
     key: `text-sum:${doc.file}:${x.at}:${x.s}`, kind: 'arithmetic', status: S.disagrees, title: `The calculation gives ${x.unit ? `${sayNumber(x.want)} ${x.unit}` : sayMoney(x.want, x.currency)}, and the ${titleOf(doc)} says ${x.unit ? `${sayNumber(x.was)} ${x.unit}` : sayMoney(x.was, x.currency)}`, detail: 'The numbers stand in one text and do not fit together.', calc: x.calc,
-    evidence: [evidence(doc, x.at, x.s, x.e, { value: x.was }), ...x.more], data: { doc: doc.file, at: x.at, s: x.s, e: x.e, was: x.was, right: x.keep ? undefined : x.want, currency: x.currency },
+    evidence: [evidence(doc, x.at, x.s, x.e, { value: x.was }), ...x.more], data: { doc: doc.file, at: x.at, s: x.s, e: x.e, was: x.was, right: x.keep === true ? undefined : x.want, currency: x.currency },
   }));
   const good = all.filter((x) => x.ok);
   if (good.length) findings.push({ key: `text-sum-ok:${doc.file}`, kind: 'arithmetic', status: S.agrees, title: `The calculation in the text of the ${titleOf(doc)} is right`, detail: '', calc: good[0].calc, evidence: good.slice(0, 3).map((x) => evidence(doc, x.at, x.s, x.e, { value: x.was })), data: { doc: doc.file } });

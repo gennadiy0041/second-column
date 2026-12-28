@@ -515,6 +515,8 @@ export function takeFacts(doc) {
           // "the accounts for the year that ends on 31 December": the end of a year, not of the contract
           if (f.role === 'end' && /\b(?:financial |fiscal |accounting |tax )?(?:year|quarter|month|period) (?:that |which )?(?:ends?|ended|ending)(?: on)?\s*(?:the\s+)?$|(?:ال)?سنه (?:ال)?(?:ماليه )?(?:ال)?منتهيه (?:في)?\s*$/.test(low(g.text.slice(a, v.s)))) { f.role = null; f.strong = false; }
           if (n?.role === 'issue' && /signed|وقع/.test(n.word)) f.role = 'signed';
+          // "11 to 14 November 2027": the last day of a few days
+          if (!joined && (!f.role || (f.role === 'start' && !n?.after)) && /(?:^|[\s,:(])\d{1,2}(?:st|nd|rd|th)?\s*(?:to|until|till|-|–|الي|حتي)\s*(?:the\s+)?$/.test(low(g.text.slice(a, v.s))) && !/\d\s*(?:\/|\.)\s*\d{1,2}\s*(?:-|–)\s*$/.test(g.text.slice(a, v.s))) { f.role = 'end'; f.strong = false; f.span = true; }
           // "for two years from 1 April 2027"
           if (dur && ['month', 'year', 'week'].includes(dur.unit) && /(?:\bfor|\blasts?|\bterm of|لمده|مدته\S?|مده)\s*(?:a period of )?\s*$/.test(low(g.text.slice(a, dur.s))) && /^\s*,?\s*(?:(?:which )?(?:starting|beginning|commencing|starts?|begins?|counted) )?(?:from|on|من|(?:تبدا|يبدا|ابتداء|اعتبارا|بدءا) من)\s*(?:the |يوم |تاريخ )?$/.test(low(g.text.slice(dur.e, v.s)))) { f.role = 'start'; f.strong = true; }
           if (f.role === 'end' && /valid|offer|quot|صالح|صلاحي|العرض/.test(nb) && !/contract|agreement|عقد|اتفاقيه/.test(nb)) f.role = 'valid';
@@ -565,6 +567,9 @@ export function takeFacts(doc) {
         f.role = kept || (ofYear && pays) ? null : noticeHere ? 'notice' : trial ? 'probation' : off ? 'leave' : dueBefore || (pays && !paidFor) || /(?:payment|credit|settlement) (?:terms?|period|days)\b|^\s*terms\s*:|شروط (?:ال)?(?:دفع|سداد)|مده (?:ال)?(?:دفع|سداد)/.test(all) && !/deliver|warrant|penalt/.test(near) || /(?:invoice|فاتوره)/.test(all) && /pay|due|دفع|تسدد|سداد|يستحق|credit|net\b/.test(all) ? 'payment_days'
           : guarantee ? 'warranty' : lateBy ? 'penalty' : comes ? 'delivery_days'
             : /valid|صالح|سار/.test(all) ? 'validity' : /notice|اشعار/.test(all) ? 'notice' : /(?:term|period|duration|valid for|for a|for)\b|مده/.test(near) ? 'term' : null;
+        // "from 6 September 2027 to 5 June 2028, nine months"
+        const lastDate = values[i - 1];
+        if (!f.role && ['month', 'year'].includes(v.unit) && lastDate?.type === 'date' && facts.some((x) => x.type === 'date' && x.at === g.id && x.s === lastDate.s && x.role === 'end') && /^[\s,(،]*(?:that is|i\.?e\.?|=|so|in all|which is|for|altogether|اي|يعني|لمده|وهي|بمده)?\s*$/.test(low(g.text.slice(lastDate.e, v.s)))) f.role = 'term';
         // "Term: 36 months", "The contract runs for two years": how long the whole contract lasts
         const line = low(`${label ? `${label}: ` : ''}${g.text.slice(g.text.lastIndexOf('\n', v.s - 1) + 1, v.s)}`);
         if ((!f.role || ['term', 'validity'].includes(f.role)) && (WHOLE_TERM.test(line) || (type.type === 'contract' && ['month', 'year'].includes(v.unit) && /^\s*(?:\(?[\da-z]{1,3}[.)]\s*)?$/.test(line) && /^\s*\)?,?\s*(?:from|starting|beginning|commencing|counted from|تبدا من|من تاريخ|من) (?:the )?(?:\d|date|signature|signing|تاريخ)/.test(low(g.text.slice(v.e, b)))))) { f.role = 'term'; f.whole = true; }
@@ -644,6 +649,13 @@ export function takeFacts(doc) {
   }
 
   // "Customer: X Inc." and "Agency: Y LLC" at the top of a contract: the other side, whatever word it has
+  // "AED 160 for each room and AED 900 for the restaurant": the second amount is the price of a part, not of everything
+  for (const f of facts) {
+    if (f.type !== 'money' || !['total', 'contract_total'].includes(f.role) || f.inGrid) continue;
+    const t = passageOf(D, f.at).text;
+    const p = facts.filter((x) => x.type === 'money' && x.at === f.at && x.e <= f.s && x.role === 'unit_price').pop();
+    if (p && /^\s*(?:for|per|a|an|each|لكل|عن كل)\b[^.;:\d]{2,40}(?:,|\band\b|و)\s*(?:[a-z]{3}\s*)?$|^\s*(?:لكل|عن كل)[^.;:\d]{2,40}$/.test(low(t.slice(p.e, f.s))) && /^\s*\)?\s*(?:for the\b|for an?\b|عن ال|لل)(?!\s?(?:whole|total|full|entire|first|next|(?:\S+ )?(?:years?|terms?|contract|period|works?|months?|weeks?|days?|quarters?|season)\b|all\b|\d|سنه|عام|مده|فتره|عقد|شهر))/.test(low(t.slice(f.e, f.e + 40)))) { f.role = 'unit_price'; f.strong = true; }
+  }
   // "The Fund gives AED 180,000 for the project": the money of a grant is the sum of the contract
   if (['contract', 'order'].includes(type.type) && !facts.some((f) => f.type === 'money' && ['total', 'contract_total', 'grand', 'new_total'].includes(f.role))) {
     const l = facts.filter((f) => f.type === 'money' && !f.role && !f.limit && !f.inGrid && /\b(?:gives?|grants?|donates?|awards?|provides?|contributes?|lends?|sponsors? [^.;]{0,40} with|grant of|loan of|donation of|sponsorship of)\s*(?:the \S+\s+)?(?:up to )?(?:[a-z]{3}\s*)?$|(?:(?:ي|ت)منح|(?:ي|ت)قدم|منحه|قرض|تبرع|(?:ي|ت)قرض)[^.;،\d]{0,40}$/.test(low(passageOf(D, f.at).text.slice(Math.max(0, f.s - 90), f.s))));

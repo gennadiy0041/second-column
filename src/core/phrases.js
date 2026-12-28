@@ -27,7 +27,7 @@ const PAY_AR = [
   new RegExp(`(?<![\\p{L}])(?:و)?(?:س)?(?!(?:ي|ت)(?:دفع|سدد|تحمل))(?:ي|ت)[\\u0621-\\u064A]{2,}\\s+${AR}(?:(?!${BUYER_AR}|${SELLER_AR})[^.;؛\\n]){0,120}?علي\\s+(?:نفقته|نفقتها|حسابه|حسابها)(?![\\p{L}])`, 'gu'),
 ];
 // What each kind is called on the sheet
-export const KEY_WORDS = { payer: 'who pays', duty: 'must or may', vat: 'with or without VAT', without: 'without', order: 'before or after', rate: 'for each day, week, month or year' };
+export const KEY_WORDS = { payer: 'who pays', duty: 'must or may', vat: 'with or without VAT', without: 'without', order: 'before or after', rate: 'for each day, week, month or year', bound: 'at least or at most', keep: 'keeps or gives back' };
 const party = (m) => WHO[(m.slice(1).findIndex((x) => x !== undefined)) % 4];
 
 const plain = (say) => () => say;
@@ -68,6 +68,14 @@ const KINDS = [
     en: [[/\b(?:per|each|every)\s+(?:(?:calendar|working|full|started|additional)\s+)?(?:(day)|(week)|(month)|(year))\b|\b(?:(daily)|(weekly)|(monthly)|(yearly|annual(?:ly)?))\b/gi, (m) => ['day', 'week', 'month', 'year'][m.slice(1).findIndex((x) => x !== undefined) % 4]]],
     ar: [[/(?<![\p{L}])(?:ل)?كل\s+(?:(يوم)|(اسبوع)|(شهر)|(سنه|عام))(?![\p{L}])|(?<![\p{L}])(?:ال)?(?:(يومي\S{0,2})|(اسبوعي\S{0,2})|(شهري\S{0,2})|(سنوي\S{0,2}))(?![\p{L}])/gu, (m) => ['day', 'week', 'month', 'year'][m.slice(1).findIndex((x) => x !== undefined) % 4]]],
     clash: (a, b) => a !== b, say: (a, b) => `English says for each ${a}, Arabic says for each ${b}` },
+  { kind: 'bound',
+    en: [[/\bat\s+least\b|\b(?:not|no)\s+(?:less|fewer)\s+than\b|\bminimum\b/gi, plain('at least')], [/\bat\s+(?:the\s+)?most\b|\b(?:not|no)\s+more\s+than\b|\bmaximum\b|\b(?:not|never)\s+exceed/gi, plain('at most')]],
+    ar: [[/(?<![\p{L}])(?:علي\s+الاقل|لا\s+(?:ي|ت)قل|كحد\s+ادني|حد\s+ادني|بحد\s+ادني)(?![\p{L}])/gu, plain('at least')], [/(?<![\p{L}])(?:علي\s+الاكثر|لا\s+(?:ي|ت)زيد|لا\s+(?:ي|ت)تجاوز|كحد\s+اقصي|حد\s+اقصي|بحد\s+اقصي)(?![\p{L}])/gu, plain('at most')]],
+    clash: (a, b) => a !== b, say: (a, b) => `English says "${a}", Arabic says "${b}"` },
+  { kind: 'keep', alone: /\b(?:not|until|unless|no|never|if)\b[^.;]{0,30}\b(?:keep|return|refund)|(?<![\p{L}])(?:لا|لن)\s+(?:ي|ت)(?:حتفظ|عيد|رجع)/iu,
+    en: [[/\bkeeps?\s+(?:the|this|half|all|any|it|\d)/gi, plain('keeps')], [/\b(?:returns?|refunds?|gives?\s+back|pays?\s+back|repays?)\s+(?:the|this|half|all|any|it|\d)/gi, plain('gives back')]],
+    ar: [[/(?<![\p{L}])(?:و|ف)?(?:ي|ت)حتفظ(?![\p{L}])/gu, plain('keeps')], [/(?<![\p{L}])(?:و|ف)?(?:ي|ت)(?:عيد|رجع)(?![\p{L}])/gu, plain('gives back')]],
+    clash: (a, b) => a !== b, say: (a, b) => `English says "${a}", Arabic says "${b}"` },
 ];
 
 // "may be used only for the work" and "must not be used except for the work" say one thing.

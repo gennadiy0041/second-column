@@ -347,6 +347,17 @@ export function compareValues(en, ar, { order = null } = {}) {
     for (const v of x.slice(n)) if (LE.includes(v) && cls !== 'number') { one.push({ v, side: 'en', cls }); }
     for (const v of y.slice(n)) if (LA.includes(v) && cls !== 'number') { one.push({ v, side: 'ar', cls }); }
   }
+  // "20 by 30 metres and 30 tables" and "20 في 30 مترا و40 طاولة": the 30 stands twice in one text, and 40 in the other text has no pair.
+  {
+    const fig = (l) => l.filter((v) => v.type === 'number' && v.form === 'figures' && v.value > 1);
+    const [fe, fa] = [fig(E), fig(A)];
+    const [le, la] = [fig(LE), fig(LA)];
+    if (fe.length === fa.length && le.length + la.length === 1) {
+      const [mine, his, v] = le.length ? [fe, fa, le[0]] : [fa, fe, la[0]];
+      const o = his[mine.indexOf(v)];
+      if (o && his.filter((x) => x.value === o.value).length > 1 && mine.every((x, i) => x === v || x.value === his[i].value)) differ.push({ a: le.length ? v : o, b: le.length ? o : v, cls: 'number', why: 'value', sure: true });
+    }
+  }
   // A duration written as one word on the other side: "one month" and شهر
   const softs = [...E, ...A].filter((v) => v.soft && !usedE.has(v) && !usedA.has(v));
   // "25% in advance and the rest" and "25% مقدما و75% عند التسليم" say the same.

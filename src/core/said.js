@@ -250,9 +250,17 @@ function limitsSaid(deal, d) {
   const S1 = sentences(d);
   const mine = saidIn(deal);
   for (const f of d.facts) {
-    if (!['max', 'min'].includes(f.limit) || f.inGrid) continue;
+    if (!(['max', 'min'].includes(f.limit) || (f.type === 'money' && f.role === 'limit')) || f.limit === 'min' && f.type === 'money' || f.inGrid) continue;
     const x = S1.find((y) => y.g.id === f.at && f.s >= y.s && f.e <= y.e + 1);
     if (!x || IF.test(low(x.text))) continue;
+    // "for not more than AED 10,000": the most that the house pays for this contract
+    if (f.type === 'money' && ['record', 'order'].includes(d.type) && !/\b(?:each|per|every|purchases?|orders? (?:up|over)|signs?|penalt|damage|insur\w*|cover)\b|لكل|عن كل|غرام|تامين|(?:ي|ت)وقع/.test(low(x.text)) && d.facts.filter((y) => y.type === 'money' && (y.limit || y.role === 'limit')).length === 1) {
+      const T = totalsOf(deal).filter((t) => t.kind !== 'old' && t.value > 0);
+      if (!T.length || (T[0].currency && f.currency && T[0].currency !== f.currency)) continue;
+      const least = T.reduce((p, t) => (t.value < p.value ? t : p));
+      out.push({ key: 'price', f, d, x: least, bad: least.value > f.value + 0.01, title: `The price is ${sayMoney(least.value, least.currency ?? deal.currency)} in the ${titleOf(deal)}. "${d.file}" allows not more than ${sayMoney(f.value, f.currency ?? d.currency)}` });
+      continue;
+    }
     if (['percent', 'duration'].includes(f.type)) {
       const key = topic({ ...f, limit: null }, low(x.text), f.s - x.s, low(passageOf(d, f.at).text));
       const have = key in LIMITED ? mine.filter((y) => y.key === key && !y.old && y.f.type === f.type) : [];
@@ -277,7 +285,7 @@ export function compareSaid(deal, papers, { amendments = [], signed = false, lis
   for (const x of papers.flatMap((d) => limitsSaid(deal, d))) {
     const E2 = [evidence(deal, x.x.at, x.x.s, x.x.e, { value: x.x.value }), evidence(x.d, x.f.at, x.f.s, x.f.e, { value: x.f.value })];
     if (x.bad) findings.push({ key: `limit:${deal.file}|${x.d.file}:${x.key}`, kind: 'term', status: S.disagrees, title: x.title, detail: '', evidence: E2, data: { a: deal.file, b: x.d.file } });
-    else { good.push(...E2); names.push(SAID[x.key]); }
+    else { good.push(...E2); names.push(SAID[x.key] ?? 'price'); }
   }
   for (const key of [...new Set(mine.map((x) => x.key))]) {
     const have = [...mine, ...changed].filter((x) => x.key === key);

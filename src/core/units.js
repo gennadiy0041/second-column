@@ -7,6 +7,7 @@ import { low, fold } from './normal.js';
 import { passageOf } from './read.js';
 import { round2 } from './values.js';
 import { sayNumber } from './say.js';
+import { termMonths } from './spans.js';
 import { STATUS as S, titleOf } from './checks.js';
 
 const near = (a, b, tol = 0.011) => Math.abs(a - b) <= tol;
@@ -30,7 +31,7 @@ export function areasOf(doc) {
   return out;
 }
 const PER_AREA = /^\s*\)?\s*(?:per|a|for (?:each|every|one|a)|each|\/|لكل|عن كل|للمتر|لل)\s*(square met|sq\.?\s?m|sqm|m2|m²|square f|sq\.?\s?ft|sqft|متر|المتر|قدم|مربع)/;
-const LINK = /that is|\bi\.?e\.?\b|which is|equal|\bat\b|\bor\b|=|\(|\btotal|\btogether|\bin all|\baltogether|\bmakes?\b|\bcomes to|(?:^|[\s(])(?:اي|بواقع|بمعدل|وهو|يعادل|اجمال\S*|مجموع\S*|بمجموع)(?!\p{L})/u;
+const LINK = /that is|\bi\.?e\.?\b|which is|equal|\bat\b|\bor\b|=|\(|\btotal|\btogether|\bin all|\baltogether|\bmakes?\b|\bcomes to|(?:^|[\s(])(?:اي|بواقع|بمعدل|وهو|يعادل|(?:و|ب)?(?:ال)?اجمال\S*|(?:و|ب)?(?:ال)?مجموع\S*)(?!\p{L})/u;
 
 // rates: [{ f, unit }], things: [{ f, b }], one(unit) -> the word without its ending. -> the form of sums.js
 export function unitSums(doc, { rates, things, one, done = [], rate = null, E }) {
@@ -50,8 +51,10 @@ export function unitSums(doc, { rates, things, one, done = [], rate = null, E })
     if (g.table && g.text.length < 40) continue;
     const cut = [...g.text.matchAll(/[.;؛]\s|\n/g)].map((m) => m.index + 1);
     const [a, b] = [Math.max(0, ...cut.filter((i) => i <= p.s)), Math.min(g.text.length, ...cut.filter((i) => i >= p.e))];
+    // "for each bus in a year" in a contract for some years: the sum can be for one year or for all of them
+    const months = /^[^.,;،]{0,40}(?:\b(?:a|per|each|every)\s+year\b|(?:في|لكل|كل) (?:ال)?(?:سنه|عام)(?!\p{L}))/u.test(low(g.text.slice(p.e, b))) ? termMonths(doc) : null;
     // "for each student and month": two units, and only one of them is counted here
-    if (/^[^.,;،]{0,40}\b(?:and|per|a|each|every)\s+(?:\w+ )?(?:hour|day|week|month|night|year|visit)\b|^[^.,;،]{0,40}(?:في|لكل|كل) (?:ال)?(?:ساعه|يوم|اسبوع|شهر|ليله)/.test(low(g.text.slice(p.e, b)))) continue;
+    if (/^[^.,;،]{0,40}\b(?:and|per|a|each|every)\s+(?:\w+ )?(?:hour|day|week|month|night|year|visit)\b|^[^.,;،]{0,40}(?:في|لكل|كل) (?:ال)?(?:ساعه|يوم|اسبوع|شهر|ليله)(?!\p{L})/u.test(low(g.text.slice(p.e, b)))) continue;
     const here = money.filter((x) => x !== p && x.at === p.at && x.s >= a && x.e <= b);
     if (!here.length || here.length > 3) continue;
     const big = [...here].sort((x, y) => y.value - x.value)[0];
@@ -62,8 +65,8 @@ export function unitSums(doc, { rates, things, one, done = [], rate = null, E })
     const want = round2(own + rest.reduce((z, x) => z + x.value, 0));
     const ks = [1, 1 + (rate ?? 5) / 100];
     const ok = ks.some((k) => near(want * k, big.value, 0.51));
-    if (!ok && (big.value > want * 1.6 || big.value < want / 1.6)) continue;
-    out.push({ ok, sure: true, want, was: big.value, currency: big.currency, calc: `${sayNumber(n[0])} x ${say(p.value)}${rest.map((x) => ` + ${say(x.value)}`).join('')} = ${say(want)}`, at: big.at, s: big.s, e: big.e, more: [E(p), evidence(doc, at.at, at.s, at.e, { value: n[0] })] });
+    if (!ok && ((months ?? 0) > 13 || big.value > want * 1.6 || big.value < want / 1.6)) continue;
+    out.push({ ok, keep: 'sure', sure: true, want, was: big.value, currency: big.currency, calc: `${sayNumber(n[0])} x ${say(p.value)}${rest.map((x) => ` + ${say(x.value)}`).join('')} = ${say(want)}`, at: big.at, s: big.s, e: big.e, more: [E(p), evidence(doc, at.at, at.s, at.e, { value: n[0] })] });
   }
   return out;
 }
