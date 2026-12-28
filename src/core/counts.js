@@ -20,7 +20,7 @@ export function countsIn(doc) {
       const value = Number(m[1].replace(/,/g, ''));
       if (value < 2 || (!m[1].includes(',') && value >= 1900 && value <= 2100)) continue;
       // "30 boxes of 50 copies": 50 is the size of a box. "clause 5 copies" is a number of a clause, "AED 5 plus" is money.
-      if (/(?:^|\s)(?:of|per|each|every|x|with|no\.?|number|clause|article|item|aed|usd|eur|sar|kzt|dhs|max|min|least|most|to|than|within|رقم|البند|الماده|من|في كل|لكل|خلال|عن)\s*$|[x×*/#-]\s*$/.test(low(N.n.slice(Math.max(0, m.index - 24), m.index)))) continue;
+      if (/(?:^|\s)(?:of|per|each|every|x|with|no\.?|number|clause|article|item|aed|usd|eur|sar|kzt|dhs|max|min|least|most|to|than|within|رقم|البند|الماده|من|في كل|لكل|خلال|عن)\s*$|[x×*/#-]\s*$/.test(low(N.n.slice(Math.max(0, m.index - 24), m.index)).replace(/(?:^|\n)\s*[-–•*]\s*$/, '\n'))) continue;
       const w = low(m[2]);
       const n = noun(w);
       if (n.length < 3 || NOT_GOODS.test(n) || NOT_GOODS.test(w)) continue;
@@ -43,7 +43,7 @@ export function countsAt(doc) {
     for (const m of N.n.matchAll(NP)) {
       const value = Number(m[1].replace(/,/g, ''));
       if (value < 2 || (!m[1].includes(',') && value >= 1900 && value <= 2100)) continue;
-      if (/(?:^|\s)(?:(?<!(?:price|cost|order|delivery|supply|purchase|sale|total|number|lot|set|hire|rental|maintenance|installation|quantity) )of|per|each|every|x|no\.?|clause|article|item|page|room|floor|gate|building|street|box|aed|usd|eur|sar|kzt|dhs|max|min|least|most|than|up to|within|رقم|البند|الماده|في كل|لكل|خلال|شارع|مبني|طابق)\s*$|[x×*/#-]\s*$/.test(low(N.n.slice(Math.max(0, m.index - 24), m.index)))) continue;
+      if (/(?:^|\s)(?:(?<!(?:price|cost|order|delivery|supply|purchase|sale|total|number|lot|set|hire|rental|maintenance|installation|quantity) )of|per|each|every|x|no\.?|clause|article|item|page|room|floor|gate|building|street|box|aed|usd|eur|sar|kzt|dhs|max|min|least|most|than|up to|within|رقم|البند|الماده|في كل|لكل|خلال|شارع|مبني|طابق)\s*$|[x×*/#-]\s*$/.test(low(N.n.slice(Math.max(0, m.index - 24), m.index)).replace(/(?:^|\n)\s*[-–•*]\s*$/, '\n'))) continue;
       const w = low(m[2]).split(/[ \t]+/);
       const stop = w.findIndex((x) => NP_END.test(x));
       const words = stop < 0 ? w : w.slice(0, stop);

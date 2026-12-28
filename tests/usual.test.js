@@ -253,3 +253,156 @@ const cases = [['units clean', C.units()],
   ['split 50', C.split('50', '50'), 1]];
 batch(cases);
 }
+
+{
+const C = {};
+
+// 1. Laundry service: kilos by day in a log with a sum, price per kilo in Arabic contract, monthly bill
+C.kilo = (q = '1,240', t = '4,340') => [D('عقد غسيل.docx', { b: 'عقد خدمات غسيل' }, 'رقم العقد: غ-12', 'التاريخ: 3 يناير 2027', 'الطرف الأول: فندق المرسى', 'الطرف الثاني: مغسلة النقاء', 'سعر الكيلو 3.5 درهم دون ضريبة.', 'تصدر الفاتورة في نهاية كل شهر.'), D('سجل فبراير.docx', { b: 'سجل الغسيل - فبراير 2027' }, [['الأسبوع', 'الوزن (كغ)'],
+  ['الأول', '310'],
+  ['الثاني', '295'],
+  ['الثالث', '330'],
+  ['الرابع', '305'],
+  ['المجموع', '1,240']]), D('فاتورة فبراير.docx', { b: 'فاتورة رقم 209' }, 'التاريخ: 28 فبراير 2027', 'العقد غ-12', [['الخدمة', 'الكمية (كغ)', 'السعر', 'المبلغ'],
+  ['غسيل وكي - فبراير', q, '3.5', t],
+  ['المجموع', '', '', t]])];
+// 2. Hotel group booking against rooming list
+C.rooming = (r = '4', a = '9,600') => [D('Hotel agreement.docx', { b: 'HOTEL GROUP AGREEMENT' }, 'Date: 2 February 2027', 'Hotel: Coral Bay Hotel', 'Client: Palm Clinic LLC', 'Check-in: 10 March 2027. Check-out: 14 March 2027.', '6 double rooms at AED 400 per room per night.', 'Total: AED 9,600.'), D('Rooming list.docx', { b: 'ROOMING LIST' }, 'Check-in: 10 March 2027', 'Check-out: 14 March 2027', [['Room', 'Guest 1', 'Guest 2'],
+  ['1', 'Rana Said', 'Mona Aziz'],
+  ['2', 'Ali Nur', 'Karim Fathi'],
+  ['3', 'Lina Omar', 'Sara Hill'],
+  ['4', 'Tom Reed', 'Ian Cole'],
+  ['5', 'Huda Zaki', 'Noor Adel'],
+  ['6', 'Samir Taha', 'Omar Fayed']]), D('Invoice hotel.docx', { b: 'INVOICE 7781' }, 'Date: 14 March 2027', 'Coral Bay Hotel', [['Description', 'Rooms', 'Nights', 'Rate', 'Amount'],
+  ['Double room', '6', r, '400.00', a],
+  ['Total', '', '', '', a]])];
+// 3. Milestones by dates in contract and in the project plan (table)
+C.plan = (d = '15 April 2027') => [D('Contract.docx', { b: 'CONSULTING CONTRACT K-7' }, 'Date: 1 February 2027', 'Client: Palm Clinic LLC', 'Consultant: Bright Path Consulting', [['Stage', 'Result', 'Due date', 'Payment, AED'],
+  ['1', 'Survey', '1 March 2027', '20,000'],
+  ['2', 'Draft report', '15 April 2027', '30,000'],
+  ['3', 'Final report', '30 May 2027', '30,000'],
+  ['', 'Total', '', '80,000']]), D('Project plan.docx', { b: 'PROJECT PLAN' }, 'Contract K-7', [['Result', 'Ready on'],
+  ['Survey', '1 March 2027'],
+  ['Draft report', d],
+  ['Final report', '30 May 2027']])];
+// 4. Donation / grant: budget lines against total
+C.grant = (x = '25,000', t = '75,000') => [D('Grant agreement.docx', { b: 'GRANT AGREEMENT G-3' }, 'Date: 5 March 2027', 'Donor: Horizon Fund', 'Recipient: Youth Science Fair Association', 'The grant is AED 75,000.', 'The money is spent as in Annex 1.'), D('Annex 1 budget.docx', { b: 'ANNEX 1. BUDGET' }, 'to Grant Agreement G-3', [['Line', 'AED'],
+  ['Equipment', '40,000'],
+  ['Travel', x],
+  ['Printing', '10,000'],
+  ['Total', t]])];
+// 5. Utilities: meter readings
+C.meter = (u = '1,850', t = '703.00') => [D('Lease.docx', { b: 'LEASE AGREEMENT L-90' }, 'Date: 1 January 2027', 'Landlord: Al Waha Properties LLC', 'Tenant: Palm Clinic LLC', 'Electricity is billed at AED 0.38 per kWh by the meter.'), D('Electricity bill.docx', { b: 'INVOICE E-0227' }, 'Date: 1 March 2027', 'Lease L-90', 'Previous reading: 48,200', 'Current reading: 50,050', [['Item', 'kWh', 'Price', 'Amount'],
+  ['Electricity, February', u, '0.38', t],
+  ['Total', '', '', t]])];
+// 6. Security deposit and commission in a letter of the agent
+C.agent = (c = '5%', d = '6,000') => [D('Tenancy contract.docx', { b: 'TENANCY CONTRACT' }, 'Date: 10 June 2027', 'Landlord: Al Waha Properties LLC', 'Tenant: Palm Clinic LLC', 'The annual rent is AED 120,000.', 'The security deposit is AED 6,000.', 'The commission of the agent is 5% of the annual rent.', 'The contract starts on 1 July 2027 and ends on 30 June 2028.'), T('agent.txt', `From: Key Homes\nTo: Palm Clinic LLC\nDate: 5 June 2027\nSubject: Office 1204\n\nThe landlord agreed: rent AED 120,000 a year, deposit AED ${d}, commission ${c}. The contract starts on 1 July 2027.`)];
+// 7. Arabic price list against the order
+C.list = (p = '75') => [D('قائمة الأسعار.docx', { b: 'قائمة أسعار 2027' }, 'مؤسسة الواحة للقرطاسية', [['الصنف', 'السعر للوحدة (درهم)'],
+  ['حبر طابعة أسود', '75'],
+  ['ورق A4 (علبة)', '14'],
+  ['ملف بلاستيك', '2']]), D('طلب شراء.docx', { b: 'أمر شراء رقم 310' }, 'التاريخ: 8 مارس 2027', 'المورد: مؤسسة الواحة للقرطاسية', [['الصنف', 'الكمية', 'سعر الوحدة', 'الإجمالي'],
+  ['حبر طابعة أسود', '10', p, String(10 * Number(p))],
+  ['ورق A4 (علبة)', '50', '14', '700'],
+  ['المجموع', '', '', String(700 + 10 * Number(p))]])];
+// 8. NDA term and jurisdiction in summary e-mail; number words
+C.nda = (y = 'three') => [D('NDA.docx', { b: 'NON-DISCLOSURE AGREEMENT' }, 'Date: 6 May 2027', 'between Palm Clinic LLC and Bitworks LLC', '1. The parties keep the information secret for three (3) years after the end of the project.', '2. A party that breaks this agreement pays AED 50,000.', '3. Notice of termination: 30 days.'), T('summary.txt', `From: legal@palm.example\nTo: director@palm.example\nDate: 7 May 2027\nSubject: NDA with Bitworks\n\nShort summary:\n- secrecy for ${y} years after the project\n- penalty AED 50,000\n- notice 30 days`)];
+// 9. Work order: address and unit counts per floor
+C.floors = (n = '14') => [D('Work order.docx', { b: 'WORK ORDER 55' }, 'Date: 4 July 2027', 'Contractor: Cool Air LLC', 'Clean 32 air conditioners in the building:', [['Floor', 'Air conditioners'],
+  ['Ground', '10'],
+  ['First', '14'],
+  ['Second', '8'],
+  ['Total', '32']], 'Price for one: AED 90'), D('Job report.docx', { b: 'SERVICE REPORT' }, 'Work order 55', 'Date: 9 July 2027', [['Floor', 'Air conditioners cleaned'],
+  ['Ground', '10'],
+  ['First', n],
+  ['Second', '8']]), D('Invoice.docx', { b: 'INVOICE CA-81' }, 'Date: 10 July 2027', 'Work order 55', [['Service', 'Qty', 'Price', 'Amount'],
+  ['Cleaning of air conditioners', '32', '90.00', '2,880.00'],
+  ['Total', '', '', '2,880.00']])];
+// 10. Credit terms and account: due date against terms
+C.due = (d = '14 May 2027') => [D('Supply agreement.docx', { b: 'SUPPLY AGREEMENT 2-27' }, 'Date: 1 March 2027', 'Supplier: Delta Medical LLC', 'Buyer: Palm Clinic LLC', 'Price: AED 12,000 plus 5% VAT.', 'The Buyer pays 30 days after the date of the invoice.'), D('Invoice 40.docx', { b: 'TAX INVOICE 40' }, 'Invoice date: 14 April 2027', 'Agreement 2-27', [['Description', 'Amount AED'],
+  ['Medical gloves, one lot', '12,000.00'],
+  ['VAT 5%', '600.00'],
+  ['Total', '12,600.00']], `Please pay by ${d}`)];
+const cases = [['kilo clean', C.kilo(), 0, 'pay'],
+  ['kilo 1340', C.kilo('1,340', '4,690'), 1, 'pay'],
+  ['rooming clean', C.rooming(), 0, 'pay'],
+  ['rooming 5', C.rooming('5', '12,000'), 1, 'pay'],
+  ['plan clean', C.plan()],
+  ['plan date', C.plan('30 April 2027'), 1],
+  ['grant clean', C.grant()],
+  ['grant sum', C.grant('35,000', '85,000'), 1],
+  ['meter clean', C.meter(), 0, 'pay'],
+  ['meter units', C.meter('1,950', '741.00'), 1, 'pay'],
+  ['agent clean', C.agent()],
+  ['agent 2%', C.agent('2%'), 1],
+  ['agent deposit', C.agent('5%', '10,000'), 1],
+  ['list clean', C.list()],
+  ['list 85', C.list('85'), 1],
+  ['nda clean', C.nda()],
+  ['nda five', C.nda('five'), 1],
+  ['floors clean', C.floors(), 0, 'pay'],
+  ['floors 12', C.floors('12'), 1, 'pay'],
+  ['due clean', C.due(), 0, 'pay'],
+  ['due early', C.due('29 April 2027'), 1, 'pay']];
+batch(cases);
+}
+
+{
+const C = {};
+
+// 1. Two-column bilingual contract with letter in English
+C.two = (d = '15 September 2027') => [D('Training contract.docx', { b: 'TRAINING CONTRACT / عقد تدريب' }, [['1. The Trainer gives a course of 20 hours for 15 employees.', '1. يقدم المدرب دورة مدتها 20 ساعة لعدد 15 موظفاً.'],
+  ['2. The course starts on 15 September 2027.', '2. تبدأ الدورة في 15 سبتمبر 2027.'],
+  ['3. The fee is AED 18,000 without VAT.', '3. الأتعاب 18,000 درهم دون ضريبة.']], 'Date: 1 August 2027'), T('mail trainer.txt', `From: Skill House\nTo: Palm Clinic LLC\nDate: 25 July 2027\nSubject: Course\n\nDear Ms. Said,\n\nwe confirm the course of 20 hours for 15 employees. We start on ${d}. The fee is AED 18,000 without VAT.\n\nKind regards`)];
+// 2. Handover list of keys: counts per item in lease and handover
+C.keys = (n = '3') => [D('Lease.docx', { b: 'LEASE AGREEMENT' }, 'Date: 1 May 2027', 'Landlord: Al Waha Properties LLC', 'Tenant: Palm Clinic LLC', 'Rent: AED 8,000 per month.', 'The Landlord gives the Tenant 3 keys, 2 access cards and 1 remote control.'), D('Handover protocol.docx', { b: 'HANDOVER PROTOCOL' }, 'Date: 1 June 2027', 'The Tenant received:', `- ${n} keys`, '- 2 access cards', '- 1 remote control')];
+// 3. Purchase with delivery in parts: schedule in contract, two delivery dates
+C.parts = (q = '60') => [D('Contract.docx', { b: 'SUPPLY CONTRACT 77-27' }, 'Date: 2 February 2027', 'Supplier: Delta Medical LLC', 'Buyer: Palm Clinic LLC', 'The Supplier delivers 100 wheelchairs at AED 450 each, in total AED 45,000 excluding VAT.', 'First delivery: 40 wheelchairs on 1 March 2027. Second delivery: 60 wheelchairs on 1 April 2027.'), D('DN 1.docx', { b: 'DELIVERY NOTE 1' }, 'Date: 1 March 2027', 'Contract 77-27', [['Item', 'Qty'],
+  ['Wheelchair', '40']]), D('DN 2.docx', { b: 'DELIVERY NOTE 2' }, 'Date: 1 April 2027', 'Contract 77-27', [['Item', 'Qty'],
+  ['Wheelchair', q]]), D('Invoice.docx', { b: 'TAX INVOICE 900' }, 'Date: 2 April 2027', 'Contract 77-27', [['Item', 'Qty', 'Unit price', 'Amount'],
+  ['Wheelchair', '100', '450.00', '45,000.00'],
+  ['VAT 5%', '', '', '2,250.00'],
+  ['Total', '', '', '47,250.00']])];
+// 4. Arabic order letter in words
+C.words = (w = 'خمسة وأربعون ألف درهم') => [D('خطاب ترسية.docx', { b: 'خطاب ترسية' }, 'التاريخ: 3 مايو 2027', 'السادة شركة الروابي للتجهيزات', 'يسرنا إبلاغكم بقبول عرضكم لتوريد أثاث مكتبي بمبلغ 45,000 درهم غير شامل الضريبة، على أن يتم التوريد خلال 30 يوماً.'), D('عقد توريد.docx', { b: 'عقد توريد أثاث' }, 'رقم العقد: 19/2027', 'التاريخ: 10 مايو 2027', 'المشتري: عيادة النخيل', 'المورد: شركة الروابي للتجهيزات', `قيمة العقد 45,000 درهم (${w}) غير شاملة الضريبة.`, 'مدة التوريد 30 يوماً من تاريخ التوقيع.')];
+// 5. Subcontract: percentage of retention and period in e-mail
+C.ret = (r = '5%', m = '12 months') => [D('Subcontract.docx', { b: 'SUBCONTRACT SC-4' }, 'Date: 6 March 2027', 'Main contractor: Rawabi Build LLC', 'Subcontractor: Cool Air LLC', 'The price is AED 220,000 excluding VAT.', 'Retention: 5% of every payment. It is paid back 12 months after completion.', 'Penalty for a delay: AED 500 per day.'), T('email.txt', `From: contracts@rawabi.example\nTo: info@coolair.example\nDate: 3 March 2027\nSubject: Subcontract SC-4\n\nDear all,\n\nto sum up our call: price AED 220,000 excluding VAT, retention ${r}, released ${m} after completion, penalty AED 500 per day of delay.\n\nPlease sign the attached subcontract.`)];
+// 6. Penalty per day differs
+C.pen = (p = '500') => { const f = C.ret(); return [f[0], T('email.txt', `From: contracts@rawabi.example\nTo: info@coolair.example\nDate: 3 March 2027\nSubject: Subcontract SC-4\n\nDear all,\n\nwe agreed: price AED 220,000 excluding VAT, retention 5%, penalty AED ${p} per day of delay.`)]; };
+// 7. Event order: menu price per guest and total in the letter of the hotel
+C.menu = (n = '120', t = '21,600') => [D('Banquet order.docx', { b: 'BANQUET EVENT ORDER 332' }, 'Date: 3 October 2027', 'Hotel: Coral Bay Hotel', 'Client: Palm Clinic LLC', 'Event date: 20 November 2027', `Guests: ${n}`, 'Menu price per guest: AED 180', `Total: AED ${t}`), T('client.txt', 'From: Palm Clinic LLC\nTo: Coral Bay Hotel\nDate: 1 October 2027\nSubject: Dinner on 20 November 2027\n\nHello,\n\nplease prepare the order for our dinner on 20 November 2027: 120 guests, the menu for AED 180 per guest.\n\nThank you')];
+// 8. Vehicle: plate and mileage in contract and the check-out sheet
+C.plate = (p = 'D 48213', k = '32,400') => [D('Car rental.docx', { b: 'CAR RENTAL AGREEMENT 6610' }, 'Date: 5 May 2027', 'Lessor: Fast Wheels LLC', 'Lessee: Palm Clinic LLC', 'Car: Toyota Hiace', 'Plate number: D 48213', 'Mileage at the start: 32,400 km', 'Daily rate: AED 260'), D('Check-out sheet.docx', { b: 'VEHICLE CHECK-OUT SHEET' }, 'Date: 5 May 2027', 'Agreement 6610', [['Plate number', p],
+  ['Mileage at the start', `${k} km`],
+  ['Fuel', 'full']])];
+// 9. Bank details: IBAN in contract and invoice
+C.iban = (i = 'AE07 0331 2345 6789 0123 456') => [D('Contract.docx', { b: 'SERVICE CONTRACT 14/27' }, 'Date: 2 March 2027', 'Client: Palm Clinic LLC', 'Provider: Bitworks LLC', 'The price is AED 30,000 excluding VAT.', 'Payment to the account of the Provider: IBAN AE07 0331 2345 6789 0123 456.'), D('Invoice.docx', { b: 'TAX INVOICE 51' }, 'Date: 2 April 2027', 'Contract 14/27', [['Service', 'Amount AED'],
+  ['Software support', '30,000.00'],
+  ['VAT 5%', '1,500.00'],
+  ['Total', '31,500.00']], `IBAN: ${i}`)];
+// 10. Opening hours / weekly hours in job contract Arabic
+C.week = (h = '40') => [D('عقد عمل.docx', { b: 'عقد عمل' }, 'التاريخ: 4 أبريل 2027', 'صاحب العمل: مدارس الريان', 'الموظفة: هدى سالم', 'الراتب الشهري 9,000 درهم.', 'ساعات العمل: 40 ساعة في الأسبوع.', 'الإجازة السنوية: 45 يوماً.'), D('عرض.docx', { b: 'خطاب عرض وظيفي' }, 'التاريخ: 20 مارس 2027', 'السيدة هدى سالم', 'الراتب الشهري: 9,000 درهم', `ساعات العمل: ${h} ساعة في الأسبوع`, 'الإجازة السنوية: 45 يوماً')];
+const cases = [['two clean', C.two()],
+  ['two date', C.two('19 September 2027'), 1],
+  ['keys clean', C.keys()],
+  ['keys 2', C.keys('2'), 1],
+  ['parts clean', C.parts(), 0, 'pay'],
+  ['parts 50', C.parts('50'), 1, 'pay'],
+  ['words clean', C.words()],
+  ['words other', C.words('أربعة وخمسون ألف درهم'), 1],
+  ['ret clean', C.ret()],
+  ['ret 10%', C.ret('10%'), 1],
+  ['ret months', C.ret('5%', '6 months'), 1],
+  ['pen clean', C.pen()],
+  ['pen 1000', C.pen('1,000'), 1],
+  ['menu clean', C.menu()],
+  ['menu 130', C.menu('130', '23,400'), 1],
+  ['plate clean', C.plate()],
+  ['plate other', C.plate('D 48231'), 1],
+  ['plate km', C.plate('D 48213', '34,200'), 1],
+  ['iban clean', C.iban(), 0, 'pay'],
+  ['iban other', C.iban('AE07 0331 2345 6789 0123 465'), 1, 'pay'],
+  ['week clean', C.week()],
+  ['week 48', C.week('48'), 1]];
+batch(cases);
+}

@@ -34,9 +34,11 @@ export function labelled(doc) {
     if (facts.some((f) => BUSY.has(f.role) || f.limit || f.refCode || f.partial || f.ambiguous || f.invalid || f.hijri || f.soft)) return;
     let sig = facts.map((f) => (f.type === 'date' ? ['date', f.iso] : f.type === 'percent' ? ['%', f.value] : f.type === 'duration' ? [`${f.working ? 'working ' : ''}${f.unit}`, f.value] : ['n', f.value]));
     if (!sig.length) { const g = passageOf(doc, at); const n = s === 0 && e === g.text.length && !g.date ? cellNumber(g) : null; if (n) sig = [[n.percent ? '%' : 'n', n.value]]; }
+    const measure = !sig.length || facts.every((f) => ['number', 'money'].includes(f.type) && !f.currency) ? /^\s*(\d[\d,]*(?:\.\d+)?)\s*(km|kms|kg|kgs|m2|m²|sqm|sq\.? ?m|m|cm|mm|tons?|tonnes?|lit(?:re|er)s?|l|kwh|kw|hp|كم|كغ|كجم|متر(?: مربع)?|طن|لتر|كيلومتر)\.?\s*$/iu.exec(low(text)) : null;
+    if (measure) sig = [[measure[2].replace(/s$/, ''), Number(measure[1].replace(/,/g, ''))]];
     // A number that the facts do not know ("Flight EK 203", "Model X-20") is a name.
     const rest = facts.reduceRight((t, f) => t.slice(0, f.s - s) + ' ' + t.slice(f.e - s), text);
-    if (!sig.length || sig.length > 4 || (facts.length && /\d/.test(rest))) return;
+    if (!sig.length || sig.length > 4 || (!measure && facts.length && /\d/.test(rest))) return;
     const x = { label: label.trim(), at, s, e, sig, facts, say: text.trim().replace(/[.;,]$/, ''), money: facts.some((f) => f.type === 'money') };
     out.set(key, out.has(key) && String(out.get(key)?.sig) !== String(sig) ? null : out.get(key) ?? x);
   };
@@ -81,7 +83,29 @@ function inSentence(doc, x) {
   return { label: x.label, at: f.at, s: f.s, e: f.e, same: unitsOf(f)[1] === v, say: passageOf(doc, f.at).text.slice(f.s, f.e), money: k === 'money' };
 }
 const crossed = (a, b) => { const [A, B] = [labelled(a), labelled(b)]; const out = []; for (const [k, x] of A) if (!B.has(k)) { const y = inSentence(b, x); if (y) out.push([x, y]); } for (const [k, y] of B) if (!A.has(k)) { const x = inSentence(a, y); if (x) out.push([{ ...x, same: undefined }, { ...y, same: x.same }]); } return out; };
-export const hasLabels = (a, b) => { if (crossed(a, b).length) return true; const B = labelled(b); return B.size > 0 && [...labelled(a)].some(([k, x]) => B.has(k) && shape(B.get(k)) === shape(x)); };
+export const hasLabels = (a, b) => { if (crossed(a, b).length || sameRows(a, b).length) return true; const B = labelled(b); return B.size > 0 && [...labelled(a)].some(([k, x]) => B.has(k) && shape(B.get(k)) === shape(x)); };
+
+// ---------- Rows with a day ----------
+// "Draft report | 15 April 2027" in the contract and in the plan of the project
+const DAY_OUT = /actual|invoice|\bpaid\b|receiv|signed|issued|fact|birth|expir|فعلي|فاتوره|استلام|اصدار|ميلاد|انتهاء/;
+function dayRows(doc) {
+  const out = new Map();
+  for (const t of doc.tables) {
+    const cell = (r, c) => (t.rows[r]?.[c] ? passageOf(doc, t.rows[r][c]) : null);
+    const dateIn = (g) => { const l = g && g.text.length < 40 ? doc.facts.filter((f) => f.at === g.id && f.type === 'date' && f.iso && !f.partial && !f.ambiguous && !f.invalid) : []; return l.length === 1 ? l[0] : null; };
+    const wide = Math.max(0, ...t.rows.map((r) => r.length));
+    const cols = [...Array(wide).keys()].filter((c) => t.rows.filter((_, r) => r && dateIn(cell(r, c))).length >= Math.max(2, (t.rows.length - 1) * 0.5));
+    if (cols.length !== 1 || DAY_OUT.test(low(cell(0, cols[0])?.text ?? ''))) continue;
+    t.rows.forEach((row, r) => {
+      const f = r ? dateIn(cell(r, cols[0])) : null;
+      const name = row.map((id, c) => (c !== cols[0] && id ? passageOf(doc, id) : null)).find((g) => g && /\p{L}{3}/u.test(g.text) && g.text.length < 90 && !cellNumber(g));
+      const key = f && name ? fold(name.text) : null;
+      if (key) out.set(key, out.has(key) && out.get(key)?.f.iso !== f.iso ? null : { f, label: name.text.trim() });
+    });
+  }
+  return new Map([...out].filter(([, x]) => x));
+}
+const sameRows = (a, b) => { const B = dayRows(b); return B.size ? [...dayRows(a)].filter(([k]) => B.has(k)).map(([k, x]) => [x, B.get(k)]) : []; };
 
 // ---------- The day of an event ----------
 const PROGRAMME = /\bagenda\b|\bprogram(?:me)?\b|\binvitation\b|\brun ?sheet\b|\brunning order\b|\bschedule of the (?:day|event)\b|(?:^|\s)(?:ال)?(?:برنامج|دعوه)(?!\p{L})|جدول (?:ال)?(?:اعمال|فعاليات)/u;
@@ -101,6 +125,29 @@ export const hasEventDay = (deal, d) => isProgramme(d) && !!eventDays(deal, d);
 // ---------- Serial numbers ----------
 const serials = (doc) => itemsOf(doc).filter((x) => x.line?.serial && !x.cancelled).map((x) => ({ x, no: x.line.serial, key: x.line.serial.toUpperCase().replace(/[^\p{L}\p{N}]/gu, ''), at: x.line.serialAt }));
 export const hasSerials = (a, b) => serials(a).length > 0 && serials(b).length > 0;
+
+// ---------- Bank accounts ----------
+// Money goes to the account that is written on the bill. It must be the account in the contract.
+const ACCOUNT = /\b([A-Z]{2}\d{2}(?:[ -]?[A-Z0-9]{3,4}){3,8})(?![A-Z0-9])|(?:\b(?:account|a\/c|acc\.?)(?: ?(?:no|number|nr)\.?)?|(?:ال)?حساب(?: (?:ال)?(?:بنكي|مصرفي))?(?: رقم)?)\s*[:#.]?\s*(\d[\d -]{5,22}\d)(?![\d.,]*\d)/giu;
+export function accounts(doc) {
+  const out = [];
+  for (const g of doc.passages) {
+    const cells = g.table ? doc.tables.flatMap((t) => t.rows).find((r) => r.includes(g.id)) : null;
+    const left = cells ? cells.slice(0, cells.indexOf(g.id)).filter(Boolean).map((id) => passageOf(doc, id).text).pop() ?? '' : '';
+    // "Account number | 0123 456 789" in two cells
+    const lone = /(?:account|a\/c)(?: ?(?:no|number))?\W*$|حساب(?: رقم)?\W*$/i.test(low(left)) && /^\s*\d[\d -]{5,22}\d\s*$/.test(g.text) ? [{ index: 0, 0: g.text, 2: g.text.trim() }] : [];
+    for (const m of [...g.text.matchAll(ACCOUNT), ...lone]) {
+      const raw = m[1] ?? m[2];
+      const key = raw.toUpperCase().replace(/[ -]/g, '');
+      if (m[1] && !/\d{6}/.test(key)) continue;
+      const s = m.index + m[0].lastIndexOf(raw);
+      out.push({ key, raw: raw.trim(), iban: !!m[1], at: g.id, s, e: s + raw.trimEnd().length });
+    }
+  }
+  return out;
+}
+const sameAccount = (a, b) => a.key === b.key || (a.iban !== b.iban && (a.iban ? a : b).key.endsWith((a.iban ? b : a).key.replace(/^0+/, '')));
+export const hasAccounts = (a, b) => accounts(a).length > 0 && accounts(b).length > 0;
 
 export function compareLabels(deal, papers, { amendments = [], findings: seen = [] } = {}) {
   const findings = [];
@@ -144,6 +191,23 @@ export function compareLabels(deal, papers, { amendments = [], findings: seen = 
     const F = (d, f) => evidence(d, f.at, f.s, f.e, { value: f.iso });
     if (!bad.length) good.push(F(deal, ev.mine[0]), F(o.d, ev.theirs[0]));
     else findings.push({ key: `event:${deal.file}|${o.d.file}`, kind: 'date', status: S.disagrees, title: `The day is ${sayDate(iso[0])} in the ${titleOf(deal)} and ${sayDate(bad[0].iso)} in "${o.d.file}"`, detail: 'Both papers speak of one event.', evidence: [F(deal, ev.mine[0]), F(o.d, bad[0])], data: { a: deal.file, b: o.d.file, what: 'day of the event', va: iso[0], vb: bad[0].iso } });
+  }
+  for (const o of others) for (const [x, y] of sameRows(deal, o.d)) {
+    const F = (d, z) => evidence(d, z.f.at, z.f.s, z.f.e, { value: z.f.iso });
+    if (x.f.iso === y.f.iso) { good.push(F(deal, x), F(o.d, y)); continue; }
+    if (amendments.some((d) => d.facts.some((f) => f.iso === y.f.iso))) continue;
+    findings.push({ key: `row-day:${deal.file}|${o.d.file}:${fold(x.label)}`, kind: 'date', status: S.disagrees, title: `"${short(x.label, 50)}": ${sayDate(x.f.iso)} in the ${titleOf(deal)} and ${sayDate(y.f.iso)} in "${o.d.file}"`, detail: 'The two tables have a row with the same name.', evidence: [F(deal, x), F(o.d, y)], data: { a: deal.file, b: o.d.file, what: x.label, va: x.f.iso, vb: y.f.iso } });
+  }
+  const mineAcc = accounts(deal);
+  if (mineAcc.length) for (const o of others) {
+    for (const y of accounts(o.d)) {
+      const x = mineAcc.find((z) => sameAccount(z, y));
+      const E2 = (d, z) => evidence(d, z.at, z.s, z.e);
+      if (x) { good.push(E2(deal, x), E2(o.d, y)); continue; }
+      const like = mineAcc.filter((z) => z.iban === y.iban);
+      if (!like.length || accounts(o.d).some((z) => mineAcc.some((w) => sameAccount(z, w)))) continue;
+      findings.push({ key: `account:${deal.file}|${o.d.file}:${y.key}`, kind: 'term', status: S.disagrees, title: `The bank account is ${like[0].raw} in the ${titleOf(deal)} and ${y.raw} in "${o.d.file}"`, detail: 'Ask the other side by a phone number that you already know. A changed account can be a fraud.', evidence: [E2(deal, like[0]), E2(o.d, y)], data: { a: deal.file, b: o.d.file, what: 'bank account', va: like[0].raw, vb: y.raw } });
+    }
   }
   const A = serials(deal);
   if (A.length) for (const o of others) {

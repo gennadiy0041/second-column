@@ -21,7 +21,7 @@ import { worksPair } from './works.js';
 import { hasLog } from './logs.js';
 import { hasTrip, hasEach } from './trips.js';
 import { hasInsurance } from './insurance.js';
-import { hasLabels, hasEventDay, hasSerials } from './labels.js';
+import { hasLabels, hasAccounts, hasEventDay, hasSerials } from './labels.js';
 import { hasLoads } from './loads.js';
 import { nameOf } from './doctype.js';
 import { list, plural } from './say.js';
@@ -139,6 +139,7 @@ const WEIGHT = {
 
 const hasQty = (d) => itemsOf(d).some((x) => x.qty || x.price);
 const HIDE_BLANKS = ['quote', 'policy'];
+const MONEY_ANNEX = /budget|pric|\bcosts?\b|payment|\bfees?\b|ميزاني|موازن|اسعار|تكاليف|تكلفه|دفعات/;
 const PAIRED = ['price_schedule', 'purchase_order', 'order', 'quote', 'invoice', 'payment_table', 'contract', 'purchase_request'];
 
 // -> { tasks: [{ tool, key, title, why, files, args, weight, rules }], outside: [{ title, why }], missing: [{ key, title, detail }], used: [{ id, text, how }] }
@@ -186,7 +187,8 @@ export function makePlan(docs, preset, { encoder = false, rules = [], goal = {} 
   const others = of('quote').filter((q) => !copies.includes(q));
   const otherFirm = (b, q) => { const l = supplierLink(b, q); return l === 'other' || (l === 'unknown' && others.length > 1); };
   if (base) {
-    for (const d of of(...PAIRED)) {
+    const budget = of('annex').filter((d) => totalsOf(d).length && MONEY_ANNEX.test(low(`${d.file}\n${d.passages.slice(0, 3).map((g) => g.text.slice(0, 90)).join('\n')}`)));
+    for (const d of [...of(...PAIRED), ...budget]) {
       if (d === base || copies.includes(d)) continue;
       if (d.type === base.type) { if (!twinOf(d)) outside.push({ title: `${d.type === 'quote' ? 'The price in' : 'What stands in'} "${d.file}"`, why: d.type === 'quote' ? `It is another quotation. The other files were compared with "${base.file}".` : `It is a second ${titleOf({ ...d, number: null })}${d.number ? ` with the number ${d.number.code}` : ''}. The other files were compared with "${base.file}".` }); continue; }
       if (d.type === 'quote' && otherFirm(base, d) && !onlyOffer(base, d)) { const unknown = supplierLink(base, d) === 'unknown'; outside.push({ title: `The price in "${d.file}"`, why: unknown ? `It was not found out if this quotation is from the supplier of the ${titleOf(base)}. Its price was not compared.` : `This quotation is from another supplier, so its price does not have to agree with the ${titleOf(base)}.` }); continue; }
@@ -205,7 +207,7 @@ export function makePlan(docs, preset, { encoder = false, rules = [], goal = {} 
 
   if (deal) for (const d of docs) if (!copies.includes(d) && hasInsurance(deal, d)) add('insurance', [deal, d], `Compare the insurance in "${d.file}" with the ${titleOf(deal)}`, 'The insured sum must be high enough, and the insurance must last to the end.');
   // One label in two papers of the deal: "Transit time: 26 days"
-  const near2 = hub ? docs.filter((d) => d !== hub && !copies.includes(d) && !['policy', 'amendment', 'credit_note', 'people_list'].includes(d.type) && !(d.type === 'quote' && otherFirm(hub, d)) && (hasLabels(hub, d) || hasEventDay(hub, d) || hasSerials(hub, d))) : [];
+  const near2 = hub ? docs.filter((d) => d !== hub && !copies.includes(d) && !['policy', 'amendment', 'credit_note', 'people_list'].includes(d.type) && !(d.type === 'quote' && otherFirm(hub, d)) && (hasLabels(hub, d) || hasEventDay(hub, d) || hasSerials(hub, d) || hasAccounts(hub, d))) : [];
   if (near2.length) add('labels', [hub, ...near2], `Compare the values with the same name in the ${titleOf(hub)} and in ${near2.length === 1 ? `"${near2[0].file}"` : `${near2.length} other papers`}`, 'One name in two papers of one deal must have one value.');
 
   const mails = deal ? docs.filter((d) => d !== deal && !copies.includes(d)) : [];
@@ -236,7 +238,7 @@ export function makePlan(docs, preset, { encoder = false, rules = [], goal = {} 
   }
   // A price list has prices and no quantities. The bill must use these prices.
   const priceLists = of('price_schedule').filter((d) => !copies.includes(d) && d !== gBase && itemsOf(d).some((x) => x.price) && !itemsOf(d).some((x) => x.qty));
-  for (const l of priceLists) for (const d of [...bills, ...of('purchase_order', 'order')]) if (d !== l && itemsOf(d).some((x) => x.price)) add('quantities', [l, d], `Compare the prices of the ${titleOf(d)} with the ${titleOf(l)}`, 'The bill must use the agreed prices.', { mode: 'within' }, 1);
+  for (const l of priceLists) for (const d of [...bills, ...of('purchase_order', 'order')]) if (d !== l && !tasks.some((t) => t.tool === 'quantities' && t.files.length === 2 && t.files.includes(l.file) && t.files.includes(d.file)) && itemsOf(d).some((x) => x.price)) add('quantities', [l, d], `Compare the prices of the ${titleOf(d)} with the ${titleOf(l)}`, 'The bill must use the agreed prices.', { mode: 'within' }, 1);
   // A credit note gives money back for goods of one invoice: the same price, and not more units.
   for (const d of of('credit_note')) { const to = bills.find((b) => b.number && d.refs.some((r) => r.code === b.number.code)) ?? (bills.length === 1 ? bills[0] : gBase); if (to && hasQty(d)) add('quantities', [to, d], `Compare the ${titleOf(d)} with the ${titleOf(to)}`, 'Money comes back for goods that stand in the invoice, at the same price.', { mode: 'credit' }, 3); }
   const [n1, ...rest] = notes;

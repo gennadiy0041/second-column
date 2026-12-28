@@ -12,13 +12,15 @@ import { list, sayMoney, sayNumber } from './say.js';
 
 export const SAID = {
   delivery: 'delivery date', start: 'start date', end: 'end date', warranty: 'warranty', payment_days: 'payment term', notice: 'notice period', delivery_days: 'delivery period',
-  contract_term: 'term of the contract', guarantee: 'guarantee', prepayment: 'advance payment', retention: 'retention', penalty: 'penalty for a delay', completion: 'time for the work', units: 'number of units',
+  contract_term: 'term of the contract', guarantee: 'guarantee', prepayment: 'advance payment', retention: 'retention', penalty: 'penalty for a delay', completion: 'time for the work', secrecy: 'time of secrecy', payback: 'time until the money comes back', fine: 'sum of the penalty', commission: 'commission', royalty: 'royalty', interest: 'interest', service: 'service charge', management: 'management fee', units: 'number of units',
 };
 const COMES = /deliver|arriv|\bsuppl(?:y|ies)\b|warehouse|hand(?:ed)? ?over|\bship(?:ped|s)?\b|dispatch|تسليم|توريد|(?:ن|ي|ت)سلم|(?:ن|ي|ت)ورد|(?:ت|ي)صل|وصول/;
 const THE_DEAL = /contract|agreement|\blease|\bworks?\b|services?\b|\bproject\b|\brent\b|\bjob\b|\blicen[cs]es?\b|(?:ال)?(?:عقد|اتفاقيه|اعمال|عمل|خدمه|خدمات|ايجار|مشروع|تنفيذ)/;
 const NOT_ALL = /\b(?:first|second|third|fourth|partial|part|sample|samples|test|trial|proof|draft|drawings?|remaining|rest|batch|documents?|invoice|reply|answer|spare)\b|الاولي|الثانيه|الثالثه|جزء|جزيي|عينه|عينات|تجريبي|الباقي|المتبقي|المستندات|مسوده|الرد/;
 const PART_PAY = /\b(?:first|second|third|fourth|partial|part|remaining|rest|balance)\b|الاولي|الثانيه|الثالثه|جزء|الباقي|المتبقي/;
 const BEFORE_OLD = /(?:instead of|rather than|\bnot|\bwas|\bwere|had been|previously|formerly|until now|earlier|\bold(?: \w+)?(?: is| was)?|\bfirst (?:offer|proposal|draft)[^.\d]{0,30}|بدلا من|بدل|عوضا عن|وليس|(?:^|\s)(?:لا|كان|كانت)|سابقا)\s*(?:only )?(?:on |by |the |a |an |of |for |within |after |يوم |في |عن |خلال )*$/;
+// "The course starts on ...", "We start on ..."
+const BEGINS = /\b(?:we|you|(?:the )?(?:course|training|lessons?|classes|rental|hire|maintenance|support|subscription|coverage|policy|campaign|tenancy|cleaning|catering|transport|duty)) (?:will |shall |can )?(?:start|begin|end)s?\b|(?:يبدا|تبدا|نبدا|بدايه|بدء|ينتهي|تنتهي)\S* (?:ال)?(?:دوره|تدريب|دروس|صيانه|دعم|اشتراك|حمله|تنظيف|نقل|تامين)/;
 const MOVES = /mov|chang|postpon|exten|shift|reschedul|bring|brought|increas|reduc|\bcut\b|rais|lower|\bgoes\b|\bgo\b|تاجيل|يوجل|نوجل|نقل|تغيير|تتغير|يتغير|تمديد|يمدد|تعديل|يعدل|تعدل|زياده|يزيد|رفع|يرفع|تخفيض|يخفض|خفض|تقديم/;
 const PAST = /\b(?:was|were|had been|has been|have been|already)\b[^.]{0,20}\b(?:delivered|received|sent|paid|supplied)\b|\bdelivered on\b|\breceived on\b|(?:^|\s)(?:تم|تمت|سبق)(?:\s|$)/;
 const IF = /^\s*(?:\d+[.)]\s*)?(?:but |and |و)?(?:if|unless|in case|should you|اذا|لو|في حال)(?!\p{L})/u;
@@ -27,8 +29,8 @@ const YES = /(?:^|\n|[.,!]\s*)\s*(?:yes|ok|okay|sure|fine|of course|agreed|نع�
 const ABOUT_ME = /\b(?:i|my)\b[^.]{0,40}\b(?:leave|holiday|travel|flight|fly|return|back|arrive|trip)|سفري|عودتي|اجازتي|رحلتي/;
 
 const days = (f) => (f.unit === 'year' ? ['month', f.value * 12] : f.unit === 'week' ? ['day', f.value * 7] : [f.unit, f.value]);
-const keyOf = (f) => (f.type === 'date' ? f.iso : f.type === 'percent' ? `${f.value}%` : f.type === 'count' ? String(f.value) : `${days(f).join(' ')}${f.working ? ' working' : ''}`);
-export const saySaid = (f) => (f.type === 'date' ? sayDate(f.iso) : f.type === 'count' ? sayNumber(f.value) : sayTerm(f));
+const keyOf = (f) => (f.type === 'date' ? f.iso : f.type === 'money' ? `${f.value}${f.per ?? ''}` : f.type === 'percent' ? `${f.value}%` : f.type === 'count' ? String(f.value) : `${days(f).join(' ')}${f.working ? ' working' : ''}`);
+export const saySaid = (f) => (f.type === 'date' ? sayDate(f.iso) : f.type === 'money' ? sayMoney(f.value, f.currency) : f.type === 'count' ? sayNumber(f.value) : sayTerm(f));
 const alike = (a, b) => {
   if (keyOf(a) === keyOf(b)) return true;
   if (a.type !== 'duration' || b.type !== 'duration') return false;
@@ -36,17 +38,23 @@ const alike = (a, b) => {
   return x[0] !== y[0] && ['day', 'month'].includes(x[0]) && ['day', 'month'].includes(y[0]) && !!a.working === !!b.working && (x[0] === 'month' ? x[1] * 30 === y[1] : y[1] * 30 === x[1]);
 };
 
+const RETAINED = /retention|retain|deposit|\bbond\b|guarantee|محتجز|تامين|ضمان|كفاله/;
+const PERCENTS = [['commission', /\bcommission\b|\bbrokerage\b|عموله/], ['royalty', /\broyalt/], ['interest', /\binterest\b|(?:^|\s)(?:ال)?فايده/], ['service', /\bservice charge\b|رسوم (?:ال)?خدمه/], ['management', /\bmanagement fee\b|رسوم (?:ال)?اداره/]];
 // Which term of the deal does this value belong to?
-function topic(f, t, pos) {
+function topic(f, t, pos, whole) {
+  if (f.type === 'money') return 'fine';
   const near = t.slice(0, pos);
   if (f.type === 'date') {
     if (f.partial || f.ambiguous) return null;
     if (['due', 'valid', 'issue', 'signed'].includes(f.role)) return null;
     if (f.role === 'delivery' || (COMES.test(t) && !/pay|invoice|visit|meet|دفع|فاتوره|زياره|اجتماع/.test(t) && (!f.role || MOVES.test(t)))) return COMES.test(t) || f.role === 'delivery' ? 'delivery' : null;
-    if (['start', 'end'].includes(f.role) && f.strong && THE_DEAL.test(t) && /^(?:ends?$|ending|expir|terminat|commenc|start|begin|effective|in force|with effect|ينتهي|تنتهي|الانتهاء|انتهاء|نهايه|يبدا|تبدا|البدء|البدايه|بدايه|يسري|تسري|ابتداء|اعتبارا)/.test(f.word ?? '')) return f.role;
+    if (['start', 'end'].includes(f.role) && f.strong && (THE_DEAL.test(t) || BEGINS.test(t)) && /^(?:ends?$|ending|expir|terminat|commenc|start|begin|effective|in force|with effect|ينتهي|تنتهي|الانتهاء|انتهاء|نهايه|يبدا|تبدا|البدء|البدايه|بدايه|يسري|تسري|ابتداء|اعتبارا)/.test(f.word ?? '')) return f.role;
     return null;
   }
   if (f.type === 'percent') {
+    const own = near.split(/[,،;؛]\s|\n/).pop();
+    const n = PERCENTS.find(([, re]) => re.test(own)) ?? PERCENTS.find(([, re]) => { const m = re.exec(t.slice(pos + (f.e - f.s))); return m && m.index < 14; });
+    if (n && !/advance|retention|\bbond\b|مقدم|محتجز/.test(own)) return n[0];
     if (['prepayment', 'retention', 'guarantee', 'penalty'].includes(f.role)) return f.role;
     if (f.role && f.role !== 'stage') return null;
     if (/guarantee|\bbond\b|ضمان|كفاله/.test(t) && !/warrant/.test(t)) return 'guarantee';
@@ -56,6 +64,8 @@ function topic(f, t, pos) {
   }
   if (f.type === 'duration') {
     if (/probation|\btrial\b|تجرب/.test(t)) return null; // "during the probation period the notice is 14 days"
+    if (/\bsecre|confidential|non-?disclos|سري|(?:ال)?كتمان/.test(near.slice(-110)) && ['month', 'year'].includes(f.unit)) return 'secrecy';
+    if (/(?:paid|given|sent) back|\breleas\w*|\breturn(?:s|ed)?\b|\brefund\w*|(?:ي|ت)?رد(?:ها|ه)? |(?:ي|ت)عاد|استرداد/.test(near.slice(-60)) && RETAINED.test(whole ?? t)) return 'payback';
     if (f.whole) return 'contract_term';
     if (f.work) return 'completion';
     if (['warranty', 'payment_days', 'delivery_days', 'notice'].includes(f.role)) return f.role;
@@ -66,7 +76,7 @@ function topic(f, t, pos) {
   return null;
 }
 
-const COMMERCE = /order|confirm|accept|agree|approv|\boffer|\bneed|deliver|suppl|\bbuy|\bprice|quot|contract|maintain|instal|provid|نوكد|نطلب|طلب|نوافق|موافق|اعتماد|توريد|شراء|قبول|عرض|سعر|عقد|تركيب|صيانه|تقديم/;
+const COMMERCE = /\bgives?\b|\bhands? over|\breceiv|\bincludes?\b|^\s*[-–•*]\s*\d|(?:ي|ت)سلم|(?:ي|ت)ستلم|استلم|order|confirm|accept|agree|approv|\boffer|\bneed|deliver|suppl|\bbuy|\bprice|quot|contract|maintain|instal|provid|نوكد|نطلب|طلب|نوافق|موافق|اعتماد|توريد|شراء|قبول|عرض|سعر|عقد|تركيب|صيانه|تقديم/;
 
 const MONEY = /(?:aed|usd|eur|sar|kzt|dhs|\$|€)\s*\d|\d\s*(?:aed|usd|eur|sar|kzt|dhs|dirham|درهم|ريال|دولار)/;
 // [{ key, f, old, ask, date }] in the order of the text
@@ -78,16 +88,21 @@ export function saidIn(doc) {
   let when = doc.issued?.iso ?? null;
   const dateAt = new Map();
   for (const g of doc.passages) { const d = g.text.length < 90 && doc.facts.find((f) => f.type === 'date' && f.at === g.id && f.role === 'issue' && !f.partial); if (d) when = d.iso; dateAt.set(g.id, when); }
-  const all = [...doc.facts.filter((f) => ['date', 'percent', 'duration'].includes(f.type) && !f.inGrid && !f.limit && !f.soft), ...countsAt(doc), ...doc.facts.filter((f) => f.role === 'headcount' && f.noun && (!f.limit || f.group) && !f.inGrid && !f.job && !f.unsure && f.value > 1).map((f) => ({ ...f, people: true }))];
+  // "Penalty for a delay: AED 500 per day"
+  const fines = doc.facts.filter((f) => f.type === 'money' && f.role === 'penalty' && !f.inGrid && !f.limit && !f.soft && /^\s*\)?\s*(?:per|for (?:each|every)|a|each|every)\s+(?:\p{L}+\s+)?(?:day|week|hour)\b|^\s*\S{0,8}\s*(?:عن كل|لكل|في) (?:ال)?(?:يوم|اسبوع|ساعه)/u.test(low(passageOf(doc, f.at).text.slice(f.e, f.e + 40))));
+  const all = [...fines, ...doc.facts.filter((f) => ['date', 'percent', 'duration'].includes(f.type) && !f.inGrid && !f.limit && !f.soft), ...countsAt(doc), ...doc.facts.filter((f) => f.role === 'headcount' && f.noun && (!f.limit || f.group) && !f.inGrid && !f.job && !f.unsure && f.value > 1).map((f) => ({ ...f, people: true }))];
   for (const f of all) {
     const x = S1.find((y) => y.g.id === f.at && f.s >= y.s && f.e <= y.e + 1) ?? { s: 0, e: passageOf(doc, f.at)?.text.length ?? 0, text: passageOf(doc, f.at)?.text ?? '' };
     const t = low(x.text);
     const pos = f.s - x.s;
     if (IF.test(t) || (doc.type === 'letter' && ABOUT_ME.test(t))) continue;
-    let key = f.people ? `people:${stemOf(f.noun)}` : f.type === 'count' ? (f.told || COMMERCE.test(t) || MONEY.test(t) ? `units:${f.head}` : null) : topic(f, t, pos);
+    let key = f.people ? `people:${stemOf(f.noun)}` : f.type === 'count' ? (f.told || COMMERCE.test(t) || MONEY.test(t) ? `units:${f.head}` : null) : topic(f, t, pos, low(passageOf(doc, f.at)?.text ?? ''));
     if (!key || (f.type === 'date' && PAST.test(t))) continue;
     // "The first delivery is on 1 March": a part has its own date.
     if (['delivery', 'delivery_days', 'payment_days'].includes(key) && (key === 'payment_days' ? PART_PAY : NOT_ALL).test(t.slice(Math.max(0, t.slice(0, pos).search(/[^,،;]*$/)), pos)) || (f.type === 'count' && NOT_ALL.test(t))) continue;
+    // "20 tons on 5 February and 20 tons on 15 February": two parts, not the whole quantity
+    const inside = (y) => y !== f && y.at === f.at && y.s >= x.s && y.e <= x.e + 1;
+    if (f.type === 'count' && !f.people && all.some((y) => inside(y) && y.type === 'count' && y.head === f.head) && (all.some((y) => inside(y) && y.type === 'count' && y.head === f.head && y.value === f.value) || doc.facts.filter((y) => inside(y) && y.type === 'date').length > 1)) continue;
     const before = t.slice(Math.max(0, pos - 60), pos);
     const next = all.find((y) => y !== f && y.at === f.at && y.type === f.type && y.s >= f.e && y.s < x.e);
     const to = next && /^\s*(?:days|months|weeks|يوما|ايام|شهرا|اشهر)?\s*(?:to|until|الي|ليصبح|لتصبح|حتي)\s*(?:the |يوم )?$/.test(low(passageOf(doc, f.at).text.slice(f.e, next.s)));

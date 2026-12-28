@@ -69,7 +69,7 @@ const MONEY = [
   ['subtotal', /sub-?\s?total|net (?:total|amount)|المجموع الفرعي/g],
   ['grand', /grand total|(?:amount|sum) to (?:pay|be paid)|\bplease (?:pay|transfer|remit)\b|total (?:amount )?(?:due|payable)|amount (?:due|payable)|balance due|invoice total|net payable|المبلغ المستحق|الاجمالي المستحق|المجموع الكلي|الاجمالي العام|اجمالي الفاتوره|المبلغ الاجمالي المستحق/g],
   ['stage', /instal?ments?|milestone|\bstages?\b|\bphases?\b|\bbalance\b|remaining|remainder|\brest\b|second payment|third payment|final payment|first payment|(?:on|upon|after|at) (?:the )?(?:delivery|completion|acceptance|signature|signing|hand-?over|installation|commissioning|approval|opening|testing|receipt)|قسط|(?:ال)?دفعه|المتبقي\S?|الرصيد|الباقي|النسبه المتبقيه|(?:عند|بعد) (?:ال)?(?:تسليم|توقيع|انجاز|استلام|قبول|تركيب|اكتمال)/g],
-  ['unit_price', /unit (?:price|rate|cost)|(?:price|rate|cost|fee) (?:for|of) (?:one|each|every|an? (?:single )?)\s*(?:unit|piece|guest|person|student|participant|hour|day|month|copy|set|item|visit|seat|licen[cs]e)\w*|(?:price|rate|cost|fee) per|per unit|\bmonthly\b|\bdaily\b|\bhourly\b|سعر الوحده|للوحده|شهري\S*|يومي\S*/g],
+  ['unit_price', /unit (?:price|rate|cost)|(?:price|rate|cost|fee|charge) (?:for|of) (?:one|each|1)(?= ?(?:$|[:=]|is\b))|(?:سعر|ثمن|تكلفه) (?:ال)?واحد(?:ه)?(?!\p{L})|(?:price|rate|cost|fee) (?:for|of) (?:one|each|every|an? (?:single )?)\s*(?:unit|piece|guest|person|student|participant|hour|day|month|copy|set|item|visit|seat|licen[cs]e)\w*|(?:price|rate|cost|fee) per|per unit|\bmonthly\b|\bdaily\b|\bhourly\b|سعر الوحده|للوحده|شهري\S*|يومي\S*/g],
   ['total', /\btotals?\b|overall|aggregate|altogether|\bin all\b|\bprice\b|consideration|اجمالي\S?|الاجمالي\S?|المجموع|مجموع|الثمن|\bالسعر\b/g],
 ];
 const word = (role) => MONEY.find(([k]) => k === role)[1];
@@ -79,10 +79,12 @@ const PCT = [
 // "The price of one lunch is ...", "Each visit costs ...", "سعر الوجبة الواحدة": the price of one unit stands before the amount.
 const ONE_BEFORE = /\b(?:price|cost|fee|rate|charge|pay)s? (?:of|for|per) (?:one|each|every|a single) (?!year)[a-z][a-z-]*(?: [a-z-]+)?(?: (?:is|are|was|of|comes to|will be|shall be))?\s*[:=]?\s*$|\b(?:each|every|one) (?!year)[a-z][a-z-]*(?: [a-z-]+)? (?:costs?|is charged at|is paid at|is priced at|at|gets|receives|is paid)\s*$|(?:سعر|ثمن|تكلفه|اجر|رسوم) (?:(?:ال)?\p{L}+ (?:ال)?واحد(?:ه)?|كل \p{L}+)(?: (?:هو|هي|يبلغ|تبلغ))?\s*[:=]?\s*$/u;
 const WHOLE_TERM = /(?:^|[.;:]\s+|\d[.)]\s*)(?:the\s+)?(?:(?:contract|agreement|service|lease|licen[cs]e|subscription)\s+)?(?:term|period|duration)(?:\s+of\s+(?:the\s+|this\s+)?(?:contract|agreement|lease|licen[cs]e|services?))?\s*(?:is|:|\.|=|shall be|of)?\s*(?:for\s+)?$|(?:contract|agreement|lease|licen[cs]e)\s+(?:is\s+)?(?:made|runs?|signed|concluded|valid|in force|lasts?)\s+(?:for\s+)?(?:a\s+(?:period|term)\s+of\s+)?$|(?:مده (?:ال)?(?:عقد|اتفاقيه|ترخيص|ايجار)|(?:يسري|تسري|يستمر) (?:هذا |هذه )?(?:ال)?(?:عقد|اتفاقيه) (?:لمده|مده))\s*(?:هي|:)?\s*$/;
-const PER = /^\s*\)?\s*(?:for an? [a-z-]+ (?:per|a|each)\b|لل\S+ (?:في|عن|كل|خلال) |لل\S+ (?:ال)?واحده?(?:\s|$)|per\b|each\b|every\b|(?:for|to) (?:each|every|one)\b|\/\s*(?:unit|month|day|hour|pc|piece|year|kg|m)|an? (?:day|week|month|year|hour|visit|trip|night|piece|page|unit|head|person)(?![a-z])|monthly|daily|yearly|للوحده|لكل|عن كل|شهريا|يوميا|سنويا|لل(?:وحده|قطعه))/;
+export const PER = /^\s*\)?\s*(?:for an? [a-z-]+ (?:per|a|each)\b|لل\S+ (?:في|عن|كل|خلال) |لل\S+ (?:ال)?واحده?(?:\s|$)|per\b|each\b|every\b|(?:for|to) (?:each|every|one)\b|\/\s*(?:unit|month|day|hour|pc|piece|year|kg|m)|an? (?:day|week|month|year|hour|visit|trip|night|piece|page|unit|head|person)(?![a-z])|monthly|daily|yearly|للوحده|لكل|عن كل|شهريا|يوميا|سنويا|لل(?:وحده|قطعه))/;
 
 const PERIOD_AFTER = /^\s*\)?\s*(?:per|an?|each|every|\/) (?:day|week|month|quarter|year)\b/;
-const YEARLY = /^\s*\)?\s*(?:per (?:year|annum)\b|a year\b|\/\s*year|yearly|annually|سنويا)/; // the price of a yearly contract
+// a comma and a new subject between a percent and an amount
+const OWN_WORD = /(?:[,;،؛\n]|\band\b)\s*(?:(?:and|the|a|an)\s+)*(?:penalt(?:y|ies)|fines?|(?:security |rent )?deposit|rent|salary|insurance|bonus|delivery charge|liquidated damages)\b[^%,;\n]*$|(?:[,;،؛\n]\s*و?|\sو)(?:ال)?(?:غرامه|غرامات|تامين|ايجار|راتب|مكافاه)(?!\p{L})[^%,;،\n]*$/u;
+export const YEARLY = /^\s*\)?\s*(?:per (?:year|annum)\b|a year\b|\/\s*year|yearly|annually|سنويا)/; // the price of a yearly contract
 
 // The nearest known word before the value, then after it.
 function nearest(list, before, after, reach = 60) {
@@ -367,9 +369,10 @@ export function takeFacts(doc) {
         // "30% advance on contract value of AED 87,150": the whole price, told in the line of its part
         const told = pctBefore && /(?:contract|agreement|order|total|full|whole)\s+(?:value|price|amount|sum)\s+of\s*(?:[a-z]{3}\s*)?$/.test(before);
         // "a discount of 2.5%, so the price is now 140,400": the new price, not a part of a price
+        const ownWord = pctBefore && OWN_WORD.test(low(g.text.slice(pctBefore.e, v.s)));
         const cut = pctBefore && /discount|rebate|reduc|\boff\b|\bless\b|lower|خصم|تخفيض|حسم/.test(low(g.text.slice(Math.max(a, pctBefore.s - 30), pctBefore.e + 14))) && /\b(?:so|now|becom\w*|new|final|brings?|makes?|down to|to pay|result\w*)\b|اصبح|يصبح|تصبح|ليصير|صار|الجديد|النهاي|ليكون|فيكون|بعد الخصم/.test(low(g.text.slice(pctBefore.e, v.s)));
         const each = PER.test(after) && !YEARLY.test(after);
-        if (cut) { f.role = each ? 'unit_price' : 'total'; f.strong = true; f.word = 'new'; f.cut = pctBefore.value; } else if (told) { f.role = type.type === 'invoice' ? null : 'contract_total'; f.strong = type.type !== 'invoice'; f.told = true; } else if (wholeOf) { f.role = 'total'; f.strong = true; f.word = 'of'; } else if ((part && pctBefore) || afterPart || (pctBefore && !(prev && prev.s > pctBefore.e && !/%\s*(?:of|from|من)\s*(?:[a-z ]{0,24})?$/.test(low(g.text.slice(a, prev.s)))) && v.s - pctBefore.e < 60 && !/vat|tax|ضريبه/.test(before.slice(-90)) && !/total|contract (?:price|value)|اجمالي/.test(low(g.text.slice(pctBefore.e, v.s)).replace(/(?:of|من) .*$/, '')))) {
+        if (cut) { f.role = each ? 'unit_price' : 'total'; f.strong = true; f.word = 'new'; f.cut = pctBefore.value; } else if (told) { f.role = type.type === 'invoice' ? null : 'contract_total'; f.strong = type.type !== 'invoice'; f.told = true; } else if (wholeOf) { f.role = 'total'; f.strong = true; f.word = 'of'; } else if ((part && pctBefore && !ownWord) || afterPart || (pctBefore && !ownWord && !(prev && prev.s > pctBefore.e && !/%\s*(?:of|from|من)\s*(?:[a-z ]{0,24})?$/.test(low(g.text.slice(a, prev.s)))) && v.s - pctBefore.e < 60 && !/vat|tax|ضريبه/.test(before.slice(-90)) && !/total|contract (?:price|value)|اجمالي/.test(low(g.text.slice(pctBefore.e, v.s)).replace(/(?:of|من) .*$/, '')))) {
           const pv = pctBefore && !afterPart ? pctBefore : values.slice(i + 1).find((x) => x.type === 'percent');
           const ctx = pv ? percentRole(g.text, a, b, pv, values) : nearest(PCT, low(g.text.slice(a, v.s)).replace(VAT_WORDS, ' '), low(g.text.slice(v.e, b)), 120);
           f.role = ctx?.role === 'vat' ? 'vat' : 'part';
@@ -384,7 +387,7 @@ export function takeFacts(doc) {
           const n = next2 ?? nearest(MONEY, before, after.replace(VAT_WORDS, ' '));
           // "Sum: AED 32,570.00", "Estimated amount | 9,400": the amount of the whole offer or request
           const whole = /^[\s\d.)(-]*(?:the\s+)?(?:(?:total|full|offer(?:ed)?|quoted|estimated|requested|approved|expected|proposed|purchase|order|deal|request|procurement|agreed|our)\s+)*(?:sum|amount|price|cost|value|offer|budget)(?:\s+(?:requested|estimated|approved|of (?:the |this )?(?:offer|purchase|request|goods|order|deal)))?(?:\s+(?:is|of|for)\b[^\d.:]{0,60})?\s*[:=-]?\s*$|^[\s\d.)(-]*(?:ال)?(?:مبلغ|قيمه|سعر|تكلفه|ثمن)(?:\s+(?:ال)?(?:مطلوب\S?|تقديري\S?|مقدر\S?|اجمالي\S?|عرض|طلب|شراء|امر|صفقه))*\s*[:=-]?\s*$/.test(before);
-          if (whole && !PER.test(after) && !['vat', 'prepayment', 'retention', 'penalty', 'guarantee', 'discount', 'stage'].includes(n && !n.after ? n.role : null)) { f.role = n && !n.after && ['contract_total', 'subtotal', 'grand', 'new_total'].includes(n.role) ? n.role : 'total'; f.word = 'amount'; f.strong = true; } else if (n) {
+          if (whole && !PER.test(after) && !/(?:price|cost|fee|rate|charge)s? (?:for|of|per) (?:one|each|1)(?: (?:unit|piece|item))?\s*[:=]?\s*$|(?:سعر|ثمن|تكلفه) (?:ال)?واحد(?:ه)?\s*[:=]?\s*$/.test(before) && !['vat', 'prepayment', 'retention', 'penalty', 'guarantee', 'discount', 'stage'].includes(n && !n.after ? n.role : null)) { f.role = n && !n.after && ['contract_total', 'subtotal', 'grand', 'new_total'].includes(n.role) ? n.role : 'total'; f.word = 'amount'; f.strong = true; } else if (n) {
             f.role = n.role;
             f.word = n.word.trim();
             f.strong = !n.after || n.dist < 30;

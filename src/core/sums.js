@@ -2,13 +2,15 @@
 // "Net AED 145,400, VAT AED 7,270, total with VAT AED 152,670". The tables are calculated in checks.js.
 // A sentence is judged only when it surely holds a complete calculation. Everything else is left alone.
 
-import { evidence, totalsOf, vatRate } from './facts.js';
+import { PER, YEARLY, evidence, totalsOf, vatRate } from './facts.js';
 import { low, normal } from './normal.js';
 import { passageOf } from './read.js';
 import { findValues, round2 } from './values.js';
 import { cellNumber } from './tables.js';
 import { sentences } from './changes.js';
 import { STATUS as S, titleOf, ratesIn } from './checks.js';
+import { stayOf } from './trips.js';
+import { dayDiff } from './dates.js';
 import { sayMoney, sayNumber } from './say.js';
 
 const near = (a, b, tol = 0.011) => Math.abs(a - b) <= tol;
@@ -53,8 +55,32 @@ function exchanged(doc) {
   return [{ ok: false, sure: true, want, was: t.value, currency: t.currency, calc: `${sayNumber(f.value, 2)} ${up ? 'x' : '/'} ${v[0]} = ${sayNumber(want, 2)}`, at: t.at, s: t.s, e: t.e, more: [E(f), evidence(doc, rates[0].g.id)] }];
 }
 
+// "Previous reading 48,200, current reading 50,050": the difference is the quantity in the bill.
+const BEFORE_READ = /(?:previous|last|old|opening|start(?:ing)?) (?:meter )?reading\D{0,12}?(\d[\d,]*(?:\.\d+)?)|(?:ال)?قراءه (?:ال)?(?:سابقه|قديمه)\D{0,12}?(\d[\d,]*(?:\.\d+)?)/;
+const NOW_READ = /(?:current|present|new|closing|end(?:ing)?) (?:meter )?reading\D{0,12}?(\d[\d,]*(?:\.\d+)?)|(?:ال)?قراءه (?:ال)?(?:حاليه|جديده)\D{0,12}?(\d[\d,]*(?:\.\d+)?)/;
+function readings(doc) {
+  const all = doc.passages.map((g) => ({ g, t: low(g.text) }));
+  const find = (re) => { const l = all.map((x) => ({ x, m: re.exec(x.t) })).filter((y) => y.m); return l.length === 1 ? { g: l[0].x.g, v: num(l[0].m[1] ?? l[0].m[2]) } : null; };
+  let [a, b] = [find(BEFORE_READ), find(NOW_READ)];
+  const lines = doc.sections.filter((s) => s.kind === 'items').flatMap((s) => s.lines).filter((l) => l.qty && !l.cancelled);
+  // "Previous reading | Current reading" over the numbers, or in the cell before them
+  if (!a || !b) {
+    const cells = (re) => doc.tables.flatMap((t) => t.rows.flatMap((row, r) => row.map((id, c) => ({ t, r, c, g: id ? passageOf(doc, id) : null })))).filter((x) => x.g && re.test(low(x.g.text)) && !/\d/.test(x.g.text));
+    const value = (x) => { const g = [x.t.rows[x.r]?.[x.c + 1], x.t.rows[x.r + 1]?.[x.c]].map((id) => (id ? passageOf(doc, id) : null)).find((y) => y && cellNumber(y)); return g ? { g, v: cellNumber(g).value } : null; };
+    const [p, q] = [cells(/(?:previous|last|old|opening)(?: meter)? reading|قراءه (?:ال)?(?:سابقه|قديمه)/), cells(/(?:current|present|new|closing)(?: meter)? reading|قراءه (?:ال)?(?:حاليه|جديده)/)];
+    if (p.length === 1 && q.length === 1) { a ??= value(p[0]); b ??= value(q[0]); }
+  }
+  if (!a || !b || !(b.v >= a.v)) return [];
+  const want = round2(b.v - a.v);
+  const unit = /kwh|kw|m3|m³|cubic|unit|gallon|consum|كيلوواط|متر مكعب|وحده|استهلاك/;
+  const hit = lines.filter((l) => unit.test(low(`${l.qtyLabel ?? ''} ${l.unit ?? ''} ${l.desc}`)));
+  const l = hit.length === 1 ? hit[0] : lines.length === 1 ? lines[0] : null;
+  if (!l || lines.some((x) => near(x.qty.value, want))) return l ? [{ ok: true, sure: true, unit: 'units', want, was: want, calc: `${sayNumber(b.v)} - ${sayNumber(a.v)} = ${sayNumber(want)}`, at: l.qty.at, s: 0, e: passageOf(doc, l.qty.at).text.length, more: [evidence(doc, a.g.id), evidence(doc, b.g.id)] }] : [];
+  return [{ ok: false, sure: true, unit: 'units', want, was: l.qty.value, calc: `${sayNumber(b.v)} - ${sayNumber(a.v)} = ${sayNumber(want)}`, at: l.qty.at, s: 0, e: passageOf(doc, l.qty.at).text.length, more: [evidence(doc, a.g.id), evidence(doc, b.g.id)] }];
+}
+
 export function textSums(doc) {
-  const out = [...exchanged(doc)];
+  const out = [...exchanged(doc), ...readings(doc)];
   const free = doc.facts.filter((f) => !f.inGrid);
   const rate = vatRate(doc);
   const people = [...new Set(free.filter((f) => f.role === 'headcount' && f.strong && !f.limit).map((f) => f.value))];
@@ -215,7 +241,9 @@ export function textSums(doc) {
     const R = ratesIn(doc).filter((r) => r.f.at === g.id);
     const T = mine.filter((f) => f !== R[0]?.f && (/^\s*\)?\s*(?:in total|in all|altogether)\b/.test(low(g.text.slice(f.e, f.e + 20))) || /\b(?:in total|in all|altogether)\s*(?:[a-z]{3}\s*)?$/.test(low(g.text.slice(0, f.s)))));
     if (R.length !== 1 || T.length !== 1 || mine.length !== 2) continue;
-    const N1 = [...new Set(doc.facts.filter((f) => ['number', 'count'].includes(f.type) && !f.inGrid && !f.limit && f.value > 1 && low(passageOf(doc, f.at).text.slice(f.core?.[1] ?? f.e)).split(/[.,;:\d]/)[0].trim().split(/\s+/).slice(0, 3).some((w) => w !== R[0].unit && one(w) === one(R[0].unit))).map((f) => f.value))];
+    // "per room per night": the price has two measures, and the nights must be counted too.
+    const twice = /^\s*\)?\s*(?:per|for (?:an?|one|each|every)|an?|each|every|\/)\s*[a-z]+(?: [a-z]+)?\s*(?:,|and)?\s*(?:per|for (?:one|each|every)|an?|each|every|\/)\s*[a-z]{3,}|^\s*(?:\S+\s+)?(?:لل|لكل |عن كل )\p{L}{3,}\s+(?:في ال|لكل |كل |بال|عن كل )\p{L}{3,}/u.test(low(passageOf(doc, R[0].f.at).text.slice(R[0].f.e)));
+    const N1 = twice ? [] : [...new Set(doc.facts.filter((f) => ['number', 'count'].includes(f.type) && !f.inGrid && !f.limit && f.value > 1 && low(passageOf(doc, f.at).text.slice(f.core?.[1] ?? f.e)).split(/[.,;:\d]/)[0].trim().split(/\s+/).slice(0, 3).some((w) => w !== R[0].unit && one(w) === one(R[0].unit))).map((f) => f.value))];
     if (N1.length !== 1 || out.some((x) => x.at === T[0].at && x.s === T[0].s)) continue;
     const want = round2(N1[0] * R[0].f.value);
     out.push({ ok: [1, 1 + (rate ?? 5) / 100].some((k) => near(want * k, T[0].value, 0.02)), sure: true, want, was: T[0].value, currency: T[0].currency, calc: `${sayNumber(N1[0])} x ${say(R[0].f.value)} = ${say(want)}`, at: T[0].at, s: T[0].s, e: T[0].e, more: [E(R[0].f)] });
@@ -402,8 +430,11 @@ export function textSums(doc) {
     const noun = STEM(m[1] ?? m[3]);
     // "for one bus for one month": these two belong to the price.
     const own = (f) => double.some(({ f: q }) => f.at === q.at && f.s >= q.e && f.s - q.e < 45);
-    const N1 = [...new Set(free.filter((f) => ['number', 'count'].includes(f.type) && Number.isInteger(f.value) && f.value > 0 && !f.limit && !own(f) && STEM(/^\s*(?:\([^)]*\)\s*)?(\p{L}+)/u.exec(low(textOf(doc, f).slice(f.core?.[1] ?? f.e)))?.[1] ?? '') === noun).map((f) => f.value))];
-    const D1 = unit === 'night' ? [...new Set([...low(doc.passages.map((g) => g.text).join('\n')).matchAll(/(?<![\d.,])(\d{1,2}) nights?\b|(?<![\d.,])(\d{1,2}) ليال/g)].map((x) => Number(x[1] ?? x[2])))] : [...new Set(free.filter((f) => f.type === 'duration' && !f.limit && !own(f) && (f.unit === unit || (unit === 'month' && f.unit === 'year')) && !['payment_days', 'warranty', 'delivery_days', 'penalty', 'notice'].includes(f.role)).map((f) => f.value * (f.unit === unit ? 1 : 12)))];
+    const N1 = [...new Set(free.filter((f) => ['number', 'count'].includes(f.type) && Number.isInteger(f.value) && f.value > 0 && !f.limit && !own(f) && low(textOf(doc, f).slice(f.core?.[1] ?? f.e, (f.core?.[1] ?? f.e) + 60)).replace(/^\s*\([^)]*\)/, ' ').split(/[.,;:()\d]/)[0].trim().split(/\s+/).slice(0, 3).some((w) => STEM(w) === noun)).map((f) => f.value))];
+    const D0 = unit === 'night' ? [...new Set([...low(doc.passages.map((g) => g.text).join('\n')).matchAll(/(?<![\d.,])(\d{1,2}) nights?\b|(?<![\d.,])(\d{1,2}) ليال/g)].map((x) => Number(x[1] ?? x[2])))] : [...new Set(free.filter((f) => f.type === 'duration' && !f.limit && !own(f) && (f.unit === unit || (unit === 'month' && f.unit === 'year')) && !['payment_days', 'warranty', 'delivery_days', 'penalty', 'notice'].includes(f.role)).map((f) => f.value * (f.unit === unit ? 1 : 12)))];
+    // "Check-in: 10 March. Check-out: 14 March": 4 nights
+    const st = unit === 'night' && !D0.length ? stayOf(doc) : null;
+    const D1 = st ? [dayDiff(st.s.iso, st.e.iso)] : D0;
     const T = totalsOf(doc).filter((t) => !t.table);
     if (N1.length === 1 && D1.length === 1 && T.length && new Set(T.map((t) => t.value)).size === 1) {
       const want = round2(N1[0] * D1[0] * p.value);
@@ -512,7 +543,11 @@ export function textSums(doc) {
     const f = gross[0];
     out.push({ ok: near(want, f.value, 0.02), sure: true, want, was: f.value, currency: f.currency, calc: `${sayNumber(net[0].value, 2)} + ${sayNumber(add, 2)} = ${sayNumber(want, 2)}`, at: f.at, s: f.s, e: f.e, more: [evidence(doc, net[0].f.at, net[0].f.s, net[0].f.e, { value: net[0].value }), ...vat.slice(0, 1).map((v) => evidence(doc, v.at, v.s, v.e, { value: v.value }))] });
   }
-  return out;
+  // "AED 400 per room per night": rooms times the price without the nights is not a calculation of the total.
+  const two2 = money.filter((f) => /^\s*\)?\s*(?:per|for (?:an?|one|each|every)|an?|each|every|\/)\s*[a-z]+\s*(?:,|and)?\s*(?:per|for (?:one|each|every)|an?|each|every|\/)\s*[a-z]{3,}|^\s*(?:\S+\s+)?(?:لل|لكل |عن كل )\p{L}{3,}\s+(?:في ال|لكل |كل |بال|عن كل )\p{L}{3,}/u.test(low(textOf(doc, f).slice(f.e, f.e + 60))));
+  const timed = (o) => PER.test(low(passageOf(doc, o.at).text.slice(o.e, o.e + 40))) || YEARLY.test(low(passageOf(doc, o.at).text.slice(o.e, o.e + 40)));
+  const short1 = (o) => (o.calc.match(/ x /g) ?? []).length === 1 && !timed(o) && o.more.some((e) => two2.some((f) => e.at === f.at && e.s === f.s));
+  return out.filter((o) => o.ok || !(short1(o) || out.some((p) => p.ok && p !== o && p.at === o.at && p.s === o.s)));
 }
 
 // Lines below each other, each with one amount: a total, what is taken off, the tax, and what is left to pay.
