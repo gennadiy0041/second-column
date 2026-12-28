@@ -155,7 +155,7 @@ export function textSums(doc) {
     const mine = money.filter((f) => f.at === g.id);
     if (mine.length < 2) continue;
     const lead = (f) => normal(g.text.slice(Math.max(0, (mine.filter((y) => y.e <= f.s).pop()?.e ?? 0)), f.s)).n;
-    const one = mine.map((f) => ({ f, m: /\b(?:one|each|every|a single)\s+([a-z]{3,})\b[^.]*$/i.exec(lead(f)) })).filter((x) => x.m);
+    const one = mine.map((f) => ({ f, m: /\b(?:one|each|every|a single)\s+([a-z]{3,})\b[^.]*$/i.exec(lead(f)) ?? /^\s*\)?\s*(?:for|per) (?:one|each|every|a)?\s*([a-z]{3,})\b/i.exec(normal(g.text.slice(f.e, f.e + 40)).n) })).filter((x) => x.m && !/^(?:month|year|week|day|the|each|every|one|all)$/i.test(x.m[1]));
     for (const f of mine) {
       const v = findValues(lead(f)).filter((x) => x.type === 'number' && x.value > 1 && Number.isInteger(x.value)).pop();
       const noun = v && /^\s*([a-z]{3,})/i.exec(lead(f).slice(v.core?.[1] ?? v.e))?.[1];
@@ -164,6 +164,15 @@ export function textSums(doc) {
       const want = round2(v.value * o.f.value);
       out.push({ ok: near(want, f.value, 0.02), sure: true, want, was: f.value, currency: f.currency, calc: `${sayNumber(v.value)} x ${say(o.f.value)} = ${say(want)}`, at: f.at, s: f.s, e: f.e, more: [E(o.f)] });
     }
+  }
+  // "Waiting, 3 h x 120 | 360" in one row of a table
+  for (const s of doc.sections.filter((x) => x.kind === 'items')) for (const l of s.lines) {
+    if (!l.amount || l.cancelled || l.qty || l.price) continue;
+    if ((normal(l.desc ?? '').n.match(/\s[x×*]\s/g) ?? []).length !== 1) continue;
+    const m = /(?<![\d.,])(\d[\d,]*(?:\.\d+)?)\s*(?:h|hrs?|hours?|km|days?|nights?|trips?|visits?|pcs|pieces|units?|persons?|people|lessons?|pages?|weeks?|months?|ساعات|ساعه|ايام|ليال|زيارات|قطع|وحدات|اشخاص)\.?\s*[x×*]\s*(?:[a-z]{3}\s*)?(\d[\d,]*(?:\.\d+)?)(?![\d.,]*\d|\s*(?:cm|mm|m|ml|kg|h|hours?|days?|nights?|persons?|[x×*])\b)/iu.exec(normal(l.desc ?? '').n);
+    if (!m) continue;
+    const want = round2(num(m[1]) * num(m[2]));
+    out.push({ ok: near(want, l.amount.value, 0.02), sure: true, want, was: l.amount.value, currency: l.amount.currency, calc: `${m[1]} x ${m[2]} = ${say(want)}`, at: l.amount.at, s: 0, e: passageOf(doc, l.amount.at).text.length, more: [evidence(doc, l.descAt)] });
   }
   // "The monthly rent is AED 3,500 and the rent for the whole period is AED 21,000" with a term of 6 months
   const terms = [...new Set(free.filter((f) => f.type === 'duration' && f.role === 'term' && !f.limit && ['month', 'year'].includes(f.unit)).map((f) => f.value * (f.unit === 'year' ? 12 : 1)))];
@@ -417,8 +426,8 @@ export function textSums(doc) {
   // Net + VAT = total with VAT, in lines of text
   const text = free.filter((f) => f.type === 'money' && !f.per && !['unit_price', 'part', 'stage', 'prepayment', 'retention', 'limit', 'change', 'old_total', 'new_total', 'penalty', 'guarantee'].includes(f.role));
   const vat = [...new Map(text.filter((f) => f.role === 'vat').map((f) => [f.value, f])).values()];
-  const lead = (f) => { const t = passageOf(doc, f.at).text; return low(t.slice(t.lastIndexOf('\n', f.s - 1) + 1, f.s)); };
-  const gross = [...new Map(text.filter((f) => f.role === 'grand' || (f.role !== 'vat' && /\bgross\b|\b(?:with|incl\w*) (?:the )?(?:vat|tax)|شامل|مع (?:ال)?ضريبه/.test(lead(f)) && !/\bnet\b/.test(lead(f))) || (f.vat === 'incl' && f.role !== 'vat')).map((f) => [f.value, f])).values()];
+  const lead = (f) => { const t = passageOf(doc, f.at).text; const p = text.filter((x) => x.at === f.at && x.e <= f.s).pop(); return low(t.slice(Math.max(p?.e ?? 0, t.lastIndexOf('\n', f.s - 1) + 1), f.s)); };
+  const gross = [...new Map(text.filter((f) => f.role === 'grand' || (f.role !== 'vat' && /\bgross\b|\b(?:with|incl\w*) (?:the )?(?:vat|tax)|(?<!غير )شامل|مع (?:ال)?ضريبه/.test(lead(f)) && !/\bnet\b/.test(lead(f))) || (f.vat === 'incl' && f.role !== 'vat')).map((f) => [f.value, f])).values()];
   const net = [...new Map([...text.filter((f) => f.role !== 'vat' && !gross.includes(f) && (f.role === 'subtotal' || f.vat === 'excl')).map((f) => ({ value: f.value, f })), ...(formulas.length === 1 && formulas[0].ok ? [{ value: formulas[0].was, f: formulas[0] }] : [])].map((x) => [x.value, x])).values()];
   if (gross.length === 1 && net.length === 1 && !text.some((f) => f.role === 'discount') && (vat.length === 1 || (!vat.length && (rate !== null || LOCAL[gross[0].currency])))) {
     const add = vat.length ? vat[0].value : round2((net[0].value * (rate ?? LOCAL[gross[0].currency])) / 100);

@@ -564,6 +564,8 @@ export function ratesIn(doc) {
     const g = passageOf(doc, f.at);
     const before = low(g.text.slice(Math.max(0, f.s - 60), f.s)).split(/[.;:,،\n]\s|\d/).pop();
     const after = low(g.text.slice(f.e, f.e + 40)).split(/[.;,،\n]|\d/)[0];
+    // "insured up to AED 250,000 for each trip", "a fine of AED 50 for each day": not a price
+    if (/up to|at most|maximum|not more than|insur|damage|penalt|\bfine\b|\bdelay|تامين|غرامه|كحد اقصي/.test(low(g.text.slice(Math.max(0, f.s - 70), f.s)).split(/[.;](?=\s)/).pop())) continue;
     const m = ONE_OF.exec(after) ?? ONE_OF.exec(before) ?? ONE_AR.exec(before);
     if (m && !NOT_UNIT.test(m[1])) out.push({ f, unit: m[1].replace(/s$/, '') });
   }
@@ -571,6 +573,20 @@ export function ratesIn(doc) {
 }
 function compareRates(docA, docB, amendments = []) {
   if (docB.type !== 'invoice' || itemsOf(docA).some((x) => x.price)) return null;
+  // "One trip costs AED 3,400" and a bill with a row for each trip: "Trip | AED"
+  for (const s of docB.sections.filter((x) => x.kind === 'items' && x.at.price < 0 && x.at.qty < 0 && x.at.amount >= 0 && x.at.desc >= 0)) {
+    const head = fold(s.cols[s.at.desc]?.label ?? '').split(' ').map((w) => w.replace(/^ال(?=\p{L}{3})/u, '').replace(/s$/, ''));
+    const R = ratesIn(docA).filter((r) => head.includes(r.unit));
+    if (new Set(R.map((r) => r.f.value)).size !== 1) continue;
+    const { f, unit } = R[0];
+    const L = s.lines.filter((l) => l.amount && !l.cancelled && !/\d\s*(?:\p{L}+\.?\s*)?[x×*]\s*\d/iu.test(l.desc ?? ''));
+    const most = [...new Set(L.map((l) => l.amount.value))].map((v) => ({ v, l: L.filter((l) => l.amount.value === v) })).sort((a, b) => b.l.length - a.l.length)[0];
+    if (!most || L.length < 2 || most.l.length <= L.length / 2) continue;
+    const c = cur(f, most.l[0].amount);
+    const base = { key: `price:${docA.file}|${docB.file}:rate:${unit}`, kind: 'price', evidence: [ev(docA, f, { value: f.value }), evidence(docB, most.l[0].amount.at, 0, null, { value: most.v })], data: { a: docA.file, b: docB.file } };
+    if (same(most.v, f.value)) return { ...base, status: S.agrees, title: `The price for one ${/[a-z]/.test(unit) ? unit : 'unit'} is the same in the ${titleOf(docA)} and the ${titleOf(docB)}`, detail: '' };
+    return { ...base, status: S.disagrees, title: `The price for one ${/[a-z]/.test(unit) ? unit : `unit (${unit})`} is ${sayMoney(f.value, c)} in the ${titleOf(docA)} and ${sayMoney(most.v, c)} in the ${titleOf(docB)}`, detail: 'The two prices must be the same.', calc: `${sayNumber(most.v, 2)} - ${sayNumber(f.value, 2)} = ${sayNumber(round2(most.v - f.value), 2)}`, data: { a: docA.file, b: docB.file, item: unit, pa: f.value, pb: most.v, effect: round2((most.v - f.value) * most.l.length) } };
+  }
   for (const s of docB.sections.filter((x) => x.kind === 'items' && x.at.price >= 0)) {
     // "Pages | Rate": the unit stands over the quantity.
     const head = fold(`${s.cols[s.at.price].label} ${s.at.qty >= 0 ? s.cols[s.at.qty].label ?? '' : ''}`).split(' ').map((w) => w.replace(/^ال(?=\p{L}{3})/u, '').replace(/s$/, ''));
@@ -774,6 +790,8 @@ function wholeTotals(docA, docB) {
   }
   // An annex with the costs of this order, and one total in each paper: both mean the whole amount.
   const lone = (T) => new Set(T.map((t) => t.value)).size === 1;
+  // "Payment certificate No. 1": the finished work, less the retention and the advance. It is a part of the price.
+  if (docB.type === 'payment_table' && r.b && r.a && r.b.value < r.a.value && (docB.sections.some((s) => s.sums.some((x) => ['advance', 'retention', 'discount'].includes(x.kind))) || /certificate|interim|progress|finished work|مستخلص|شهاده دفع/.test(low(docB.passages.slice(0, 8).map((g) => g.text).join(' '))))) return { result: `The ${titleOf(docB)} is for a part of the price.`, data: null, findings: [{ key: `total:${docA.file}|${docB.file}`, kind: 'total', status: S.unchecked, title: `The ${titleOf(docB)} of ${sayMoney(r.b.value, cur(r.b, r.a))} is for a part of the price`, detail: `It is lower than the whole price of ${sayMoney(r.a.value, cur(r.a, r.b))} in the ${titleOf(docA)}.`, evidence: [ev(docA, r.a, { value: r.a.value }), ev(docB, r.b, { value: r.b.value })], data: { a: docA.file, b: docB.file } }] };
   if (!r.clear && ['price_schedule', 'payment_table'].includes(docB.type) && lone(A) && lone(B) && docA.number && docB.refs.some((x) => codeKey(x.code) === codeKey(docA.number.code))) r.clear = true;
   const diff = round2(r.b.value - r.a.value);
   const calc = `${sayNumber(r.b.value, 2)} - ${sayNumber(r.a.value, 2)} = ${sayNumber(diff, 2)}`;
@@ -866,7 +884,7 @@ export function bareTable(doc) {
 // Two different totals inside one document
 export function compareOwnTotals(doc) {
   // "The total amount is AED 11,400" in an order, over a table with a total
-  const said = (t) => ['order', 'purchase_order', 'purchase_request', 'contract'].includes(doc.type) && t.kind === 'total' && !t.table && t.strong && (/\b(?:takes?|buys?|purchases?|orders?|sells?|books?|hires?|acquires?)\b[^.;]{3,110}\bfor (?:the (?:price|sum|amount) of )?(?:[a-z]{3}\s*)?$/.test(low(passageOf(doc, t.at).text.slice(0, t.s))) || /(?:^|[.\d]\s*)(?:the )?(?:(?:contract|total|agreed|full|whole|fixed) )?(?:price|value|fee|cost)(?: of (?:the|this) (?:contract|agreement|order|works?|goods|services?|project))?\s*(?:is|:|=|amounts to)\s*(?:[a-z]{3}\s*)?$/.test(low(passageOf(doc, t.at).text.slice(0, t.s))) || /\btotal\b|اجمالي|المجموع/.test(low(passageOf(doc, t.at).text.slice(0, t.s)).slice(-40)) || /^\s*\)?\s*in total\b/.test(low(passageOf(doc, t.at).text.slice(t.e)))) && !/\b(?:per|an?|each|every|one|single) (?:month|week|quarter|day)\b|monthly|weekly|quarterly|\bper\b|\beach\b|شهري|اسبوعي|لكل|(?:كل|في|عن|لل?)\s?(?:ال)?(?:شهر|اسبوع)(?!\s(?:يناير|فبراير|مارس|ابريل|مايو|يونيو|يوليو|اغسطس|سبتمبر|اكتوبر|نوفمبر|ديسمبر))/.test(low(passageOf(doc, t.at).text.slice(Math.max(0, t.s - 60), t.e + 30)));
+  const said = (t) => ['order', 'purchase_order', 'purchase_request', 'contract'].includes(doc.type) && t.kind === 'total' && !t.table && t.strong && (/\b(?:takes?|buys?|purchases?|orders?|sells?|books?|hires?|acquires?)\b[^.;]{3,110}\bfor (?:the (?:price|sum|amount) of )?(?:[a-z]{3}\s*)?$/.test(low(passageOf(doc, t.at).text.slice(0, t.s))) || /(?:^|[.\d]\s*)(?:the )?(?:(?:contract|total|agreed|full|whole|fixed) )?(?:price|value|fee|cost|sum)(?: of (?:the|this) (?:contract|agreement|order|works?|goods|services?|project))?\s*(?:is|:|=|amounts to)\s*(?:[a-z]{3}\s*)?$/.test(low(passageOf(doc, t.at).text.slice(0, t.s))) || /\btotal\b|اجمالي|المجموع/.test(low(passageOf(doc, t.at).text.slice(0, t.s)).slice(-40)) || /^\s*\)?\s*in total\b/.test(low(passageOf(doc, t.at).text.slice(t.e)))) && !/\b(?:per|an?|each|every|one|single) (?:month|week|quarter|day)\b|monthly|weekly|quarterly|\bper\b|\beach\b|شهري|اسبوعي|لكل|(?:كل|في|عن|لل?)\s?(?:ال)?(?:شهر|اسبوع)(?!\s(?:يناير|فبراير|مارس|ابريل|مايو|يونيو|يوليو|اغسطس|سبتمبر|اكتوبر|نوفمبر|ديسمبر))/.test(low(passageOf(doc, t.at).text.slice(Math.max(0, t.s - 60), t.e + 30)));
   const T = totalsOf(doc).filter((t) => t.exact || t.kind === 'contract' || said(t)).map((t) => (t.kind === 'total' && !t.table && !t.exact ? { ...t, kind: 'contract', said: true } : t));
   const rate = vatRate(doc) ?? 5;
   const findings = [];
@@ -1308,9 +1326,11 @@ export function compareTextQuantities(doc, tableDoc) {
     if (says) { findings.push({ key: `textqty:${doc.file}:${f.at}:${f.s}|${tableDoc.file}`, kind: 'quantity', status: S.disagrees, title: `The text says ${sayNumber(f.value)} ${after[0]}, the table has ${sayNumber(whole)} in ${plural(hit.length, 'row')}`, detail: `The text is in the ${titleOf(doc)}, the table is in the ${titleOf(tableDoc)}.`, calc: `${hit.map((x) => sayNumber(x.qty.value)).join(' + ')} = ${sayNumber(whole)}`, evidence: [q, evidence(tableDoc, hit[0].qty.at, 0, null, { value: hit[0].qty.value, item: short(hit[0].desc, 80) })], data: { a: doc.file, b: tableDoc.file } }); continue; }
     const ok = hit.find((x) => same(x.qty.value, f.value)) ?? (hit.length > 1 && same(hit.reduce((s, x) => s + x.qty.value, 0), f.value) ? hit[0] : null);
     if (ok) { good.push(q, evidence(tableDoc, ok.qty.at, 0, null, { value: ok.qty.value, item: short(ok.desc, 80) })); continue; }
-    findings.push({ key: `textqty:${doc.file}:${f.at}:${f.s}|${tableDoc.file}`, kind: 'quantity', status: hit.length === 1 ? S.disagrees : S.look, soft: true, title: `The text says ${sayNumber(f.value)}, the table says ${sayNumber(hit[0].qty.value)}: "${short(hit[0].desc)}"`, detail: `The text is in the ${titleOf(doc)}, the table is in the ${titleOf(tableDoc)}.`, calc: `${sayNumber(f.value)} - ${sayNumber(hit[0].qty.value)} = ${sayNumber(f.value - hit[0].qty.value)}`, evidence: [{ ...q, value: f.value }, evidence(tableDoc, hit[0].qty.at, 0, null, { value: hit[0].qty.value, item: short(hit[0].desc, 80) })], data: { a: doc.file, b: tableDoc.file, qa: f.value, qb: hit[0].qty.value, item: hit[0].desc } });
+    // A letter can speak of a part of the goods, of broken ones or of more of them: only worth a look.
+    if (doc.type === 'letter' && (hit.length > 1 || /\b(?:more|other|broken|missing|damaged|wrong|of (?:the|them|these)|first|second|rest|each|every|per|instead|new|extra|additional|only)\b|اخري|ناقص|مكسور|تالف|بدلا|اضافي|فقط|لكل/.test(low(g.text.slice(from, to))))) continue;
+    findings.push({ key: `textqty:${doc.file}:${f.at}:${f.s}|${tableDoc.file}`, kind: 'quantity', status: hit.length === 1 && doc.type !== 'letter' ? S.disagrees : S.look, soft: true, title: `The text says ${sayNumber(f.value)}, the table says ${sayNumber(hit[0].qty.value)}: "${short(hit[0].desc)}"`, detail: `The text is in the ${titleOf(doc)}, the table is in the ${titleOf(tableDoc)}.`, calc: `${sayNumber(f.value)} - ${sayNumber(hit[0].qty.value)} = ${sayNumber(f.value - hit[0].qty.value)}`, evidence: [{ ...q, value: f.value }, evidence(tableDoc, hit[0].qty.at, 0, null, { value: hit[0].qty.value, item: short(hit[0].desc, 80) })], data: { a: doc.file, b: tableDoc.file, qa: f.value, qb: hit[0].qty.value, item: hit[0].desc } });
   }
-  for (const { f, x, ok } of textPrices(doc, tableDoc, items)) {
+  if (doc.type !== 'letter') for (const { f, x, ok } of textPrices(doc, tableDoc, items)) {
     const E2 = [evidence(doc, f.at, f.s, f.e, { value: f.value }), evidence(tableDoc, x.price.at, 0, null, { value: x.price.value, item: short(x.desc, 80) })];
     if (ok) { good.push(...E2); continue; }
     findings.push({ key: `textprice:${doc.file}:${f.at}:${f.s}|${tableDoc.file}`, kind: 'price', status: S.disagrees, title: `"${short(x.desc)}": the text of the ${titleOf(doc)} gives the price ${sayNumber(f.value, 2)}, the ${titleOf(tableDoc)} gives ${sayNumber(x.price.value, 2)}`, detail: '', evidence: E2, data: { doc: doc.file, b: tableDoc.file } });
@@ -1638,6 +1658,12 @@ export function checkDates(docs, { order = null } = {}) {
     if (!m || +m[1] < 1 || +m[1] >= +f.iso.slice(8) || x.p.some((y) => y.g.id === g.id)) continue;
     const iso = `${f.iso.slice(0, 8)}${m[1].padStart(2, '0')}`;
     x.p.push({ s: { ...f, iso, s: f.s - (m[0].length - m[0].search(/\d/)) }, e: f, g });
+  }
+  // "Pick up on 8 December, return on 10 December": the return comes after the pick up.
+  for (const { d, f } of D) for (const x of f) {
+    if (!x.iso || !/\breturn(?:ed)?(?: date)?\s*(?:on|by|:)?\s*(?:the )?$|(?:ارجاع|اعاده|ارجاعها)[^.\d]{0,20}$/.test(low(passageOf(d, x.at).text.slice(0, x.s)))) continue;
+    const y = f.filter((z) => z.iso && z.at === x.at && z.e <= x.s && /\b(?:pick(?:ed)?[- ]?up|collect(?:ed|ion)?|handed over|hand-?over)(?: date)?\s*(?:on|:)?\s*(?:the )?$|(?:استلام|تسلم)[^.\d]{0,20}$/.test(low(passageOf(d, z.at).text.slice(0, z.s)))).pop();
+    if (y && y.iso > x.iso) push({ key: `date-order:${d.file}:${x.at}:return`, kind: 'date-order', status: S.disagrees, title: `The return is on ${say(x)}, before the pick up on ${say(y)}`, detail: `Both dates stand in the ${titleOf(d)}.`, evidence: [E(d, y), E(d, x)], data: { doc: d.file } }, []);
   }
   // "Arrival: 23 September", "Departure: 26 September" in a booking
   for (const x of periods) {

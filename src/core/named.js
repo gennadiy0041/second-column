@@ -75,8 +75,14 @@ const FINAL = /\bfinal (?:number|count|head-?count)\b[^.\d]{0,40}$|العدد ا
 const finalCount = (doc) => { const l = doc.facts.filter((f) => ['number', 'count'].includes(f.type) && f.value > 1 && Number.isInteger(f.value) && FINAL.test(low(passageOf(doc, f.at).text.slice(0, f.s)))); return new Set(l.map((f) => f.value)).size === 1 ? l[0] : null; };
 const billed = (doc) => doc.sections.filter((s) => s.kind === 'items').flatMap((s) => s.lines).filter((l) => l.qty && l.price && !l.cancelled);
 
+// "School discount 10%" in the table of the contract and "thank you for the 10% discount" in the letter
+function discount(doc) {
+  const l = doc.facts.filter((f) => f.type === 'percent' && !f.limit && f.value > 0 && (/^\s*\)?\s*(?:\p{L}+ )?(?:discount|rebate|خصم)/u.test(low(passageOf(doc, f.at).text.slice(f.e))) || /(?:discount|rebate|خصم)\s*(?:of|is|قدره|بنسبه|:|\()?\s*$/.test(low(passageOf(doc, f.at).text.slice(0, f.s)))));
+  return new Set(l.map((f) => f.value)).size === 1 ? l[0] : null;
+}
+
 export const hasFinal = (letter, bill) => bill.type === 'invoice' && !!finalCount(letter) && billed(bill).length > 0;
-export const hasNamed = (a, b) => { const B = namedAmounts(b); return [...namedAmounts(a).keys()].some((n) => B.has(n)) || (!!firstDay(a) && !!firstDay(b)) || (payDays(a).length > 0 && payDays(b).length > 0) || hasFinal(b, a); };
+export const hasNamed = (a, b) => { const B = namedAmounts(b); return [...namedAmounts(a).keys()].some((n) => B.has(n)) || (!!firstDay(a) && !!firstDay(b)) || (!!discount(a) && !!discount(b)) || (payDays(a).length > 0 && payDays(b).length > 0) || hasFinal(b, a); };
 
 export function compareNamed(a, b) {
   const [A, B] = [namedAmounts(a), namedAmounts(b)];
@@ -100,6 +106,9 @@ export function compareNamed(a, b) {
     if (p.iso === q.iso) good.push(E(a, p), E(b, q));
     else findings.push({ key: `named:${a.file}|${b.file}:first day`, kind: 'date', status: asksAt(q.at) ? S.look : S.disagrees, title: `The first day of work is ${day(p)} in the ${titleOf(a)} and ${day(q)} in the ${titleOf(b)}`, detail: 'Both papers speak of one start.', evidence: [E(a, p), E(b, q)], data: { a: a.file, b: b.file } });
   }
+  const [u, w] = [discount(a), discount(b)];
+  if (u && w && u.value === w.value) good.push(E(a, u), E(b, w));
+  else if (u && w) findings.push({ key: `named:${a.file}|${b.file}:discount`, kind: 'price', status: asksAt(w.at) && !/thank|شكر/.test(low(passageOf(b, w.at).text)) ? S.look : S.disagrees, title: `The discount is ${u.value}% in the ${titleOf(a)} and ${w.value}% in the ${titleOf(b)}`, detail: '', evidence: [E(a, u), E(b, w)], data: { a: a.file, b: b.file } });
   const [P, Q] = [payDays(a), payDays(b)];
   for (const y of Q) {
     if (P.some((x) => x.m.value === y.m.value && x.d.iso === y.d.iso)) { const x = P.find((z) => z.m.value === y.m.value && z.d.iso === y.d.iso); good.push(E(a, x.m), E(b, y.m)); continue; }

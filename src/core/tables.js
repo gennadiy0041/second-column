@@ -63,7 +63,7 @@ const HEAD = [
   ['desc', /descri|^items?$|goods|products?|services?|particulars|specification|materials?|works?$|equipment|details|^item name$|^name of|^(?:article|articles|position|stage|phase|milestone|activity|activities|task|commodity|scope|category|expense|course|book|title|part|component|model name|room|location|zone)$|المرحله|النشاط|الوصف|وصف|البيان|بيان|الصنف|الاصناف|المنتج|السلعه|البضاعه|البند|التفاصيل|الخدمه|المواد/],
   ['date', /^date|date$|^التاريخ|تاريخ/],
   ['status', /status|remarks?|notes?|comments?|condition|الحاله|ملاحظات|ملاحظه/],
-  ['amount', /^pay$|amount|total|sum|value|^net|extended|\bup to\b|\blimit\b|threshold|الحد (?:الاقصي|الاعلي|المالي)|^السقف|cost|fee|scholarship|stipend|salary|grant|allowance|budget|payment|المبلغ|الاجمالي|اجمالي|القيمه|المجموع|المنحه|المكافاه|الراتب|التكلفه/],
+  ['amount', /^pay$|amount|total|\bsums?\b|value|^net|extended|\bup to\b|\blimit\b|threshold|الحد (?:الاقصي|الاعلي|المالي)|^السقف|\bcosts?\b|\bfees?\b|scholarship|stipend|salary|\bgrants?\b|allowance|budget|payment|المبلغ|الاجمالي|اجمالي|القيمه|المجموع|المنحه|المكافاه|الراتب|التكلفه/],
 ];
 const CUR_WORDS = /\b(?:aed|usd|eur|sar|kzt|dhs?|dirhams?|dollars?|euros?|thousands?|000)\b|درهم|دولار|ريال|يورو/g;
 
@@ -94,8 +94,8 @@ const SUM = {
   extra: /^(?:delivery|installation|packing|insurance|التوصيل|التركيب)$|shipping|freight|delivery (?:charge|fee|cost)|transport|handling|installation (?:charge|fee)|customs|rounding|^(?:رسوم |تكلفه |تكاليف |اجور |خدمه |مصاريف |قيمه )?(?:ال)?(?:شحن|نقل|توصيل)(?!\p{L})|تقريب/u,
   retention: /retention|retained|محتجز|استقطاع/,
   advance: /(?:less|minus|deduct\w*).{0,20}(?:advance|pre-?pay|paid|deposit)|(?:advance|deposit|pre-?payment)(?: payment)? (?:paid|received|deducted|invoiced|settled)|(?:already|previously) (?:paid|invoiced|received)|^(?:amount |total |sum )?(?:paid|received|settled)(?: (?:in advance|to date|on account|before|earlier|so far|by you))?\b(?! ?by\b)|^(?:advance|pre-?payment|deposit|down ?payment)$|payments? (?:received|to date|on account)|المدفوع|خصم الدفعه|(?:الدفعه|دفعه) المقدمه (?:المدفوعه|المستلمه|المخصومه)|مدفوع مقدما|سبق (?:دفعه|سداده)/,
-  total: /^all (?:lines|items|rows|costs|parts|positions)$|^gross (?:salary|pay|amount|total|sum)$|^(?:the )?(?:rest|remaining|remainder)(?: (?:amount|sum|balance|payment))?(?: to pay)?$|^(?:ال)?(?:مبلغ (?:ال)?)?(?:متبقي|باقي)$|^(?:all|in all|altogether|all together|all (?:costs|expenses|items|amounts|goods|works|parts)|overall)$|^(?:amount |sum |balance |total )?(?:to pay|to be paid|for payment)$|(?:^| )للدفع$|(?:المطلوب|الواجب) (?:سداده?|دفعه?)|\btotals?\b|\bsum\b|amount (?:due|payable)|balance (?:due|payable|to pay)|^balance$|(?:^| )مجموع(?= |$)|^gross(?: (?:amount|total|value|price|sum))?$|\bpayable\b|المجموع|الاجمالي|اجمالي|المستحق|الكلي/,
-  grand: /^(?:the )?(?:rest|remaining|remainder)\b|(?:متبقي|باقي)$|grand|incl\w*|with (?:vat|tax)|\bdue\b|payable|invoice total|total (?:to pay|invoice)|gross|^balance$|to pay|شامل|الكلي|النهائي|المستحق|العام|مع الضريبه|للدفع/,
+  total: /\b(?:payment|pay|due|payable)(?: \w+)? now$|\bnow (?:due|payable)$|^all (?:lines|items|rows|costs|parts|positions)$|^gross (?:salary|pay|amount|total|sum)$|^(?:the )?(?:rest|remaining|remainder)(?: (?:amount|sum|balance|payment))?(?: to pay)?$|^(?:ال)?(?:مبلغ (?:ال)?)?(?:متبقي|باقي)$|^(?:all|in all|altogether|all together|all (?:costs|expenses|items|amounts|goods|works|parts)|overall)$|^(?:amount |sum |balance |total )?(?:to pay|to be paid|for payment)$|(?:^| )للدفع$|(?:المطلوب|الواجب) (?:سداده?|دفعه?)|\btotals?\b|\bsum\b|amount (?:due|payable)|balance (?:due|payable|to pay)|^balance$|(?:^| )مجموع(?= |$)|^gross(?: (?:amount|total|value|price|sum))?$|\bpayable\b|المجموع|الاجمالي|اجمالي|المستحق|الكلي/,
+  grand: /^(?:the )?(?:rest|remaining|remainder)\b|(?:متبقي|باقي)$|grand|\b(?:payment|pay|due|payable)(?: \w+)? now$|\bnow (?:due|payable)$|incl\w*|with (?:vat|tax)|\bdue\b|payable|invoice total|total (?:to pay|invoice)|gross|^balance$|to pay|شامل|الكلي|النهائي|المستحق|العام|مع الضريبه|للدفع/,
 };
 
 // Rows of a comparison or a form that say something about the offer or the table: "Rank", "Offer number", "Number of items". They are not goods.
@@ -130,7 +130,14 @@ export function columnSums(doc) {
     const wide = Math.max(...t.rows.map((x) => x.length));
     const label = (r) => { const g = [...Array(wide).keys()].map((c) => cell(r, c)).find((x) => x && x.text.trim() && !cellNumber(x)); return g ? sumKind(g.text) : null; };
     const s = doc.sections?.find((x) => x.table === t.id && ['items', 'people'].includes(x.kind));
-    const end = t.rows.findIndex((_, r) => r > 1 && ['total', 'subtotal'].includes(label(r)));
+    let end = t.rows.findIndex((_, r) => r > 1 && ['total', 'subtotal'].includes(label(r)));
+    // "Hours | 30 | 45 | 36" as the last row: most of the columns add up to it.
+    if (end < 0 && t.rows.length > 4) {
+      const z = t.rows.length - 1;
+      const sums = [...Array(wide).keys()].slice(1).map((c) => ({ v: [...Array(z - 1).keys()].map((i) => cellNumber(cell(i + 1, c))?.value), t: cellNumber(cell(z, c))?.value })).filter((x) => typeof x.t === 'number' && x.v.every((y) => typeof y === 'number'));
+      const right = sums.filter((x) => Math.abs(x.v.reduce((p, q) => p + q, 0) - x.t) < 0.011).length;
+      if (sums.length >= 3 && right > sums.length / 2 && right >= 2 && cell(z, 0) && !cellNumber(cell(z, 0))) end = z;
+    }
     if (end < 0 || (s && s.sums.some((x) => x.group))) continue;
     const first = s ? s.head + 1 : t.rows.findIndex((_, r) => r < end && [...Array(wide).keys()].some((c) => cellNumber(cell(r, c)) && cell(r, c).text.length < 30));
     if (first < 0 || first >= end) continue;
@@ -282,6 +289,16 @@ export function analyseTable(doc, t) {
       const all3 = qs.length === 2 ? rows.filter((r) => { const [x, y] = qs.map((c) => cellNumber(cell(r, c))); return x && y && Math.abs(x.value * y.value * cellNumber(cell(r, pc)).value - cellNumber(cell(r, ac)).value) < 0.02 * Math.max(1, x.value * y.value); }).length : 0;
       if (all3 > right(best) && all3 >= rows.length * 0.5) cols[qs[1]].kind = 'factor';
       else if (rows.length && right(best) >= rows.length * 0.5) for (const c of qs) if (c !== best) cols[c].kind = 'told';
+    }
+    // "Month | Lessons | Fee | Total": the numbers of the unknown column times the fee are the total.
+    if (!Object.values(cols).some((x) => ['qty', 'qtyTime', 'qtyDelivered', 'qtyNew', 'qtyOrdered'].includes(x.kind))) {
+      const M = Object.keys(cols).map(Number).filter((c) => ['amount', 'unitPrice'].includes(cols[c].kind));
+      if (M.length === 2) for (let c = 0; c < M[0]; c++) {
+        if (cols[c]?.kind || !text(h.r, c)) continue;
+        const rows = [...Array(end - h.r - 1).keys()].map((i) => h.r + 1 + i).map((r) => [c, ...M].map((k) => cellNumber(cell(r, k))?.value)).filter((v) => v.every((x) => typeof x === 'number'));
+        const fit = rows.filter(([q, p, a]) => q > 1 && Math.abs(q * p - a) < 0.02 * Math.max(1, q)).length;
+        if (fit && fit >= rows.length * 0.5) { cols[c] = { kind: 'qty', label: text(h.r, c), currency: null, scale: 1, vat: null }; cols[M[0]].kind = 'unitPrice'; break; }
+      }
     }
     // "Mask | 10 | 92 | 920" under "Article | Qty | AED | Sum": the first amount times the quantity is the second one.
     const moneyCols = Object.keys(cols).map(Number).filter((c) => cols[c].kind === 'amount');

@@ -119,7 +119,7 @@ const REF_TYPES = [
   ['amendment', 'amendment|addendum|(?:ال)?تعديل|(?:ال)?ملحق'],
   ['purchase_order', 'purchase order|p\\.?\\s?o\\.?|l\\.?p\\.?o\\.?|امر (?:ال)?شراء'],
   ['delivery_note', 'delivery note|goods (?:received|delivery) note|grn|d\\.?n\\.?|(?:سند|اذن|مذكره|بيان|محضر) (?:ال)?(?:تسليم|استلام)(?: (?:ال)?بضاعه)?'],
-  ['contract', '(?:[a-z]+ )?(?:contract|agreement)|engagement letter|letter of engagement|خطاب (?:ال)?ارتباط|grant|tenancy|lease|insurance policy|(?:وثيقه|بوليصه) (?:ال)?تامين|(?:ال)?عقد|(?:ال)?اتفاقيه|عقد توريد(?: اثاث)?'],
+  ['contract', '(?:[a-z]+ )?(?:(?:sub-?)?contract|agreement)|engagement letter|letter of engagement|خطاب (?:ال)?ارتباط|grant|tenancy|lease|insurance policy|(?:وثيقه|بوليصه) (?:ال)?تامين|(?:ال)?عقد|(?:ال)?اتفاقيه|عقد توريد(?: اثاث)?'],
   ['credit_note', '(?:credit|debit) (?:note|memo)|اشعار (?:دائن|داين|مدين)'],
   ['invoice', '(?:tax )?invoice|(?:ال)?فاتوره(?: (?:ال)?ضريبيه)?'],
   ['quote', 'quotation|quote|offer|عرض (?:ال)?(?:سعر|اسعار)|(?:ال)?عرض(?:ه|ها|هم|كم|نا)?(?=\\s+رقم)'],
@@ -337,7 +337,7 @@ export function takeFacts(doc) {
         // "AC-551, 12 October 2027" as a line of its own under the title
         const ln = g.text.lastIndexOf('\n', v.s - 1) + 1;
         const lone = v.type === 'code' && !g.table && g.part === 'body' && doc.passages.filter((x) => x.part === 'body' && x.text.trim()).slice(0, 5).includes(g) && !g.text.slice(ln, v.s).trim() && (() => { const rest = (g.text + '\n').slice(v.e, (g.text + '\n').indexOf('\n', v.e)); const d = values.find((x) => x.type === 'date' && x.s >= v.e); return /\d/.test(v.code ?? '') && (!rest.trim() || (d && /^[\s,،/|–-]*(?:of|dated|date|from|بتاريخ)?\s*[:.]?\s*$/i.test(g.text.slice(v.e, d.s)) && !(g.text + '\n').slice(d.e, (g.text + '\n').indexOf('\n', d.e)).trim())); })();
-        const generic = !t && (lone || /(?:^|[\s(])(?:ref(?:erence)?|no|number|رقم|المرجع)\s*[.:#]*\s*$/i.test(nb) || (label && /^(?:ref(?:erence)?|no|number|document no|رقم|المرجع)\b/i.test(low(label))));
+        const generic = !t && (lone || /(?:^|[\s(])(?:ref(?:erence)?|no|number|رقم|الرقم|المرجع)\s*[.:#]*\s*$/i.test(nb) || (label && /^(?:ref(?:erence)?|no|number|document no|رقم|المرجع)\b/i.test(low(label))));
         if (t || generic) refs.push({ type: t, code: v.code ?? g.text.slice(v.s, v.e), at: g.id, s: v.s, e: v.e, order: refs.length, strong: !!t });
         return;
       }
@@ -586,7 +586,9 @@ export function takeFacts(doc) {
   out.issued = facts.find((f) => f.type === 'date' && f.role === 'issue' && !f.partial && !f.hijri && f.part !== 'footer') ?? facts.find((f) => f.type === 'date' && f.role === 'signed') ?? null;
   // "ORDER No. 41" and a line that is only a date under it: the date of the paper.
   if (!out.issued) {
-    const top = doc.passages.filter((g) => g.part === 'body' && g.text.trim()).slice(0, 8);
+    const body = doc.passages.filter((g) => g.part === 'body' && g.text.trim());
+    const grid = body.findIndex((g) => g.table);
+    const top = body.slice(0, grid > 0 ? Math.min(grid, 8) : 8);
     const f = facts.find((x) => x.type === 'date' && !x.role && !x.partial && !x.hijri && (x.iso || x.alts) && top.some((g) => g.id === x.at && !g.table && (() => { const a = g.text.lastIndexOf('\n', x.s - 1) + 1; const b = (g.text + '\n').indexOf('\n', x.e); return /^[\p{L} .,&'’()-]{0,45}$/u.test(g.text.slice(a, x.s)) && /^[\s.,]*$/.test(g.text.slice(x.e, b)); })()));
     if (f && facts.filter((x) => x.type === 'date' && !x.role && top.some((g) => g.id === x.at)).length === 1) { f.role = 'issue'; out.issued = f; }
   }
