@@ -278,6 +278,16 @@ export function recomputeTable(doc) {
       let want = q.value * l.price.value * f3;
       if (l.discount) want = l.discount.percent ? want * (1 - l.discount.value / 100) : want - l.discount.value;
       const tol = Math.max(0.011, 0.0051 * Math.abs(q.value * f3)) * (l.amount.value > 1e6 ? 2 : 1);
+      // The product has a column of its own, and the last column is the sum of the row.
+      if (l.part) {
+        const full = round2(l.part.value + l.rest.reduce((a, b) => a + b, 0));
+        const okPart = near(l.part.value, want, tol);
+        const okSum = [full, l.part.value, ...l.rest.map((b) => round2(l.part.value + b))].some((w) => near(w, l.amount.value, tol)) || Math.abs(l.amount.value / l.part.value - Math.round(l.amount.value / l.part.value)) < 1e-6;
+        if (okPart && okSum) { if (good.length < 3) good.push(evidence(doc, l.amount.at)); continue; }
+        const [cell, right, calc] = okPart ? [l.amount, full, [l.part.value, ...l.rest].map((v) => sayNumber(v, 2)).join(' + ')] : [l.part, round2(want), `${sayNumber(q.value)} x ${sayNumber(l.price.value)}`];
+        findings.push({ key: `line:${doc.file}:${cell.at}`, kind: 'arithmetic', status: S.disagrees, title: `${cap(where(l.r))}: ${calc} is ${sayNumber(right, 2)}, not ${sayNumber(cell.value, 2)}`, detail: `"${short(l.desc || l.name)}" in ${the(doc)}.`, calc: `${calc} = ${sayNumber(right, 2)}`, evidence: [evidence(doc, cell.at), evidence(doc, okPart ? l.part.at : q.at), evidence(doc, l.price.at)], data: { doc: doc.file, at: cell.at, was: cell.value, right } });
+        continue;
+      }
       const ways = [want];
       if (l.vat && !l.vat.percent) ways.push(want + l.vat.value);
       for (const n of otherNumbers(doc, s, l)) ways.push(want * n, l.price.value * n);
@@ -333,7 +343,9 @@ export function recomputeTable(doc) {
     const vatCol = s.lines.filter((l) => l.vat && !l.vat.percent && !l.cancelled).map((l) => l.vat.value);
     const tol = 0.011 * Math.max(1, live.length);
     const mix = (base) => { let out = [base]; for (const m of mods.slice(0, 5)) out = out.flatMap((x) => [x, x + m, x - m]); return out; };
-    const basesOf = (x) => [add(col), ...(extra ? [round2(add(col) + extra)] : []), ...sub.filter((y) => (y === x && !cutTo(x)) || y.r < x.r).map((y) => y.value)];
+    const basesOf = (x) => [add(col), ...(extra ? [round2(add(col) + extra)] : []), ...sub.filter((y) => (y === x && !cutTo(x)) || y.r < x.r).map((y) => round2(y.value + (y === x ? 0 : under(y, x))))];
+    // A cost without tax under the tax row belongs to the last sum too.
+    const under = (y, x) => add(live.filter((l) => l.noVat && l.r > y.r && l.r < x.r).map((l) => l.amount.value));
     // "Sub total | Discount 10% | Net": the net is the row above less the discount. Its own value proves nothing.
     const cutTo = (x) => { const up = sub.filter((y) => y.r < x.r).pop(); return !!up && x.kind === 'subtotal' && s.sums.some((y) => y.kind === 'discount' && y.value !== null && !y.cancelled && y.r > up.r && y.r < x.r) && !live.some((l) => l.r > up.r && l.r < x.r); };
     const vats = vat ? [0, vat.value] : vatCol.length ? [0, add(vatCol)] : [0];
@@ -341,11 +353,16 @@ export function recomputeTable(doc) {
       if (x.value === null || x.cancelled || ['discount', 'extra', 'retention', 'advance'].includes(x.kind)) continue;
       if (x.kind === 'vat') {
         const rate = Number(x.rate ?? vatRate(doc) ?? 5);
-        const want = mix(sub.length ? sub[sub.length - 1].value : add(col)).concat(mix(add(col))).map((b) => round2((b * rate) / 100));
+        // The tax is on the sum above it, without the rows that have no tax ("at cost, no VAT") and without the rows below.
+        const over = sub.filter((y) => y.r < x.r).pop();
+        const taxed = live.filter((l) => !l.noVat);
+        const mine = taxed.filter((l) => l.r < x.r);
+        const base = over ? over.value : mine.length ? add(mine.map((l) => l.amount.value)) : sub.length ? sub[sub.length - 1].value : add(col);
+        const want = [base, ...(over ? [add(mine.map((l) => l.amount.value))] : []), ...(taxed.length < live.length ? [add(taxed.map((l) => l.amount.value))] : [add(col)]), ...(sub.length ? [sub[sub.length - 1].value] : [])].flatMap(mix).map((b) => round2((b * rate) / 100));
         if (!live.length && !sub.length) continue;
         sums++;
         if (want.some((w) => near(w, x.value, 0.011 * Math.max(1, live.length)))) { good.push(evidence(doc, x.at)); continue; }
-        findings.push({ key: `sum:${doc.file}:${x.at}`, kind: 'arithmetic', status: x.rate && !mods.length ? S.disagrees : S.look, title: `VAT is ${sayNumber(want[0], 2)}, not ${sayNumber(x.value, 2)}`, detail: `${cap(where(x.r))} of ${the(doc)}.`, calc: `${sayNumber(sub.length ? sub[sub.length - 1].value : add(col), 2)} x ${rate}% = ${sayNumber(want[0], 2)}`, evidence: [evidence(doc, x.at), ...(sub[0] ? [evidence(doc, sub[sub.length - 1].at)] : [])], data: { doc: doc.file, at: x.at, was: x.value, right: want[0] } });
+        findings.push({ key: `sum:${doc.file}:${x.at}`, kind: 'arithmetic', status: x.rate && !mods.length ? S.disagrees : S.look, title: `VAT is ${sayNumber(want[0], 2)}, not ${sayNumber(x.value, 2)}`, detail: `${cap(where(x.r))} of ${the(doc)}.`, calc: `${sayNumber(base, 2)} x ${rate}% = ${sayNumber(want[0], 2)}`, evidence: [evidence(doc, x.at), ...(sub[0] ? [evidence(doc, sub[sub.length - 1].at)] : [])], data: { doc: doc.file, at: x.at, was: x.value, right: want[0] } });
         continue;
       }
       if (!live.length && !(sub.length && x.kind === 'grand')) continue;
@@ -356,7 +373,7 @@ export function recomputeTable(doc) {
       const above = add(live.filter((l) => l.r < x.r).map((l) => l.amount.value));
       const group = add(s.sums.filter((y) => y.r < x.r && y.group && y.value !== null).map((y) => y.value));
       const subsSum = add(s.sums.filter((y) => y.r < x.r && y.kind === x.kind && !y.group).map((y) => y.value));
-      const cands = x.group ? [part ?? above].flatMap(mix) : [...basesOf(x), above, ...(group ? [group] : []), ...(x.kind !== 'subtotal' ? [subsSum, add(sub.map((y) => y.value))] : [subsSum]), ...(part ? [part] : []), ...(inclCol.length ? [add(inclCol)] : [])].flatMap(mix).flatMap((b) => vats.map((v) => b + v));
+      const cands = x.group ? [part ?? above].flatMap(mix) : [...basesOf(x), above, ...(group ? [group] : []), ...(x.kind !== 'subtotal' ? [subsSum, add(sub.map((y) => y.value))].filter(() => !live.some((l) => l.noVat && l.r < x.r)) : [subsSum]), ...(part ? [part] : []), ...(inclCol.length ? [add(inclCol)] : [])].flatMap(mix).flatMap((b) => vats.map((v) => b + v));
       // A total that repeats itself is not a check: remove the value of this row from the candidates.
       const honest = cands.filter((c) => !(sub.length === 1 && sub[0] === x && same(c, x.value) && !near(add(col), x.value, tol) && !mix(add(col)).some((z) => near(z, x.value, tol)) && !near(above, x.value, tol) && !(part && near(part, x.value, tol))));
       if (honest.some((c) => near(c, x.value, tol))) { good.push(evidence(doc, x.at)); continue; }
@@ -364,7 +381,7 @@ export function recomputeTable(doc) {
       const withGone = gone.length && (near(add(all), x.value, tol) || vats.some((v) => near(add(all) + v, x.value, tol)));
       const withVat = vat && x.kind !== 'subtotal' && (x.kind === 'grand' || vat.r < x.r) ? vat.value : 0;
       const lastSub = sub.filter((z) => z !== x && z.r < x.r).pop();
-      const from = x.group ? part ?? above : x.kind !== 'subtotal' && lastSub ? lastSub.value : add(col);
+      const from = x.group ? part ?? above : x.kind !== 'subtotal' && lastSub ? round2(lastSub.value + add(live.filter((l) => l.r > lastSub.r && l.r < x.r).map((l) => l.amount.value))) : add(col);
       const between = mods.length ? s.sums.filter((y) => y.r < x.r && y.value !== null && ['discount', 'retention', 'advance', 'extra'].includes(y.kind) && y.r > (sub.filter((z) => z !== x && z.r < x.r).pop()?.r ?? 0)).reduce((a, y) => a + (y.kind === 'extra' ? y.value : -Math.abs(y.value)), 0) : 0;
       const base = from + withVat + between;
       const missing = s.lines.filter((l) => !l.amount && !l.cancelled && (l.price || l.qty)).length;
@@ -791,6 +808,9 @@ function wholeTotals(docA, docB) {
   const lone = (T) => new Set(T.map((t) => t.value)).size === 1;
   // "Payment certificate No. 1": the finished work, less the retention and the advance. It is a part of the price.
   if (docB.type === 'payment_table' && r.b && r.a && r.b.value < r.a.value && (docB.sections.some((s) => s.sums.some((x) => ['advance', 'retention', 'discount'].includes(x.kind))) || /certificate|interim|progress|finished work|مستخلص|شهاده دفع/.test(low(docB.passages.slice(0, 8).map((g) => g.text).join(' '))))) return { result: `The ${titleOf(docB)} is for a part of the price.`, data: null, findings: [{ key: `total:${docA.file}|${docB.file}`, kind: 'total', status: S.unchecked, title: `The ${titleOf(docB)} of ${sayMoney(r.b.value, cur(r.b, r.a))} is for a part of the price`, detail: `It is lower than the whole price of ${sayMoney(r.a.value, cur(r.a, r.b))} in the ${titleOf(docA)}.`, evidence: [ev(docA, r.a, { value: r.a.value }), ev(docB, r.b, { value: r.b.value })], data: { a: docA.file, b: docB.file } }] };
+  // "Travel costs of the team", one row for each person, and the contract sells drills: these are other costs.
+  const people = docB.sections.filter((s) => s.lines.some((l) => l.amount));
+  if (['price_schedule', 'payment_table'].includes(docB.type) && people.length && people.every((s) => s.kind === 'people' || s.at.name >= 0) && !docB.refs.some((x) => docA.number && codeKey(x.code) === codeKey(docA.number.code)) && !docA.facts.some((f) => f.role === 'headcount' || (f.type === 'money' && !['vat', 'penalty'].includes(f.role) && B.some((t) => near(t.value, f.value, 0.02))))) return { result: `The ${titleOf(docB)} is about costs of persons, and the ${titleOf(docA)} does not name them.`, data: null, findings: [{ key, kind: 'total', status: S.unchecked, title: `The total of the ${titleOf(docB)} was not compared with the ${titleOf(docA)}`, detail: `It gives costs of persons, ${sayMoney(r.b.value, c)}. The ${titleOf(docA)} does not name them.`, evidence: [ev(docB, r.b, { value: r.b.value })], data: { a: docA.file, b: docB.file } }] };
   if (!r.clear && ['price_schedule', 'payment_table'].includes(docB.type) && lone(A) && lone(B) && docA.number && docB.refs.some((x) => codeKey(x.code) === codeKey(docA.number.code))) r.clear = true;
   const diff = round2(r.b.value - r.a.value);
   const calc = `${sayNumber(r.b.value, 2)} - ${sayNumber(r.a.value, 2)} = ${sayNumber(diff, 2)}`;
@@ -1118,6 +1138,24 @@ function delivered(notes) {
   return out;
 }
 
+// "Pallets 10 | Cartons 400" against a bill for 400 cartons: the column with the same unit counts, or else the column with the same numbers.
+function sameUnit(pairs) {
+  const unit = (l) => new Set(`${l?.qtyLabel ?? ''} ${l?.unit ?? ''}`.split(/[\s/(),.]+/).map(stem).filter((w) => w.length > 2 && !/^(?:qty|quantity|quantitie|number|count|unit|total|كميه|الكميه|العدد|عدد|الوحده)$/.test(w)));
+  for (const [i, j] of [[0, 1], [1, 0]]) {
+    const L = pairs.filter((p) => p[i].line?.qtys && p[i].qty && p[j].qty);
+    if (!L.length) continue;
+    const cols = [...new Map(L.flatMap((p) => p[i].line.qtys.map((q) => [q.col, q.label ?? '']))).entries()];
+    const of = (p, c) => p[i].line.qtys.find((q) => q.col === c);
+    const count = (c) => L.filter((p) => of(p, c) && same(of(p, c).value, p[j].qty.value)).length;
+    const main = L[0][i].line.qtys[0].col;
+    const theirs = unit(L[0][j].line);
+    const named = cols.filter(([, label]) => label.split(/[\s/(),.]+/).map(stem).some((w) => theirs.has(w))).map(([c]) => c);
+    const best = [...(named.length ? named : cols.map(([c]) => c))].sort((a, b) => count(b) - count(a) || (b === main) - (a === main))[0];
+    if (best === main || !(named.length || (count(best) > count(main) && count(best) >= L.length / 2))) continue;
+    for (const p of L) if (of(p, best)) p[i].qty = of(p, best);
+  }
+}
+
 export function compareQuantities(docA, docB, { amendments = [], mode = 'equal', more = [] } = {}) {
   const notes = more.length ? [docB, ...more] : null;
   const delivery = docB.type === 'delivery_note' || docA.type === 'delivery_note';
@@ -1139,6 +1177,7 @@ export function compareQuantities(docA, docB, { amendments = [], mode = 'equal',
   if (!A.some(has)) return none(`No list of ${what} was found in the ${titleOf(docA)}.`);
   if (!B.some(has)) return none(`No list of ${what} was found in the ${titleOf(docB)}.`);
   const m = matchItems(A, B);
+  if (!notes) sameUnit(m.pairs);
   if (!m.pairs.length) {
     const w = wholeQuantity(docA, docB);
     if (w) return w;
