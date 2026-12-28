@@ -108,6 +108,7 @@ function aboutRow(label) { return label.split(' / ').some((x) => ABOUT.test(fold
 
 // "at cost, no VAT", "zero-rated", "معفى من الضريبة": a row that has no part in the tax
 const NO_VAT = /\bno (?:vat|tax)\b|\bzero[- ]rated\b|\b(?:vat|tax)[- ](?:exempt|free)\b|\bexempt\b|\b0\s?%\s?(?:vat|tax)|\b(?:vat|tax) 0\s?%|\bnot subject to (?:vat|tax)|\b(?:without|outside the scope of) (?:vat|tax)\b|(?:بدون|دون|بلا) (?:ال)?ضريبه|معف\p{L}* من|غير خاضع|لا (?:ي|ت)خضع|لا تضاف/u;
+const headerless = (label) => ({ label, currency: currencyIn(label), scale: 1, vat: vatIn(label) });
 const WHOLE = /^\s*(?:both|all|together|altogether|the whole|whole|overall|for all|كلا|كلتا|كل|جميع)(?!\p{L})/u;
 
 function sumKind(label) {
@@ -340,6 +341,24 @@ export function analyseTable(doc, t) {
       // "Persons | AED | Sum": the first money column is the price for one, also when the sum is wrong.
       const bare = /^(?:in )?(?:aed|usd|eur|sar|kzt|dhs|درهم|ريال)(?: each)?$/.test(low(cols[moneyCols[0]].label ?? '').trim()) && /sum|amount|total|مبلغ|مجموع|اجمالي|قيمه/.test(low(cols[moneyCols[1]].label ?? '')) && Number(qCol) < Number(moneyCols[0]);
       if ((fit && fit >= rows.length * 0.5) || bare) cols[moneyCols[0]].kind = 'unitPrice';
+    }
+    // The numbers tell what the headings do not: one column times another is a third one, in most of the rows.
+    const QTY = ['qty', 'qtyTime', 'qtyDelivered', 'qtyNew', 'qtyOrdered'];
+    const has1 = (...k) => Object.values(cols).some((x) => k.includes(x.kind));
+    if (!(has1(...QTY) && has1('unitPrice') && has1('amount', 'amountIncl'))) {
+      const nums = (t.rows[h.r] ?? []).map((_, c) => c).filter((c) => text(h.r, c) && numeric(c) && !['no', 'code', 'date', 'pid', 'share', 'vatRate', 'vatAmt', 'discount'].includes(cols[c]?.kind));
+      const val = nums.length >= 3 ? [...Array(end - h.r - 1).keys()].map((i) => h.r + 1 + i).filter((r) => !t.rows[r].some((id) => id && sumKind(passageOf(doc, id).text))).map((r) => Object.fromEntries(nums.map((c) => [c, cellNumber(cell(r, c))?.value]))) : [];
+      const can = (c, ...k) => !cols[c]?.kind || k.includes(cols[c].kind);
+      let best = null;
+      for (const q of nums) for (const p of nums) for (const a of nums) {
+        if (q === p || q === a || p === a || !can(q, ...QTY) || !can(p, 'unitPrice', 'amount') || !can(a, 'amount', 'unitPrice', 'amountIncl') || !(QTY.includes(cols[q]?.kind) || ['unitPrice', 'amount'].includes(cols[p]?.kind))) continue;
+        const full = val.filter((v) => [q, p, a].every((c) => typeof v[c] === 'number'));
+        const fit = full.filter((v) => v[q] > 1 && v[p] > 0 && Math.abs(v[q] * v[p] - v[a]) < 0.02 * Math.max(1, v[q])).length;
+        if (!fit || fit < full.length * 0.5 || (best && best.fit >= fit)) continue;
+        best = { q, p, a, fit };
+      }
+      // A price for one can be the amount of a second table column only when no better column has this name.
+      if (best) for (const [c, kind] of [[best.q, 'qty'], [best.p, 'unitPrice'], [best.a, 'amount']]) if (!cols[c]?.kind) cols[c] = { ...headerless(text(h.r, c)), kind }; else if (!(kind === 'qty' || (kind === 'amount' && cols[c].kind === 'amountIncl'))) cols[c].kind = kind;
     }
     // "Material | Description": a column of short codes next to a column of words is the code of the goods.
     const descs = Object.keys(cols).map(Number).filter((c) => cols[c].kind === 'desc');

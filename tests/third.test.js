@@ -77,3 +77,95 @@ run('a packing list with several numbers for one row', [
   ['one row has fewer boxes', packed(['Goods', 'Pallets', 'Boxes', 'Gross weight kg'], [['Bench drill', '2', '10', '640'], ['Hand saw', '1', '28', '52']]), /30 in the invoice 74, 28 delivered/, 'pay'],
   ['fewer boxes, and the unit is not named in the bill', packed(['Goods', 'Pallets', 'Cartons'], [['Bench drill', '2', '10'], ['Hand saw', '1', '28']], 'Qty'), /30 in the invoice 74, 28 delivered/, 'pay'],
 ]);
+
+// ---------- Letters, minutes, requests and approvals against the contract ----------
+
+const letter = (text, o = {}) => T(o.name ?? 'Letter.txt', `Nadd Tools LLC\n${o.date ?? '2 January 2027'}\n\nDear Ms. Rahal,\n\n${text}\n\nYours sincerely,\nBasil Qadri`);
+const minutes = (text, o = {}) => D(o.name ?? 'Minutes.docx', { b: `Minutes of the meeting of ${o.date ?? '2 January 2027'}` }, 'Present: Hala Rahal, Basil Qadri', text);
+const rahal = (text, o = {}) => T(o.name ?? 'رسالة.txt', `من: مؤسسة ند للأدوات\nإلى: شركة لمار للتجارة\nالتاريخ: ${o.date ?? '2 يناير 2027'}\n\n${text}\n\nمع التحية`);
+const arab = (...lines) => D('عقد.docx', { b: 'عقد توريد رقم م-31' }, 'التاريخ: 5 يناير 2027', 'المشتري: شركة لمار للتجارة ذ.م.م', 'المورد: مؤسسة ند للأدوات', 'يورد المورد 10 مثاقب للمشتري.', 'السعر الإجمالي للعقد 25,000 درهم دون ضريبة القيمة المضافة.', ...lines);
+// [name, the words of the contract, the same in another paper, another value in the paper, what must be open]
+const TERMS = [
+  ['delivery', '5. All drills are handed over by 1 March 2027.', ['We will deliver the drills by 1 March 2027.', 'Delivery date: 1 March 2027', 'The drills will arrive at your workshop on 1 March 2027.'], ['We will deliver the drills by 21 February 2027.', 'The drills will be in your warehouse on 21 February 2027.', 'We agreed on 21 February 2027 instead of 1 March 2027 for the delivery.', 'The delivery moves from 1 March 2027 to 21 February 2027.'], /delivery date is 1 March 2027 .* 21 February 2027/],
+  ['guarantee', '5. The Supplier gives a performance guarantee of 5% of the contract price.', ['The performance bond is 5%.'], ['The guarantee is 10% of the price.', 'The Supplier must give a bank guarantee for 10%.', 'A performance bond of 10% is needed.'], /guarantee is 5% .* 10%/],
+  ['warranty', '5. The warranty is 12 months.', ['We give a warranty of one year.', 'Warranty: 12 months'], ['The warranty is 24 months.', 'Guarantee period: two years.', 'You get 24 months of warranty on every drill.'], /warranty is 12 months/],
+  ['payment', '5. The Buyer pays each invoice within 45 days.', ['Your invoices are paid within 45 days.'], ['We pay your invoices within 30 days.', 'Payment terms: 30 days', 'The invoice is due in 30 days.'], /payment term is/],
+  ['notice', '5. Each party can end this contract with a notice of 90 days.', ['The notice period is 90 days.', 'The notice is three months.'], ['The notice period is 60 days.', 'Both sides can end the contract with 60 days notice.'], /notice period is 90 days/],
+  ['retention', '5. The Buyer keeps a retention of 5% until the end of the warranty.', ['The retention is 5%.'], ['The retention is 10%.', 'We keep 10% until the end of the warranty.'], /retention is 5% .* 10%/],
+  ['advance', '5. The Buyer pays an advance of 20% on signature.', ['We agreed on an advance of 20%.'], ['We agreed on an advance of 30%.', 'Advance payment: 30%'], /advance payment is 20% .* 30%/],
+  ['units', '5. The Supplier trains the staff of the Buyer.', ['Please send us 10 drills.', 'We confirm the order of 10 bench drills.'], ['We confirm the order of 8 bench drills.', 'The price for 8 bench drills is fine for us.'], /number of units is 10 .* 8/],
+  ['start', '5. The contract starts on 1 February 2027.', ['The contract starts on 1 February 2027.'], ['The contract starts on 15 February 2027.'], /start date is 1 February 2027/],
+];
+test('a letter or minutes say what the contract says, or something else', async (t) => {
+  for (const [name, clause, right, wrong, re] of TERMS) for (const [k, make] of [['letter', letter], ['minutes', minutes]]) {
+    const deal = () => contract({ delivery: null, pay: name === 'payment' ? [] : ['3. The Buyer pays within 30 days after the delivery.'], more: [clause] });
+    for (const s of right) await t.test(`${k}: ${s}`, async () => { const r = await go([deal(), make(s)]); clean(r); });
+    for (const s of wrong) await t.test(`${k}: ${s}`, async () => { const r = await go([deal(), make(s)]); assert.ok(r.has(re), `not seen\n${r.open.join('\n') || r.verdict}`); assert.equal(r.open.length, 1, r.open.join('\n')); });
+  }
+});
+test('the same in Arabic', async (t) => {
+  for (const [name, clause, right, wrong, re] of [
+    ['delivery', 'يسلم المورد المثاقب في موعد أقصاه 1 مارس 2027.', 'نسلم المثاقب يوم 1 مارس 2027.', ['نسلم المثاقب في موعد أقصاه 21 فبراير 2027.', 'موعد التوريد: 21 فبراير 2027', 'اتفقنا على 21 فبراير 2027 بدلا من 1 مارس 2027 للتسليم.'], /delivery date/],
+    ['guarantee', 'يقدم المورد ضمان حسن تنفيذ بنسبة 5% من قيمة العقد.', 'ضمان حسن التنفيذ 5%.', ['ضمان حسن التنفيذ 10% من قيمة العقد.', 'يقدم المورد ضمانا بنكيا بنسبة 10%.', 'الكفالة البنكية 10%.'], /guarantee/],
+    ['warranty', 'مدة الضمان 12 شهرا.', 'مدة الضمان سنة واحدة.', ['مدة الضمان 24 شهرا.', 'نقدم ضمانا لمدة سنتين على المثاقب.'], /warranty/],
+    ['payment', 'يسدد المشتري كل فاتورة خلال 45 يوما.', 'تسدد الفواتير خلال 45 يوما.', ['يسدد المشتري الفاتورة خلال 30 يوما.', 'مدة السداد: 30 يوما'], /payment term/],
+    ['notice', 'يجوز لكل طرف إنهاء العقد بإشعار مدته 90 يوما.', 'مهلة الإشعار 90 يوما.', ['مهلة الإشعار 60 يوما.', 'يمكن إنهاء العقد بإخطار قبل 60 يوما.'], /notice period/],
+    ['advance', 'يدفع المشتري دفعة مقدمة بنسبة 20%.', 'الدفعة المقدمة 20%.', ['الدفعة المقدمة 30%.', 'اتفقنا على دفعة مقدمة قدرها 30%.'], /advance payment/],
+  ]) {
+    await t.test(`${name}: the same`, async () => clean(await go([arab(clause), rahal(right)])));
+    for (const s of wrong) await t.test(s, async () => { const r = await go([arab(clause), rahal(s)]); assert.ok(r.has(re), `not seen\n${r.open.join('\n') || r.verdict}`); });
+  }
+});
+run('which word is the last one', [
+  ['the first letter had another date, the second letter has the date of the contract', () => [contract(), letter('We can deliver on 20 March 2027.', { name: 'First letter.txt', date: '10 December 2026' }), letter('We found a faster ship. We deliver on 1 March 2027.', { name: 'Second letter.txt', date: '20 December 2026' })], null, 'sign', explained],
+  ['the contract has the date of the first letter', () => [contract(), letter('We deliver on 1 March 2027.', { name: 'First letter.txt', date: '10 December 2026' }), letter('We found a faster ship. We deliver on 20 February 2027.', { name: 'Second letter.txt', date: '20 December 2026' })], /1 March 2027 in the contract QR-31 and 20 February 2027 in "Second letter/],
+  ['a question that nobody answered is only a note', () => [contract(), letter('Can you deliver by 20 February 2027?')], null, 'sign', (r) => assert.ok(r.s.sheet.verdictText.includes('note'), r.text)],
+  ['a question and the answer yes', () => [contract(), T('Mails.txt', 'From: Hala Rahal, Lamar Trading LLC\nTo: Nadd Tools LLC\nDate: 20 December 2026\n\nCan you deliver by 20 February 2027?\n\nFrom: Basil Qadri, Nadd Tools LLC\nTo: Hala Rahal\nDate: 21 December 2026\n\nYes, that works for us.')], /20 February 2027/],
+  ['the first of two deliveries', () => [contract(), letter('The first delivery comes on 10 February 2027. All drills are with you by 1 March 2027.')]],
+  ['a letter about a part of the goods', () => [contract(), letter('Two of the drills are red. The other drills are blue.')]],
+  ['the letter changes a signed contract, and the bill is paid', () => [contract(), letter('The delivery moves from 1 March 2027 to 4 March 2027.', { date: '20 February 2027' }), invoice('75')], null, 'pay'],
+  ['a condition is no promise', () => [contract(), letter('If you order after 10 January 2027, we deliver by 20 March 2027.')]],
+]);
+
+// ---------- Who sells ----------
+
+const offer = (rows, o = {}) => D(o.name ?? 'Quotation.docx', o.head ?? 'Nadd Tools LLC', { b: 'QUOTATION No. Q-8' }, '20 December 2026', [['Description', 'Qty', 'Unit price', 'Amount'], ...rows], 'Prices are without VAT.');
+const sides = (...lines) => (price, n = '10') => D('Contract.docx', { b: 'SERVICE CONTRACT QR-31' }, 'Date: 5 January 2027', ...lines, `1. The price of the contract is AED ${price} without VAT.`, `2. The price is for ${n} bench drills.`);
+const WHO = [
+  ['reseller and customer', 'Reseller: Nadd Tools LLC', 'Customer: Lamar Trading LLC'],
+  ['the Company in brackets', 'Parties: Lamar Trading LLC (the Owner) and Nadd Tools LLC (the Company).'],
+  ['a clinic and a workshop', 'This contract is between Lamar Clinic LLC (the "Clinic") and Nadd Tools LLC (the "Workshop").'],
+  ['hereinafter', 'between Lamar Trading LLC, hereinafter called "the Client", and Nadd Tools LLC, hereinafter called "the Installer"'],
+  ['a line for the signature with both words', 'Printer: Nadd Tools LLC', 'Client: Lamar Trading LLC', 'The Client: ____________     The Printer: ____________'],
+];
+test('the supplier is found under any word, and its offer is compared', async (t) => {
+  for (const [name, ...lines] of WHO) await t.test(name, async () => {
+    const good = await go([sides(...lines)('25,000'), offer([['Bench drill', '10', '2,500.00', '25,000.00']])]);
+    clean(good);
+    assert.ok(good.s.findings.some((f) => f.kind === 'total' && f.status === 'agrees'), 'the prices were not compared');
+    const bad = await go([sides(...lines)('26,000'), offer([['Bench drill', '10', '2,500.00', '25,000.00']])]);
+    assert.ok(bad.kinds.includes('total'), bad.open.join('\n') || bad.verdict);
+    assert.ok(!bad.not.some((x) => /another supplier/.test(x)));
+  });
+  await t.test('Arabic words', async () => {
+    const deal = (price) => D('عقد.docx', { b: 'عقد صيانة رقم ص-12' }, 'التاريخ: 5 يناير 2027', 'أبرم هذا العقد بين:', 'فندق الواحة ذ.م.م، ويشار إليه فيما يلي بـ "الفندق"،', 'ومؤسسة ند للأدوات، ويشار إليها فيما يلي بـ "المؤسسة".', `قيمة العقد ${price} درهم دون ضريبة القيمة المضافة.`);
+    const q = () => D('عرض.docx', 'مؤسسة ند للأدوات', { b: 'عرض سعر رقم 8' }, 'التاريخ: 20 ديسمبر 2026', [['البيان', 'الكمية', 'سعر الوحدة', 'المبلغ'], ['مثقاب', '10', '2,500.00', '25,000.00']], 'الأسعار دون ضريبة القيمة المضافة.');
+    clean(await go([deal('25,000'), q()]));
+    assert.ok((await go([deal('26,000'), q()])).kinds.includes('total'));
+  });
+  await t.test('the offer of another firm is not compared', async () => {
+    const r = await go([sides('Reseller: Nadd Tools LLC', 'Customer: Lamar Trading LLC')('25,000'), offer([['Bench drill', '10', '2,700.00', '27,000.00']], { head: 'Orchid Machines LLC' })]);
+    clean(r);
+    assert.ok(r.not.some((x) => /another supplier/.test(x)), r.not.join('\n'));
+  });
+  await t.test('nobody knows whose offer it is', async () => {
+    const plain = D('Contract.docx', { b: 'SERVICE CONTRACT QR-31' }, 'Date: 5 January 2027', '1. The price of the contract is AED 25,000 without VAT.');
+    const r = await go([plain, offer([['Bench drill', '10', '2,500.00', '25,000.00']], { name: 'Offer A.docx' }), offer([['Bench drill', '10', '2,700.00', '27,000.00']], { name: 'Offer B.docx', head: 'Orchid Machines LLC' })]);
+    assert.ok(!r.not.some((x) => /is from another supplier/.test(x)), r.not.join('\n'));
+  });
+});
+run('rows of one product and columns without a known name', [
+  ['70 and 15 in the order, 85 in the offer', () => [D('Order.docx', { b: 'ORDER FORM OF-3' }, 'Date: 5 January 2027', 'Reseller: Nadd Tools LLC', 'Customer: Lamar Trading LLC', [['Product', 'Seats', 'Months', 'AED per seat and month', 'AED'], ['Plan Pro', '70', '10', '9.00', '6,300.00'], ['Plan Pro, new seats', '15', '10', '9.00', '1,350.00'], ['Total', '', '', '', '7,650.00']]), D('Quotation.docx', 'Nadd Tools LLC', { b: 'QUOTATION No. Q-8' }, '20 December 2026', [['Item', 'Seats', 'Months', 'Price per seat and month', 'Total'], ['Plan Pro', '85', '10', '9.00', '7,650.00']], 'Prices are without VAT.')]],
+  ['the last column has no known name', () => [sides('Reseller: Nadd Tools LLC', 'Customer: Lamar Trading LLC')('9,660', '46'), D('Quotation.docx', 'Nadd Tools LLC', { b: 'QUOTATION No. Q-8' }, '20 December 2026', [['Service', 'Units', 'AED per unit and year', 'AED per year'], ['Bench drills', '46', '210', '9,660']], 'Prices are without VAT.')]],
+  ['the last column has no known name, and the contract has another sum', () => [sides('Reseller: Nadd Tools LLC', 'Customer: Lamar Trading LLC')('10,080', '46'), D('Quotation.docx', 'Nadd Tools LLC', { b: 'QUOTATION No. Q-8' }, '20 December 2026', [['Service', 'Units', 'AED per unit and year', 'AED per year'], ['Bench drills', '46', '210', '9,660']], 'Prices are without VAT.')], 'total'],
+]);

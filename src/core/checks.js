@@ -770,7 +770,13 @@ function wholeTotals(docA, docB) {
     return { result: `No total was found in the ${list(no)}.`, findings: [{ key, kind: 'total', status: S.unchecked, title: `The totals of the ${titleOf(docA)} and the ${titleOf(docB)} were not compared`, detail: `No total was found in the ${list(no)}.`, evidence: [], data: { a: docA.file, b: docB.file } }] };
   }
   const rate = vatRate(docA) ?? vatRate(docB) ?? 5;
-  const r = alignTotals(A, B, rate);
+  let r = alignTotals(A, B, rate);
+  // One paper gives its price in two currencies: the one that both papers have is compared.
+  if (r.a.currency && r.b.currency && r.a.currency !== r.b.currency) {
+    const both1 = A.map((x) => x.currency).filter((x) => x && B.some((y) => y.currency === x));
+    const only = (L) => L.filter((x) => x.currency === both1[0]);
+    if (both1.length) r = alignTotals(only(A), only(B), rate) ?? r;
+  }
   const c = cur(r.a, r.b);
   const both = [ev(docA, r.a, { value: r.a.value }), ev(docB, r.b, { value: r.b.value })];
   const data = { a: docA.file, b: docB.file, va: r.a.value, vb: r.b.value, currency: c, factA: r.a, factB: r.b, rate };
@@ -952,14 +958,14 @@ export function compareOwnTotals(doc) {
 // ---------- 4b. Terms: percents and periods with one role in both documents ----------
 
 export const TERMS = {
-  vat: 'VAT rate', prepayment: 'advance payment', retention: 'retention', payment_days: 'payment term', warranty: 'warranty', delivery_days: 'delivery period', contract_term: 'term of the contract',
+  vat: 'VAT rate', prepayment: 'advance payment', retention: 'retention', payment_days: 'payment term', warranty: 'warranty', delivery_days: 'delivery period', contract_term: 'term of the contract', guarantee: 'guarantee', notice: 'notice period',
 };
 const length = (f) => (f.unit === 'year' ? ['month', f.value * 12] : f.unit === 'week' ? ['day', f.value * 7] : [f.unit, f.value]);
 export function termsOf(doc) {
   const out = {};
   for (const f of doc.facts) {
     const role = f.whole && doc.type !== 'invoice' ? 'contract_term' : f.role;
-    if (!(role in TERMS) || f.limit || f.soft || f.inGrid || !['percent', 'duration'].includes(f.type) || (f.type === 'percent') === ['payment_days', 'warranty', 'delivery_days', 'contract_term'].includes(role)) continue;
+    if (!(role in TERMS) || f.limit || f.soft || f.inGrid || !['percent', 'duration'].includes(f.type) || (f.type === 'percent') === ['payment_days', 'warranty', 'delivery_days', 'contract_term', 'notice'].includes(role)) continue;
     (out[role] ||= []).push(f);
   }
   for (const s of doc.sections) for (const x of s.sums) if (x.kind === 'vat' && x.rate && !out.vat) out.vat = [{ type: 'percent', role: 'vat', value: Number(x.rate), at: x.labelAt, s: 0, e: null }];
@@ -1182,6 +1188,16 @@ export function compareQuantities(docA, docB, { amendments = [], mode = 'equal',
     const w = wholeQuantity(docA, docB);
     if (w) return w;
     return none('The two lists have no goods with the same name.');
+  }
+  // "70 seats from March" and "15 new seats from August" in one list, 85 seats in the other: the rows of one product belong together.
+  if (!delivery) for (const [i, rest] of [[0, m.onlyA], [1, m.onlyB]]) for (const p of m.pairs) {
+    const [mine, theirs] = [p[i], p[1 - i]];
+    if (!mine.qty || !theirs.qty || same(mine.qty.value, theirs.qty.value)) continue;
+    const name = words(theirs.desc);
+    const parts = rest.filter((x) => x.qty && !x.optional && (!x.price || !mine.price || eq(x.price, mine.price)) && name.length && name.every((w) => words(x.desc).includes(w)));
+    if (!parts.length || !same(round2(parts.reduce((s, x) => s + x.qty.value, mine.qty.value)), theirs.qty.value)) continue;
+    p[i] = { ...mine, qty: { ...mine.qty, value: theirs.qty.value } };
+    for (const x of parts) rest.splice(rest.indexOf(x), 1);
   }
   const findings = [];
   const good = [];
@@ -1661,6 +1677,19 @@ function nearLine(doc, name) {
   }
   return null;
 }
+// 'same', 'other', or 'unknown': the contract does not say who sells, or the offer does not say who made it.
+export function supplierLink(main, quote) {
+  if (sameSupplier(main, quote)) return 'same';
+  const s = main.parties.filter((p) => ['supplier', 'party2', 'party1'].includes(p.role));
+  const owner = ownerOf(quote);
+  const cited = quote.number && main.refs.some((r) => r.type === 'quote' && codeKey(r.code) === codeKey(quote.number.code));
+  if (!s.length || !owner) return cited ? 'same' : 'unknown';
+  // A Latin and an Arabic name cannot be compared letter by letter.
+  const mine = s.filter((p) => isArabic(p.name) === isArabic(owner));
+  if (!mine.length) return cited ? 'same' : 'unknown';
+  return mine.some((p) => compareOrgs(p.name, owner) === 'close') ? 'unknown' : 'other';
+}
+const isArabic = (x) => /[\u0621-\u064A]/.test(x);
 export function sameSupplier(main, quote) {
   const s = main.parties.filter((p) => ['supplier', 'party2', 'party1'].includes(p.role));
   return s.some((p) => findText(quote, p.name) || nearLine(quote, p.name)?.c === 'spelling' || quote.parties.some((q) => q.role === 'supplier' && ['same', 'spelling'].includes(compareOrgs(p.name, q.name))));

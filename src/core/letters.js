@@ -6,7 +6,8 @@ import { low } from './normal.js';
 import { findValues, round2 } from './values.js';
 import { STATUS, itemsOf } from './checks.js';
 import { list, sayMoney, sayNumber } from './say.js';
-import { CHANGE, agreed, explainRow } from './changes.js';
+import { CHANGE, agreed, explainRow, turned } from './changes.js';
+import { saidIn } from './said.js';
 
 const near = (a, b, tol = 0.011) => Math.abs(a - b) <= tol;
 
@@ -29,16 +30,24 @@ export function findLetter(findings, letters, main = []) {
   const others = main.flatMap((d) => itemsOf(d));
   for (const f of findings) {
     if (f.kind === 'price' || f.kind === 'quantity') {
-      const r = explainRow(f, [...letters, ...main.filter((d) => d.type !== 'invoice')], others);
+      const r = explainRow(f, [...letters, ...main.filter((d) => d.type !== 'invoice')], others, turned(f, main));
       if (r) { out.push(r); if (r.status === STATUS.explained) seen.push(...r.explainedBy.map((n) => ({ file: n }))); }
       continue;
     }
     const x = sides(f);
     if (!x || x.vals.some((v) => v === undefined || v === null)) continue;
+    if (turned(f, main)) x.vals.reverse();
     let hit = null;
     let asked = null;
+    // "The advance is 40%": the letter names the term, so it needs no word of change.
+    if (f.kind === 'term') {
+      const L = letters.flatMap(saidIn).filter((y) => y.key === f.data.rule && !y.old && y.f.value === x.vals[0]);
+      const y = L.find((z) => !z.ask) ?? L[0];
+      if (y) { const h = { d: y.doc, g: { id: y.f.at }, v: y.f }; if (y.ask) asked = h; else hit = h; }
+      if (y || f.data.rule in { prepayment: 1, retention: 1, guarantee: 1, vat: 1 }) { if (!hit && !asked) continue; }
+    }
     for (const d of letters) for (const g of d.passages) {
-      if (hit) break;
+      if (hit || f.kind === 'term') break;
       const t = low(g.text);
       if (!g.table && !CHANGE.test(t)) continue;
       const vals = findValues(g.text, { cell: !!g.table });
@@ -50,7 +59,7 @@ export function findLetter(findings, letters, main = []) {
       if (!v) continue;
       if (agreed(d)) hit = { d, g, v }; else asked ??= { d, g, v };
     }
-    if (!hit && f.kind === 'total') hit = heads(f, letters, main);
+    if (!hit && f.kind === 'total') hit = heads(f, letters, main, x.vals[0]);
     if (!hit && !asked) continue;
     const h = hit ?? asked;
     const q = evidence(h.d, h.g.id, h.v.s, h.v.e, { value: x.vals[0] });
@@ -61,7 +70,7 @@ export function findLetter(findings, letters, main = []) {
   return { out, seen };
 }
 // 250 guests x 95 = 23,750 in the contract. The letter confirms 270 guests: 270 x 95 = 25,650 is the sum of the bill.
-function heads(f, letters, main) {
+function heads(f, letters, main, target) {
   const k = 1 + (f.data.rate ?? 5) / 100;
   for (const m of main) for (const p of m.facts) {
     if (p.type !== 'money' || p.role !== 'unit_price' || p.limit || !(p.value > 0)) continue;
@@ -70,7 +79,7 @@ function heads(f, letters, main) {
     for (const d of letters) if (agreed(d)) for (const g of d.passages) for (const v of findValues(g.text)) {
       if (!['number', 'count'].includes(v.type) || !(v.value > 1) || v.value === round2(n0)) continue;
       const now = round2(v.value * p.value);
-      if ([1, k].some((x) => near(now * x, f.data.vb, 0.02) || near(now * x, f.data.va, 0.02))) return { d, g, v };
+      if ([1, k].some((x) => near(now * x, target, 0.02))) return { d, g, v };
     }
   }
   return null;

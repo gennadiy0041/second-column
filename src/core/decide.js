@@ -9,6 +9,7 @@ import { sayDate } from './dates.js';
 import { normal, low } from './normal.js';
 import { titleOf } from './checks.js';
 import { shareGroups } from './shares.js';
+import { saySaid } from './said.js';
 import { TYPES } from './doctype.js';
 import { sayMoney, sayNumber, sayPct, short } from './say.js';
 
@@ -245,6 +246,18 @@ export function questionFor(finding, docs, support = null) {
   const accept = (label, rule = null) => ({ id: 'accept', label, effect: { type: 'accept' }, rule });
   const ask = (doc, label, text) => ({ id: 'letter', label, effect: letter(doc, text) });
   const supportRule = (side) => (S === side ? { kind: 'source', text: 'When two amounts in one contract differ, the one that also stands in the other documents is right.', data: { topic: 'amount', prefer: 'support' } } : null);
+
+  // A letter or minutes say another date, period or percent than the contract.
+  if (d.said && d.places) {
+    const A = fileOf(docs, d.a);
+    const B = fileOf(docs, d.b);
+    const value = d.now.type === 'duration' ? { value: d.now.value, unit: d.now.unit, working: !!d.now.working } : d.now.iso ?? d.now.value;
+    const edits = d.places.flatMap((p) => editsFor(A, p.type === 'count' ? { ...p, type: 'number' } : p, value, `"${B.file}" says ${saySaid(d.now)}.`));
+    const all = new Set(edits.map((e) => `${e.at}:${e.s}`)).size >= d.places.length;
+    return { text: `Which ${d.what} is right: ${saySaid(d.places[0])} or ${saySaid(d.now)}?`, options: [
+      { id: 'b', label: `${saySaid(d.now)}, as in "${B.file}"`, effect: correct(A, all ? edits : [], `The ${d.what} in the ${titleOf(A)} is ${saySaid(d.places[0])}. We agreed on ${saySaid(d.now)}. Please correct it.`) },
+      accept(`${saySaid(d.places[0])}, the ${titleOf(A)}. It was agreed later`), SELF], suggest: null };
+  }
 
   switch (d.ambiguous && finding.status !== 'could not check' ? 'date-order' : finding.kind) {
     case 'words': {

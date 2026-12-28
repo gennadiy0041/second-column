@@ -132,25 +132,67 @@ const BUYER = "buyer|purchaser|client|customer|employer|bill(?:ed)?\\s+to|sold\\
 const SELLER = "supplier|seller|vendor|contractor|service\\s+provider|provider|consultant|lessor|landlord|المورد|البايع|المقاول|مقدم الخدمه|المتعهد|المزود|الموجر";
 const FIRST = 'first\\s+party|الطرف الاول';
 const SECOND = 'second\\s+party|الطرف الثاني';
-const roleOf = (w) => (new RegExp(`^(?:${BUYER})$`, 'i').test(w) ? 'buyer' : new RegExp(`^(?:${SELLER})$`, 'i').test(w) ? 'supplier' : new RegExp(`^(?:${FIRST})$`, 'i').test(w) ? 'party1' : 'party2');
-const ANY = `${BUYER}|${SELLER}|${FIRST}|${SECOND}`;
-const DEFINED = new RegExp(`\\((?:[^()]{0,70}?[\\s"'])?(${ANY})["']?\\s*[^()]{0,3}\\)|,?\\s*(?:hereinafter|hereafter)[^,.;()]{0,40}["']\\s*(?:the\\s+)?(${ANY})["']`, 'giu');
+// Other words for the two sides of a deal. They count only where a paper names its sides with them.
+const BUYS = /^(?:hirer|borrower|licensee|subscriber|principal|school|university|college|museum|hotel|hospital|clinic|restaurant|gallery|(?:main|general|prime|head) contractor|charterer|sponsor|organi[sz]er|end user|importer|beneficiary|member|guest|foundation|ministry|municipality|مالك|المالك|المدرسه|الجامعه|الكليه|المعهد|المتحف|العياده|المستشفي|الفندق|المطعم|المقاول (?:الرييسي|العام|الاصيل)|الجهه المستفيده|المستفيد|المستورد|البلديه|الوزاره|الهييه|المشترك|المقترض|المنظم|المركز)$/;
+const SELLS = /^(?:reseller|printer|printing (?:house|press)|publisher|carrier|caterer|manufacturer|maker|distributor|dealer|installer|sub-?contractor|designer|architect|operator|transporter|haulier|agency|agent|broker|trainer|translator|photographer|developer|licensor|lender|laborator(?:y|ies)|lab|workshop|factory|specialist|expert|cleaner|service company|company|firm|exporter|producer|المطبعه|الناقل|المنفذ|المصمم|المكتب|الوكيل|المختبر|الناشر|المدرب|المترجم|الشركه|الموسسه|المقاول من الباطن|مقاول الباطن|المصنع|الموزع|المشغل|المطور|المقرض|المصدر|المتجر|الورشه|الاستشاري|الخبير|المركب|المجهز|الموفر)$/;
+const FIRMISH = /(?<!\p{L})(?:l\.?\s?l\.?\s?c|fze|fzco|fzc|fz-?llc|dmcc|ltd|limited|inc|est|establishment|gmbh|s\.?r\.?l|s\.?a\.?r?\.?l?|p\.?j\.?s\.?c|p\.?s\.?c|company|co|corp|group|trading|contracting|services|school|university|college|hospital|clinic|centre|center|museum|foundation|society|association|bank|press|hotel|ministry|municipality)\.?(?!\p{L})|(?<!\p{L})(?:شركه|موسسه|مكتب|مركز|مختبر|عياده|مطبعه|جامعه|مدرسه|جمعيه|بلديه|وزاره|هييه|مستشفي|فندق|مطعم|مطاعم|متحف|مصنع|معهد|كليه|مجمع|دار|نادي|متجر|اداره|مجموعه|بنك|ورشه)(?!\p{L})|(?<!\p{L})[ذش]\.?\s?م\.?\s?[محعخ](?!\p{L})/iu;
+const NO_SIDE = /^(?:from|to|cc|bcc|re|subject|date|ref|reference|order|contract|agreement|project|event|bank|address|place|location|site|vessel|vehicle|guarantor|insurer|insurance|contact|attention|attn|signature|signed|name|title|description|item|goods|services?|parties|between|payment|price|currency|delivery|e ?mail|phone|website|prepared by|approved by|issued by|department|branch|venue|work|works|scope|note|notes|period|من|الي|التاريخ|الموضوع|المرجع|المشروع|المكان|العنوان|البنك|الضامن|التامين|الطرفان|الاطراف|الاسم|التوقيع|الوصف|السعر|الدفع|التسليم|القسم|الفرع|البريد|الهاتف|ملاحظه|ملاحظات|بين|الموقع|العمل|الاعمال|المده|البيان|الحدث)$/;
+
+// The words that a paper uses for its two sides: "Reseller: X LLC", "Y Est (the "Clinic")". -> Map word -> role
+export function sideWords(lines) {
+  const found = new Set(); // words that stand for a name
+  const known = new Set(); // roles that the usual words already give
+  const put = (w) => { const k = fold(w).replace(/^the /, '').trim(); if (k.length < 3 || k.length > 26 || NO_SIDE.test(k)) return; if (new RegExp(`^(?:${ANY0})$`, 'iu').test(k)) known.add(usualRole(k)); else found.add(k); };
+  for (const line of lines) {
+    const n = normal(line).n;
+    const m = /^\s*(?:\d+[.)-]\s*)?(?:the\s+)?(\p{L}[\p{L} -]{2,24}?)\s*(?:\/\s*(?:the\s+)?([^:\n/]{2,25}?)\s*)?:\s*([^\n]{3,120})$/iu.exec(n);
+    if (m && !/_{3,}|\.{5,}/.test(m[3]) && !/\b(?:shall|will|must|pays?|may|agrees?|sends?|is|are)\b/i.test(m[3])) {
+      const v = m[3].split(/[,،;(]/)[0];
+      for (const w of [m[1], m[2]].filter(Boolean)) { const k = fold(w); if (FIRMISH.test(v) || ((BUYS.test(k) || SELLS.test(k)) && !/\d/.test(v) && /^\p{L}/u.test(v.trim()) && v.trim().split(/\s+/).length >= 2)) put(w); }
+    }
+    for (const d of n.matchAll(/([^()\n]{3,80})\(\s*(?:hereinafter |hereafter |referred to as |called |ويشار |يشار )?[^()"]{0,30}?(?:the\s+)?["']?(\p{L}[\p{L} -]{2,24}?)["']?\s*\)/giu)) if (FIRMISH.test(d[1]) || (/^(?:the )?/.test(d[2]) && (BUYS.test(fold(d[2]).replace(/^the /, '')) || SELLS.test(fold(d[2]).replace(/^the /, ''))) && /\p{L}{3,}\s+\p{L}{3,}/u.test(d[1]))) put(d[2]);
+    for (const d of n.matchAll(/(?:يشار|يسمي|تسمي|يعرف|تعرف|المشار|المسم[يا]ه?|يدعي|تدعي|hereinafter|hereafter|referred to as|called)[^,،.;()\n"]{0,40}"\s*(?:the\s+)?(\p{L}[\p{L} -]{2,24}?)\s*"/giu)) put(d[1]);
+  }
+  const out = new Map();
+  for (const w of found) out.set(w, BUYS.test(w) ? 'buyer' : SELLS.test(w) ? 'supplier' : null);
+  const all = new Set([...known, ...out.values()]);
+  // One side has a word that the agent knows: the other word is the other side.
+  for (const [w, r] of out) if (!r) { const other = all.has('buyer') && !all.has('supplier') ? 'supplier' : all.has('supplier') && !all.has('buyer') ? 'buyer' : null; if (other) out.set(w, other); else out.delete(w); }
+  // "The Company" is the seller only next to a buyer.
+  for (const [w, r] of out) if (r === 'supplier' && /^(?:company|firm|agent|الشركه|الموسسه|المكتب|الوكيل)$/.test(w) && !all.has('buyer')) { if ([...all].some((x) => x === 'supplier') && [...out.values()].filter((x) => x === 'supplier').length + (known.has('supplier') ? 1 : 0) > 1) out.set(w, 'buyer'); else out.delete(w); }
+  return out;
+}
+
+const usualRole = (w) => (new RegExp(`^(?:${BUYER})$`, 'i').test(w) ? 'buyer' : new RegExp(`^(?:${SELLER})$`, 'i').test(w) ? 'supplier' : new RegExp(`^(?:${FIRST})$`, 'i').test(w) ? 'party1' : 'party2');
+const ANY0 = `${BUYER}|${SELLER}|${FIRST}|${SECOND}`;
+const rulesFor = (ANY) => {
+const DEFINED = new RegExp(`\\((?:[^()]{0,70}?[\\s"'])?(${ANY})["']?\\s*[^()]{0,3}\\)|,?\\s*(?:hereinafter|hereafter)[^,.;()]{0,40}["']\\s*(?:the\\s+)?(${ANY})["']|[,،]?\\s*و?(?:يشار|المشار|يسمي|تسمي|المسمي|المسماه|يعرف|تعرف)[^,،.;()\\n"]{0,40}"\\s*(${ANY})\\s*"`, 'giu');
 const LABEL = new RegExp(`(?:^|\\n|\\t|\\s{2,}|;\\s*|[.]\\s+|\\d[.)]\\s*)[ \\t]*(?:the\\s+)?(${ANY})(?:\\s+name)?\\s*(?:\\(\\s*(?:the\\s+)?["']?(${ANY})["']?\\s*\\)\\s*)?(?:/\\s*[^:\\n/]{2,25})?\\s*:\\s*([^\\n;]{3,120})`, 'giu');
 
 const NEXT = new RegExp(`(?:[.,;]|\\s)\\s*(?:and\\s+)?(?:the\\s+)?(?:${ANY})\\s*:`, 'iu');
 const ONLY_ROLE = new RegExp(`^(?:the\\s+)?(?:${ANY}|party [ab12])$`, 'iu');
+return { ANY, DEFINED, LABEL, NEXT, ONLY_ROLE };
+};
+const RULES = new Map([['', rulesFor(ANY0)]]);
 
 function cleanOrg(s) {
   return s.replace(/^[\s,:;."'-]+|[\s,:;"'-]+$/g, '');
 }
 
 // text -> [{ role, name, s, e }]
-export function partiesIn(text, labelFromTable = '') {
+export function partiesIn(text, labelFromTable = '', extra = null) {
+  const more = extra ? [...extra.keys()].sort((a, b) => b.length - a.length).map((w) => w.replace(/[^\p{L} ]/gu, '.').replace(/ /g, '\\s+')).join('|') : '';
+  if (!RULES.has(more)) RULES.set(more, rulesFor(`${more}|${ANY0}`));
+  const { ANY, DEFINED, LABEL, NEXT, ONLY_ROLE } = RULES.get(more);
+  const roleOf = (w) => extra?.get(fold(w).replace(/^the /, '')) ?? usualRole(w);
   const N = normal(text);
   const src = N.n;
   const out = [];
   const add = (role, ns, ne) => {
     const raw = src.slice(ns, ne);
+    // "Sadaf Contracting LLC / صدف للمقاولات": one side with its name in two languages
+    const two = /\s+[/|]\s+/.exec(raw);
+    if (two && isAr(raw.slice(0, two.index)) !== isAr(raw.slice(two.index)) && /\p{L}{2}/u.test(raw.slice(0, two.index)) && /\p{L}{2}/u.test(raw.slice(two.index))) { add(role, ns, ns + two.index); add(role, ns + two.index + two[0].length, ne); return; }
     const t = cleanOrg(raw);
     if (t.length < 3 || t.length > 110 || /_{3,}|\.{5,}|…{2,}/.test(t) || !/\p{L}{2}/u.test(t) || ONLY_ROLE.test(t)) return;
     const a = ns + raw.indexOf(t);
@@ -159,11 +201,13 @@ export function partiesIn(text, labelFromTable = '') {
     out.push({ role, name: text.slice(s, e), s, e });
   };
   for (const m of src.matchAll(DEFINED)) {
-    const role = roleOf((m[1] || m[2]).replace(/\s+/g, ' '));
+    const role = roleOf((m[1] || m[2] || m[3]).replace(/\s+/g, ' '));
     let from = Math.max(src.lastIndexOf('\n', m.index - 1), src.lastIndexOf(')', m.index - 1), src.lastIndexOf(';', m.index - 1), src.lastIndexOf(':', m.index - 1)) + 1;
     let seg = src.slice(from, m.index);
     const cut = /^[\s\S]*(?:\bbetween\b|\bby and between\b|(?<![\p{L}])بين(?![\p{L}]))\s*:?\s*/iu.exec(seg);
     if (cut) { from += cut[0].length; seg = seg.slice(cut[0].length); }
+    // After "(the School)" the letter و can only be "and".
+    if (src[from - 1] === ')' && /^\s*و\p{L}{2}/u.test(seg)) { const n = seg.indexOf('و') + 1; from += n; seg = seg.slice(n); }
     const lead = /^[\s,.]*(?:and\s+|&\s*|\(?\d\)?[.)]?\s+|و(?=\s|شركه|موسسه|معهد|جامعه|مدرسه|مركز|السيد|ال|(?!زار|كال|ادي|احه|حد|قف|طن|رش|سط|سيط|لاي|جه|رد)\p{L}{4,}\s))/iu.exec(seg);
     if (lead) { from += lead[0].length; seg = seg.slice(lead[0].length); }
     // "X LLC, a company registered in ..., (the Buyer)": the name ends at the comma.

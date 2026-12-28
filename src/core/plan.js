@@ -3,12 +3,13 @@
 
 import { low } from './normal.js';
 import { totalsOf } from './facts.js';
-import { titleOf, itemsOf, sameSupplier, hasTerms, findText, ratesIn, bareTable, shareTables, twinLines, namesInProse, STATUS } from './checks.js';
+import { titleOf, itemsOf, sameSupplier, supplierLink, hasTerms, findText, ratesIn, bareTable, shareTables, twinLines, namesInProse, STATUS } from './checks.js';
 import { hasShares } from './shares.js';
 import { sameDocument } from './versions.js';
 import { isLetter } from './letters.js';
 import { hasNamed, hasFinal } from './named.js';
-import { explainRow } from './changes.js';
+import { explainRow, turned } from './changes.js';
+import { hasSaid, isPaper } from './said.js';
 import { exceptionFits } from './policy.js';
 import { whereOf } from './memory.js';
 import { columnSums } from './tables.js';
@@ -36,7 +37,7 @@ const GOAL_WORDS = [
 const PARTS = {
   languages: { say: 'both languages', re: /language|translat|arabic|english|لغ|ترجم/, tools: ['languages', 'meaning'] },
   amounts: { say: 'the amounts', re: /amount|price|total|\bsums?\b|money|figures|مبلغ|مبالغ|سعر|اسعار/, tools: ['payments', 'words', 'own', 'totals', 'table', 'parts', 'shares', 'amendment', 'invoice-sum', 'sums', 'offers', 'works', 'named'] },
-  dates: { say: 'the dates', re: /\bdates?\b|deadline|تاريخ|تواريخ/, tools: ['dates'] },
+  dates: { say: 'the dates', re: /\bdates?\b|deadline|تاريخ|تواريخ/, tools: ['dates', 'said'] },
   goods: { say: 'the quantities', re: /quantit|goods|deliver|كمي|بضاع|تسليم/, tools: ['quantities', 'textqty', 'counts'] },
   names: { say: 'the names', re: /\bnames?\b|people|list of|اسم|اسماء/, tools: ['names', 'parties', 'headcount'] },
   policy: { say: 'the policy', re: /policy|policies|سياسه|لايحه/, tools: ['policy'] },
@@ -108,8 +109,8 @@ export function mainDoc(docs, test = () => true, prefer = null) {
 // ---------- Tasks ----------
 
 const WEIGHT = {
-  sign: { versions: 110, shares: 79, 'invoice-sum': 89, words: 100, languages: 96, own: 92, totals: 88, policy: 84, table: 80, sums: 79, offers: 77, named: 74, payments: 75, works: 75, terms: 76, parts: 78, quantities: 74, textqty: 73, counts: 73, headcount: 72, names: 70, parties: 60, dates: 56, references: 52, amendment: 50, blanks: 46, meaning: 20 },
-  pay: { versions: 110, 'invoice-sum': 101, shares: 65, totals: 100, quantities: 96, table: 92, sums: 90, offers: 60, named: 62, payments: 93, works: 94, words: 88, references: 84, dates: 80, parties: 76, terms: 74, amendment: 72, own: 70, parts: 66, languages: 62, policy: 58, textqty: 54, counts: 91, headcount: 50, names: 46, blanks: 40, meaning: 10 },
+  sign: { versions: 110, shares: 79, 'invoice-sum': 89, words: 100, languages: 96, own: 92, totals: 88, policy: 84, table: 80, sums: 79, offers: 77, named: 74, payments: 75, works: 75, terms: 76, said: 75.5, parts: 78, quantities: 74, textqty: 73, counts: 73, headcount: 72, names: 70, parties: 60, dates: 56, references: 52, amendment: 50, blanks: 46, meaning: 20 },
+  pay: { versions: 110, 'invoice-sum': 101, shares: 65, totals: 100, quantities: 96, table: 92, sums: 90, offers: 60, named: 62, payments: 93, works: 94, words: 88, references: 84, dates: 80, parties: 76, terms: 74, said: 73, amendment: 72, own: 70, parts: 66, languages: 62, policy: 58, textqty: 54, counts: 91, headcount: 50, names: 46, blanks: 40, meaning: 10 },
   languages: { versions: 110, languages: 100, words: 90, meaning: 80 },
 };
 
@@ -158,21 +159,28 @@ export function makePlan(docs, preset, { encoder = false, rules = [], goal = {} 
   const twinOf = (d) => twins.some((p) => p.includes(d));
   // An order inside the firm names no supplier. With one offer in the folder and one amount in the order, both speak of one price.
   const onlyOffer = (b, d) => b.type === 'order' && of('quote').length === 1 && !b.parties.some((p) => ['supplier', 'party2'].includes(p.role)) && new Set(b.facts.filter((f) => f.type === 'money').map((f) => f.value)).size === 1 && !of('price_schedule', 'payment_table', 'invoice', 'contract').length && totalsOf(d).length > 0;
+  // One offer, and the contract does not say who sells: both speak of one deal until something says the opposite.
+  const others = of('quote').filter((q) => !copies.includes(q));
+  const otherFirm = (b, q) => { const l = supplierLink(b, q); return l === 'other' || (l === 'unknown' && others.length > 1); };
   if (base) {
     for (const d of of(...PAIRED)) {
       if (d === base || copies.includes(d)) continue;
       if (d.type === base.type) { if (!twinOf(d)) outside.push({ title: `${d.type === 'quote' ? 'The price in' : 'What stands in'} "${d.file}"`, why: d.type === 'quote' ? `It is another quotation. The other files were compared with "${base.file}".` : `It is a second ${titleOf({ ...d, number: null })}${d.number ? ` with the number ${d.number.code}` : ''}. The other files were compared with "${base.file}".` }); continue; }
-      if (d.type === 'quote' && !sameSupplier(base, d) && !onlyOffer(base, d)) { outside.push({ title: `The price in "${d.file}"`, why: 'This quotation is from another supplier, so its price does not have to agree with the contract.' }); continue; }
+      if (d.type === 'quote' && otherFirm(base, d) && !onlyOffer(base, d)) { const unknown = supplierLink(base, d) === 'unknown'; outside.push({ title: `The price in "${d.file}"`, why: unknown ? `It was not found out if this quotation is from the supplier of the ${titleOf(base)}. Its price was not compared.` : `This quotation is from another supplier, so its price does not have to agree with the ${titleOf(base)}.` }); continue; }
       if (!totalsOf(d).length && !d.sections.some((s) => s.kind === 'items' && s.lines.some((l) => l.amount))) { if (d.type !== 'price_schedule' || !hasQty(d)) outside.push({ title: `The total of the ${titleOf(d)}`, why: 'No total was found in this document.' }); continue; }
       add('totals', [base, d], `Compare the total of the ${titleOf(d)} with the ${titleOf(base)}`, d.type === 'invoice' ? 'The invoice must not ask for more than the deal says.' : 'Both documents give a price for one deal.', {}, { invoice: 0, price_schedule: 1, purchase_order: 2 }[d.type] ?? 3);
     }
   } else if (docs.some((d) => totalsOf(d).length) && docs.length > 1 && preset !== 'languages') outside.push({ title: 'The total price', why: 'No contract, order or quotation with a total was found.' });
 
-  if (deal) for (const d of of(...PAIRED)) if (d !== deal && !copies.includes(d) && d.type !== deal.type && !(d.type === 'quote' && !sameSupplier(deal, d)) && hasTerms(deal, d)) add('terms', [deal, d], `Compare the terms of the ${titleOf(d)} with the ${titleOf(deal)}`, 'The VAT rate, the payment term and the warranty must be the same.', {}, d.type === 'invoice' ? 0 : 1);
+  if (deal) for (const d of of(...PAIRED)) if (d !== deal && !copies.includes(d) && d.type !== deal.type && !(d.type === 'quote' && otherFirm(deal, d)) && hasTerms(deal, d)) add('terms', [deal, d], `Compare the terms of the ${titleOf(d)} with the ${titleOf(deal)}`, 'The VAT rate, the payment term and the warranty must be the same.', {}, d.type === 'invoice' ? 0 : 1);
+
+  // Letters, minutes, requests: what they say about a date, a period or a percent must be what the contract says.
+  const talk = deal && ['contract', 'purchase_order', 'order'].includes(deal.type) ? docs.filter((d) => d !== deal && !copies.includes(d) && isPaper(d) && hasSaid(deal, d)) : [];
+  if (talk.length) add('said', [deal, ...talk], `Compare what ${talk.length === 1 ? `"${talk[0].file}" says` : `${talk.length} letters and notes say`} with the terms of the ${titleOf(deal)}`, 'A date, a period or a percent that was agreed must be the one in the contract.', { signed: preset === 'pay' });
 
   // "The committee decided to buy from X LLC for AED 138,600" against the contract with X LLC, when the offer itself is not in the folder
   if (deal && ['contract', 'purchase_order'].includes(deal.type)) for (const d of of('record', 'purchase_request')) if (!of('quote').some((q) => sameSupplier(deal, q)) && listsOffers(d, [deal])) add('offers', [d, deal], `Compare the price in "${d.file}" with the ${titleOf(deal)}`, 'The contract must have the price that was decided.', {}, 1);
-  if (deal) for (const d of of('letter', 'unknown', 'other', 'annex', 'quote')) if (d !== deal && !copies.includes(d) && hasNamed(deal, d)) add('named', [deal, d], `Compare the amounts with one name in the ${titleOf(deal)} and the ${titleOf(d)}`, 'The salary, the rent, the deposit or a payment must be the same.');
+  if (deal) for (const d of of('letter', 'unknown', 'other', 'annex', 'quote', 'record', 'order', 'purchase_request')) if (d !== deal && !copies.includes(d) && hasNamed(deal, d)) add('named', [deal, d], `Compare the amounts with one name in the ${titleOf(deal)} and the ${titleOf(d)}`, 'The salary, the rent, the deposit or a payment must be the same.');
   for (const i of of('invoice')) for (const d of of('letter', 'unknown', 'other')) if (hasFinal(d, i)) add('named', [i, d], `Compare the final number in the ${titleOf(d)} with the ${titleOf(i)}`, 'The bill must be for the final number.');
   for (const d of docs) if (listsOffers(d, of('quote'))) add('offers', [d, ...of('quote')], `Compare the prices of the offers in "${d.file}" with the offers`, 'A price can be copied with a mistake.', {}, 1);
 
@@ -185,7 +193,7 @@ export function makePlan(docs, preset, { encoder = false, rules = [], goal = {} 
   if (invoices.length > 1) add('invoice-sum', [...(base && base.type !== 'invoice' ? [base] : []), ...invoices], `Add up the ${invoices.length} invoices`, 'One bill can come twice, and all bills together must not be higher than the price.', { alone: !(base && base.type !== 'invoice') });
 
   // Quantities: goods against goods, and the invoice against the delivery
-  const goods = docs.filter((d) => hasQty(d) && !copies.includes(d) && ![...'policy amendment'.split(' ')].includes(d.type) && d.type !== 'credit_note' && !(d.type === 'quote' && base && d !== base && !sameSupplier(base, d)));
+  const goods = docs.filter((d) => hasQty(d) && !copies.includes(d) && ![...'policy amendment'.split(' ')].includes(d.type) && d.type !== 'credit_note' && !(d.type === 'quote' && base && d !== base && otherFirm(base, d)));
   const gBase = mainDoc(goods);
   const notes = of('delivery_note');
   const bills = goods.filter((d) => d.type === 'invoice');
@@ -298,7 +306,7 @@ export function react(task, res, docs, plan) {
   // The amendment is read first, the letters answer what is left.
   const child = task.tool === 'quantities' && rows.length && amendments.length && !task.args.amended && !task.files.some((f) => get(f)?.type === 'delivery_note');
   // "Delivery is charged at AED 500": the text of the order itself can explain a row.
-  const own = task.tool === 'quantities' && rows.length ? task.files.map(get).filter((d) => d && !['invoice', 'delivery_note', 'amendment'].includes(d.type) && rows.some((f) => explainRow(f, [d])?.explainedBy)) : [];
+  const own = task.tool === 'quantities' && rows.length ? task.files.map(get).filter((d) => d && !['invoice', 'delivery_note', 'amendment'].includes(d.type) && rows.some((f) => explainRow(f, [d], [], turned(f, docs))?.explainedBy)) : [];
   if (['totals', 'quantities', 'dates', 'terms', 'find-amendment'].includes(task.tool) && (letters.length || own.length) && open.length && !child && !add.some((t) => t.tool === 'find-amendment')) {
     why.push(`${open.length === 1 ? 'One difference is' : `${open.length} differences are`} not explained yet. ${!letters.length ? `The text of "${own[0].file}" speaks` : letters.length === 1 ? `"${letters[0].file}" speaks` : `${letters.length} other files speak`} of a change.`);
     push({ tool: 'find-letter', key: `find-letter:${task.key}`, title: `Look in ${!letters.length ? `the text of "${own[0].file}"` : letters.length === 1 ? `"${letters[0].file}"` : `${letters.length} letters and notes`} for the new value`, why: 'A price, a quantity or a date can be changed by a letter.', files: [...task.files.slice(0, 2), ...letters.map((d) => d.file)], args: { parents: open.map((f) => f.key), letters: letters.map((d) => d.file) }, weight: 201 });

@@ -9,7 +9,7 @@ export const CHANGE = /no problem|\b(?:is|are) (?:fine|ok|okay|possible)\b|\btha
 
 // One side only asks: "we propose", "please confirm". Without an answer nothing is agreed.
 const ASKS = /\b(?:please|kindly|could you|can you|do you|if you)\b[^.\n]{0,40}\b(?:confirm|agree|accept|approve)|\bwe (?:propose|suggest|would like to|ask you to|ask for|request)\b|\bour proposal\b|\bpropos(?:e|al)\b|نقترح|نرجو (?:ال)?(?:موافق|تاكيد|قبول)|يرجي (?:ال)?(?:موافق|تاكيد)|نطلب (?:ال)?موافق|هل توافق/g;
-const FIRM = /\bno problem\b|\b(?:is|are) (?:fine|ok|okay)\b|\bthat works\b|لا مانع|لا مشكله|\bconfirm(?:ed)?\b|\bagreed?\b|\baccept(?:ed)?\b|\bapproved?\b|\bgo ahead\b|\bdone\b|نوكد|موافق|نوافق|تمت الموافقه|اتفق|معتمد/;
+export const FIRM = /\bno problem\b|\b(?:is|are) (?:fine|ok|okay)\b|\bthat works\b|لا مانع|لا مشكله|\bconfirm(?:ed)?\b|\bagreed?\b|\baccept(?:ed)?\b|\bapproved?\b|\bgo ahead\b|\bdone\b|نوكد|موافق|نوافق|تمت الموافقه|اتفق|معتمد/;
 export function agreed(doc) {
   if (['amendment', 'annex', 'contract', 'purchase_order', 'order'].includes(doc.type)) return true;
   const t = low(doc.passages.map((g) => g.text).join('\n'));
@@ -122,9 +122,16 @@ function rowOf(f) {
   if (f.kind === 'quantity' && typeof d.qa === 'number') return { kind: 'quantity', from: d.qa, to: d.qb };
   return null;
 }
+// The second paper is older than the deal (an offer, a request): then the value of the deal is the new one.
+export function turned(f, docs) {
+  const [a, b] = [f.data?.a, f.data?.b].map((n) => docs.find((d) => d.file === n));
+  return !!a && !!b && ['quote', 'purchase_request'].includes(b.type) && !['quote', 'purchase_request'].includes(a.type);
+}
+
 // A finding about a row after reading the sentences of other papers: explained, not explained and why, or null.
-export function explainRow(f, docs, others = []) {
+export function explainRow(f, docs, others = [], turn = false) {
   const x = rowOf(f);
+  if (x && turn && x.kind !== 'only') [x.from, x.to] = [x.to, x.from];
   if (!x || !f.data.item) return null;
   const item = { desc: f.data.item, alt: f.data.alt };
   const mine = others.find((o) => o.desc === item.desc) ?? item;

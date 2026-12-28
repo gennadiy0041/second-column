@@ -1,0 +1,161 @@
+// What letters, minutes, requests and approvals say about the terms of the deal: "We deliver by 22 August", "the guarantee is 10%".
+// The same words are read in the contract, and the last agreed word must be the one in the contract.
+
+import { evidence, vatRate } from './facts.js';
+import { low } from './normal.js';
+import { passageOf } from './read.js';
+import { STATUS as S, titleOf, codeKey, ev, sayTerm } from './checks.js';
+import { sentences, agreed, FIRM } from './changes.js';
+import { countsAt } from './counts.js';
+import { sayDate } from './dates.js';
+import { cap, list, plural, sayNumber } from './say.js';
+
+export const SAID = {
+  delivery: 'delivery date', start: 'start date', end: 'end date', warranty: 'warranty', payment_days: 'payment term', notice: 'notice period', delivery_days: 'delivery period',
+  contract_term: 'term of the contract', guarantee: 'guarantee', prepayment: 'advance payment', retention: 'retention', penalty: 'penalty for a delay', units: 'number of units',
+};
+const COMES = /deliver|arriv|\bsuppl(?:y|ies)\b|warehouse|hand(?:ed)? ?over|\bship(?:ped|s)?\b|dispatch|تسليم|توريد|(?:ن|ي|ت)سلم|(?:ن|ي|ت)ورد|(?:ت|ي)صل|وصول/;
+const THE_DEAL = /contract|agreement|\blease|\bworks?\b|services?\b|\bproject\b|\brent\b|\bjob\b|\blicen[cs]es?\b|(?:ال)?(?:عقد|اتفاقيه|اعمال|عمل|خدمه|خدمات|ايجار|مشروع|تنفيذ)/;
+const NOT_ALL = /\b(?:first|second|third|fourth|partial|part|sample|samples|test|trial|proof|draft|drawings?|remaining|rest|batch|documents?|invoice|reply|answer|spare)\b|الاولي|الثانيه|الثالثه|جزء|جزيي|عينه|عينات|تجريبي|الباقي|المتبقي|المستندات|مسوده|الرد/;
+const PART_PAY = /\b(?:first|second|third|fourth|partial|part|remaining|rest|balance)\b|الاولي|الثانيه|الثالثه|جزء|الباقي|المتبقي/;
+const BEFORE_OLD = /(?:instead of|rather than|\bnot|\bwas|\bwere|had been|previously|formerly|until now|earlier|\bold(?: \w+)?(?: is| was)?|\bfirst (?:offer|proposal|draft)[^.\d]{0,30}|بدلا من|بدل|عوضا عن|وليس|(?:^|\s)(?:لا|كان|كانت)|سابقا)\s*(?:only )?(?:on |by |the |a |an |of |for |within |after |يوم |في |عن |خلال )*$/;
+const MOVES = /mov|chang|postpon|exten|shift|reschedul|bring|brought|increas|reduc|\bcut\b|rais|lower|\bgoes\b|\bgo\b|تاجيل|يوجل|نوجل|نقل|تغيير|تتغير|يتغير|تمديد|يمدد|تعديل|يعدل|تعدل|زياده|يزيد|رفع|يرفع|تخفيض|يخفض|خفض|تقديم/;
+const PAST = /\b(?:was|were|had been|has been|have been|already)\b[^.]{0,20}\b(?:delivered|received|sent|paid|supplied)\b|\bdelivered on\b|\breceived on\b|(?:^|\s)(?:تم|تمت|سبق)(?:\s|$)/;
+const IF = /^\s*(?:\d+[.)]\s*)?(?:but |and |و)?(?:if|unless|in case|should you|اذا|لو|في حال)(?!\p{L})/u;
+const QUESTION = /\?\s*$|؟\s*$|^\s*(?:hello|hi|dear)?[^.]{0,30}\b(?:can|could|would|will) (?:you|we|it)\b[^.]*\?|\bis it possible\b|\bwe (?:would like|ask|propose|suggest|hope|want|request)\b|\bplease (?:consider|check|tell|say)\b|(?:^|\s)(?:هل|نقترح|نامل|نود|نطلب|نرجو)(?:\s|$)/;
+const YES = /(?:^|\n|[.,!]\s*)\s*(?:yes|ok|okay|sure|fine|of course|agreed|نعم|حسنا|تمام|بالتاكيد)(?!\p{L})|\byes[,.]/u;
+const ABOUT_ME = /\b(?:i|my)\b[^.]{0,40}\b(?:leave|holiday|travel|flight|fly|return|back|arrive|trip)|سفري|عودتي|اجازتي|رحلتي/;
+
+const days = (f) => (f.unit === 'year' ? ['month', f.value * 12] : f.unit === 'week' ? ['day', f.value * 7] : [f.unit, f.value]);
+const keyOf = (f) => (f.type === 'date' ? f.iso : f.type === 'percent' ? `${f.value}%` : f.type === 'count' ? String(f.value) : `${days(f).join(' ')}${f.working ? ' working' : ''}`);
+export const saySaid = (f) => (f.type === 'date' ? sayDate(f.iso) : f.type === 'count' ? sayNumber(f.value) : sayTerm(f));
+const alike = (a, b) => {
+  if (keyOf(a) === keyOf(b)) return true;
+  if (a.type !== 'duration' || b.type !== 'duration') return false;
+  const [x, y] = [days(a), days(b)];
+  return x[0] !== y[0] && ['day', 'month'].includes(x[0]) && ['day', 'month'].includes(y[0]) && !!a.working === !!b.working && (x[0] === 'month' ? x[1] * 30 === y[1] : y[1] * 30 === x[1]);
+};
+
+// Which term of the deal does this value belong to?
+function topic(f, t, pos) {
+  const near = t.slice(0, pos);
+  if (f.type === 'date') {
+    if (f.partial || f.ambiguous) return null;
+    if (['due', 'valid', 'issue', 'signed'].includes(f.role)) return null;
+    if (f.role === 'delivery' || (COMES.test(t) && !/pay|invoice|visit|meet|دفع|فاتوره|زياره|اجتماع/.test(t) && (!f.role || MOVES.test(t)))) return COMES.test(t) || f.role === 'delivery' ? 'delivery' : null;
+    if (['start', 'end'].includes(f.role) && f.strong && THE_DEAL.test(t) && /^(?:ends?$|ending|expir|terminat|commenc|start|begin|effective|in force|with effect|ينتهي|تنتهي|الانتهاء|انتهاء|نهايه|يبدا|تبدا|البدء|البدايه|بدايه|يسري|تسري|ابتداء|اعتبارا)/.test(f.word ?? '')) return f.role;
+    return null;
+  }
+  if (f.type === 'percent') {
+    if (['prepayment', 'retention', 'guarantee', 'penalty'].includes(f.role)) return f.role;
+    if (f.role && f.role !== 'stage') return null;
+    if (/guarantee|\bbond\b|ضمان|كفاله/.test(t) && !/warrant/.test(t)) return 'guarantee';
+    if (/\bkeeps?\b|hold back|retain|retention|(?:ن|ي|ت)حتجز|محتجز/.test(near)) return 'retention';
+    if (/in advance|before (?:we|the work|you) (?:start|begin)|مقدما|مقدمه/.test(t) && !f.role) return 'prepayment';
+    return null;
+  }
+  if (f.type === 'duration') {
+    if (/probation|\btrial\b|تجرب/.test(t)) return null; // "during the probation period the notice is 14 days"
+    if (f.whole) return 'contract_term';
+    if (['warranty', 'payment_days', 'delivery_days', 'notice'].includes(f.role)) return f.role;
+    if (f.role && f.role !== 'term') return null;
+    if (/notice|اخطار|اشعار/.test(near.slice(-40)) || /^[^.,;]{0,25}(?:notice|اخطار|اشعار)/.test(t.slice(pos + (f.e - f.s)))) return 'notice';
+    if (/warrant|guarantee|ضمان|كفاله/.test(t) && ['month', 'year'].includes(f.unit)) return 'warranty';
+  }
+  return null;
+}
+
+const COMMERCE = /order|confirm|accept|agree|approv|\boffer|\bneed|deliver|suppl|\bbuy|\bprice|quot|contract|maintain|instal|provid|نوكد|نطلب|طلب|نوافق|موافق|اعتماد|توريد|شراء|قبول|عرض|سعر|عقد|تركيب|صيانه|تقديم/;
+
+// [{ key, f, old, ask, date }] in the order of the text
+export function saidIn(doc) {
+  const out = [];
+  const S1 = sentences(doc);
+  const whole = low(doc.passages.map((g) => g.text).join('\n')).replace(/^.*(?:subject|re|الموضوع)\s*:.*$/gm, ' ');
+  // Each mail of a thread has its own date.
+  let when = doc.issued?.iso ?? null;
+  const dateAt = new Map();
+  for (const g of doc.passages) { const d = g.text.length < 90 && doc.facts.find((f) => f.type === 'date' && f.at === g.id && f.role === 'issue' && !f.partial); if (d) when = d.iso; dateAt.set(g.id, when); }
+  const all = [...doc.facts.filter((f) => ['date', 'percent', 'duration'].includes(f.type) && !f.inGrid && !f.limit && !f.soft), ...countsAt(doc)];
+  for (const f of all) {
+    const x = S1.find((y) => y.g.id === f.at && f.s >= y.s && f.e <= y.e + 1) ?? { s: 0, e: passageOf(doc, f.at)?.text.length ?? 0, text: passageOf(doc, f.at)?.text ?? '' };
+    const t = low(x.text);
+    const pos = f.s - x.s;
+    if (IF.test(t) || (doc.type === 'letter' && ABOUT_ME.test(t))) continue;
+    let key = f.type === 'count' ? (COMMERCE.test(t) ? `units:${f.head}` : null) : topic(f, t, pos);
+    if (!key || (f.type === 'date' && PAST.test(t))) continue;
+    // "The first delivery is on 1 March": a part has its own date.
+    if (['delivery', 'delivery_days', 'payment_days'].includes(key) && (key === 'payment_days' ? PART_PAY : NOT_ALL).test(t.slice(Math.max(0, t.slice(0, pos).search(/[^,،;]*$/)), pos)) || (f.type === 'count' && NOT_ALL.test(t))) continue;
+    const before = t.slice(Math.max(0, pos - 60), pos);
+    const next = all.find((y) => y !== f && y.at === f.at && y.type === f.type && y.s >= f.e && y.s < x.e);
+    const to = next && /^\s*(?:days|months|weeks|يوما|ايام|شهرا|اشهر)?\s*(?:to|until|الي|ليصبح|لتصبح|حتي)\s*(?:the |يوم )?$/.test(low(passageOf(doc, f.at).text.slice(f.e, next.s)));
+    // "from 30 August to 22 August", "22 August instead of 30 August": the old value
+    const old = BEFORE_OLD.test(before) || !!(to && MOVES.test(t) && !(f.type === 'date' && /\bto\b/.test(t) && !COMES.test(t) && THE_DEAL.test(t)));
+    const again = all.some((y) => y !== f && y.at === f.at && y.type === f.type && y.s >= x.s && y.e <= x.e + 1);
+    if (old && !again && /(?:\bnot|لا)\s*$/.test(before)) continue; // "not 5%" without another value
+    const ask = QUESTION.test(t) && !FIRM.test(t.replace(QUESTION, ' ')) ? !(YES.test(whole) || FIRM.test(whole.replace(t, ' ').replace(/\b(?:please|kindly)\b[^.\n]*/g, ' '))) : !agreed(doc);
+    out.push({ key, f, old, ask, date: dateAt.get(f.at) ?? null, doc });
+  }
+  return out;
+}
+
+const PAPERS = ['letter', 'record', 'purchase_request', 'other', 'unknown'];
+export const isPaper = (d) => PAPERS.includes(d.type);
+export const hasSaid = (deal, d) => { const mine = new Set(saidIn(deal).map((x) => x.key)); return saidIn(d).some((x) => mine.has(x.key)); };
+
+export function compareSaid(deal, papers, { amendments = [], signed = false } = {}) {
+  const mine = saidIn(deal).filter((x) => !x.old);
+  const changed = amendments.flatMap(saidIn).filter((x) => !x.old);
+  const said = papers.flatMap((d) => saidIn(d));
+  const findings = [];
+  const good = [];
+  const names = [];
+  const name = (key) => (key.startsWith('units:') ? SAID.units : SAID[key]);
+  for (const key of [...new Set(mine.map((x) => x.key))]) {
+    const have = [...mine, ...changed].filter((x) => x.key === key);
+    const theirs = said.filter((x) => x.key === key && !x.old);
+    if (!theirs.length) continue;
+    if (key.startsWith('units:') && new Set(have.map((x) => x.f.value)).size !== 1) continue;
+    const mineIs = (x) => have.some((h) => alike(h.f, x.f));
+    const firm = theirs.filter((x) => !x.ask);
+    const E = (x) => evidence(x.doc, x.f.at, x.f.s, x.f.e, { value: x.f.iso ?? x.f.value });
+    const hit = firm.filter(mineIs);
+    // The word that counts is the last one. Papers without a date come first.
+    const at = (x) => x.date ?? '';
+    const last = firm.reduce((m, x) => (at(x) > m ? at(x) : m), '');
+    const other = firm.filter((x) => !mineIs(x));
+    const late = other.filter((x) => at(x) === last || !last);
+    const base = { evidence: [E(have[0])], data: { a: deal.file, said: key } };
+    const kind = key.startsWith('units:') ? 'quantity' : ['delivery', 'start', 'end'].includes(key) ? 'date' : 'term';
+    if (!firm.length) {
+      const x = theirs.find((y) => !mineIs(y));
+      if (x) findings.push({ ...base, key: `said:${deal.file}|${x.doc.file}:${key}`, kind, status: S.look, soft: true, title: `"${x.doc.file}" asks for ${saySaid(x.f)} (${name(key)}), the ${titleOf(deal)} says ${saySaid(have[0].f)}`, detail: 'No paper in the folder accepts it.', evidence: [E(have[0]), E(x)], data: { ...base.data, b: x.doc.file } });
+      continue;
+    }
+    // Signed first, changed later: the letter is the newer word.
+    if (!hit.length && signed && deal.issued?.iso && late.every((x) => at(x) > deal.issued.iso)) { findings.push({ ...base, key: `said:${deal.file}|${late[0].doc.file}:${key}`, kind, status: S.explained, title: `The ${name(key)} was ${saySaid(have[0].f)} in the ${titleOf(deal)}. "${late[0].doc.file}" changed it to ${saySaid(late[0].f)}`, detail: `The letter is newer than the ${titleOf(deal)}.`, explainedBy: [late[0].doc.file], evidence: [E(have[0]), E(late[0])], data: { ...base.data, b: late[0].doc.file } }); continue; }
+    if (hit.length && (!other.length || hit.some((x) => at(x) >= last || !late.length))) {
+      good.push(E(have.find((h) => alike(h.f, hit[0].f))), E(hit[hit.length - 1]));
+      names.push(name(key));
+      const was = [...other, ...said.filter((x) => x.key === key && x.old && !mineIs(x))][0];
+      const by = hit[hit.length - 1];
+      if (was) findings.push({ ...base, key: `said:${deal.file}|${was.doc.file}:${key}`, kind, status: S.explained, title: `The ${name(key)} was first ${saySaid(was.f)}. ${`"${by.doc.file}" says ${saySaid(by.f)}`}, as in the ${titleOf(deal)}`, detail: `Explained by "${by.doc.file}".`, explainedBy: [by.doc.file], evidence: [E(have.find((h) => alike(h.f, by.f))), E(by), E(was)], data: { ...base.data, b: was.doc.file } });
+      continue;
+    }
+    const x = late[0] ?? other[0];
+    const many = new Set(have.map((h) => keyOf(h.f))).size;
+    const now = late.map((y) => keyOf(y.f));
+    const clear = new Set(now).size === 1;
+    const place = have.filter((h) => h.doc === deal);
+    findings.push({
+      ...base, key: `said:${deal.file}|${x.doc.file}:${key}`, kind, status: clear && many === 1 && !(!!x.f.working !== !!have[0].f.working) ? S.disagrees : S.look,
+      title: `The ${name(key)} is ${saySaid(have[0].f)} in the ${titleOf(deal)} and ${saySaid(x.f)} in ${x.doc.type === 'letter' || x.doc.type === 'unknown' ? `"${x.doc.file}"` : `the ${titleOf(x.doc)}`}`,
+      detail: hit.length ? `"${hit[0].doc.file}" had ${saySaid(hit[0].f)}, and "${x.doc.file}" is newer.` : many > 1 ? `The ${titleOf(deal)} has more than one value: ${list([...new Set(have.map((h) => saySaid(h.f)))])}.` : 'Both papers speak of one deal.',
+      evidence: [E(have[0]), ...late.filter((y, i) => late.findIndex((z) => z.doc === y.doc) === i).slice(0, 3).map(E)],
+      data: { ...base.data, b: x.doc.file, what: name(key), va: have[0].f.iso ?? have[0].f.value, vb: x.f.iso ?? x.f.value, ...(many === 1 && clear ? { places: place.map((h) => h.f), now: x.f } : {}) },
+    });
+  }
+  if (good.length) findings.push({ key: `said-ok:${deal.file}`, kind: 'term', status: S.agrees, title: `The ${list([...new Set(names)])} ${new Set(names).size === 1 ? 'is' : 'are'} the same in the ${titleOf(deal)} and in the letters and notes`, detail: '', evidence: good.slice(0, 8), data: { a: deal.file } });
+  const bad = findings.filter((f) => [S.disagrees, S.look].includes(f.status));
+  return { result: findings.length ? `${(bad.length ? bad : findings).map((f) => f.title).join('; ')}.` : `The other papers do not speak of the terms of the ${titleOf(deal)}.`, findings, none: !findings.length };
+}

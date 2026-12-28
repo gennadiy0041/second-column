@@ -6,7 +6,7 @@ import { findValues, cents, round2 } from './values.js';
 import { compareDates } from './dates.js';
 import { analyseTable, labelPairs, vatIn, currencyIn, scaleIn } from './tables.js';
 import { documentType, beforeCitation } from './doctype.js';
-import { partiesIn, peopleIn, looksLikeName } from './names.js';
+import { partiesIn, sideWords, peopleIn, looksLikeName } from './names.js';
 import { passageOf } from './read.js';
 
 // ---------- Places and quotes ----------
@@ -58,9 +58,9 @@ const PRE = /advance|pre-?\s?payments?|prepaid|down ?-?payment|deposit|up-?front
 const MONEY = [
   ['vat', /\bvat\b|value added tax|\btax\b|ضريبه/g],
   ['prepayment', PRE],
-  ['retention', /retention|retain\w*|withh\w+|\bkeeps?\b|محتجز|يحتجز|تحتجز|احتجاز|استقطاع|ضمان حسن/g],
+  ['retention', /retention|retain\w*|withh\w+|\bkeeps?\b|محتجز|يحتجز|تحتجز|احتجاز|استقطاع/g],
   ['penalty', /penalt\w+|liquidated damages|damages|\bdelay\w*|\blate\b|\bfines?\b|غرامه|غرامات|تاخير|جزاء|تاخر/g],
-  ['guarantee', /guarantee|\bbond\b|insurance|deductible|insured|ضمان بنكي|خطاب ضمان|كفاله|تامين/g],
+  ['guarantee', /guarantee|\bbond\b|insurance|deductible|insured|ضمان\S? بنكي|خطاب ضمان|كفاله|حسن (?:ال)?(?:تنفيذ|اداء)|تامين/g],
   ['discount', /discount|rebate|خصم/g],
   ['limit', /liabilit\w+|not exceed\w*|exceed\w*|\blimit\w*|\bcap(?:ped)?\b|maximum|at most|threshold|\babove\b|\bbelow\b|up to|more than|less than|\bover\b|at least|minimum|لا يتجاوز|لا تتجاوز|تتجاوز|يتجاوز|الحد الاقصي|الحد الادني|يزيد عن|يزيد علي|تزيد|سقف|مسووليه|اكثر من|اقل من/g],
   ['change', /(?:increas\w+|decreas\w+|reduc\w+|rais\w+)[^.]{0,40}? by|additional (?:amount|sum|cost|price|value|payment)|increment|(?:يزداد|تزداد|زياده|بزياده|تزيد|يخفض|تخفيض)[^.]{0,30}?(?:بمقدار|بمبلغ|قدرها|مقدارها)|بمبلغ اضافي|مبلغ اضافي/g],
@@ -74,7 +74,7 @@ const MONEY = [
 ];
 const word = (role) => MONEY.find(([k]) => k === role)[1];
 const PCT = [
-  ['vat', word('vat')], ['prepayment', word('prepayment')], ['retention', word('retention')], ['penalty', word('penalty')], ['guarantee', /guarantee|\bbond\b|ضمان بنكي|خطاب ضمان|كفاله|حسن التنفيذ|performance/g], ['discount', word('discount')], ['interest', /interest|فايده/g], ['stage', word('stage')],
+  ['vat', word('vat')], ['prepayment', word('prepayment')], ['retention', word('retention')], ['penalty', word('penalty')], ['guarantee', /guarantee|\bbond\b|ضمان\S? بنكي|خطاب ضمان|كفاله|حسن (?:ال)?(?:تنفيذ|اداء)|performance/g], ['discount', word('discount')], ['interest', /interest|فايده/g], ['stage', word('stage')],
 ];
 // "The price of one lunch is ...", "Each visit costs ...", "سعر الوجبة الواحدة": the price of one unit stands before the amount.
 const ONE_BEFORE = /\b(?:price|cost|fee|rate|charge|pay)s? (?:of|for|per) (?:one|each|every|a single) (?!year)[a-z][a-z-]*(?: [a-z-]+)?(?: (?:is|are|was|of|comes to|will be|shall be))?\s*[:=]?\s*$|\b(?:each|every|one) (?!year)[a-z][a-z-]*(?: [a-z-]+)? (?:costs?|is charged at|is paid at|is priced at|at|gets|receives|is paid)\s*$|(?:سعر|ثمن|تكلفه|اجر|رسوم) (?:(?:ال)?\p{L}+ (?:ال)?واحد(?:ه)?|كل \p{L}+)(?: (?:هو|هي|يبلغ|تبلغ))?\s*[:=]?\s*$/u;
@@ -272,6 +272,9 @@ export function takeFacts(doc) {
   const approvers = [];
   const unread = []; // numbers that the agent cannot read
 
+  // "Reseller: X LLC", "Y Est (the Clinic)": the words of this paper for its two sides
+  const sides = ['contract', 'order', 'purchase_order', 'amendment'].includes(type.type) ? sideWords(doc.passages.filter((g) => g.part === 'body' && g.text.trim()).slice(0, 24).flatMap((g) => g.text.split('\n').concat(labels.get(g.id) && g.text.length < 120 ? [`${labels.get(g.id)}: ${g.text}`] : []))) : null;
+
   for (const g of doc.passages) {
     const tab = g.table ? tableOf[g.table] : null;
     const tr = g.table ? doc.tables.find((t) => t.id === g.table) : null;
@@ -282,7 +285,7 @@ export function takeFacts(doc) {
     // "Delivery note No." at the head of a column of a goods table
     const colHead = inGrid ? (() => { const sec = sections.filter((s) => s.table === g.table && s.head < rowIndex).pop(); const id = sec && tr.rows[sec.head]?.[(g.c ?? 0) - 1]; const h = id && passageOf(doc, id); return h && h.c === g.c && h.text.length < 40 ? fold(h.text.split(/\s*\/\s*/)[0]) : ''; })() : '';
     const refLabel = (t) => { const l = t ?? (label ? fold(label.split(/\s*\/\s*/)[0]).replace(/\s*\.$/, '') : colHead); return l ? REF_LABEL.find(([, re]) => re.test(l))?.[0] ?? null : null; };
-    for (const p of partiesIn(g.text, inGrid ? '' : label)) if (g.part !== 'footer') parties.push({ ...p, at: g.id, lang: g.lang, labelled: true });
+    for (const p of partiesIn(g.text, inGrid ? '' : label, sides?.size ? sides : null)) if (g.part !== 'footer') parties.push({ ...p, at: g.id, lang: g.lang, labelled: true });
     for (const p of peopleIn(g.text)) people.push({ ...p, at: g.id });
     if (label && /^(?:name|full name|signed by|represented by|contact|الاسم)/i.test(low(label)) && looksLikeName(g.text.trim())) people.push({ name: g.text.trim(), s: 0, e: g.text.length, at: g.id });
 
@@ -442,7 +445,14 @@ export function takeFacts(doc) {
           // "from 1 January to 31 December"
           const between = pd ? low(g.text.slice(a, pd.s)) : '';
           const joined = pd && (/^\s*(?:,|and)?\s*(?:to|until|till|-|–|and ends? on|الي|حتي|وحتي)\s*(?:the\s+)?$/.test(low(g.text.slice(pd.e, v.s))) || (/(?:\bbetween|(?:^|\s)بين)\s*(?:the\s+)?$/.test(between) && /^\s*(?:and|و)\s*(?:the\s+)?$/.test(low(g.text.slice(pd.e, v.s)))));
-          if (joined) {
+          // "The delivery moves from 30 August to 22 August": an old and a new date, not a period
+          const moved = joined && /(?:\b(?:mov|chang|postpon|shift|reschedul|brought|bring|advanc)\w*|تاجيل|(?:ي|ت|ن)وجل|نقل|(?:ي|ت|ن)نقل|تغيير|(?:ي|ت)تغير|تعديل|(?:ي|ت)عدل|تقديم)[^.;]{0,60}(?:from|من)\s*(?:the |يوم )?$/.test(between);
+          if (moved) {
+            const kind = /deliver|arriv|suppl|hand|ship|تسليم|توريد|وصول/.test(between) ? 'delivery' : /start|begin|بدء|بدايه/.test(between) ? 'start' : /\bend|expir|انتهاء|نهايه/.test(between) ? 'end' : null;
+            const p = facts.find((x) => x.type === 'date' && x.at === g.id && x.s === pd.s);
+            if (p) { p.role = 'old_date'; p.strong = false; }
+            f.role = kind; f.strong = !!kind; f.word = kind ?? undefined;
+          } else if (joined) {
             f.role = 'end'; f.strong = true;
             // "من 7 مايو حتى 9 مايو", "7 May - 9 May": the first date is the start
             const p = facts.find((x) => x.type === 'date' && x.at === g.id && x.s === pd.s);
@@ -570,8 +580,10 @@ export function takeFacts(doc) {
     }
   }
   // "Contractor: A. Supplier: B." In a subcontract the contractor is the one who buys.
-  const sellers = [...new Set(parties.filter((x) => x.role === 'supplier' && x.lang !== 'ar').map((x) => x.name))];
-  if (sellers.length === 2 && !parties.some((x) => x.role === 'buyer')) for (const x of parties) if (x.name === sellers[0]) x.role = 'buyer';
+  for (const ar of [false, true]) {
+    const names = parties.filter((x) => x.role === 'supplier' && /[\u0621-\u064A]/.test(x.name) === ar).map((x) => x.name);
+    if (new Set(names).size === 2 && !parties.some((x) => x.role === 'buyer' && /[\u0621-\u064A]/.test(x.name) === ar)) for (const x of parties) if (x.name === names[0]) x.role = 'buyer';
+  }
 
   // Names that stand in the document without a label: a letterhead is matched later against the parties of the contract.
   if (type.type === 'delivery_note' && !sections.some((s) => s.kind === 'items')) { const s = goodsInText(doc); if (s) sections.push(s); }
