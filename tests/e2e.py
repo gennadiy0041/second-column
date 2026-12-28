@@ -217,6 +217,8 @@ def folder_a(d):
     check(pg.locator('#slip .words[dir=rtl][lang=ar]').count() == 1, 'the Arabic passage runs from right to left')
     check(d.ready() == 'no' and pg.locator('[data-output]').count() == 0, 'the signature line is grey and no file is written')
     d.shot('3-question.png')
+    check(not pg.locator('#keep-rule').is_checked(), 'an answer becomes a rule when the person asks for it')
+    pg.check('#keep-rule')
     d.answer('386,000.00, the English text')
     check(d.rest() == 'question' and '40%' in d.title(), 'question 2 is about the advance', d.title())
     d.answer('30% in a corrected copy')
@@ -259,8 +261,7 @@ def folder_a(d):
     pg.locator('#rules-list .btn').click()
     check(pg.locator('#rules-list .btn').count() == 0, 'the rule can be deleted')
     pg.click('#rules-close')
-    pg.click('#model')
-    check('Not available yet' in d.text('#model-say'), 'the sentence model says that it is not available yet')
+    check(pg.locator('#model').count() == 0, 'no button for a function that does not exist')
 
 
 def folder_b(d):

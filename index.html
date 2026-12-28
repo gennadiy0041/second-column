@@ -2,8 +2,7 @@
 <html lang="en">
 <head>
 <meta charset="utf-8">
-<!-- When the sentence model is added, src/ui/encoder.js needs two more sources here:
-     connect-src https://huggingface.co https://*.hf.co   and   script-src 'wasm-unsafe-eval'. -->
+
 <meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self'; style-src 'self'; font-src 'self'; img-src 'self' data:; connect-src 'self'; worker-src 'self'; base-uri 'none'; form-action 'none'">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Before You Sign</title>
@@ -122,8 +121,7 @@
     <div class="extras" id="extras">
       <button type="button" class="link" id="open-rules">Remembered rules</button>
       <button type="button" class="link" id="again" hidden>Start again</button>
-      <button type="button" class="link" id="model">Compare meaning in two languages (118&nbsp;MB, runs on this computer)</button>
-      <p class="small" id="model-say" role="status"></p>
+
     </div>
   </aside>
 
@@ -193,7 +191,7 @@
     <div><dt>Plan</dt><dd>It lists the facts that must agree in this folder for this goal. You can read the plan while it changes.</dd></div>
     <div><dt>Act</dt><dd>It makes one check at a time. Each step shows why it was made, what came out, and the exact words in the documents.</dd></div>
     <div><dt>Re-plan</dt><dd>An invoice is higher than the contract? It looks for an amendment before it calls that a mistake.</dd></div>
-    <div><dt>Ask you</dt><dd>When two documents disagree and nothing decides, it shows both passages and asks one question. It can keep your answer as a rule for the next folder.</dd></div>
+    <div><dt>Ask you</dt><dd>When two documents disagree and nothing decides, it shows both passages and asks one question. If you tick the box, it keeps your answer as a rule for the next folder.</dd></div>
     <div><dt>Fix</dt><dd>It writes a corrected copy with tracked changes, or a letter to the author. You approve each one.</dd></div>
     <div><dt>Check again</dt><dd>It reads the new file, not its memory of it, and makes the same checks again.</dd></div>
     <div><dt>Sign sheet</dt><dd>What agrees, what is open, and what was not checked. The signature is yours.</dd></div>
@@ -206,7 +204,7 @@
   <ul>
     <li>It reads .docx, .xlsx, .csv and .txt. It does not read PDF files, scans, pictures, or the old .doc and .xls formats. The sign sheet names each file that was not read.</li>
     <li>It reads English and Arabic.</li>
-    <li>Without the sentence model it does not compare the meaning of clauses, and the sign sheet says so.</li>
+    <li>It compares amounts, dates, periods and a few key words (who pays, must or may, before or after) in two languages. It does not compare the meaning of clauses, and the sign sheet says so.</li>
     <li>It writes corrected copies of .docx files. A mistake in a spreadsheet, or in a document from the other side, goes into a letter.</li>
     <li>It can miss a mistake, and it can raise a false alarm. Read the documents yourself before you sign.</li>
     <li>It does not give legal advice. Which language counts when two texts differ depends on the contract and on the court.</li>
@@ -223,7 +221,7 @@
 
 <dialog class="rules" id="rules" aria-labelledby="rules-title">
   <div class="rules-head"><h2 id="rules-title">Remembered rules</h2><button type="button" class="btn quiet" id="rules-close">Close</button></div>
-  <p>Your answers can become rules. They are kept in this browser and change the next plan. Delete a rule and the agent will ask again.</p>
+  <p>Your answers can become rules. They are kept in this browser. A rule answers the same question in the next folder, and some rules change what is compared with what. Delete a rule and the agent will ask again.</p>
   <ul id="rules-list"></ul>
 </dialog>
 

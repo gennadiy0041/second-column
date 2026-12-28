@@ -241,15 +241,13 @@ button.quote:hover { border-color: var(--ink); }
 .extras { margin-top: auto; padding-top: 14px; display: flex; flex-direction: column; align-items: flex-start; gap: 7px; font-size: 13.5px; }
 .app:not([data-run='yes']) .side { overflow: auto; }
 .app[data-run='yes'] .extras { flex-direction: row; flex-wrap: wrap; gap: 6px 18px; padding-top: 10px; border-top: 1px solid var(--rule); }
-#model-say:empty { display: none; }
-#model-say[data-state='on'] { color: var(--settled); }
 .now { display: none; }
 .buttons { display: flex; gap: 8px; align-items: center; flex-wrap: wrap; }
 .buttons .btn { min-width: 92px; }
 .speed { display: flex; gap: 2px 12px; font-size: 13px; flex: 1 1 100%; margin-top: 2px; }
 .speed legend { float: left; line-height: 26px; margin-right: 12px; color: var(--muted); padding: 0; }
 .speed label { display: flex; align-items: center; gap: 5px; cursor: pointer; min-height: 26px; }
-.speed input { margin: 0; }
+.speed input { margin: 0; width: 16px; height: 16px; }
 .run { flex: 1; min-height: 0; display: flex; flex-direction: column; margin-top: 10px; }
 .plan-strip { font-size: 13.5px; }
 .cells { display: flex; flex-wrap: wrap; gap: 3px; margin-top: 6px; min-height: 11px; }
@@ -418,6 +416,10 @@ button.quote:hover { border-color: var(--ink); }
 }
 @media (max-width: 899px) {
   .app { display: block; height: auto; min-height: 0; padding-bottom: 0; overflow: visible; }
+  /* Before the run the goal and its button come first, and the pages after them. */
+  .app[data-view='desk'][data-run='no'] { display: flex; flex-direction: column; }
+  .app[data-run='no'] .goal { order: -1; }
+  .preset:not(:has(input:checked)) .small { display: none; }
   .top { padding: 0 16px; gap: 12px; }
   .top-nav { display: none; }
   .start { padding: 14px 16px 26px; overflow: visible; }
@@ -447,7 +449,10 @@ button.quote:hover { border-color: var(--ink); }
   .goal { padding-bottom: 12px; }
   .run { margin: 0; padding-bottom: 0; }
   .panel { max-height: 420px; margin: 0 -16px; padding: 0 16px; }
-  .extras, .app[data-run='yes'] .extras { padding: 14px 16px 20px; border: 0; }
+  .extras, .app[data-run='yes'] .extras { padding: 10px 16px 16px; border: 0; }
+  .extras .link { min-height: 40px; }
+  .speed label { min-height: 40px; }
+  .speed input { width: 20px; height: 20px; }
   .controls { position: sticky; bottom: 0; z-index: 9; background: var(--pad); padding: 8px 16px 10px; box-shadow: 0 -1px 0 rgba(21, 32, 27, .2); }
   .app[data-wait='yes'] .controls { position: static; box-shadow: none; }
   .now { display: block; font-size: 14px; font-weight: 500; margin-bottom: 7px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; min-height: 21px; }

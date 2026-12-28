@@ -15,7 +15,8 @@ function choices(options, props, draw) {
 // swap: the pages above lie the other way round, so the quotes do too.
 export function drawQuestion(slip, q, finding, { onAnswer, onShow, swap = false }) {
   const [e1, e2] = swap ? [q.evidence[1], q.evidence[0]] : q.evidence;
-  const keep = h('input', { type: 'checkbox', checked: true, id: 'keep-rule' });
+  // A rule works in other folders too, so a person switches it on.
+  const keep = h('input', { type: 'checkbox', id: 'keep-rule' });
   const rules = q.options.filter((o) => o.rule);
   // An amount in Arabic words is read out in figures, for a person who does not read Arabic.
   const read = (e) => (finding?.kind === 'language-amount' && e.lang === 'ar' && typeof e.value === 'number' ? h('p.small', null, `The agent reads: ${money(e.value, finding.data.currency)}`) : null);

@@ -1,6 +1,6 @@
 // The page: a desk with the documents, the agent's steps, the slip for the person and the sign sheet.
 
-import { openDesk, docOf, createMemory, GOALS, readGoal, readFile, TYPES } from '../core/index.js';
+import { docOf, createMemory, GOALS, readGoal, goalLimits, TYPES } from '../core/index.js';
 import { $, h, say, calm, wide, plural, saveFile } from './el.js';
 import { FOLDERS, openDemo, takeFiles, dropped, MAX_FILES } from './folders.js';
 import { drawDoc, writtenEdits, plannedEdits } from './page.js';
@@ -8,14 +8,15 @@ import { createBench } from './bench.js';
 import { createLog, drawPlan, toneOf } from './log.js';
 import { drawQuestion, drawFix, closeSlip } from './slip.js';
 import { drawDock, drawSheet } from './sheet.js';
-import { turnOn } from './encoder.js';
+import { createRemote } from './remote.js';
 
 const store = (() => { try { localStorage.getItem('x'); return localStorage; } catch { return null; } })();
 const memory = createMemory(store);
+const desk = createRemote(memory);
 
 const app = {
   folder: null, // { name, demo, id }
-  files: [], docs: new Map(), desk: null, state: null,
+  files: [], left: [], docs: new Map(), state: null,
   running: false, paused: false, speed: 'normal', timer: 0, turn: 0, busy: false,
   follow: true, view: 'start', last: null, // last: the event that the bench shows
 };
@@ -51,23 +52,19 @@ async function openOwn(list) {
     const { files, left } = await takeFiles(list);
     if (turn !== app.turn) return;
     if (!files.length) { notice('There are no files to read.'); return; }
-    await layOut(files, { name: 'Your folder', demo: false, id: null, goal: 'sign' });
-    if (left.length) { $('left-out').textContent = `The agent takes ${MAX_FILES} files at a time. Left out: ${left.slice(0, 5).join(', ')}${left.length > 5 ? ` and ${left.length - 5} more` : ''}.`; $('left-out').hidden = false; }
+    await layOut(files, { name: 'Your folder', demo: false, id: null, goal: 'sign' }, left);
   } catch (e) { notice(`The files were not opened. ${e.message}`); show('start'); }
 }
 
-async function layOut(files, folder) {
+async function layOut(files, folder, left = []) {
   stop();
   const turn = app.turn;
-  Object.assign(app, { files, folder, state: null, desk: null, last: null, follow: true });
-  app.docs = new Map();
-  app.desk = openDesk({ files, memory });
-  const names = Object.values(app.desk.start('sign').files).map((f) => f.name); // the desk gives two files with one name different names
-  app.names = names;
-  for (let i = 0; i < files.length; i++) app.docs.set(names[i], await readFile({ name: names[i], bytes: files[i].bytes }));
+  const { names, docs } = await desk.read(files);
   if (turn !== app.turn) return;
+  Object.assign(app, { files, left, folder, names, docs: new Map(names.map((n, i) => [n, docs[i]])), state: null, last: null, follow: true });
   notice('');
-  $('left-out').hidden = true;
+  $('left-out').textContent = left.length ? `The agent takes ${MAX_FILES} files at a time. Left out: ${left.slice(0, 5).join(', ')}${left.length > 5 ? ` and ${left.length - 5} more` : ''}. The sign sheet will name them.` : '';
+  $('left-out').hidden = !left.length;
   resetRun();
   setGoal(folder.goal);
   $('goal-text').value = '';
@@ -264,14 +261,17 @@ function resetRun() {
   drawDock(null);
   showRules();
 }
-function stop() { clearTimeout(app.timer); app.running = false; app.busy = false; app.turn++; }
+function stop() { clearTimeout(app.timer); app.running = false; app.busy = false; app.turn++; desk.drop(); }
 
-function start() {
+async function start() {
   stop();
-  resetRun();
+  const turn = app.turn;
   const own = $('goal-text').value.trim();
-  app.desk = openDesk({ files: app.files, memory });
-  app.state = app.desk.start(own || app.goal);
+  let first;
+  try { first = await desk.start(app.files, app.left, own || app.goal); } catch (e) { if (turn === app.turn) $('goal-read').textContent = `The agent did not start: ${e.message}`; return; }
+  if (turn !== app.turn) return;
+  resetRun();
+  app.state = first;
   Object.assign(app, { running: true, paused: false, follow: true, last: null });
   $('goal').hidden = true;
   $('controls').hidden = false;
@@ -297,7 +297,7 @@ async function tick() {
   const turn = app.turn;
   app.busy = true;
   let r;
-  try { r = await app.desk.next(app.state); } catch (e) {
+  try { r = await desk.next(app.state); } catch (e) {
     if (turn !== app.turn) return;
     app.busy = false; app.running = false;
     log.note(`The agent stopped because of an error: ${e.message}. Press "Start again".`, true);
@@ -342,11 +342,11 @@ function ask() {
   if (w.type === 'question') {
     const q = st.questions.find((x) => x.id === w.id);
     const f = st.findings.find((x) => x.id === q.finding);
-    drawQuestion(slip, q, f, { swap: q.evidence.length > 1 && onFront().length > 1 && onFront()[0] === q.evidence[1].file && q.evidence[0].file !== q.evidence[1].file, onAnswer: (o, keep) => decide(() => app.desk.answer(app.state, q.id, o, { remember: keep }), (e) => e.question === q.id), onShow: (e) => look([e]) });
+    drawQuestion(slip, q, f, { swap: q.evidence.length > 1 && onFront().length > 1 && onFront()[0] === q.evidence[1].file && q.evidence[0].file !== q.evidence[1].file, onAnswer: (o, keep) => decide(() => desk.answer(app.state, q.id, o, { remember: keep }), (e) => e.question === q.id), onShow: (e) => look([e]) });
   } else {
     const fix = st.fixes.find((x) => x.id === w.id);
     drawFix(slip, fix, st, {
-      onApprove: (yes) => decide(() => app.desk.approve(app.state, fix.id, yes), (e) => e.fix === fix.id),
+      onApprove: (yes) => decide(() => desk.approve(app.state, fix.id, yes), (e) => e.fix === fix.id),
       onShow: (e) => look([e]),
       onEdit: (i) => present([fix.edits[i].evidence], { force: 'look', edits: { file: fix.file, list: plannedEdits(fix.edits) } }),
     });
@@ -357,8 +357,15 @@ function ask() {
   title.focus({ preventScroll: true });
   if (!wide()) slip.scrollIntoView({ block: 'end', behavior: calm() ? 'auto' : 'smooth' });
 }
-function decide(act, of) {
-  app.state = act();
+async function decide(act, of) {
+  if (app.busy) return; // a second click on the same slip
+  const turn = app.turn;
+  app.busy = true;
+  let next;
+  try { next = await act(); } catch (e) { if (turn === app.turn) { app.busy = false; log.note(`Your answer was not saved: ${e.message}. Press "Start again".`, true); } return; }
+  if (turn !== app.turn) return;
+  app.busy = false;
+  app.state = next;
   const event = app.state.log.find(of);
   if (event) log.answered(event);
   closeSlip($('slip'));
@@ -379,13 +386,13 @@ function finish() {
   drawSheet($('sheet-body'), app.state, {
     onSave: save, print: () => print(),
     onShow: (l, e = null) => { const f = app.state.findings.find((x) => x.id === l.id); const pair = e ? [e] : l.evidence.slice(0, 2); look(pair.filter(live).length ? pair : l.evidence.slice(0, 1), { finding: f }); },
-    onDismiss: (id, reason, remember) => { app.state = app.desk.dismiss(app.state, id, reason, { remember }); app.running = true; app.paused = false; closeSheet(false); $('sheet-toggle').hidden = true; update(); showRules(); $('pause').focus({ preventScroll: true }); later(200); },
+    onDismiss: async (id, reason, remember) => { const turn = app.turn; const next = await desk.dismiss(app.state, id, reason, { remember }); if (turn !== app.turn) return; app.state = next; app.running = true; app.paused = false; closeSheet(false); $('sheet-toggle').hidden = true; update(); showRules(); $('pause').focus({ preventScroll: true }); later(200); },
   });
   const turn = app.turn;
   setTimeout(() => { if (turn === app.turn && app.state?.done) openSheet(); }, slow);
 }
 
-function save(id) { const o = app.desk.output(id); if (o) saveFile(o.name, o.bytes); }
+async function save(id) { const o = await desk.output(id); if (o) saveFile(o.name, o.bytes); }
 
 // ---------- The sheet ----------
 
@@ -419,7 +426,7 @@ function setGoal(key) {
 function readOwnGoal() {
   const text = $('goal-text').value.trim();
   const g = text ? readGoal(text) : null;
-  $('goal-read').textContent = !g ? '' : g.how === 'default' ? 'No known goal in this text. The agent will check if the folder is ready to sign.' : `The agent reads this as: ${GOALS[g.preset].text}`;
+  $('goal-read').textContent = !g ? '' : g.how === 'default' ? 'No known goal in this text. The agent will check if the folder is ready to sign.' : `The agent reads this as: ${GOALS[g.preset].text} ${goalLimits(g)}`.trim();
   if (g) setGoal(g.preset);
 }
 $('goal-text').addEventListener('input', readOwnGoal);
@@ -445,7 +452,7 @@ $('again').addEventListener('click', () => { stop(); app.state = null; resetRun(
 $('pause').addEventListener('click', () => { app.paused = !app.paused; $('pause').textContent = app.paused ? 'Continue' : 'Pause'; if (app.paused) clearTimeout(app.timer); else tick(); });
 $('next').addEventListener('click', () => { if (!app.paused) { app.paused = true; $('pause').textContent = 'Continue'; } tick(); });
 $('sheet-toggle').addEventListener('click', () => ($('sheet').dataset.open === 'yes' ? closeSheet() : openSheet(false)));
-$('model').addEventListener('click', () => turnOn((text, st) => { $('model-say').textContent = text; $('model-say').dataset.state = st; $('model').disabled = st === 'loading'; }));
+
 for (const [key, name] of [['normal', 'Normal'], ['fast', 'Fast'], ['none', 'No pauses']]) $('speed').append(h('label', null, h('input', { type: 'radio', name: 'speed', value: key, checked: key === 'normal', onchange: () => { app.speed = key; if (app.running && !app.paused && !app.busy) later(0); } }), h('span', null, name)));
 
 function tab(which) {

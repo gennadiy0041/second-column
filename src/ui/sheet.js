@@ -26,30 +26,33 @@ export function drawDock(state) {
   const n = [[x.open.length, 'open', 'open'], [agree, agree === 1 ? 'agrees' : 'agree', 'agree'], ...(settled ? [[settled, 'settled', 'settled']] : []), [state.done || state.phase !== 'look' ? x.notChecked.filter((y) => !/stopped before this step/.test(y.why)).length : 0, 'not checked', 'unknown']];
   counts.hidden = false;
   counts.replaceChildren(...n.map(([k, word, tone]) => h('div', { data: { tone: k ? tone : 'none' } }, h('dt', null, word), h('dd', null, k))));
-  const ready = state.done && x.verdict === 'ready';
+  // A part of the check, or the values of two languages, is not the whole folder: the line stays grey.
+  const part = state.done && x.verdict === 'ready' && (x.part || x.preset === 'languages');
+  const ready = state.done && x.verdict === 'ready' && !part;
   line.dataset.ready = ready ? 'yes' : 'no';
-  $('sign-say').textContent = ready ? 'Everything is settled. The signature is yours.' : state.done ? 'Signature. Grey while a point is open.' : 'Signature. It stays grey until everything is settled.';
+  $('sign-say').textContent = part ? 'Signature. Grey, because a part of the folder was checked and not all of it.' : ready ? 'Everything is settled. The signature is yours.' : state.done ? 'Signature. Grey while a point is open.' : 'Signature. It stays grey until everything is settled.';
   return x;
 }
 
 const TONE = (l) => (l.status === 'agrees' || l.status === 'explained' || l.done ? 'agree' : l.status === 'disagrees' ? 'conflict' : 'open');
 const STATUS = (l) => (l.done && l.settled && !['agrees', 'explained'].includes(l.status) ? 'settled' : l.status);
+const WORD = (l) => l.word ?? STATUS(l);
 
 export function drawSheet(body, state, { onSave, onShow, onDismiss, print }) {
   const x = state.sheet;
   if (!x) { body.replaceChildren(h('p', null, 'The sheet is ready when the agent stops.')); return; }
-  const ready = x.verdict === 'ready';
+  const ready = x.verdict === 'ready' && !x.part && x.preset !== 'languages';
   const sheetFile = state.outputs.find((o) => o.kind === 'sheet');
 
   const openLine = (l) => {
     const form = h('form.dismiss', { hidden: true, onsubmit: (e) => { e.preventDefault(); onDismiss(l.id, form.querySelector('[type=text]').value.trim(), form.querySelector('[type=checkbox]').checked); } },
       h('label', null, 'Why is it not a problem? ', h('input', { type: 'text', maxlength: '160', autocomplete: 'off' })), h('button.btn.small-btn', { type: 'submit' }, 'Close this point'),
-      h('label.keep', null, h('input', { type: 'checkbox' }), h('span', null, 'Remember this for the next folder')));
+      h('label.keep', null, h('input', { type: 'checkbox' }), h('span', null, 'Remember this for these documents')));
     const b = h('button.btn.small-btn', { type: 'button', 'aria-expanded': 'false', onclick: () => { form.hidden = !form.hidden; b.setAttribute('aria-expanded', String(!form.hidden)); if (!form.hidden) form.querySelector('input').focus(); } }, 'This is not a problem');
     return h('li', { data: { tone: 'conflict' } }, h('p.line', null, icon('conflict'), h('b', null, say(l.title))), l.detail ? h('p', null, say(l.detail)) : null, l.calc ? h('p.calc', null, say(l.calc)) : null,
       l.evidence.length ? h('div.quotes', null, l.evidence.slice(0, 2).map((e) => quoteOf(e, () => onShow(l)))) : null, h('div.row', null, b), form);
   };
-  const checkedLine = (l) => h('li', { data: { tone: TONE(l) } }, h('details', null, h('summary', null, icon(TONE(l) === 'agree' ? 'agree' : 'unknown'), h('span', null, say(l.title)), h('span.status', null, STATUS(l))),
+  const checkedLine = (l) => h('li', { data: { tone: TONE(l) } }, h('details', null, h('summary', null, icon(TONE(l) === 'agree' ? 'agree' : 'unknown'), h('span', null, say(l.title)), h('span.status', null, WORD(l))),
     h('div.more', null, l.detail ? h('p', null, say(l.detail)) : null, l.calc ? h('p.calc', null, say(l.calc)) : null, l.settled ? h('p', null, say(l.settled)) : null, l.evidence.length ? h('div.quotes', null, l.evidence.slice(0, 4).map((e) => quoteOf(e, () => onShow(l, e)))) : h('p.small', null, 'There is no quote, because nothing was found.'))));
 
   body.replaceChildren(h('div.paper-sheet', { data: { verdict: x.verdict } },
