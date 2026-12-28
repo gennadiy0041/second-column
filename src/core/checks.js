@@ -13,6 +13,7 @@ import { rowLabel, columnSums, cellNumber } from './tables.js';
 import { compareNames, compareOrgs, orgKey, editDistance } from './names.js';
 import { pairClauses, compareValues, GLOSSARY } from './clauses.js';
 import { compareWording } from './phrases.js';
+import { ownerOf } from './offers.js';
 import { pairByMeaning, NOT_LOADED } from './meaning.js';
 import { TYPES } from './doctype.js';
 import { sayMoney, sayNumber, sayPct, plural, list, cap, short } from './say.js';
@@ -261,6 +262,17 @@ export function recomputeTable(doc) {
       if (near(want, l.amount.value, 0.51)) { if (good.length < 3) good.push(evidence(doc, l.amount.at)); continue; }
       findings.push({ key: `share:${doc.file}:${l.amount.at}`, kind: 'arithmetic', status: S.disagrees, title: `${cap(where(l.r))}: ${sayPct(pct)} of ${sayMoney(whole.value, whole.currency)} is ${sayNumber(want, 2)}, not ${sayNumber(l.amount.value, 2)}`, detail: `"${short(l.desc || l.name)}" in ${the(doc)}.`, calc: `${sayNumber(whole.value)} x ${sayPct(pct)} = ${sayNumber(want, 2)}`, evidence: [evidence(doc, l.amount.at), evidence(doc, l.share.at), evidence(doc, whole.at)], data: { doc: doc.file, at: l.amount.at, was: l.amount.value, right: want } });
     }
+    // "Less retention 5% | -3,000": the percent of a sum of this table
+    const whole2 = [];
+    for (const x of s.sums.filter((y) => ['retention', 'advance', 'discount'].includes(y.kind) && y.rate && y.value && !y.cancelled)) {
+      const rows = live.filter((l) => l.r < x.r).map((l) => l.amount.value);
+      const all = round2(rows.reduce((a, b) => a + b, 0));
+      const ups = s.sums.filter((y) => y.r < x.r && y.value !== null && !y.cancelled);
+      const bases = [all, ...ups.filter((y) => ['subtotal', 'total', 'grand'].includes(y.kind)).map((y) => y.value), ups.filter((y) => ['retention', 'advance', 'discount'].includes(y.kind)).reduce((a, y) => a - Math.abs(y.value), all)].filter((b) => b > 0);
+      if (!bases.length) continue;
+      const want = round2((bases[0] * Number(x.rate)) / 100);
+      if (bases.some((b) => near((b * Number(x.rate)) / 100, Math.abs(x.value), 0.51))) { lines++; if (good.length < 3) good.push(evidence(doc, x.at)); } else whole2.push({ x, want, base: bases[0] });
+    }
     // Totals
     const col = live.map((l) => l.amount.value);
     const all = s.lines.filter((l) => l.amount).map((l) => l.amount.value);
@@ -301,19 +313,23 @@ export function recomputeTable(doc) {
       const gone = s.lines.filter((l) => l.cancelled && l.amount);
       const withGone = gone.length && (near(add(all), x.value, tol) || vats.some((v) => near(add(all) + v, x.value, tol)));
       const withVat = vat && x.kind !== 'subtotal' && (x.kind === 'grand' || vat.r < x.r) ? vat.value : 0;
-      const from = x.group ? part ?? above : x.kind !== 'subtotal' && sub.length ? sub[sub.length - 1].value : add(col);
-      const between = mods.length && x.kind !== 'subtotal' ? s.sums.filter((y) => y.r < x.r && y.value !== null && ['discount', 'retention', 'advance', 'extra'].includes(y.kind) && y.r > (sub.length ? sub[sub.length - 1].r : 0)).reduce((a, y) => a + (y.kind === 'extra' ? y.value : -Math.abs(y.value)), 0) : 0;
+      const lastSub = sub.filter((z) => z !== x && z.r < x.r).pop();
+      const from = x.group ? part ?? above : x.kind !== 'subtotal' && lastSub ? lastSub.value : add(col);
+      const between = mods.length ? s.sums.filter((y) => y.r < x.r && y.value !== null && ['discount', 'retention', 'advance', 'extra'].includes(y.kind) && y.r > (sub.filter((z) => z !== x && z.r < x.r).pop()?.r ?? 0)).reduce((a, y) => a + (y.kind === 'extra' ? y.value : -Math.abs(y.value)), 0) : 0;
       const base = from + withVat + between;
       const missing = s.lines.filter((l) => !l.amount && !l.cancelled && (l.price || l.qty)).length;
       const small = Math.abs(base - x.value) <= 1;
       findings.push({
-        key: `sum:${doc.file}:${x.at}`, kind: 'arithmetic', status: withGone || missing || mods.length || small ? S.look : S.disagrees, soft: small,
+        key: `sum:${doc.file}:${x.at}`, kind: 'arithmetic', status: withGone || missing || mods.length > 2 || small ? S.look : S.disagrees, soft: small,
         title: withGone ? `The total ${sayMoney(x.value, x.currency)} still includes a cancelled row` : `The ${x.kind === 'subtotal' ? 'subtotal' : 'total'} is ${sayMoney(round2(base), x.currency)} by calculation, and ${sayMoney(x.value, x.currency)} in the table`,
         detail: withGone ? `Without "${short(gone[0].desc || gone[0].name)}" the total is ${sayNumber(add(col), 2)}.` : small ? 'The difference is less than one. It can come from rounding.' : `${cap(where(x.r))} of ${the(doc)}.`,
         calc: withVat || between ? `${sayNumber(from, 2)}${withVat ? ` + ${sayNumber(vat.value, 2)}` : ''}${between ? ` ${between < 0 ? '-' : '+'} ${sayNumber(Math.abs(between), 2)}` : ''} = ${sayNumber(round2(base), 2)}` : x.group ? `${plural(live.filter((l) => l.r > (prev?.r ?? 0) && l.r < x.r).length, 'row')} = ${sayNumber(from, 2)}` : `${plural(live.length, 'row')} = ${sayNumber(add(col), 2)}`,
         evidence: [evidence(doc, x.at), ...(withGone ? [evidence(doc, gone[0].amount.at)] : live.slice(-1).map((l) => evidence(doc, l.amount.at)))], data: { doc: doc.file, at: x.at, was: x.value, right: round2(base), currency: x.currency },
       });
     }
+    // The percent does not fit any sum of the table. It can be a part of the whole contract, so alone it is a doubt; with a total that is wrong too it is a mistake.
+    const wrong = findings.some((f) => f.key.startsWith('sum:') && f.status !== S.agrees && s.sums.some((y) => f.key.endsWith(`:${y.at}`)));
+    for (const { x, want, base } of whole2) findings.push({ key: `share:${doc.file}:${x.at}`, kind: 'arithmetic', status: wrong ? S.disagrees : S.look, soft: true, title: `${cap(where(x.r))}: ${sayPct(Number(x.rate))} of ${sayMoney(base, x.currency)} is ${sayNumber(want, 2)}, not ${sayNumber(Math.abs(x.value), 2)}`, detail: wrong ? `"${short(x.label)}" in ${the(doc)}.` : 'It can be a part of another sum, for example of the whole price.', calc: `${sayNumber(base, 2)} x ${sayNumber(Number(x.rate))}% = ${sayNumber(want, 2)}`, evidence: [evidence(doc, x.at), evidence(doc, x.labelAt)], data: { doc: doc.file, at: x.at, was: Math.abs(x.value), right: want, currency: x.currency } });
   }
   // A comparison of offers has one column for each supplier. When the other columns add up, the odd one has a mistake.
   for (const x of columnSums(doc)) {
@@ -429,14 +445,14 @@ const vatWord = (t, other) => (vatBasis(t) && vatBasis(other) && vatBasis(t) !==
 function carried(docA, A, docB, B, rate) {
   const k = 1 + rate / 100;
   const fits = (v) => B.find((t) => near(v, t.value, 0.02) || near(v * k, t.value, 0.02));
-  const rent = docA.facts.filter((f) => f.type === 'money' && f.per === 'month' && f.value > 0);
+  const rent = docA.facts.filter((f) => f.type === 'money' && f.per in AGAIN && f.value > 0);
   // Only for a bill, and only when the contract has no lower total of its own.
   if (docB.type === 'invoice') for (const f of rent) {
     const t = B.filter((x) => !A.length || x.value < Math.max(...A.map((a) => a.value))).find((x) => [x.value, x.value / k].some((v) => { const n = v / f.value; return n > 0.999 && n < 60.01 && Math.abs(n - Math.round(n)) * f.value < 0.02; }));
     if (!t) continue;
     const n = [t.value, t.value / k].map((v) => v / f.value).find((x) => Math.abs(x - Math.round(x)) * f.value < 0.02);
     const tax = near(f.value * Math.round(n), t.value, 0.02) ? '' : ` + ${rate}% VAT`;
-    return { f, t, title: `The ${titleOf(docB)} is for ${plural(Math.round(n), 'month')} of the monthly price`, calc: `${sayNumber(f.value, 2)} x ${Math.round(n)}${tax} = ${sayNumber(t.value, 2)}` };
+    return { f, t, title: `The ${titleOf(docB)} is for ${plural(Math.round(n), f.per)} of the ${AGAIN[f.per]} price`, calc: `${sayNumber(f.value, 2)} x ${Math.round(n)}${tax} = ${sayNumber(t.value, 2)}` };
   }
   const cuts = (d) => [...d.facts.filter((x) => x.role === 'discount' && ['percent', 'money'].includes(x.type) && !x.limit),
     ...d.sections.flatMap((s) => s.sums.filter((x) => x.kind === 'discount' && x.value).map((x) => ({ type: 'money', value: Math.abs(x.value), at: x.at, s: 0, e: null })))];
@@ -495,16 +511,19 @@ function compareRates(docA, docB) {
   return null;
 }
 
+// A price that comes again: for a month, a quarter or a week
+const AGAIN = { month: 'monthly', quarter: 'quarterly', week: 'weekly' };
+
 // "From 1 May the monthly fee is AED 8,100 instead of AED 7,500": the bill after this day must use the new price.
 function newMonthly(docA, docB, amendments) {
-  const old = docA.facts.find((f) => f.type === 'money' && f.per === 'month' && f.value > 0 && !f.limit);
+  const old = docA.facts.find((f) => f.type === 'money' && f.per in AGAIN && f.value > 0 && !f.limit);
   const T = totalsOf(docB);
   if (!old || !T.length || docB.type !== 'invoice') return null;
   const k = 1 + (vatRate(docA) ?? vatRate(docB) ?? 5) / 100;
   const times = (v) => { for (const t of T) for (const x of [t.value, t.value / k]) { const n = Math.round(x / v); if (n >= 1 && n <= 60 && Math.abs(x / v - n) * v < 0.02) return { t, n }; } return null; };
   const steps = [];
   for (const d of amendments) for (const f of d.facts) {
-    if (f.type !== 'money' || same(f.value, old.value) || !(f.per === 'month' || (['new_total', 'unit_price'].includes(f.role) && d.facts.some((x) => x.at === f.at && x.type === 'money' && same(x.value, old.value))))) continue;
+    if (f.type !== 'money' || same(f.value, old.value) || (f.per && f.per !== old.per) || !(f.per in AGAIN || (['new_total', 'unit_price'].includes(f.role) && d.facts.some((x) => x.at === f.at && x.type === 'money' && same(x.value, old.value))))) continue;
     const g = passageOf(d, f.at);
     if (/\b(?:instead of|from|not|was)\s*$|بدلا من\s*$/.test(low(g.text.slice(0, f.s)))) continue;
     const from = d.facts.find((x) => x.type === 'date' && x.role === 'start' && x.at === f.at)?.iso ?? d.issued?.iso ?? null;
@@ -518,13 +537,13 @@ function newMonthly(docA, docB, amendments) {
   const c = cur(f, T[0]);
   const hit = times(f.value);
   const e = (t) => [ev(docA, old, { value: old.value }), ev(d, f, { value: f.value }), ev(docB, t, { value: t.value })];
-  if (hit) return { result: `The amendment changes the monthly price to ${sayMoney(f.value, c)}. The ${titleOf(docB)} uses it.`, agree: true, findings: [{ ...base, status: S.explained, title: `The ${titleOf(docB)} is for ${plural(hit.n, 'month')} of the new monthly price`, detail: `Explained by "${d.file}".`, calc: `${sayNumber(f.value, 2)} x ${hit.n}${near(f.value * hit.n, hit.t.value, 0.02) ? '' : ` + VAT`} = ${sayNumber(hit.t.value, 2)}`, explainedBy: [d.file], evidence: e(hit.t), data: { a: docA.file, b: docB.file, va: hit.t.value, vb: hit.t.value } }] };
+  if (hit) return { result: `The amendment changes the ${AGAIN[old.per]} price to ${sayMoney(f.value, c)}. The ${titleOf(docB)} uses it.`, agree: true, findings: [{ ...base, status: S.explained, title: `The ${titleOf(docB)} is for ${plural(hit.n, old.per)} of the new ${AGAIN[old.per]} price`, detail: `Explained by "${d.file}".`, calc: `${sayNumber(f.value, 2)} x ${hit.n}${near(f.value * hit.n, hit.t.value, 0.02) ? '' : ` + VAT`} = ${sayNumber(hit.t.value, 2)}`, explainedBy: [d.file], evidence: e(hit.t), data: { a: docA.file, b: docB.file, va: hit.t.value, vb: hit.t.value } }] };
   const was = times(old.value);
   // Surely the same price only when the amendment names the old one, or the contract has one monthly price of this size.
   const named = d.facts.some((x) => x.type === 'money' && same(x.value, old.value));
-  const single = new Set(docA.facts.filter((x) => x.type === 'money' && x.per === 'month').map((x) => x.value)).size === 1 && f.value > old.value / 2 && f.value < old.value * 2;
+  const single = new Set(docA.facts.filter((x) => x.type === 'money' && x.per in AGAIN).map((x) => x.value)).size === 1 && f.value > old.value / 2 && f.value < old.value * 2;
   if (!was || !valid.from || !day || !(named || single)) return null;
-  return { result: `The ${titleOf(docB)} uses the old monthly price.`, findings: [{ ...base, status: S.disagrees, title: `The ${titleOf(docB)} uses the old monthly price of ${sayMoney(old.value, c)}. The amendment says ${sayMoney(f.value, c)}`, detail: `The new price stands in "${d.file}".`, calc: null, evidence: e(was.t), data: { a: docA.file, b: docB.file, va: round2(f.value * was.n), vb: was.t.value, currency: c, month: true } }] };
+  return { result: `The ${titleOf(docB)} uses the old ${AGAIN[old.per]} price.`, findings: [{ ...base, status: S.disagrees, title: `The ${titleOf(docB)} uses the old ${AGAIN[old.per]} price of ${sayMoney(old.value, c)}. The amendment says ${sayMoney(f.value, c)}`, detail: `The new price stands in "${d.file}".`, calc: null, evidence: e(was.t), data: { a: docA.file, b: docB.file, va: round2(f.value * was.n), vb: was.t.value, currency: c, month: true } }] };
 }
 
 export function compareTotals(docA, docB, amendments = []) {
@@ -558,16 +577,16 @@ function wholeTotals(docA, docB) {
     }
   }
   // The contract gives a price for a month, and the bill is not a number of months of it.
-  const rent = !A.length && docB.type === 'invoice' ? docA.facts.find((f) => f.type === 'money' && f.per === 'month' && f.value > 0 && !f.limit) : null;
+  const rent = !A.length && docB.type === 'invoice' ? docA.facts.find((f) => f.type === 'money' && f.per in AGAIN && f.value > 0 && !f.limit) : null;
   if (rent && B.length && !B.some((x) => x.value < rent.value)) {
     const k = 1 + vat / 100;
-    const m = docB.facts.filter((f) => f.type === 'duration' && f.unit === 'month' && f.role !== 'payment_days' && f.role !== 'warranty').map((f) => f.value);
+    const m = docB.facts.filter((f) => f.type === 'duration' && f.unit === rent.per && f.role !== 'payment_days' && f.role !== 'warranty').map((f) => f.value);
     const t = B.find((x) => x.kind !== 'grand') ?? B[0];
     const want = m.length === 1 ? round2(rent.value * m[0]) : null;
     if (want === null || !B.some((x) => near(x.value, want, 0.02) || near(x.value, want * k, 0.02))) {
       const c = cur(rent, t);
       const data = { a: docA.file, b: docB.file, va: want ?? rent.value, vb: t.value, currency: c, month: true };
-      return { result: `The invoice is not ${want ? plural(m[0], 'month') : 'a whole number of months'} of the monthly price.`, data, findings: [{ key, kind: 'total', status: want ? S.disagrees : S.look, title: want ? `${plural(m[0], 'month')} of the monthly price ${m[0] === 1 ? 'is' : 'are'} ${sayMoney(want, c)}, the invoice says ${sayMoney(t.value, c)}` : `The invoice says ${sayMoney(t.value, c)}, and the price for one month is ${sayMoney(rent.value, c)}`, detail: want ? '' : 'The invoice is not a whole number of months.', calc: want ? `${sayNumber(rent.value, 2)} x ${m[0]} = ${sayNumber(want, 2)}` : `${sayNumber(t.value, 2)} / ${sayNumber(rent.value, 2)} = ${sayNumber(round2(t.value / rent.value), 2)}`, evidence: [ev(docA, rent, { value: rent.value }), ev(docB, t, { value: t.value })], data }] };
+      return { result: `The invoice is not ${want ? plural(m[0], rent.per) : `a whole number of ${rent.per}s`} of the ${AGAIN[rent.per]} price.`, data, findings: [{ key, kind: 'total', status: want ? S.disagrees : S.look, title: want ? `${plural(m[0], rent.per)} of the ${AGAIN[rent.per]} price ${m[0] === 1 ? 'is' : 'are'} ${sayMoney(want, c)}, the invoice says ${sayMoney(t.value, c)}` : `The invoice says ${sayMoney(t.value, c)}, and the price for one ${rent.per} is ${sayMoney(rent.value, c)}`, detail: want ? '' : `The invoice is not a whole number of ${rent.per}s.`, calc: want ? `${sayNumber(rent.value, 2)} x ${m[0]} = ${sayNumber(want, 2)}` : `${sayNumber(t.value, 2)} / ${sayNumber(rent.value, 2)} = ${sayNumber(round2(t.value / rent.value), 2)}`, evidence: [ev(docA, rent, { value: rent.value }), ev(docB, t, { value: t.value })], data }] };
     }
   }
   if (!A.length || !B.length) {
@@ -626,6 +645,9 @@ function wholeTotals(docA, docB) {
   if (r.vatOnly) {
     return { result: `The totals differ by ${rate}% VAT.`, data, findings: [{ key, kind: 'total', status: S.look, title: `The totals differ by exactly ${rate}% VAT`, detail: `The ${titleOf(docA)} says ${sayMoney(r.a.value, c)} and the ${titleOf(docB)} says ${sayMoney(r.b.value, c)}. One of them does not say if VAT is inside.`, calc, evidence: both, data: { ...data, relation: 'vat' } }] };
   }
+  // The deal costs more than the one offer of this supplier. A lower price can be a discount, a higher price is a mistake.
+  const [offer, deal] = docB.type === 'quote' ? [r.b, r.a] : docA.type === 'quote' ? [r.a, r.b] : [null, null];
+  if (offer && !r.clear && deal.value > offer.value * (offer.vat === deal.vat ? 1 : 1 + rate / 100) + 0.02 && ['contract', 'purchase_order', 'order'].includes((docB.type === 'quote' ? docA : docB).type)) r.clear = true;
   return {
     result: `The ${titleOf(docB)} is ${diff > 0 ? 'higher' : 'lower'} than the ${titleOf(docA)} by ${sayMoney(Math.abs(diff), c)}.`, higher: diff > 0, data: { ...data, diff },
     findings: [{ key, kind: 'total', status: r.clear ? S.disagrees : S.look, title: `The ${titleOf(docA)} says ${sayMoney(r.a.value, c)}${vatWord(r.a, r.b)}, the ${titleOf(docB)} says ${sayMoney(r.b.value, c)}${vatWord(r.b, r.a)}`, detail: r.clear ? 'The two totals must be the same.' : 'The two totals differ. It is not certain that both mean the whole amount.', calc, evidence: both, data: { ...data, diff } }],
@@ -654,7 +676,7 @@ export function compareInvoiceSum(contract, all) {
   const k = 1 + rate / 100;
   const cand = [n, g].filter((x) => x !== null);
   const hit = T.find((t) => cand.some((x) => same(x, t.value) || near(x, t.value * k, 0.02) || near(x * k, t.value, 0.02)));
-  const rent = !hit && contract.facts.find((f) => f.type === 'money' && f.per === 'month' && cand.some((x) => [x, x / k].some((v) => Math.abs(v / f.value - Math.round(v / f.value)) * f.value < 0.05)));
+  const rent = !hit && contract.facts.find((f) => f.type === 'money' && f.per in AGAIN && cand.some((x) => [x, x / k].some((v) => Math.abs(v / f.value - Math.round(v / f.value)) * f.value < 0.05)));
   if (rent) return { result: 'The invoices are for months of the contract.', findings };
   const t = hit ?? T[0];
   const total = t.vat === 'incl' && g !== null ? g : n ?? g;
@@ -666,15 +688,32 @@ export function compareInvoiceSum(contract, all) {
   return { result: findings.filter((f) => !f.key.startsWith('total:')).map((f) => f.title).join('; ') + '.', agree: !!hit, over, findings };
 }
 
+// A table of goods without a total of its own: the sum of its rows, for the total that stands in the text.
+export function bareTable(doc) {
+  const S1 = doc.sections.filter((s) => s.kind === 'items' && s.lines.some((l) => l.amount));
+  if (S1.length !== 1 || S1[0].sums.some((x) => x.value !== null) || doc.facts.some((f) => f.type === 'money' && ['discount', 'part', 'stage', 'prepayment', 'change', 'new_total', 'old_total'].includes(f.role))) return null;
+  const L = S1[0].lines.filter((l) => !l.cancelled && !l.optional);
+  if (L.length < 2 || L.some((l) => !l.amount || l.amount.percent)) return null;
+  return { value: round2(L.reduce((a, l) => a + l.amount.value, 0)), n: L.length, last: L[L.length - 1].amount };
+}
+
 // Two different totals inside one document
 export function compareOwnTotals(doc) {
   // "The total amount is AED 11,400" in an order, over a table with a total
-  const said = (t) => ['order', 'purchase_order', 'purchase_request', 'contract'].includes(doc.type) && t.kind === 'total' && !t.table && t.strong && /\btotal\b|اجمالي|المجموع/.test(low(passageOf(doc, t.at).text.slice(0, t.s)).slice(-40)) && !/month|week|\bper\b|\beach\b|شهر|لكل/.test(low(passageOf(doc, t.at).text.slice(Math.max(0, t.s - 60), t.e + 30)));
+  const said = (t) => ['order', 'purchase_order', 'purchase_request', 'contract'].includes(doc.type) && t.kind === 'total' && !t.table && t.strong && (/\btotal\b|اجمالي|المجموع/.test(low(passageOf(doc, t.at).text.slice(0, t.s)).slice(-40)) || /^\s*\)?\s*in total\b/.test(low(passageOf(doc, t.at).text.slice(t.e)))) && !/month|week|\bper\b|\beach\b|شهر|لكل/.test(low(passageOf(doc, t.at).text.slice(Math.max(0, t.s - 60), t.e + 30)));
   const T = totalsOf(doc).filter((t) => t.exact || t.kind === 'contract' || said(t)).map((t) => (t.kind === 'total' && !t.table && !t.exact ? { ...t, kind: 'contract', said: true } : t));
   const rate = vatRate(doc) ?? 5;
   const findings = [];
   const seen = [];
   const good = [];
+  const bare = bareTable(doc);
+  const text = bare ? totalsOf(doc).filter((t) => !t.table && (t.said || said(t))) : [];
+  if (text.length) {
+    const hit = text.find((t) => [1, 1 + rate / 100].some((k) => near(bare.value * k, t.value, 0.011 * bare.n)));
+    const calc = `${plural(bare.n, 'row')} = ${sayNumber(bare.value, 2)}`;
+    if (hit) return { result: 'The rows of the table add up to the total in the text.', findings: [{ key: `own-total-ok:${doc.file}`, kind: 'own-total', status: S.agrees, title: `The rows of the table add up to the total in the text of the ${titleOf(doc)}`, detail: '', calc, evidence: [ev(doc, hit, { value: hit.value }), evidence(doc, bare.last.at)], data: { doc: doc.file } }] };
+    if (new Set(text.map((t) => t.value)).size === 1) findings.push({ key: `own-total:${doc.file}:${text[0].at}`, kind: 'own-total', status: S.disagrees, title: `The rows of the table add up to ${sayMoney(bare.value, cur(text[0], bare.last))}, the text of the ${titleOf(doc)} says ${sayMoney(text[0].value, cur(text[0], bare.last))}`, detail: 'Both stand in one document.', calc, evidence: [ev(doc, text[0], { value: text[0].value }), evidence(doc, bare.last.at)], data: { doc: doc.file, a: text[0].value, b: bare.value, currency: cur(text[0], bare.last) } });
+  }
   for (const t of T) {
     const twin = seen.find((x) => x.lang === t.lang || t.lang === 'none' || x.lang === 'none' || t.table || x.table);
     seen.push(t);
@@ -685,7 +724,7 @@ export function compareOwnTotals(doc) {
     const basis = (x) => (x.vat === 'incl' || x.kind === 'grand' ? 'incl' : x.vat === 'excl' || x.kind === 'subtotal' ? 'excl' : null);
     const other = rest.find((x) => (basis(x) === basis(t) || !basis(x) || !basis(t)) && ['contract', 'subtotal', 'total', 'grand'].includes(x.kind) && (x.kind === 'contract' || t.kind === 'contract'));
     // The sum for the whole time next to the sum for one month
-    const months = [other, t].some((x) => x?.said) && other && Number.isInteger(round2(Math.max(other.value, t.value) / Math.min(other.value, t.value))) && doc.facts.some((f) => f.per === 'month' || (f.type === 'duration' && f.unit === 'month'));
+    const months = [other, t].some((x) => x?.said) && other && Number.isInteger(round2(Math.max(other.value, t.value) / Math.min(other.value, t.value))) && doc.facts.some((f) => f.per in AGAIN || (f.type === 'duration' && f.unit === 'month'));
     if (rel || months || !other || t.kind === 'new' || other.kind === 'new') continue;
     // Several tables in one document can have totals of their own.
     const sure = other.kind === 'contract' && t.kind === 'contract' && other.lang === t.lang;
@@ -713,6 +752,8 @@ export function termsOf(doc) {
     (out[role] ||= []).push(f);
   }
   for (const s of doc.sections) for (const x of s.sums) if (x.kind === 'vat' && x.rate && !out.vat) out.vat = [{ type: 'percent', role: 'vat', value: Number(x.rate), at: x.labelAt, s: 0, e: null }];
+  // "Less retention 5% | -6,000" in the table of an invoice
+  for (const s of doc.sections) for (const x of s.sums) { const role = { retention: 'retention', advance: 'prepayment' }[x.kind]; if (role && x.rate && !out[role]) out[role] = [{ type: 'percent', role, value: Number(x.rate), at: x.labelAt, s: 0, e: null }]; }
   return out;
 }
 export const termKey = (f) => (f.type === 'percent' ? `${f.value}%` : `${length(f).join(' ')}${f.working ? ' working' : ''}`);
@@ -792,9 +833,9 @@ export function checkAmendment(contract, a) {
   const findings = [];
   const T = totalsOf(contract);
   // "The monthly fee is AED 8,100 instead of AED 7,900": the old monthly price must be the one in the contract.
-  const month = [...new Map(contract.facts.filter((x) => x.type === 'money' && x.per === 'month' && !x.limit).map((x) => [x.value, x])).values()];
-  const was = month.length !== 1 ? null : a.facts.find((x) => x.type === 'money' && a.facts.some((y) => y.at === x.at && y.per === 'month') && /\b(?:instead of|from)\s*$|(?:بدلا من|(?:^|\s)من)\s*$/.test(low(passageOf(a, x.at).text.slice(0, x.s))));
-  if (was) { const ok = same(was.value, month[0].value); findings.push({ key: `amend-old:${a.file}`, kind: 'amendment', status: ok ? S.agrees : S.disagrees, title: ok ? 'The amendment starts from the monthly price in the contract' : `The amendment starts from ${sayMoney(was.value, was.currency)} a month, the contract says ${sayMoney(month[0].value, month[0].currency)}`, detail: '', evidence: [ev(a, was, { value: was.value }), ev(contract, month[0], { value: month[0].value })], data: { a: contract.file, b: a.file } }); }
+  const month = [...new Map(contract.facts.filter((x) => x.type === 'money' && x.per in AGAIN && !x.limit).map((x) => [x.value, x])).values()];
+  const was = month.length !== 1 ? null : a.facts.find((x) => x.type === 'money' && a.facts.some((y) => y.at === x.at && y.per in AGAIN) && /\b(?:instead of|from)\s*$|(?:بدلا من|(?:^|\s)من)\s*$/.test(low(passageOf(a, x.at).text.slice(0, x.s))));
+  if (was) { const ok = same(was.value, month[0].value); findings.push({ key: `amend-old:${a.file}`, kind: 'amendment', status: ok ? S.agrees : S.disagrees, title: ok ? `The amendment starts from the ${AGAIN[month[0].per]} price in the contract` : `The amendment starts from ${sayMoney(was.value, was.currency)} a ${month[0].per}, the contract says ${sayMoney(month[0].value, month[0].currency)}`, detail: '', evidence: [ev(a, was, { value: was.value }), ev(contract, month[0], { value: month[0].value })], data: { a: contract.file, b: a.file } }); }
   else if (f.old && T.length) {
     const hit = T.find((t) => eq(t, f.old));
     findings.push({ key: `amend-old:${a.file}`, kind: 'amendment', status: hit ? S.agrees : S.disagrees, title: hit ? 'The amendment starts from the price in the contract' : `The amendment starts from ${sayMoney(f.old.value, f.old.currency)}, the contract says ${sayMoney(T[0].value, T[0].currency)}`, detail: '', evidence: [ev(a, f.old, { value: f.old.value }), ev(contract, hit ?? T[0], { value: (hit ?? T[0]).value })], data: { a: contract.file, b: a.file } });
@@ -830,7 +871,7 @@ export function itemsOf(doc, pick) {
     for (const l of s.lines) {
       const q = pick ? pick(l) : l.qty ?? l.qtyDelivered ?? l.qtyNew;
       if (!l.desc && !l.code) continue;
-      out.push({ desc: l.desc, alt: l.alt, code: l.code, qty: q, price: l.price, amount: l.amount, cancelled: l.cancelled, optional: l.optional, at: l.descAt, doc: doc.file, line: l });
+      out.push({ desc: l.desc, alt: l.alt, code: l.code, qty: q, price: l.price, discount: l.discount, amount: l.amount, cancelled: l.cancelled, optional: l.optional, at: l.descAt, doc: doc.file, line: l });
     }
   }
   return out;
@@ -891,6 +932,7 @@ export function compareQuantities(docA, docB, { amendments = [], mode = 'equal',
   const good = [];
   let pairsOk = 0;
   const prices = [];
+  const back = []; // units of a credit note
   const E = (doc, x, what) => evidence(doc, (x[what] ?? {}).at ?? x.at, 0, null, { value: x[what]?.value ?? null, item: short(x.desc || x.code, 80) });
   for (const [x, y] of m.pairs) {
     // Two papers can speak of one delivery: then one of them has the full quantity.
@@ -905,7 +947,11 @@ export function compareQuantities(docA, docB, { amendments = [], mode = 'equal',
       continue;
     }
     if (notes) { const one = y.parts?.[0]; if (one) { docB = one.d; note = one.d; } }
-    if (x.price && y.price && !eq(x.price, y.price)) {
+    // "120.00 less 10%" in the order and "Price after discount 108.00" in the invoice is one price.
+    const paid = (z) => (z.discount && z.price ? round2(z.discount.percent ? z.price.value * (1 - z.discount.value / 100) : z.qty ? z.price.value - z.discount.value / z.qty.value : z.price.value) : null);
+    const less = x.price && y.price && [paid(x) ?? x.price.value, paid(y) ?? y.price.value];
+    if (less && (x.discount || y.discount) && !(x.discount && y.discount && eq(x.price, y.price)) && near(less[0], less[1], 0.011)) prices.push(E(docA, x, 'price'), E(docB, y, 'price'));
+    else if (x.price && y.price && !eq(x.price, y.price)) {
       findings.push({ key: `price:${docA.file}|${docB.file}:${fold(x.desc)}`, kind: 'price', status: S.disagrees, title: `"${short(x.desc)}": the unit price is ${sayMoney(x.price.value, x.price.currency ?? docA.currency)} in the ${titleOf(docA)} and ${sayMoney(y.price.value, y.price.currency ?? docB.currency)} in the ${titleOf(docB)}`, detail: 'The two unit prices must be the same.', calc: `${sayNumber(y.price.value, 2)} - ${sayNumber(x.price.value, 2)} = ${sayNumber(round2(y.price.value - x.price.value), 2)}`, evidence: [E(docA, x, 'price'), E(docB, y, 'price')], data: { a: docA.file, b: docB.file, item: x.desc, pa: x.price.value, pb: y.price.value, effect: y.qty ? round2((y.price.value - x.price.value) * y.qty.value) : null } });
     } else if (x.price && y.price) prices.push(E(docA, x, 'price'), E(docB, y, 'price'));
     if (!x.qty || !y.qty) continue;
@@ -937,6 +983,7 @@ export function compareQuantities(docA, docB, { amendments = [], mode = 'equal',
         calc: `${sayNumber(billed)} - ${sayNumber(got)} = ${sayNumber(d)}${money && d > 0 ? `; ${sayNumber(d)} x ${sayNumber(p.value, 2)} = ${sayNumber(money, 2)}` : ''}`, evidence: [E(bill, i, 'qty'), E(note, n, 'qty')], data: { a: bill.file, b: note.file, item: i.desc, billed, got, short: d, money, currency: p?.currency ?? bill.currency },
       });
     } else {
+      if (mode === 'credit' && y.qty.value < want) { back.push(E(docA, x, 'qty'), E(docB, y, 'qty')); continue; }
       const lower = mode === 'within' && y.qty.value < want;
       findings.push({ key: `${key}:${fold(x.desc)}`, kind: 'quantity', status: lower ? S.look : S.disagrees, soft: lower, title: `"${short(x.desc)}": ${sayNumber(want)} in the ${titleOf(docA)}${by ? ' with the amendment' : ''}, ${sayNumber(y.qty.value)} in the ${titleOf(docB)}`, detail: lower ? 'The invoice has fewer units. It may be for a part of the goods.' : 'The two quantities must be the same.', calc: `${sayNumber(y.qty.value)} - ${sayNumber(want)} = ${sayNumber(round2(y.qty.value - want))}`, evidence: [E(docA, x, 'qty'), E(docB, y, 'qty')], data: { a: docA.file, b: docB.file, item: x.desc, qa: want, qb: y.qty.value, effect: x.price ? round2((y.qty.value - want) * x.price.value) : null } });
     }
@@ -946,7 +993,7 @@ export function compareQuantities(docA, docB, { amendments = [], mode = 'equal',
   const service = (x) => /deliver|install|transport|shipping|freight|warrant|maintenance|training|assembl|advance|instal?ment|payment|توصيل|تركيب|نقل|صيانه|تدريب|دفعه/.test(low(x.desc));
   for (const [x, inDoc, notIn] of [...m.onlyA.map((x) => [x, docA, docB]), ...m.onlyB.map((x) => [x, docB, docA])]) {
     if (delivery && service(x)) continue;
-    if (mode === 'within' && inDoc === docA) continue;
+    if (['within', 'credit'].includes(mode) && inDoc === docA) continue;
     if (x.optional) continue;
     // A price list has more goods than one order takes from it.
     if ((inDoc === docA ? A : B).every((y) => !y.qty && !y.amount) && (inDoc === docA ? B : A).some((y) => y.qty)) continue;
@@ -963,6 +1010,7 @@ export function compareQuantities(docA, docB, { amendments = [], mode = 'equal',
   });
   const bad = findings.length;
   if (prices.length) findings.push({ key: `${key}:price-ok`, kind: 'price', status: S.agrees, title: `${plural(prices.length / 2, 'unit price')} ${prices.length === 2 ? 'is' : 'are'} the same in the ${titleOf(docA)} and the ${titleOf(docB)}`, detail: '', evidence: prices.slice(0, 6), data: { a: docA.file, b: docB.file } });
+  if (back.length) findings.push({ key: `${key}:back`, kind: 'quantity', status: S.agrees, title: `The ${titleOf(docB)} has not more units than the ${titleOf(docA)}`, detail: '', evidence: back.slice(0, 6), data: { a: docA.file, b: docB.file } });
   if (good.length) findings.push({ key: `${key}:ok`, kind: delivery ? 'delivery' : 'quantity', status: S.agrees, title: `${plural(pairsOk, 'item')} ${pairsOk === 1 ? 'has' : 'have'} the same quantity in the ${titleOf(docA)} and the ${nameB}`, detail: '', evidence: good.slice(0, 8), data: { a: docA.file, b: docB.file } });
   return { result: bad ? findings.filter((f) => f.status !== S.agrees).map((f) => f.title).join('; ') + '.' : `${plural(m.pairs.length, 'item')} compared. ${[good.length && 'quantities', prices.length && 'unit prices'].filter(Boolean).map((x, i) => (i ? x : cap(x))).join(' and ') || 'Nothing to compare'} agree.`, findings, higher: findings.some((f) => f.kind === 'quantity' && f.status === S.disagrees && f.data.qb > f.data.qa) };
 }
@@ -975,7 +1023,9 @@ export function compareTextQuantities(doc, tableDoc) {
   for (const f of doc.facts) {
     if (f.inGrid || !['number', 'count'].includes(f.type) || f.role === 'headcount' || f.limit || !Number.isInteger(f.value) || f.value < 2) continue;
     const g = passageOf(doc, f.at);
-    if (!g || g.lang === 'ar') continue;
+    if (!g || g.lang === 'ar' || (g.table && !['contract', 'order', 'purchase_order'].includes(doc.type))) continue;
+    // "Wall paint, two coats": the number is a part of the name.
+    if (items.some((x) => fold(x.desc).includes(fold(g.text.slice(f.s, (f.core?.[1] ?? f.e) + 8)).trim()))) continue;
     const q = evidence(doc, f.at, f.s, f.e);
     if (/\b(?:per|each|every|spare|replacement|additional|at least|up to|more|within)\b/i.test(q.quote)) continue;
     const after = words(g.text.slice(f.core?.[1] ?? f.e, (f.core?.[1] ?? f.e) + 60).split(/[.,;:\n]|\b(?:and|in|for|to|at|on|by|with|of the)\b/i)[0]).slice(0, 5);
@@ -1130,7 +1180,14 @@ export function compareParties(docs, main, rules = []) {
   const sameBy = (a, b) => rules.some((r) => r.kind === 'same-name' && ((r.data.a === a && r.data.b === b) || (r.data.a === b && r.data.b === a)));
   for (const d of docs) {
     if (d === main || d.type === 'policy') continue;
-    if (d.type === 'quote' && !sameSupplier(main, d)) continue;
+    if (d.type === 'quote' && !sameSupplier(main, d)) {
+      // The contract names the offer of one company and another company as the supplier.
+      const cited = d.number && !d.mailed && main.refs.find((r) => r.strong && r.type === 'quote' && codeKey(r.code) === codeKey(d.number.code));
+      const s = cited && known.find((p) => p.role === 'supplier' && (/[\u0621-\u064A]/.test(p.name)) === (/[\u0621-\u064A]/.test(ownerOf(d) ?? '')));
+      const at = s && ownerOf(d) && compareOrgs(s.name, ownerOf(d)) === 'different' ? findText(d, ownerOf(d)) : null;
+      if (at && !known.some((o) => o !== s && compareOrgs(o.name, ownerOf(d)) !== 'different')) findings.push({ key: `party:${d.file}:supplier`, kind: 'party', status: S.disagrees, title: `The supplier is "${s.name}" in the ${titleOf(main)}, and the ${titleOf(d)} that it names is from "${ownerOf(d)}"`, detail: 'The contract must be with the company that made the offer.', evidence: [ev(main, s), at, ev(main, cited)], data: { a: s.name, b: ownerOf(d), docA: main.file, docB: d.file, role: 'supplier' } });
+      continue;
+    }
     const bySide = {};
     for (const p of d.parties) (bySide[p.role] ||= []).push(p);
     for (const k of known.filter((x) => x.lang !== 'ar' || !known.some((y) => y.role === x.role && y.lang !== 'ar'))) {

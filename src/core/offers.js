@@ -13,25 +13,32 @@ const LEGAL = /^(?:llc|l|c|fze|fzco|fzc|ltd|limited|inc|est|gmbh|company|co|the|
 const PRICE = /price|amount|total|\bcost\b|\bsum\b|\bvalue\b|offer(?:ed)?$|\bbid\b|aed|usd|سعر|اسعار|مبلغ|قيمه|اجمالي|تكلفه|درهم/;
 const OTHER = /\bno\b|number|ref|score|points?\b|rank|place|days|weeks|months|delivery|warranty|valid|رقم|نقاط|ترتيب|ايام|مده|ضمان|تسليم/;
 const near = (a, b) => Math.abs(a - b) <= 0.02;
+// "مؤسسة المدى بمبلغ": the name ends before the words of the sentence
+const firmName = (m) => (m && /^(?:شركة|مؤسسة)/.test(m) ? m.split(/\s+(?=(?:ب(?:مبلغ|سعر|قيمة|قيمه|إجمالي|اجمالي)|في|على|علي|من|إلى|الى|هو|هي|رقم|قدمت|عرضت|وشركة|ومؤسسة|و|بتاريخ|لتوريد|لأن|لأنها|التي|عن)(?!\p{L}))/u)[0] : m);
 export const firmKey = (name) => fold(name).split(' ').filter((w) => !LEGAL.test(w)).slice(0, 2).join(' ');
 
 // "Quotations: Lab Line LLC, AED 14,800; Optic House LLC, AED 15,920": each firm with its price
-export function firmPrices(doc) {
+export function firmPrices(doc, every = null) {
   const out = new Map();
   for (const g of doc.passages) {
     if (g.table) continue;
     const M = [...g.text.matchAll(FIRM)];
     M.forEach((m, i) => {
-      const from = m.index + m[0].length;
+      const name = firmName(m[0]);
+      const from = m.index + name.length;
       const v = findValues(g.text.slice(from, Math.min(M[i + 1]?.index ?? g.text.length, from + 60)).split(/\n|[.;؛](?=\s|$)/)[0]).find((x) => x.type === 'money' && x.value >= 10);
-      const key = firmKey(m[0]);
-      if (v && key && !out.has(key)) out.set(key, { key, name: m[0], value: v.value, at: g.id, s: from + v.s, e: from + v.e });
+      const key = firmKey(name);
+      if (!v || !key) return;
+      const x = { key, name, value: v.value, at: g.id, s: from + v.s, e: from + v.e };
+      // "X LLC for AED 38,500", "X LLC (AED 38,500)": surely the price of the offer, not a discount or a fee
+      if (every && /^[\s,(:–—-]*(?:\(?\s*)(?:(?:for|at|with|offers?|offered|asks?|a|an|the|total|price|amount|sum|of|is|costs?|بمبلغ|بسعر|بقيمه|باجمالي|اجمالي|قدره|عرضت|قدمت)\s*:?\s*)*\(?\s*$/.test(low(g.text.slice(from, from + v.s)))) every.push(x);
+      if (!out.has(key)) out.set(key, x);
     });
   }
   return [...out.values()];
 }
 
-const ownerOf = (q) => q.parties.find((p) => p.role === 'supplier')?.name ?? q.passages.filter((g) => g.part !== 'footer').slice(0, 5).map((g) => g.text.match(FIRM)?.[0]).find(Boolean) ?? null;
+export const ownerOf = (q) => q.parties.find((p) => p.role === 'supplier')?.name ?? q.passages.filter((g) => g.part !== 'footer').slice(0, 5).map((g) => firmName(g.text.match(FIRM)?.[0])).find(Boolean) ?? null;
 
 // The prices that a paper gives for one offer: [{ value, at, s, e }]. Only cells that are surely a price.
 function pricesFor(doc, q) {
@@ -74,6 +81,15 @@ export function compareOffers(doc, quotes) {
     const k = 1 + (vatRate(q) ?? vatRate(doc) ?? 5) / 100;
     const fits = (v) => T.find((t) => near(t.value, v) || near(t.value * k, v) || near(t.value, v * k) || (t.alts ?? []).some((a) => near(a, v)));
     const hit = P.find((p) => fits(p.value));
+    // The price is right in the table and another one in a sentence: "we recommend X LLC for AED 38,000".
+    const every = [];
+    firmPrices(doc, every);
+    const own = ownerOf(q) ? firmKey(ownerOf(q)) : null;
+    const odd = hit && every.find((x) => x.key === own && !fits(x.value) && x.value > T[0].value / 3);
+    if (odd) {
+      findings.push({ key: `offer:${q.file}|${doc.file}`, kind: 'total', status: S.disagrees, title: `The ${titleOf(q)} says ${sayMoney(fits(hit.value).value, q.currency)}, "${doc.file}" gives ${sayMoney(odd.value, q.currency)} for this offer`, detail: 'The price of an offer must be copied without a change.', evidence: [evidence(q, fits(hit.value).at, fits(hit.value).s, fits(hit.value).e, { value: fits(hit.value).value }), evidence(doc, odd.at, odd.s, odd.e, { value: odd.value }), evidence(doc, hit.at, hit.s, hit.e, { value: hit.value })], data: { a: q.file, b: doc.file, va: fits(hit.value).value, vb: odd.value, currency: q.currency } });
+      continue;
+    }
     if (hit) { good.push([hit, fits(hit.value), q]); continue; }
     const p = P[0];
     const t = T.find((x) => x.exact) ?? T[0];

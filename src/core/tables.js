@@ -24,8 +24,8 @@ export function scaleIn(text) {
 }
 export function vatIn(text) {
   const t = low(text);
-  const EX = /(?:exclu\w*|excl\.?|exclusive(?:\s+of)?|without|before|net\s+of|(?:does|do)\s+not\s+include|not\s+includ\w+|plus|free\s+of|\bex\b\.?)[^.;\n]{0,22}?(?:\bvat\b|value\s+added\s+tax|\btax\b)|(?:\bvat\b|value\s+added\s+tax|\btax\b)(?:\s+(?:of\s+)?(?:\(?\d+(?:\.\d+)?\s?%\)?))?\s*(?:is\s+|are\s+|will\s+be\s+|shall\s+be\s+)?(?:not\s+included|excluded|exclusive|extra|added\b|is\s+added|payable\s+in\s+addition)|(?:غير\s+شامل\w*|لا\s+تشمل|لا\s+يشمل|لا\s+تتضمن|لا\s+يتضمن|بدون|دون|قبل|من\s+غير|باستثناء)[^.؛\n]{0,22}?(?:ال)?ضريبه|(?:ال)?ضريبه[^.\n]{0,40}?(?:غير\s+مشموله|تضاف|يضاف)/;
-  const INC = /(?:includ\w*|incl\.?|inclusive(?:\s+of)?|\bwith\b|gross\s+of)[^.;\n]{0,22}?(?:\bvat\b|value\s+added\s+tax|\btax\b)|(?:\bvat\b|value\s+added\s+tax)\s+(?:is\s+)?included|(?:شامل\w*|يشمل|تشمل|متضمن\w*|تتضمن|يتضمن|مع)[^.؛\n]{0,22}?(?:ال)?ضريبه|(?:ال)?ضريبه[^.\n]{0,20}?مشموله/;
+  const EX = /(?:exclu\w*|excl\.?|exclusive(?:\s+of)?|without|before|net\s+of|(?:does|do)\s+not\s+include|not\s+includ\w+|plus|free\s+of|\bex\b\.?)[^.;\n]{0,22}?(?:\bvat\b|value\s+added\s+tax|\btax\b)|(?:\bvat\b|value\s+added\s+tax|\btax\b)(?:\s+(?:of\s+)?(?:\(?\d+(?:\.\d+)?\s?%\)?))?\s*(?:is\s+|are\s+|will\s+be\s+|shall\s+be\s+)?(?:not\s+included|excluded|exclusive|extra|added\b|is\s+added|payable\s+in\s+addition)|(?:غير\s+شامل\w*|لا\s+تشمل|لا\s+يشمل|لا\s+تتضمن|لا\s+يتضمن|بدون|دون|قبل|من\s+غير|باستثناء)[^.؛\n]{0,22}?(?:ال)?ضريبه|(?:ال)?ضريبه[^.\n]{0,40}?(?:غير\s+مشموله|تضاف|يضاف)|(?:ال)?ضريبه[^.\n]{0,24}?غير (?:مشمول|محسوب|مدرج|داخل)/;
+  const INC = /(?:includ\w*|incl\.?|inclusive(?:\s+of)?|\bwith\b(?!\s+no\b)|gross\s+of)[^.;\n]{0,22}?(?:\bvat\b|value\s+added\s+tax|\btax\b)|(?:\bvat\b|value\s+added\s+tax)\s+(?:is\s+)?included|(?:شامل\w*|يشمل|تشمل|متضمن\w*|تتضمن|يتضمن|مع)[^.؛\n]{0,22}?(?:ال)?ضريبه|(?:ال)?ضريبه(?:(?!غير)[^.\n]){0,20}?مشموله/;
   if (EX.test(t)) return 'excl';
   if (INC.test(t)) return 'incl';
   return null;
@@ -45,6 +45,7 @@ const HEAD = [
   ['qtyDelivered', /deliver(?:ed|y)?(?: qty| quantity)?$|^(?:qty|quantity) (?:deliver|receiv|ship|suppl|accept)|^(?:received|shipped|supplied|accepted)(?: qty| quantity)?$|^(?!date|time|order|name|cash|money|amount|payment)[a-z]+ (?:received|shipped|supplied|accepted)$|الكميه (?:المسلمه|المستلمه|الموره|المورده|الموصله)|^(?:المسلم|المستلم|المسلمه|المستلمه)$/],
   ['unitPrice', /^(?!total)(?:\p{L}+ ){0,2}(?:price|rate|fee|pay|wage|salary|charge|cost)(?: \p{L}+)? (?:per|for (?:each|every|one|an?)) (?!cent)\p{L}+(?: \p{L}+)?$|^(?:ال)?(?:سعر|اجر|اجره|بدل|راتب|تكلفه|رسوم)(?: \p{L}+){0,2} (?:عن كل |لكل |لل|عن ال)\p{L}+$/u],
   ['unitPrice', /^(?:price |rate |cost |fee |fees |pay |wage |salary |amount |charge )?(?:per|for (?:one|each)|for (?:an?|1)|a) (?:unit|piece|item|hour|day|night|week|month|visit|session|student|employee|person|participant|people|head|guest|copy|page|licen[cs]e|seat|trip|km|kg|m|sq m|m2)\b|^(?:hourly|daily|monthly|weekly) (?:rent|price|fee|charge|cost|pay|wage|rate|fee|pay|price|wage)$|^(?:سعر |اجر |قيمه |بدل )?(?:لل|لكل |عن كل |في ال)(?:ساعه|يوم|ليله|شهر|طالب|موظف|شخص|مشارك|قطعه|وحده|نسخه|زياره|جلسه)$|^(?:سعر|اجر|بدل) (?:الساعه|اليوم|الليله|الشهر|النسخه|الزياره|الجلسه|المتر|الطالب|الموظف|الشخص)|unit (?:price|rate|cost|value)|(?:price|rate|cost)(?: per| each| unit)|^(?:unit )?(?:price|rate)s?$|سعر الوحده|سعر (?:ال)?(?:قطعه|افرادي)|السعر الافرادي|^السعر$|^سعر$/],
+  ['unitPrice', /^(?:unit )?price (?:after|with|less|minus|net of|incl\w*) (?:the )?discount$|^(?:discounted|net|reduced) (?:unit )?price$|^(?:value|price|cost|amount|sum) (?:of|for) (?:one|1|each)(?: \p{L}+)?$|^(?:سعر|قيمه|ثمن|تكلفه) (?:ال)?(?:واحد|واحده|وحده|قطعه)$|^(?:ال)?سعر (?:ال\p{L}+ )?بعد (?:ال)?خصم$/u],
   ['vatRate', /(?:vat|tax) (?:rate|percent)|^vat$(?=%)|نسبه الضريبه/],
   ['amountIncl', /(?:total|amount|price).*(?:incl|with|including|inclusive).*(?:vat|tax)|gross|الاجمالي (?:شامل|مع)|المبلغ شامل/],
   ['vatAmt', /^(?:vat|tax|value added tax)(?: \d+)?(?: amount)?$|^(?:amount of )?vat$|^(?:ضريبه القيمه المضافه|الضريبه|مبلغ الضريبه|قيمه الضريبه)(?: \d+)?$/],
@@ -106,8 +107,8 @@ function sumKind(label) {
   if (SUM.advance.test(t)) return 'advance';
   if (SUM.subtotal.test(t)) return 'subtotal';
   if (SUM.vat.test(t) && (!/\btotals?\b|اجمالي|المجموع/.test(t) || /^(?:total\s+(?:amount\s+of\s+)?)?(?:vat|tax|v\.a\.t|value added)|^(?:اجمالي |مجموع )?(?:مبلغ |قيمه )?(?:ال)?ضريبه/.test(t))) return 'vat';
-  if (SUM.discount.test(t)) return 'discount';
   if (SUM.retention.test(t)) return 'retention';
+  if (SUM.discount.test(t)) return 'discount';
   if (SUM.total.test(t)) return SUM.grand.test(t) || vatIn(t) === 'incl' ? 'grand' : 'total';
   if (SUM.extra.test(t)) return 'extra';
   return null;
@@ -203,6 +204,15 @@ export function analyseTable(doc, t) {
     // "Name | 1 March | 2 March": a list of people with other columns
     else if (known === 1 && uniq.has('name') && !long && R - r > 2 && (() => { const c = Number(Object.keys(kinds)[0]); const v = t.rows.slice(r + 1).map((_, i) => text(r + 1 + i, c)).filter(Boolean); return v.length > 1 && v.filter((s) => looksLikeName(s)).length >= v.length * 0.8; })()) heads.push({ r, kinds });
     else if (known === 1 && filled === 1 && uniq.has('name') && !numbers && !long && R - r > 2) heads.push({ r, kinds });
+  }
+  // "What | Sum, SAR", or an empty cell over the names: a table of two columns with names and amounts, and a total below.
+  if (!heads.length && R >= 3) {
+    const used = [...new Set(t.rows.flatMap((x, r) => x.map((_, c) => c).filter((c) => text(r, c))))].sort((a, b) => a - b);
+    const body = t.rows.map((_, r) => r).slice(1).filter((r) => used.some((c) => text(r, c)));
+    const [a, b] = used;
+    const sumRow = (r) => ['total', 'grand', 'subtotal'].includes(sumKind(text(r, a)));
+    if (used.length === 2 && body.length >= 2 && headKind(text(0, b)) === 'amount' && !cellNumber(cell(0, b)) && !cellNumber(cell(0, a))
+      && body.every((r) => wordy(cell(r, a) ?? { text: '' }) && cellNumber(cell(r, b)) && !cell(r, b).date) && body.some(sumRow) && !sumRow(body[0])) heads.push({ r: 0, kinds: { [a]: 'desc', [b]: 'amount' } });
   }
   // The unit of all amounts can stand above the table: "Amounts in AED thousand".
   const first = t.rows.flat().find(Boolean);
@@ -328,6 +338,14 @@ export function analyseTable(doc, t) {
         lines.pop();
         sums.push({ kind: 'total', r: end0.r, c: at.amount, label: end0.desc || end0.lead, at: end0.amount.at, labelAt: end0.descAt, cancelled: false, value: end0.amount.value, alts: end0.amount.alts, currency: end0.amount.currency, vat: null, rate: null, qty: null, formula: end0.amount.formula });
       }
+    }
+    // The last row has no name, only numbers under the columns: it is the sum of the table.
+    const end1 = lines[lines.length - 1];
+    if (end1 && lines.length > 2 && !end1.desc && !end1.code && !end1.name && !end1.price && (end1.amount || end1.qty) && !end1.cancelled && !sums.some((x) => ['total', 'subtotal', 'grand'].includes(x.kind)) && lines.slice(0, -1).every((l) => l.desc || l.name)) {
+      lines.pop();
+      const v = end1.amount;
+      const q = end1.qty;
+      sums.push({ kind: 'total', r: end1.r, c: v ? at.amount : at.qty, label: 'the last row', at: (v ?? q).at, labelAt: (v ?? q).at, cancelled: false, value: v ? v.value : null, alts: v?.alts, currency: v?.currency ?? null, vat: null, rate: null, qty: q ? q.value : null, formula: v?.formula, ...(q ? { qtyAt: q.at, qtyCol: at.qty } : {}) });
     }
     // "Subtotal A", "Total for the ground floor": the total of a group, when more goods and another total come after it.
     const ends = sums.filter((x) => ['subtotal', 'total', 'grand'].includes(x.kind) && x.value !== null);

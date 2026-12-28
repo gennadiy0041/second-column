@@ -51,7 +51,7 @@ export function evidence(doc, at, s = 0, e = null, more = {}) {
 
 // ---------- Roles by the words around a value ----------
 
-const VAT_WORDS = /(?:exclu\w*|excl\.?|exclusive(?: of)?|without|before|net of|(?:does|do) not include|not includ\w+|includ\w*|incl\.?|inclusive(?: of)?|with|plus)\s+(?:the\s+)?(?:\d+(?:\.\d+)?\s?%\s+)?(?:vat|value added tax|tax)\b|(?:غير\s+)?(?:شامل\S*|لا تشمل|لا يشمل|تشمل|يشمل|بدون|دون|قبل|مع|متضمن\S*|متضمنا)\s+(?:ال)?ضريبه(?:\s+القيمه المضافه)?/g;
+const VAT_WORDS = /\b(?:vat|value added tax|tax)(?: of \d+(?:\.\d+)?\s?%)?\s+(?:is |are |will be )?(?:not |also |already )?(?:includ\w*|exclu\w*|extra|added|on top|exempt\w*|applies|applied|zero)|\bplus\s+(?:[a-z]{3}\s*)?\d[\d,.]*\s*(?:[a-z]{3}\s*)?(?:for |of )?(?:the )?(?:vat|tax)\b|\b(?:with |has |have )?no (?:vat|tax)\b|(?:ال)?ضريبه(?: القيمه المضافه)?\s+(?:غير\s+)?(?:مشمول\S*|مضاف\S*(?= الي)|محسوب\S*|تضاف)|(?:exclu\w*|excl\.?|exclusive(?: of)?|without|before|net of|(?:does|do) not include|not includ\w+|includ\w*|incl\.?|inclusive(?: of)?|with|plus)\s+(?:the\s+)?(?:\d+(?:\.\d+)?\s?%\s+)?(?:vat|value added tax|tax)\b|(?:غير\s+)?(?:شامل\S*|لا تشمل|لا يشمل|تشمل|يشمل|بدون|دون|قبل|مع|متضمن\S*|متضمنا)\s+(?:ال)?ضريبه(?:\s+القيمه المضافه)?/g;
 
 // Money that is paid before the goods come, also when the text does not say "advance": "60% on signature".
 const PRE = /advance|pre-?\s?payments?|prepaid|down ?-?payment|deposit|up-?front|mobili[sz]ation|(?:on|upon|at|after|following) (?:the )?(?:contract )?(?:signature|signing)|(?:with|on) (?:the )?(?:purchase )?order\b(?! no)|before (?:the )?(?:delivery|shipment|dispatch)|دفعه مقدمه|الدفعه المقدمه|دفعه اولي|الدفعه الاولي|عربون|سلفه|مقدما|(?:عند|بعد|فور) (?:ال)?توقيع|قبل (?:ال)?(?:تسليم|توريد|شحن)/g;
@@ -119,9 +119,10 @@ const REF_TYPES = [
   ['purchase_order', 'purchase order|p\\.?\\s?o\\.?|l\\.?p\\.?o\\.?|امر (?:ال)?شراء'],
   ['delivery_note', 'delivery note|goods (?:received|delivery) note|d\\.?n\\.?|(?:سند|اذن|مذكره|بيان|محضر) (?:ال)?(?:تسليم|استلام)(?: (?:ال)?بضاعه)?'],
   ['contract', '(?:[a-z]+ )?(?:contract|agreement)|insurance policy|(?:وثيقه|بوليصه) (?:ال)?تامين|(?:ال)?عقد|(?:ال)?اتفاقيه|عقد توريد(?: اثاث)?'],
+  ['credit_note', '(?:credit|debit) (?:note|memo)|اشعار (?:دائن|داين|مدين)'],
   ['invoice', '(?:tax )?invoice|(?:ال)?فاتوره(?: (?:ال)?ضريبيه)?'],
-  ['quote', 'quotation|quote|offer|عرض (?:ال)?(?:سعر|اسعار)|(?:ال)?عرض(?=\\s+رقم)'],
-  ['order', 'order|decision|decree|(?:ال)?قرار|(?:ال)?امر'],
+  ['quote', 'quotation|quote|offer|عرض (?:ال)?(?:سعر|اسعار)|(?:ال)?عرض(?:ه|ها|هم|كم|نا)?(?=\\s+رقم)'],
+  ['order', 'order(?: form)?|decision|decree|(?:ال)?قرار|(?:ال)?امر'],
   ['policy', 'policy'],
 ];
 const REF_BEFORE = REF_TYPES.map(([t, r]) => [t, new RegExp(`(?:^|[^\\p{L}])(?:ل|ب|ال)?(?:${r})\\s*(?:\\/\\s*[^:/]{2,20})?(?:(?:ref(?:erence)?|no|nos|number|رقم)\\s*[.:]?|#)?\\s*[:.(#-]*\\s*$`, 'iu')]);
@@ -355,12 +356,14 @@ export function takeFacts(doc) {
           } else if (PER.test(after)) { f.role = 'unit_price'; f.strong = true; }
           // A price for each month is not the price of the contract.
           const month = /^\s*\)?\s*(?:per month\b|(?:for )?(?:a|each|every|one) month\b|\/\s*month|monthly|شهريا|(?:لكل|عن كل|كل|في) (?:ال)?شهر)/.test(after) || /\bmonthly\b[^.\d]{0,40}$|\b(?:per|each|every|one) month\b[^.\d]{0,40}$|شهري\S*[^.\d]{0,40}$/.test(before) || /monthly|per month|شهري/.test(low(label));
+          // "SAR 9,000 each quarter", "AED 600 a week": also a price that comes again
+          const again = month ? 'month' : [['quarter', /^\s*\)?\s*(?:per|(?:for )?(?:a|each|every|one)|\/) quarter\b|^\s*\)?\s*quarterly\b|^\s*\)?\s*(?:لكل|عن كل|كل) ربع (?:سنه|سنوي)/, /\bquarterly\b[^.\d]{0,40}$|\b(?:per|each|every|one) quarter\b[^.\d]{0,40}$|ربع سنوي\S*[^.\d]{0,40}$/], ['week', /^\s*\)?\s*(?:per|(?:for )?(?:a|each|every|one)|\/) week\b|^\s*\)?\s*weekly\b|^\s*\)?\s*(?:لكل|عن كل|كل) (?:ال)?اسبوع/, /\bweekly\b[^.\d]{0,40}$|\b(?:per|each|every|one) week\b[^.\d]{0,40}$|اسبوعي\S*[^.\d]{0,40}$/]].find(([, x, y]) => x.test(after) || y.test(before))?.[0] ?? null;
           // "8 pcs x 1,850.00 = 14,800.00"
           if (!f.role && /\d\s*(?:[a-z]{3}\s*)?=\s*(?:[a-z]{3}\s*)?$/.test(low(g.text.slice(a, v.s)))) { f.role = 'total'; f.strong = true; f.sum = true; }
           if (ONE_BEFORE.test(before) && ['total', 'contract_total', 'unit_price', null].includes(f.role)) { f.role = 'unit_price'; f.strong = true; }
           // "SAR 3,600 in total"
           if (/^\s*\)?\s*(?:in total|in all|altogether|in sum|اجمالا|في المجموع|بالمجموع)(?![\p{L}])/u.test(after) && [null, 'unit_price', 'total'].includes(f.role)) { f.role = 'total'; f.strong = true; f.per = undefined; }
-          else if (month && ['total', 'contract_total', 'unit_price', null].includes(f.role)) { f.role = 'unit_price'; f.per = 'month'; f.strong = true; }
+          else if (again && ['total', 'contract_total', 'unit_price', null].includes(f.role)) { f.role = 'unit_price'; f.per = again; f.strong = true; }
         }
         // "from AED 127,000.00 to AED 146,050.00"
         if (/\bfrom\s*$|(?:^|\s)من\s*$|بدلا من\s*$|instead of\s*$/.test(before) && next && /^[^.]{0,80}?\b(?:to|becomes?)\b|^[^.]{0,80}?(?:الي|ليصبح|لتصبح)/.test(after)) { f.role = 'old_total'; f.strong = true; }
@@ -461,6 +464,9 @@ export function takeFacts(doc) {
   if (['contract', 'purchase_order', 'order', 'quote'].includes(type.type) && !facts.some((f) => f.type === 'money' && ['contract_total', 'total', 'grand', 'subtotal', 'new_total'].includes(f.role)) && !sections.some((s) => s.sums.some((x) => ['total', 'subtotal', 'grand'].includes(x.kind)))) {
     const full = facts.filter((f) => f.type === 'money' && f.form === 'both' && !f.inGrid && (!f.role || (f.role === 'unit_price' && /\bprice\b|fee|rent|سعر/.test(f.word ?? ''))));
     if (full.length && new Set(full.map((f) => f.value)).size === 1) for (const f of full) { f.role = 'total'; f.strong = true; f.guess = true; }
+    // "The Client pays AED 2,640 within 10 days": the only amount that is paid, next to a price for one page
+    const paid = facts.filter((f) => f.type === 'money' && !f.role && !f.limit && !f.inGrid && f.value >= 100 && (() => { const t = passageOf(doc, f.at).text; const [a, b] = sentenceAt(t, f.s, f.e); return /\b(?:pays?|will pay|to pay|is paid|fee|price)\b[^.%]{0,60}$|(?:^|\s)(?:ي|ت)دفع\S*[^.%]{0,60}$/.test(low(t.slice(a, f.s))) && !/%|\bif\b|late|delay|penalt|deposit|advance|first|second|instal|اذا|تاخ|مقدم|غرام/.test(low(t.slice(a, b))); })());
+    if (!full.length && type.type === 'contract' && paid.length && new Set(paid.map((f) => f.value)).size === 1 && facts.every((f) => f.type !== 'money' || paid.includes(f) || f.role === 'unit_price' || f.value === paid[0].value)) for (const f of paid) { f.role = 'total'; f.strong = true; f.guess = true; }
     // "Cooling unit: 1 pc, AED 38,500 excl. VAT": the only amount of an offer is its price.
     const all = facts.filter((f) => f.type === 'money');
     if (!full.length && all.length && all.every((f) => !f.role && !f.limit && !f.inGrid && f.value === all[0].value && all[0].value >= 100) && !/^\s*(?:per|each|a |\/)/.test(low(passageOf(doc, all[0].at).text.slice(all[0].e)))) for (const f of all) { f.role = 'total'; f.strong = true; f.guess = true; }
@@ -492,6 +498,9 @@ export function takeFacts(doc) {
 
 // The words around a percent or a period in a rule: "not more than", "at least", "above 20% are not allowed".
 export function limitOf(before, after) {
+  // "not earlier than 30 days after the invoice", "no later than 45 days"
+  if (/(?:not|no|never) (?:earlier|sooner) than\s*$|not before\s*$|ليس قبل\s*$|لا (?:ي|ت)\p{L}+ قبل\s*$/u.test(before)) return 'min';
+  if (/(?:not|no) later than\s*$|(?:في )?موعد اقصاه\s*$/.test(before)) return 'max';
   if (/(?:not (?:to )?exceed\w*|may not be (?:more|higher|greater|longer) than|not (?:be )?(?:more|higher|greater|longer|above|over) (?:than)?|no (?:more|longer|higher) than|at most|up to|\bmax(?:imum)?\b\.?(?: of)?|limited to|limit(?: is| of)?|لا يتجاوز|لا تتجاوز|الا (?:ي|ت)(?:تجاوز|زيد)|لا يجوز ان (?:ي|ت)(?:تجاوز|زيد)|لا يزيد علي|لا يزيد عن|لا تزيد عن|لا تزيد علي|بحد اقصي|الحد الاقصي|حد اقصي)[^.%]{0,40}$/.test(before)) return 'max';
   if (/(?:at least|not (?:be )?(?:less|shorter|lower|below|under) (?:than)?|no (?:less|shorter|lower) than|\bmin(?:imum)?\b\.?(?: of)?|لا يقل عن|لا تقل عن|الا (?:ي|ت)قل عن|بحد ادني|الحد الادني|حد ادني)[^.%]{0,40}$/.test(before)) return 'min';
   const no = /^[^.;]{0,60}?(?:(?:is|are) (?:not|never) (?:allowed|permitted|accepted|possible)|(?:is|are) (?:prohibited|forbidden|refused)|(?:must|may|shall|can) not|not allowed|غير (?:مسموح|جايز|مقبول)|(?:ممنوع|محظور))|^[^.;]{0,40}?(?:needs?|requires?|must be approved|يحتاج|تحتاج|يتطلب|تتطلب)/;
@@ -629,7 +638,7 @@ function namesInText(doc) {
   return rows;
 }
 
-const OWN = { contract: ['contract'], purchase_request: ['purchase_request'], amendment: ['amendment'], invoice: ['invoice'], quote: ['quote'], purchase_order: ['purchase_order', 'order'], order: ['order'], delivery_note: ['delivery_note'], policy: ['policy'] };
+const OWN = { contract: ['contract'], purchase_request: ['purchase_request'], amendment: ['amendment'], invoice: ['invoice'], quote: ['quote'], purchase_order: ['purchase_order', 'order'], order: ['order'], delivery_note: ['delivery_note'], credit_note: ['credit_note'], policy: ['policy'] };
 function ownNumber(doc) {
   const want = OWN[doc.type];
   if (!want) return null;
@@ -662,7 +671,7 @@ export function totalsOf(doc) {
       // "The total amount is AED 9,500": the text says that this is the whole sum.
       const t = passageOf(doc, f.at).text;
       const lead = low(t.slice(t.lastIndexOf('\n', f.s - 1) + 1, f.s)).slice(-40);
-      const said = /\btotal\b(?! (?:hours|days|of the (?:month|week)))|(?:^|\s)(?:ال)?(?:مجموع|اجمالي)/.test(lead) && !/month|week|\bper\b|\beach\b|\bone\b|شهر|لكل/.test(`${lead} ${low(t.slice(f.e, f.e + 25)).split(/[.,;\n]/)[0]}`) && !/\d/.test(low(t.slice(f.e, f.e + 25)).split(/[.,;\n]/)[0]);
+      const said = (/\btotal\b(?! (?:hours|days|of the (?:month|week)))|(?:^|\s)(?:ال)?(?:مجموع|اجمالي)/.test(lead) || /^\s*\)?\s*in total\b/.test(low(t.slice(f.e)))) && !/month|week|\bper\b|\beach\b|\bone\b|شهر|لكل/.test(`${lead} ${low(t.slice(f.e, f.e + 25)).split(/[.,;\n]/)[0]}`) && !/\d/.test(low(t.slice(f.e, f.e + 25)).split(/[.,;\n]/)[0]);
       out.push({ ...m, kind: m.vat === 'incl' ? 'grand' : 'total', exact: false, said });
     }
   }

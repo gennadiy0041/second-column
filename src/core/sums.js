@@ -18,6 +18,8 @@ const PERSON = /^\s*\)?\s*(?:per|for (?:each|every|one)|each|every|لكل|عن �
 const FORMULA = /(?<![\d.,])(\d[\d,]*(?:\.\d+)?)\s*(?:\p{L}+\.?\s+){0,3}(?:[x×*]|في)\s*(?:[A-Z]{3}\s*)?(\d[\d,]*(?:\.\d+)?)\s*(?:[A-Z]{3}\s*|\p{L}+\s*)?=\s*(?:[A-Z]{3}\s*)?(\d[\d,]*(?:\.\d+)?)(?![\d])/gu;
 const num = (s) => Number(s.replace(/,/g, ''));
 
+const textOf = (doc, f) => passageOf(doc, f.at).text;
+
 // [{ ok, sure, calc, want, was, at, s, e, more: [evidence] }]
 export function textSums(doc) {
   const out = [];
@@ -44,7 +46,7 @@ export function textSums(doc) {
     const E = (f) => evidence(doc, f.at, f.s, f.e, { value: f.value });
     const counts = vals.filter((v) => ['number', 'count'].includes(v.type) && v.value > 1 && !(v.s <= 3 && /^\s*[).]/.test(text.slice(v.e))) && !/(?:no|nos|number|clause|article|annex|item|رقم|البند|الماده)\.?\s*$/i.test(low(text.slice(0, v.s))));
     // 120 desks at AED 550 each, in total AED 66,000
-    const unit = mine.filter((f) => f.role === 'unit_price' && f.per !== 'month');
+    const unit = mine.filter((f) => f.role === 'unit_price' && !f.per);
     const total = mine.filter((f) => f.role !== 'unit_price' && f.value > 0 && TOTAL.test(low(text.slice(Math.max(0, (mine.filter((y) => y.e <= f.s).pop()?.e ?? x.s) - x.s), f.s - x.s)) + ' ' + low(text.slice(f.e - x.s, f.e - x.s + 18))));
     if (unit.length === 1 && total.length === 1) {
       const [p, t] = [unit[0], total[0]];
@@ -113,6 +115,23 @@ export function textSums(doc) {
     if (p.at !== x.g.id || p.s < x.s || p.e > x.e || t.length !== 1 || !(TOTAL.test(low(x.text)) || /whole (?:period|term|time)|entire (?:period|term)|المده كلها|كامل المده/.test(low(x.text)))) continue;
     const want = round2(terms[0] * p.value);
     out.push({ ok: [1, 1 + (rate ?? 5) / 100].some((k) => near(want * k, t[0].value, 0.02)), sure: true, want, was: t[0].value, currency: t[0].currency, calc: `${sayNumber(terms[0])} x ${say(p.value)} = ${say(want)}`, at: t[0].at, s: t[0].s, e: t[0].e, more: [E(p)] });
+  }
+  // "translates 48 pages", "The rate is AED 55 per page", "pays AED 2,640": the three stand in different clauses
+  const NOUN = /^\s*\)?\s*(?:per|each|for (?:one|each|every|a)|\/)\s+([a-z]{3,})|^\s*\)?\s*(?:لل|لكل |عن كل )(\p{L}{3,})/u;
+  const priced = money.filter((f) => f.role === 'unit_price' && !f.per && !f.limit).map((f) => ({ f, m: NOUN.exec(low(textOf(doc, f).slice(f.e))) })).filter((x) => x.m);
+  const TIME = /^(?:month|day|week|year|hour|quarter|person|employee|student|participant|night|شهر|يوم|اسبوع|سنه|ساعه|شخص|موظف|طالب)/;
+  if (priced.length && new Set(priced.map((x) => x.f.value)).size === 1 && money.filter((f) => f.role === 'unit_price').every((f) => f.value === priced[0].f.value) && !out.length) {
+    const p = priced[0];
+    const noun = (p.m[1] ?? p.m[2]).replace(/^(?:ال)/, '');
+    const same1 = (w) => w === noun || w === `${noun}s` || w === `${noun}es` || (noun.endsWith('y') && w === `${noun.slice(0, -1)}ies`);
+    const count = TIME.test(noun) || p.m[2] ? [] : [...new Set(free.filter((f) => ['number', 'count'].includes(f.type) && !f.limit && f.value > 1 && same1(/^\s*(?:\([^)]*\)\s*)?([a-z]+)/.exec(low(textOf(doc, f).slice(f.core?.[1] ?? f.e)))?.[1] ?? '')).map((f) => f.value))];
+    const T = totalsOf(doc).filter((t) => !t.table);
+    if (count.length === 1 && T.length && !doc.sections.some((s) => s.kind === 'items') && !free.some((f) => ['discount', 'change', 'new_total'].includes(f.role))) {
+      const want = round2(count[0] * p.f.value);
+      const ok = T.some((t) => [1, 1 + (rate ?? 5) / 100].some((k) => near(want * k, t.value, 0.02)));
+      const t = T[0];
+      if (ok || new Set(T.map((x) => x.value)).size === 1) out.push({ ok, sure: true, want, was: t.value, currency: t.currency, calc: `${sayNumber(count[0])} x ${say(p.f.value)} = ${say(want)}`, at: t.at, s: t.s, e: t.e, more: [E(p.f)] });
+    }
   }
   // Goods in lines of text: "Tomatoes, 120 kg at AED 4.75 per kg", then "Total: AED 990.00"
   const goods = [];

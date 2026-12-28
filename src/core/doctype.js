@@ -3,7 +3,7 @@
 import { low, fold } from './normal.js';
 
 export const TYPES = {
-  contract: 'contract', amendment: 'amendment', price_schedule: 'price schedule', quote: 'quotation', invoice: 'invoice', delivery_note: 'delivery note',
+  contract: 'contract', amendment: 'amendment', price_schedule: 'price schedule', quote: 'quotation', invoice: 'invoice', credit_note: 'credit note', delivery_note: 'delivery note',
   purchase_order: 'purchase order', purchase_request: 'purchase request', order: 'order', people_list: 'list of people', payment_table: 'payment table', policy: 'policy', record: 'record of work', letter: 'letter', annex: 'annex', unknown: 'unknown document',
 };
 
@@ -13,6 +13,7 @@ const TITLE = [
   ['delivery_note', /\bdelivery (?:note|order|receipt|docket|challan)\b|\bgoods (?:received|receipt|delivery) note\b|\bpacking (?:list|slip)\b|\bgrn\b|\bacceptance (?:report|certificate)\b|سند (?:تسليم|استلام|توريد)|اذن تسليم|مذكره تسليم|محضر (?:تسليم|استلام|قبول)|بيان تسليم/],
   // What was done or said, written down after the deal: it names a contract, and it is not the contract.
   ['record', /\b(?:completion|hand-?\s?over|works?|progress|performance|commissioning|inspection|evaluation|site|service|meeting) (?:record|report|certificate|statement|minutes|protocol|sheet|act)\b|\b(?:certificate|records?|statement|minutes|protocol|act|report) (?:of|on) (?:the )?(?:\w+ )?(?:completion|works?|performance|services?|progress|meeting|hand-?\s?over|inspection)\b|^minutes\b|\btime-?\s?sheets?\b|(?:سجل|كشف) (?:ال)?ساعات|(?:^|\s)محضر(?!\p{L})|شهاده (?:ال)?(?:انجاز|اتمام|استكمال|اداء)|تقرير (?:ال)?(?:انجاز|اعمال|سير|تقدم|متابعه)|بيان (?:ال)?(?:اعمال|انجاز)/u],
+  ['credit_note', /\b(?:credit|debit) (?:note|memo|memorandum)\b|اشعار (?:دائن|داين|مدين|خصم)/],
   ['invoice', /\b(?:tax |commercial |proforma |pro forma |sales |advance |final )*invoice\b|\bbill\b(?! to| of quantit)|فاتوره/],
   ['price_schedule', /\b(?:price|pricing|rate|cost|payment) (?:schedule|list|table|annex|breakdown)\b|\bschedule of (?:prices|rates)\b|\bbill of quantities\b|\bboq\b|\bcost breakdown\b|جدول (?:ال)?(?:اسعار|كميات)|قايمه (?:ال)?اسعار|ملحق (?:ال)?اسعار/],
   ['quote', /\b(?:quotation|quote|price offer|commercial offer|proposal|offer (?:no|ref|number)|estimate|bid)\b|^offer\b|عرض (?:ال)?(?:سعر|اسعار|مالي|فني)|(?:ال)?عرض السعر/],
@@ -60,7 +61,9 @@ export function documentType(doc) {
   // "Order | 75-P" in a table of facts under another title is a line about another document.
   // "From: ... Subject: order LT-204" is a message about the order, not the order. A quotation can come as a message.
   const top = first.flatMap((g) => (g.table ? [] : g.text.split('\n'))).slice(0, 8).map((x) => MESSAGE.exec(low(x).trim())?.[1]).filter(Boolean);
-  const message = new Set(top).size >= 2 && top.some((x) => /^(?:from|subject|re|من|الموضوع)$/.test(x));
+  // An invoice can say "From: ... To: ..." too. A message begins with such a line or has a subject.
+  const head0 = low(first.find((g) => g.text.trim())?.text.trim().split('\n')[0] ?? '');
+  const message = new Set(top).size >= 2 && top.some((x) => /^(?:from|subject|re|من|الموضوع)$/.test(x)) && (top.some((x) => /^(?:subject|re|الموضوع)$/.test(x)) || MESSAGE.test(head0) || /^(?:memo|memorandum|e-?mail|message|letter|note|مذكره|رساله)\b|^(?:مذكره|رساله)/.test(head0));
   const pairCell = (g, i) => { if (!g.table || i < 1) return false; const next = first.find((x) => x.table === g.table && x.r === g.r && x.c > g.c); return !!next && /\d/.test(next.text) && NAMED_ONLY.test(low(g.text).trim()); };
   first.forEach((g, i) => {
     if (pairCell(g, i) && first.slice(0, i).some((x) => LISTING.test(low(x.text).trim()) || TITLE.some(([k, re]) => k !== 'letter' && re.test(low(x.text))))) return;

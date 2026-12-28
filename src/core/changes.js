@@ -69,7 +69,7 @@ export function changesOf(doc, item, others = []) {
   for (const x of sentences(doc)) {
     const t = low(x.text);
     let m = mention(x.text, item);
-    const named = m && (m.part >= 0.6 || ![...others].some((o) => o !== item && tokens(names(o).join(' ')).some((y) => m.got.has(y.w) && /\p{L}/u.test(y.w))));
+    const named = m && (m.part >= 0.6 || ![...others].some((o) => o !== item && fold(o.desc ?? '') !== fold(item.desc ?? '') && tokens(names(o).join(' ')).some((y) => m.got.has(y.w) && /\p{L}/u.test(y.w))));
     if (!named) m = null;
     if (!m && !(service && service.test(t))) continue;
     const vals = findValues(x.text).filter((v) => !m || v.e <= m.s || v.s >= m.e);
