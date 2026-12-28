@@ -1033,7 +1033,9 @@ export function compareOwnTotals(doc) {
 
 // ---------- 4b. Terms: percents and periods with one role in both documents ----------
 
+const LISTED1 = /\b(?:listed|as (?:per|in)|according to|see) (?:in )?(?:the )?(?:list|annex|appendix|schedule|attached|enclosed)|\b(?:annex|appendix|schedule) (?:no\.? ?)?[\da-z]\b|(?:ال)?(?:ملحق|جدول|كشف|قايمه) (?:رقم|المرفق|رقم)/;
 export const TERMS = {
+  probation: 'probation period', leave: 'paid leave in a year',
   vat: 'VAT rate', prepayment: 'advance payment', retention: 'retention', payment_days: 'payment term', warranty: 'warranty', delivery_days: 'delivery period', contract_term: 'term of the contract', guarantee: 'guarantee', notice: 'notice period', completion: 'time for the work',
 };
 const length = (f) => (f.unit === 'year' ? ['month', f.value * 12] : f.unit === 'week' ? ['day', f.value * 7] : [f.unit, f.value]);
@@ -1041,7 +1043,7 @@ export function termsOf(doc) {
   const out = {};
   for (const f of doc.facts) {
     const role = f.whole && doc.type !== 'invoice' ? 'contract_term' : f.work ? 'completion' : f.role;
-    if (!(role in TERMS) || f.limit || f.soft || f.inGrid || !['percent', 'duration'].includes(f.type) || (f.type === 'percent') === ['payment_days', 'warranty', 'delivery_days', 'contract_term', 'notice', 'completion'].includes(role)) continue;
+    if (!(role in TERMS) || f.limit || f.soft || f.inGrid || !['percent', 'duration'].includes(f.type) || (f.type === 'percent') === ['payment_days', 'warranty', 'delivery_days', 'contract_term', 'notice', 'completion', 'probation', 'leave'].includes(role)) continue;
     (out[role] ||= []).push(f);
   }
   for (const s of doc.sections) for (const x of s.sums) if (x.kind === 'vat' && x.rate && !out.vat) out.vat = [{ type: 'percent', role: 'vat', value: Number(x.rate), at: x.labelAt, s: 0, e: null }];
@@ -1486,14 +1488,18 @@ export function compareTextQuantities(doc, tableDoc) {
       else if (f.value > all * 0.5 && f.value < all * 2) findings.push({ key: `textqty-all:${doc.file}:${f.at}:${f.s}|${tableDoc.file}`, kind: 'quantity', status: S.disagrees, title: `The text says ${sayNumber(f.value)} ${low(g.text.slice(f.core?.[1] ?? f.e).trim().split(/[\s.,;]/)[0])}, the list "${tableDoc.file}" has ${sayNumber(all)}`, detail: 'All rows of the list were added up.', calc: `${items.slice(0, 8).map((x) => sayNumber(x.qty.value)).join(' + ')}${items.length > 8 ? ' + ...' : ''} = ${sayNumber(all)}`, evidence: [q, evidence(tableDoc, items[0].qty.at, 0, null, { value: items[0].qty.value, item: short(items[0].desc, 80) })], data: { doc: doc.file, b: tableDoc.file } });
       continue;
     }
+    // "18 rooms x 3 nights | 54": the number is a part of the quantity of its own row.
+    const mult = (t, x) => { const m = /(\d+)\s*(?:[\p{L}-]+\s*){0,3}?[x×*]\s*(\d+)/iu.exec(t ?? ''); return m && [m[1], m[2]].map(Number).includes(f.value) && same(x.qty.value, Number(m[1]) * Number(m[2])); };
+    if (hit.some((x) => mult(g.text, x) || mult(x.desc, x))) { good.push(q); continue; }
     // "We deliver 100 seats on 30 June and 160 seats on 18 July": the parts make the whole quantity.
     const whole = hit.reduce((s, x) => s + x.qty.value, 0);
     const [from, to] = [Math.max(0, ...[...g.text.slice(0, f.s).matchAll(/[.;\n](?=\s|$)/g)].map((m) => m.index + 1)), f.e + (g.text.slice(f.e).search(/[.;\n](?=\s|$)/) + 1 || g.text.length)];
     const twins = doc.facts.filter((x) => x.at === f.at && !x.inGrid && ['number', 'count'].includes(x.type) && x.s >= from && x.e <= to && bareWords(g.text.slice(x.core?.[1] ?? x.e, (x.core?.[1] ?? x.e) + 30))[0] === after[0]);
     if (twins.length > 1 && twins.every((x) => x.value < whole) && same(twins.reduce((s, x) => s + x.value, 0), whole)) { good.push(q, evidence(tableDoc, hit[0].qty.at, 0, null, { value: hit[0].qty.value, item: short(hit[0].desc, 80) })); continue; }
     // "We confirm 250 seats" over an order for 260 seats in two rows
-    const says = hit.length > 1 && hit.length === items.length && doc !== tableDoc && !same(f.value, whole) && f.value > whole * 0.5 && f.value < whole * 2 && /\b(?:confirm|order|deliver|supply|buy|sell)\w*\s+(?:you\s+)?$|(?:نوكد|نورد|نطلب|توريد)\s+$/.test(low(g.text.slice(0, f.s))) && !/\d{4}|\bon\b|\bby\b/.test(g.text.slice(f.e, to));
-    if (says) { findings.push({ key: `textqty:${doc.file}:${f.at}:${f.s}|${tableDoc.file}`, kind: 'quantity', status: S.disagrees, title: `The text says ${sayNumber(f.value)} ${after[0]}, the table has ${sayNumber(whole)} in ${plural(hit.length, 'row')}`, detail: `The text is in the ${titleOf(doc)}, the table is in the ${titleOf(tableDoc)}.`, calc: `${hit.map((x) => sayNumber(x.qty.value)).join(' + ')} = ${sayNumber(whole)}`, evidence: [q, evidence(tableDoc, hit[0].qty.at, 0, null, { value: hit[0].qty.value, item: short(hit[0].desc, 80) })], data: { a: doc.file, b: tableDoc.file } }); continue; }
+    const list1 = hit.length > 1 && doc.type !== 'letter' && doc !== tableDoc && LISTED1.test(low(g.text.slice(from, to))) && !/\d{4}/.test(g.text.slice(f.e, to));
+    const says = (list1 && !same(f.value, whole) && f.value > whole * 0.5 && f.value < whole * 2) || hit.length > 1 && hit.length === items.length && doc !== tableDoc && !same(f.value, whole) && f.value > whole * 0.5 && f.value < whole * 2 && /\b(?:confirm|order|deliver|supply|buy|sell)\w*\s+(?:you\s+)?$|(?:نوكد|نورد|نطلب|توريد)\s+$/.test(low(g.text.slice(0, f.s))) && !/\d{4}|\bon\b|\bby\b/.test(g.text.slice(f.e, to));
+    if (says) { findings.push({ key: `textqty:${doc.file}:${f.at}:${f.s}|${tableDoc.file}`, kind: 'quantity', status: S.disagrees, title: `The text says ${sayNumber(f.value)} ${/^\s*([\p{L}-]+)/u.exec(g.text.slice(f.core?.[1] ?? f.e))?.[1] ?? after[0]}, the table has ${sayNumber(whole)} in ${plural(hit.length, 'row')}`, detail: `The text is in the ${titleOf(doc)}, the table is in the ${titleOf(tableDoc)}.`, calc: `${hit.map((x) => sayNumber(x.qty.value)).join(' + ')} = ${sayNumber(whole)}`, evidence: [q, evidence(tableDoc, hit[0].qty.at, 0, null, { value: hit[0].qty.value, item: short(hit[0].desc, 80) })], data: { a: doc.file, b: tableDoc.file } }); continue; }
     const ok = hit.find((x) => same(x.qty.value, f.value)) ?? (hit.length > 1 && same(hit.reduce((s, x) => s + x.qty.value, 0), f.value) ? hit[0] : null);
     if (ok) { good.push(q, evidence(tableDoc, ok.qty.at, 0, null, { value: ok.qty.value, item: short(ok.desc, 80) })); continue; }
     // A letter can speak of a part of the goods, of broken ones or of more of them: only worth a look.
@@ -1706,11 +1712,24 @@ export function compareNameLists(docs, rules = []) {
 
 // ---------- 8. Parties ----------
 
+const TITLED = /(?:^|[^\p{L}])(?:[Mm]rs?|MRS?|[Mm]s|MS|[Mm]iss|[Dd]r|[Ee]ng|[Pp]rof)\.?\s+((?:\p{Lu}[\p{L}'’-]+[ \t]+){1,2}\p{Lu}[\p{L}'’-]+)|(?:^|[^\p{L}])(?:السيدة?|الآنسة|المهندسة?|الدكتورة?|الأستاذة?)[ \t]+([\u0621-\u064A]{2,}[ \t]+[\u0621-\u064A]{2,})/gu;
+const SIGNED = /(?:regards|sincerely|faithfully|yours|truly|thanks|thank you|wishes|تحياتي|التقدير|الاحترام)[,،]?\s+((?:\p{Lu}[\p{L}'’-]+[ \t]+){1,2}\p{Lu}[\p{L}'’-]+)[ \t]*(?:\n|$)/gu;
+export function titledNames(doc) {
+  const out = [];
+  doc.passages.forEach((g, i) => {
+    for (const m of g.text.matchAll(TITLED)) { const name = (m[1] ?? m[2]).trim(); const s = m.index + m[0].lastIndexOf(name); out.push({ name, at: g.id, s, e: s + name.length }); }
+    if (doc.type !== 'letter') return;
+    for (const m of g.text.matchAll(SIGNED)) { const s = m.index + m[0].indexOf(m[1]); out.push({ name: m[1], at: g.id, s, e: s + m[1].length }); }
+    // "Kind regards," and the name in the next line
+    if (i && /(?:regards|sincerely|faithfully|yours|truly|thanks|wishes|تحياتي|التقدير|الاحترام)[,،]?\s*$/i.test(doc.passages[i - 1].text) && /^\s*(?:\p{Lu}[\p{L}'’-]+[ \t]+){1,2}\p{Lu}[\p{L}'’-]+\s*$/u.test(g.text)) { const s = g.text.search(/\S/); out.push({ name: g.text.trim(), at: g.id, s, e: s + g.text.trim().length }); }
+  });
+  return out;
+}
 export function compareParties(docs, main, rules = []) {
   const findings = [];
   const good = [];
   const known = main.parties.filter((p) => ['buyer', 'supplier', 'party1', 'party2'].includes(p.role));
-  if (!known.length) return { result: `No party names were found in the ${titleOf(main)}.`, findings: [], none: true };
+  if (!known.length && !titledNames(main).length) return { result: `No party names were found in the ${titleOf(main)}.`, findings: [], none: true };
   const sameBy = (a, b) => rules.some((r) => r.kind === 'same-name' && ((r.data.a === a && r.data.b === b) || (r.data.a === b && r.data.b === a)));
   for (const d of docs) {
     if (d === main || d.type === 'policy') continue;
@@ -1760,6 +1779,18 @@ export function compareParties(docs, main, rules = []) {
     if (compareNames(x.p.name, y.p.name) !== 'spelling' || /[\u0621-\u064A]/.test(x.p.name) !== /[\u0621-\u064A]/.test(y.p.name) || sameBy(x.p.name, y.p.name)) continue;
     const key = `person:${[x.p.name, y.p.name].sort().join('|')}`;
     if (!findings.some((f) => f.key === key)) findings.push({ key, kind: 'name-spelling', status: S.look, title: `One name is spelled in two ways: "${x.p.name}" and "${y.p.name}"`, detail: 'This is probably one person.', evidence: [ev(x.d, x.p), ev(y.d, y.p)], data: { a: x.p.name, b: y.p.name, docA: x.d.file, docB: y.d.file } });
+  }
+  // "The Employee is Ms. Noura Jabr" in the contract, and the letter is signed "Noura Jaber"
+  for (const x of titledNames(main)) for (const d of docs) {
+    if (d === main || d.type === 'policy' || findText(d, x.name)) continue;
+    const latin = (t) => /^[\x20-\x7E]+$/.test(t);
+    const kin = (z) => { const c = compareNames(x.name, z.name); return c === 'spelling' || (c === 'same' && latin(x.name) && latin(z.name) && low(x.name) !== low(z.name)); };
+    const y = titledNames(d).find((z) => kin(z) && !sameBy(x.name, z.name) && low(z.name).split(/\s+/).some((w) => low(x.name).split(/\s+/).includes(w)));
+    if (!y || findText(main, y.name)) continue;
+    // "Jaber" and "Jabr" can be one Arabic name in two spellings.
+    const small = compareNames(x.name, y.name) === 'same';
+    const key = `person:${[x.name, y.name].sort().join('|')}`;
+    if (!findings.some((f) => f.key === key)) findings.push({ key, kind: 'name-spelling', status: S.look, ...(small ? { soft: true } : {}), title: `One name is spelled in two ways: "${x.name}" and "${y.name}"`, detail: small ? 'It is probably one person. In a contract the name must be spelled as in the passport.' : 'This is probably one person.', evidence: [evidence(main, x.at, x.s, x.e), evidence(d, y.at, y.s, y.e)], data: { a: x.name, b: y.name, docA: main.file, docB: d.file } });
   }
   const bad = findings.length;
   if (good.length) findings.push({ key: 'party-ok', kind: 'party', status: S.agrees, title: `The names of the parties agree in ${plural(new Set(good.map((e) => e.file)).size, 'document')}`, detail: '', evidence: good.slice(0, 8), data: {} });
@@ -1827,6 +1858,7 @@ const ROLE_NAME = { start: 'start date', end: 'end date', delivery: 'delivery da
 
 const BACKWARDS = /\b(?:from|between)\s+(?:the\s+)?(\d{1,2})(?:st|nd|rd|th)?\s*(?:to|until|till|and|[-–])\s*(?:the\s+)?(\d{1,2})(?:st|nd|rd|th)?\s+(?:of\s+)?(?:january|february|march|april|may|june|july|august|september|october|november|december)\b|(?:^|\s)(?:من|بين)\s+(\d{1,2})\s*(?:الي|حتي|و|[-–])\s*(\d{1,2})\s+(?:يناير|فبراير|مارس|ابريل|مايو|يونيو|يوليو|اغسطس|سبتمبر|اكتوبر|نوفمبر|ديسمبر)/g;
 export const datesOk = (n) => `${plural(n, 'date or period', 'dates and periods')} compared, no conflict`;
+const UNTIL_THEN = /^\s*\)?\s*[,،(–-]?\s*(?:and\s+)?(?:(?:that is|which is|i\.?e\.?|so|meaning|اي)[,:]?\s*)?(?:(?:but\s+)?(?:not|no) later than|by|until|till|ending(?: on)?|ends? on|to|at the latest(?: on| by)?|اي(?: (?:حتي|في))?|(?:و)?(?:في |ب)?(?:موعد|تاريخ) اقصاه|حتي|الي|(?:و)?(?:ي|ت)نتهي)\s*(?:on |the |في |يوم )?$/;
 export function checkDates(docs, { order = null } = {}) {
   const findings = [];
   const good = [];
@@ -1860,6 +1892,24 @@ export function checkDates(docs, { order = null } = {}) {
     if (!x.iso || !/\breturn(?:ed)?(?: date)?\s*(?:on|by|:)?\s*(?:the )?$|(?:ارجاع|اعاده|ارجاعها)[^.\d]{0,20}$/.test(low(passageOf(d, x.at).text.slice(0, x.s)))) continue;
     const y = f.filter((z) => z.iso && z.at === x.at && z.e <= x.s && /\b(?:pick(?:ed)?[- ]?up|collect(?:ed|ion)?|handed over|hand-?over)(?: date)?\s*(?:on|:)?\s*(?:the )?$|(?:استلام|تسلم)[^.\d]{0,20}$/.test(low(passageOf(d, z.at).text.slice(0, z.s)))).pop();
     if (y && y.iso > x.iso) push({ key: `date-order:${d.file}:${x.at}:return`, kind: 'date-order', status: S.disagrees, title: `The return is on ${say(x)}, before the pick up on ${say(y)}`, detail: `Both dates stand in the ${titleOf(d)}.`, evidence: [E(d, y), E(d, x)], data: { doc: d.file } }, []);
+  }
+  // "start on 14 June 2027 and are completed within 8 weeks, not later than 9 August 2027"
+  for (const d of docs) {
+    if (!['contract', 'order', 'purchase_order', 'quote', 'amendment'].includes(d.type)) continue;
+    const D = d.facts.filter((f) => f.type === 'date' && f.iso && !f.partial && !f.ambiguous && !f.invalid && !f.hijri);
+    for (const w of d.facts) {
+      if (w.type !== 'duration' || w.working || !['day', 'week', 'month'].includes(w.unit) || !Number.isInteger(w.value)) continue;
+      const g = passageOf(d, w.at);
+      const e = D.filter((f) => f.at === w.at && f.s >= w.e).sort((x, y) => x.s - y.s)[0];
+      if (!e || !UNTIL_THEN.test(low(g.text.slice(w.e, e.s)))) continue;
+      const near1 = D.filter((f) => f.at === w.at && f.e <= w.s && w.s - f.e < 160 && f.role === 'start');
+      const all = D.filter((f) => f.role === 'start' && f.strong);
+      const s = near1.pop() ?? (new Set(all.map((f) => f.iso)).size === 1 ? all[0] : null);
+      if (!s || s.iso >= e.iso) continue;
+      const end = w.unit === 'month' ? addMonths(s.iso, w.value) : addDays(s.iso, w.value * (w.unit === 'week' ? 7 : 1));
+      if (Math.abs(dayDiff(end, e.iso)) <= 1) { good.push(E(d, s), E(d, e)); continue; }
+      push({ key: `date-within:${d.file}:${w.at}:${w.s}`, kind: 'date', status: S.disagrees, title: `${plural(w.value, w.unit)} from ${sayDate(s.iso)} end on ${sayDate(end)}, the text says ${sayDate(e.iso)}`, detail: `All three stand in the ${titleOf(d)}.`, calc: `${sayDate(s.iso)} + ${plural(w.value, w.unit)} = ${sayDate(end)}`, evidence: [E(d, s), evidence(d, w.at, w.s, w.e, { value: w.value }), E(d, e)], data: { doc: d.file } }, [s, e]);
+    }
   }
   // "Arrival: 23 September", "Departure: 26 September" in a booking
   for (const x of periods) {
@@ -2132,6 +2182,14 @@ export function compareReferences(docs) {
         }
         findings.push({ key: `ref:${d.file}:${type}:${codeKey(r.code)}`, kind: 'reference', status: sure ? S.disagrees : S.look, title: `The ${titleOf(d)} names ${TYPES[type]} ${r.code}, the ${TYPES[type]} in the folder is ${o.number.code}`, detail: typo ? 'The two numbers are almost the same. One of them is probably a typing mistake.' : 'It may belong to another deal.', evidence: [ev(d, r), ev(o.mailed ?? o, o.number)], data: { a: d.file, b: o.file, code: r.code, want: o.number.code, at: r.at, s: r.s, e: r.e } });
       }
+    }
+    // "Reference: GBA-2027-038" on the bill, and the contract is GBA-2027-083: the same digits in another order.
+    if (['contract', 'purchase_order', 'order'].includes(type)) for (const o of every) for (const d of docs) {
+      const k = codeKey(o.number.code);
+      if (d === o || o.mailed || k.length < 6 || d.refs.some((r) => codeKey(r.code) === k)) continue;
+      const sorted = (c) => [...codeKey(c)].sort().join('');
+      const r = d.refs.find((x) => !x.type && codeKey(x.code) !== k && sorted(x.code) === sorted(o.number.code) && editDistance(codeKey(x.code), k, 3) <= 2 && !docs.some((y) => y.number && codeKey(y.number.code) === codeKey(x.code)));
+      if (r) findings.push({ key: `ref:${d.file}:${type}:${codeKey(r.code)}`, kind: 'reference', status: S.disagrees, title: `The ${titleOf(d)} has the number ${r.code}, the ${TYPES[type]} in the folder is ${o.number.code}`, detail: 'The two numbers have the same digits in another order. One of them is probably a typing mistake.', evidence: [ev(d, r), ev(o, o.number)], data: { a: d.file, b: o.file, code: r.code, right: o.number.code } });
     }
     for (const o of every) {
       if (o.mailed) continue;

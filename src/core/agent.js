@@ -27,6 +27,7 @@ import { compareLog } from './logs.js';
 import { compareTrip, compareEach } from './trips.js';
 import { compareLabels } from './labels.js';
 import { compareInsurance } from './insurance.js';
+import { compareMandate } from './mandate.js';
 import { compareLoads } from './loads.js';
 import { isInternal } from './doctype.js';
 import { needsPerson } from './notes.js';
@@ -278,6 +279,7 @@ export function openDesk({ files = [], left = [], memory = null, encoder = null,
       case 'loads': return compareLoads(d);
       case 'price': return comparePrice(d[0], d.slice(1), { signed: t.args.signed });
       case 'insurance': return compareInsurance(d[0], d[1]);
+      case 'mandate': return compareMandate(d[0], d[1]);
       case 'labels': return compareLabels(d[0], d.slice(1), { amendments: live(s).filter((x) => x.type === 'amendment'), findings: s.findings.filter((f) => !f.key.startsWith('label')) });
       case 'headcount': return C.compareHeadcount(d);
       case 'names': return C.compareNameLists(d, rules);
@@ -302,6 +304,14 @@ export function openDesk({ files = [], left = [], memory = null, encoder = null,
   function upsert(s, task, f) {
     const old = s.findings.find((x) => x.key === f.key);
     const x = { id: old?.id ?? `F${s.findings.length + 1}`, detail: '', calc: null, ...plain(f), task: task?.id ?? null, step: s.step + 1, settled: null, pending: null, gone: false };
+    // One mistake that two checks have seen in the same words is one point.
+    const twin = old || !['term', 'date', 'price'].includes(f.kind) || f.status !== S.disagrees ? null : s.findings.find((y) => !y.gone && y.title === f.title && y.status === f.status && y.key !== f.key);
+    if (twin) return twin;
+    // The minutes give one price for the firm: the check of the letters and the check of the offers both see the same two places.
+    const two = (f.evidence ?? []).slice(0, 2);
+    const seen = old || !['total', 'price'].includes(f.kind) || f.status !== S.disagrees || two.length < 2 || two.some((e) => typeof e.value !== 'number') || !/^(?:said-price|offer):/.test(f.key) ? null
+      : s.findings.find((y) => !y.gone && y.status === S.disagrees && /^(?:said-price|offer):/.test(y.key) && y.key !== f.key && two.every((e) => (y.evidence ?? []).some((z) => z.file === e.file && z.at === e.at && z.value === e.value)));
+    if (seen) return seen;
     const wants = needsPerson(f);
     x.open = wants;
     x.note = f.status === S.look && !wants;

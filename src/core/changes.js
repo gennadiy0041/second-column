@@ -9,7 +9,7 @@ export const CHANGE = /no problem|\b(?:is|are) (?:fine|ok|okay|possible)\b|\btha
 
 // One side only asks: "we propose", "please confirm". Without an answer nothing is agreed.
 const ASKS = /\b(?:please|kindly|could you|can you|do you|if you)\b[^.\n]{0,40}\b(?:confirm|agree|accept|approve)|\bwe (?:propose|suggest|would like to|ask you to|ask for|request)\b|\bour proposal\b|\bpropos(?:e|al)\b|نقترح|نرجو (?:ال)?(?:موافق|تاكيد|قبول)|يرجي (?:ال)?(?:موافق|تاكيد)|نطلب (?:ال)?موافق|هل توافق/g;
-export const FIRM = /\bno problem\b|\b(?:is|are) (?:fine|ok|okay)\b|\bthat works\b|لا مانع|لا مشكله|\bconfirm(?:ed)?\b|\bagreed?\b|\baccept(?:ed)?\b|\bapproved?\b|\bgo ahead\b|\bdone\b|نوكد|موافق|نوافق|تمت الموافقه|اتفق|معتمد/;
+export const FIRM = /\bno problem\b|\b(?:is|are) (?:fine|ok|okay)\b|\bthat works\b|لا مانع|لا مشكله|\bconfirm(?:ed)?\b|\bagreed?\b|\baccept(?:ed)?\b|\bapproved?\b|\bgo ahead\b|\bdone\b|\baward(?:s|ed)?\b|\bdecid(?:es|ed) to (?:accept|buy|hire|take)\b|نوكد|موافق|نوافق|تمت الموافقه|اتفق|معتمد|(?:قرر|قررت|يقرر|تقرر)(?: \S+){0,4} (?:قبول|الموافقه|اعتماد|ترسيه|شراء|التعاقد)|(?:تم|جري) (?:قبول|ترسيه|اختيار)/;
 export function agreed(doc) {
   if (['amendment', 'annex', 'contract', 'purchase_order', 'order'].includes(doc.type)) return true;
   const t = low(doc.passages.map((g) => g.text).join('\n'));

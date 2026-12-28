@@ -632,3 +632,96 @@ const cases = [
 ];
 batch(cases);
 }
+
+{
+const C = {};
+// 1. work within a number of days or weeks, until a day
+C.within = (d = '30 September 2027') => [D('Contract.docx', { b: 'PAINTING CONTRACT PC-12' }, 'Date: 20 August 2027', 'Client: Orchid Clinic LLC', 'Contractor: Bright Walls LLC', '1. The price is AED 26,000.', `2. The Contractor starts on 1 September 2027 and finishes the work in 30 days, by ${d}.`)];
+C.arWithin = (d = '13 أكتوبر 2027') => [D('عقد.docx', { b: 'عقد أعمال دهان رقم د-7' }, 'التاريخ: 20 أغسطس 2027', 'العميل: عيادة السدرة', 'المقاول: شركة الألوان', '1. قيمة العقد 26,000 درهم.', `2. يبدأ العمل في 1 سبتمبر 2027 وينجز خلال 6 أسابيع، أي في موعد أقصاه ${d}.`)];
+// 2. a limit in minutes
+C.maxTerm = (w = '30 days') => [D('Contract.docx', { b: 'SUPPLY CONTRACT S-90' }, 'Date: 3 May 2027', 'Buyer: Harbour School', 'Supplier: Lab World LLC', '1. The Supplier delivers 20 microscopes for AED 18,000.', '2. The Buyer pays 30% in advance and the rest after the delivery.', `3. The notice period is ${w}.`),
+  D('Minutes.docx', { b: 'Minutes of the finance meeting' }, '25 April 2027', 'The offer of Lab World LLC is accepted.', 'The advance payment must not exceed 30%, and the notice period must be at least 30 days.')];
+C.arMax = (p = '20%') => [D('عقد.docx', { b: 'عقد توريد رقم ت-31' }, 'التاريخ: 3 مايو 2027', 'المشتري: مدرسة المنار', 'المورد: شركة المختبر', '1. قيمة العقد 18,000 درهم.', `2. يدفع المشتري ${p} دفعة مقدمة عند التوقيع والباقي بعد التسليم.`),
+  D('قرار.docx', { b: 'قرار مدير المدرسة' }, 'التاريخ: 25 أبريل 2027', 'تقرر التعاقد مع شركة المختبر، على ألا تتجاوز الدفعة المقدمة 25% من قيمة العقد.')];
+// 3. the firm of the contract and its price in minutes
+C.award = (p = 'AED 73,500') => [D('Contract.docx', { b: 'CONTRACT FOR FENCE WORKS F-4' }, 'Date: 14 June 2027', 'Client: Date Palm Farm LLC', 'Contractor: Iron Gate Works LLC', '1. The Contractor builds 300 m of fence.', '2. The price is AED 73,500 without VAT.'),
+  D('Minutes.docx', { b: 'Minutes of the tender committee' }, '7 June 2027', `The committee awards the fence works to Iron Gate Works LLC for ${p} without VAT.`)];
+C.arAward = (p = '73,500') => [D('عقد.docx', { b: 'عقد أعمال سياج رقم س-4' }, 'التاريخ: 14 يونيو 2027', 'صاحب العمل: مزرعة النخيل', 'المقاول: شركة البوابة الحديدية', '1. ينفذ المقاول سياجاً بطول 300 متر.', '2. قيمة العقد 73,500 درهم دون ضريبة.'),
+  D('محضر.docx', { b: 'محضر لجنة المناقصات' }, 'التاريخ: 7 يونيو 2027', `قررت اللجنة ترسية الأعمال على شركة البوابة الحديدية بمبلغ ${p} درهم دون ضريبة.`)];
+// 4. work contract for a person
+C.staff = (pr = 'three months', lv = '24 working days') => [D('Contract of employment.docx', { b: 'CONTRACT OF EMPLOYMENT' }, 'Date: 2 May 2027', 'Employer: Lighthouse Nursery LLC', 'Employee: Ms. Greta Olsen', '1. The Employee works as a nursery teacher from 1 June 2027. The first three months are a trial period.'.replace('The first three months are a trial period', `The probation period lasts ${pr}`), '2. The salary is AED 9,200 a month.', `3. The Employee gets ${lv} of annual leave.`, '4. The notice period is one month.'),
+  T('Offer.txt', 'From: office@lighthouse.example\nTo: greta.olsen@mail.example\nDate: 20 April 2027\nSubject: Your new job\n\nDear Greta,\n\nwe offer you the job of nursery teacher from 1 June 2027. The salary is AED 9,200 a month. The probation period is 3 months. Your annual leave is 24 working days. The notice period is one month.\n\nBest regards,\nLucy Hart')];
+C.arStaff = (pr = 'ثلاثة أشهر') => [D('عقد عمل.docx', { b: 'عقد عمل' }, 'التاريخ: 2 مايو 2027', 'صاحب العمل: حضانة المنارة', 'الموظف: السيد وائل درويش', '1. يعمل الموظف محاسباً اعتباراً من 1 يونيو 2027.', `2. مدة فترة التجربة ${pr}.`, '3. الراتب 8,000 درهم شهرياً.', '4. للموظف إجازة سنوية مدتها 30 يوماً.'),
+  D('خطاب العرض.docx', { b: 'خطاب عرض وظيفي' }, 'التاريخ: 20 أبريل 2027', 'السيد وائل درويش المحترم', 'يسرنا أن نعرض عليكم وظيفة محاسب اعتباراً من 1 يونيو 2027 براتب 8,000 درهم شهرياً. فترة التجربة ثلاثة أشهر، والإجازة السنوية 30 يوماً.')];
+// 5. right to sign
+C.power = (m = 'AED 100,000', to = '31 December 2027') => [D('Contract.docx', { b: 'MARKETING AGREEMENT MA-3' }, 'Date: 10 March 2027', 'Client: Seven Dunes Hotel LLC', 'Agency: Loud Media FZ-LLC', '1. The Agency runs a campaign from 1 April 2027 to 30 June 2027.', '2. The price is AED 84,000 without VAT.'),
+  D('POA.docx', { b: 'POWER OF ATTORNEY' }, 'Seven Dunes Hotel LLC authorises Ms. Dina Farouk to sign agreements with suppliers. The value of one agreement must not exceed ' + m + '.', `This power of attorney is valid until ${to}.`)];
+C.arPower = (m = '100,000') => [D('عقد.docx', { b: 'اتفاقية تسويق رقم ت-3' }, 'التاريخ: 10 مارس 2027', 'العميل: فندق الكثبان', 'الوكالة: شركة الصدى', '1. قيمة الاتفاقية 84,000 درهم دون ضريبة.'),
+  D('تفويض.docx', { b: 'تفويض بالتوقيع' }, 'يفوض فندق الكثبان السيدة دينا فاروق بتوقيع العقود التي لا تتجاوز قيمتها ' + m + ' درهم.', 'يسري هذا التفويض من 1 يناير 2027 إلى 31 ديسمبر 2027.')];
+// 6. days of stages in a sentence and in a plan
+C.stages = (d = '20 July 2027') => [D('Contract.docx', { b: 'WEBSITE CONTRACT W-15' }, 'Date: 1 June 2027', 'Client: Pearl Dental LLC', 'Developer: Pixel Yard LLC', '1. The price is AED 32,000.', '2. The Developer shows the design on 1 July 2027, the test version on 20 July 2027 and the final version on 10 August 2027.'),
+  D('Project plan.docx', { b: 'Project plan, website' }, [['Stage', 'Ready'],
+  ['Design', '1 July 2027'],
+  ['Test version', d],
+  ['Final version', '10 August 2027']])];
+C.arStages = (d = '10 يوليو 2027') => [D('عقد.docx', { b: 'عقد تصميم رقم ص-5' }, 'التاريخ: 1 يونيو 2027', 'العميل: عيادة اللؤلؤة', 'المصمم: مكتب الخط', '1. قيمة العقد 15,000 درهم.', '2. يسلم المصمم الفكرة الأولى في 20 يونيو 2027، والرسومات في 10 يوليو 2027، والملفات النهائية في 25 يوليو 2027.'),
+  D('جدول العمل.docx', { b: 'جدول العمل' }, [['المرحلة', 'الموعد'],
+  ['الفكرة الأولى', '20 يونيو 2027'],
+  ['الرسومات', d],
+  ['الملفات النهائية', '25 يوليو 2027']])];
+// 7. the number of the agreement without a word
+C.ref = (r = 'HX-2027-416') => [D('Agreement.docx', { b: 'HIRE AGREEMENT' }, 'Agreement No. HX-2027-416', 'Date: 5 April 2027', 'Client: Oasis Events LLC', 'Company: Tent House LLC', 'The price is AED 7,500 without VAT.'),
+  D('Bill.docx', 'Tent House LLC', { b: 'INVOICE 902' }, 'Date: 30 April 2027', `Our reference: ${r}`, [['Description', 'Amount'],
+  ['Hire of tents', '7,500.00'],
+  ['VAT 5%', '375.00'],
+  ['Total', '7,875.00']])];
+// 8. a parcel of rooms and nights
+C.rooms = (q = '40', a = '14,000.00') => [D('Hotel contract.docx', { b: 'ROOM AGREEMENT RA-6' }, 'Date: 4 January 2027', 'Hotel: Coral Inn LLC', 'Client: Marathon Club', '1. The Hotel keeps 20 double rooms from 5 February 2027 to 7 February 2027.', '2. The price is AED 350 per room per night. A room that is cancelled after 20 January is charged for one night.'),
+  D('Invoice.docx', 'Coral Inn LLC', { b: 'INVOICE 77' }, 'Date: 7 February 2027', 'Agreement RA-6', [['Description', 'Quantity', 'Rate', 'Amount'],
+  ['Double room, 20 rooms x 2 nights', q, '350.00', a],
+  ['Total', '', '', a]])];
+// 9. weights
+C.weight = (w = '3,150') => [D('Order.docx', 'Fresh Valley Trading LLC', { b: 'SHIPPING ORDER 88' }, 'Date: 9 May 2027', 'Carrier: Blue Wave Cargo LLC', 'Goods: 150 cartons of dates, 3,150 kg gross.', 'Price: AED 4,400.'),
+  D('AWB.docx', { b: 'AIR WAYBILL 607-1188' }, 'Shipper: Fresh Valley Trading LLC', [['Packages', 'Goods', 'Gross weight kg'],
+  ['150 cartons', 'Dates', w]])];
+// 10. a penalty that stands before the sum
+C.fine = (p = 'AED 250') => [D('Contract.docx', { b: 'SECURITY CONTRACT SC-2' }, 'Date: 11 January 2027', 'Client: Metro Mall LLC', 'Company: Safe Hands LLC', '1. The price is AED 90,000 for the year.', `2. For every day without a guard the Client takes a penalty of ${p}.`),
+  D('Offer.docx', 'Safe Hands LLC', { b: 'OFFER 12' }, 'Date: 20 December 2026', 'We offer guards for Metro Mall for AED 90,000 for the year. Penalty: AED 250 per day without a guard.')];
+const cases = [
+  ['within clean', C.within()],
+  ['within bad', C.within('30 October 2027'), 1],
+  ['arWithin clean', C.arWithin()],
+  ['arWithin bad', C.arWithin('30 أكتوبر 2027'), 1],
+  ['maxTerm clean', C.maxTerm()],
+  ['maxTerm bad', C.maxTerm('14 days'), 1],
+  ['arMax clean', C.arMax()],
+  ['arMax bad', C.arMax('30%'), 1],
+  ['award clean', C.award()],
+  ['award bad', C.award('AED 75,300'), 1],
+  ['arAward clean', C.arAward()],
+  ['arAward bad', C.arAward('75,300'), 1],
+  ['staff clean', C.staff()],
+  ['staff bad trial', C.staff('six months'), 1],
+  ['staff bad leave', C.staff('three months', '20 working days'), 1],
+  ['arStaff clean', C.arStaff()],
+  ['arStaff bad', C.arStaff('ستة أشهر'), 1],
+  ['power clean', C.power()],
+  ['power low', C.power('AED 50,000'), 1],
+  ['power old', C.power('AED 100,000', '31 January 2027'), 1],
+  ['arPower clean', C.arPower()],
+  ['arPower low', C.arPower('80,000'), 1],
+  ['stages clean', C.stages()],
+  ['stages bad', C.stages('27 July 2027'), 1],
+  ['arStages clean', C.arStages()],
+  ['arStages bad', C.arStages('20 يوليو 2027'), 1],
+  ['ref clean', C.ref(), 0, 'pay'],
+  ['ref bad', C.ref('HX-2027-461'), 1, 'pay'],
+  ['rooms clean', C.rooms(), 0, 'pay'],
+  ['rooms bad', C.rooms('60', '21,000.00'), 1, 'pay'],
+  ['weight clean', C.weight()],
+  ['weight bad', C.weight('3,510'), 1],
+  ['fine clean', C.fine()],
+  ['fine bad', C.fine('AED 520'), 1],
+];
+batch(cases);
+}

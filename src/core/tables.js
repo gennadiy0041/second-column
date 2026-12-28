@@ -331,7 +331,7 @@ export function analyseTable(doc, t) {
     // "Pack: 5 l" next to "Number of packs: 12": the first column is a size of the goods.
     const qAll = Object.keys(cols).map(Number).filter((c) => ['qty', 'qtyTime'].includes(cols[c].kind) && numeric(c));
     const units = (c) => values(c).every((g) => /\p{L}/u.test(g.text));
-    if (qAll.length > 1) for (const c of qAll) if (cols[c].kind === 'qty' && units(c) && qAll.some((k) => k !== c && !values(k).some((g) => /\p{L}/u.test(g.text)))) cols[c].kind = 'unit';
+    if (qAll.length > 1) for (const c of qAll) if (cols[c].kind === 'qty' && units(c) && qAll.some((k) => k !== c && !/weight|mass|وزن/.test(low(cols[k].label ?? '')) && !values(k).some((g) => /\p{L}/u.test(g.text)))) cols[c].kind = 'unit';
     // "Days | Hours | Rate | Pay": the hours times the rate are the pay, the days are only told.
     const qs = Object.keys(cols).map(Number).filter((c) => ['qty', 'qtyTime'].includes(cols[c].kind) && numeric(c));
     const [pc, ac] = [Object.keys(cols).map(Number).find((c) => cols[c].kind === 'unitPrice'), Object.keys(cols).map(Number).filter((c) => cols[c].kind === 'amount').pop()];

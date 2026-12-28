@@ -7,11 +7,12 @@ import { passageOf } from './read.js';
 import { STATUS as S, titleOf, codeKey, ev, sayTerm, ratesIn } from './checks.js';
 import { sentences, agreed, FIRM } from './changes.js';
 import { countsAt } from './counts.js';
-import { sayDate } from './dates.js';
+import { orgKey } from './names.js';
+import { dayDiff, sayDate } from './dates.js';
 import { list, sayMoney, sayNumber } from './say.js';
 
 export const SAID = {
-  delivery: 'delivery date', start: 'start date', end: 'end date', warranty: 'warranty', payment_days: 'payment term', notice: 'notice period', delivery_days: 'delivery period',
+  probation: 'probation period', leave: 'paid leave in a year', delivery: 'delivery date', start: 'start date', end: 'end date', warranty: 'warranty', payment_days: 'payment term', notice: 'notice period', delivery_days: 'delivery period',
   contract_term: 'term of the contract', guarantee: 'guarantee', prepayment: 'advance payment', retention: 'retention', penalty: 'penalty for a delay', completion: 'time for the work', secrecy: 'time of secrecy', payback: 'time until the money comes back', fine: 'sum of the penalty', commission: 'commission', royalty: 'royalty', interest: 'interest', service: 'service charge', management: 'management fee', units: 'number of units',
 };
 const COMES = /deliver|arriv|\bsuppl(?:y|ies)\b|warehouse|hand(?:ed)? ?over|\bship(?:ped|s)?\b|dispatch|تسليم|توريد|(?:ن|ي|ت)سلم|(?:ن|ي|ت)ورد|(?:ت|ي)صل|وصول/;
@@ -64,6 +65,8 @@ function topic(f, t, pos, whole) {
     return null;
   }
   if (f.type === 'duration') {
+    if (['probation', 'leave'].includes(f.role)) return f.role;
+    if (f.whole) return 'contract_term'; // "The contract is for two years, with a probation period of 6 months"
     if (/probation|\btrial\b|تجرب/.test(t)) return null; // "during the probation period the notice is 14 days"
     if (/\bsecre|confidential|non-?disclos|سري|(?:ال)?كتمان/.test(near.slice(-110)) && ['month', 'year'].includes(f.unit)) return 'secrecy';
     if (/(?:paid|given|sent) back|\breleas\w*|\breturn(?:s|ed)?\b|\brefund\w*|(?:ي|ت)?رد(?:ها|ه)? |(?:ي|ت)عاد|استرداد/.test(near.slice(-60)) && RETAINED.test(whole ?? t)) return 'payback';
@@ -82,6 +85,15 @@ function topic(f, t, pos, whole) {
 const COMMERCE = /\bhires?\b|\brents?\b|\bteach|استيجار|تاجير|(?:ي|ت|ن)وجر|\bgives?\b|\bhands? over|\breceiv|\bincludes?\b|^\s*[-–•*]\s*\d|(?:ي|ت)سلم|(?:ي|ت)ستلم|استلم|order|confirm|accept|agree|approv|\boffer|\bneed|deliver|suppl|\bbuy|\bprice|quot|contract|maintain|instal|provid|نوكد|نطلب|طلب|نوافق|موافق|اعتماد|توريد|شراء|قبول|عرض|سعر|عقد|تركيب|صيانه|تقديم/;
 
 const MONEY = /(?:aed|usd|eur|sar|kzt|dhs|\$|€)\s*\d|\d\s*(?:aed|usd|eur|sar|kzt|dhs|dirham|درهم|ريال|دولار)/;
+// "We can start on 14 June" in a mail of 28 May 2027: the next 14 June
+function withYear(doc, f) {
+  const day = doc.issued?.iso;
+  if (f.type !== 'date' || !f.partial || !f.pd || !f.pm || !day || !['letter', 'record'].includes(doc.type)) return f;
+  const of = (y) => `${y}-${String(f.pm).padStart(2, '0')}-${String(f.pd).padStart(2, '0')}`;
+  const y = Number(day.slice(0, 4));
+  const d = of(y) >= day ? of(y) : of(y + 1);
+  return dayDiff(day, d) <= 300 && !Number.isNaN(Date.parse(d)) ? { ...f, iso: d, value: d, partial: false } : f;
+}
 // [{ key, f, old, ask, date }] in the order of the text
 export function saidIn(doc) {
   const out = [];
@@ -92,10 +104,11 @@ export function saidIn(doc) {
   const dateAt = new Map();
   for (const g of doc.passages) { const d = g.text.length < 90 && doc.facts.find((f) => f.type === 'date' && f.at === g.id && f.role === 'issue' && !f.partial); if (d) when = d.iso; dateAt.set(g.id, when); }
   // "Penalty for a delay: AED 500 per day"
-  const fines = doc.facts.filter((f) => f.type === 'money' && f.role === 'penalty' && !f.inGrid && !f.limit && !f.soft && /^\s*\)?\s*(?:per|for (?:each|every)|a|each|every)\s+(?:\p{L}+\s+)?(?:day|week|hour)\b|^\s*\S{0,8}\s*(?:عن كل|لكل|في) (?:ال)?(?:يوم|اسبوع|ساعه)/u.test(low(passageOf(doc, f.at).text.slice(f.e, f.e + 40))));
+  const fines = doc.facts.filter((f) => f.type === 'money' && f.role === 'penalty' && !f.inGrid && !f.limit && !f.soft && /^\s*\)?\s*(?:per|for (?:each|every)|a|each|every)\s+(?:\p{L}+\s+)?(?:day|week|hour)\b|^\s*\S{0,8}\s*(?:عن كل|لكل|في) (?:ال)?(?:يوم|اسبوع|ساعه)/u.test(low(passageOf(doc, f.at).text.slice(f.e, f.e + 40)))
+    || (doc.facts && f.type === 'money' && f.role === 'penalty' && !f.inGrid && !f.limit && !f.soft && /\b(?:for|per) (?:each|every|a|any)? ?(?:\p{L}+ )?(?:day|week)\b(?:(?!\d|[.;]\s).){0,70}$|(?:عن|لكل) (?:كل )?(?:يوم|اسبوع)(?!\p{L})(?:(?!\d|[.;]\s).){0,70}$/u.test(low(passageOf(doc, f.at).text.slice(0, f.s)))));
   // "AED 95 per user per month"
   const rates = doc.type === 'invoice' ? [] : ratesIn(doc).filter((r) => !r.f.inGrid && !/^(?:day|week|month|year|hour|quarter|يوم|شهر|سنه|ساعه|اسبوع)$/.test(r.unit)).map((r) => ({ ...r.f, rateUnit: r.unit }));
-  const all = [...fines, ...rates, ...doc.facts.filter((f) => ['date', 'percent', 'duration'].includes(f.type) && !f.inGrid && !f.limit && !f.soft), ...countsAt(doc), ...doc.facts.filter((f) => f.role === 'headcount' && f.noun && (!f.limit || f.group) && !f.inGrid && !f.job && !f.unsure && f.value > 1).map((f) => ({ ...f, people: true }))];
+  const all = [...fines, ...rates, ...doc.facts.filter((f) => ['date', 'percent', 'duration'].includes(f.type) && !f.inGrid && !f.limit && !f.soft).map((f) => withYear(doc, f)), ...countsAt(doc), ...doc.facts.filter((f) => f.role === 'headcount' && f.noun && (!f.limit || f.group) && !f.inGrid && !f.job && !f.unsure && f.value > 1).map((f) => ({ ...f, people: true }))];
   for (const f of all) {
     const x = S1.find((y) => y.g.id === f.at && f.s >= y.s && f.e <= y.e + 1) ?? { s: 0, e: passageOf(doc, f.at)?.text.length ?? 0, text: passageOf(doc, f.at)?.text ?? '' };
     const t = low(x.text);
@@ -157,6 +170,9 @@ export function agreedPrice(deal, papers, rate = 5) {
   // Both prices stand in the letters: one was the offer, the other one was agreed. A price that stands alone can be the price of something else.
   const before = l.filter((x) => x !== last && mine(x.f.value) && !(x.firm && !x.old && !x.ask && (x.date ?? '') === (last.date ?? '')));
   const hit = mine(last.f.value);
+  const firmOf = (x) => { const g = passageOf(x.doc, x.f.at).text; const a = Math.max(0, ...[...g.slice(0, x.f.s).matchAll(/[.;؛](?=\s)|\n/g)].map((m) => m.index + 1)); const t = ` ${orgKey(g.slice(a, x.f.s + 160))} `; return deal.parties.some((p) => ['supplier', 'party2'].includes(p.role) && orgKey(p.name).split(' ').filter((w) => w.length > 2).slice(0, 2).length > 1 && t.includes(` ${orgKey(p.name).split(' ').slice(0, 2).join(' ')}`)); };
+  const own = !hit && !before.length && last.f.value > T[0].value / 3 && last.f.value < T[0].value * 3 && firmOf(last);
+  if (own && !(last.f.currency && T[0].currency && last.f.currency !== T[0].currency)) return { ok: false, last, t: T.find((t) => t.kind === 'subtotal') ?? T[0], alone: true };
   if (hit) return { ok: true, last, t: hit };
   if (!before.length || deal.facts.some((f) => f.type === 'money' && Math.abs(f.value - last.f.value) < 0.011) || (last.f.currency && T[0].currency && last.f.currency !== T[0].currency)) return null;
   return { ok: false, last, t: mine(before[before.length - 1].f.value), was: before[before.length - 1] };
@@ -174,22 +190,53 @@ export function comparePrice(deal, papers, { signed = false } = {}) {
   const later = signed && deal.issued?.iso && p.last.date > deal.issued.iso;
   const f = p.ok
     ? { key: `said-price:${deal.file}`, kind: 'price', status: S.agrees, title: `The price in the ${titleOf(deal)} is the price that was agreed in "${p.last.doc.file}"`, detail: '', evidence: [E(deal, p.t), E(p.last.doc, p.last.f)], data: { a: deal.file, b: p.last.doc.file } }
-    : { key: `said-price:${deal.file}`, kind: 'price', status: later ? S.explained : S.disagrees, title: `The ${titleOf(deal)} says ${sayMoney(p.t.value, c)}. The last agreed price in "${p.last.doc.file}" is ${sayMoney(p.last.f.value, c)}`, detail: later ? `The letter is newer than the ${titleOf(deal)}.` : 'The price in the contract was named earlier, and then it was changed.', ...(later ? { explainedBy: [p.last.doc.file] } : {}), calc: `${sayNumber(p.t.value, 2)} - ${sayNumber(p.last.f.value, 2)} = ${sayNumber(p.t.value - p.last.f.value, 2)}`, evidence: [E(deal, p.t), E(p.last.doc, p.last.f), E(p.was?.doc ?? p.last.doc, p.was?.f ?? p.last.f)], data: { a: deal.file, b: p.last.doc.file, what: 'price', va: p.t.value, vb: p.last.f.value } };
+    : { key: `said-price:${deal.file}`, kind: 'price', status: later ? S.explained : S.disagrees, title: `The ${titleOf(deal)} says ${sayMoney(p.t.value, c)}. The last agreed price in "${p.last.doc.file}" is ${sayMoney(p.last.f.value, c)}`, detail: later ? `The letter is newer than the ${titleOf(deal)}.` : p.alone ? 'This price was accepted for the same firm.' : 'The price in the contract was named earlier, and then it was changed.', ...(later ? { explainedBy: [p.last.doc.file] } : {}), calc: `${sayNumber(p.t.value, 2)} - ${sayNumber(p.last.f.value, 2)} = ${sayNumber(p.t.value - p.last.f.value, 2)}`, evidence: [E(deal, p.t), E(p.last.doc, p.last.f), E(p.was?.doc ?? p.last.doc, p.was?.f ?? p.last.f)], data: { a: deal.file, b: p.last.doc.file, what: 'price', va: p.t.value, vb: p.last.f.value } };
   return { result: `${f.title}.`, findings: [f], none: false };
 }
 
+// An offer has its own checks. Only what they do not read is taken from it here: the sum of a penalty, a commission.
+const IN_OFFER = new Set(['fine', 'commission', 'royalty', 'interest', 'service', 'management', 'secrecy', 'payback']);
+const saidOf = (d) => (d.type === 'quote' ? saidIn(d).filter((x) => IN_OFFER.has(x.key)).map((x) => ({ ...x, ask: false })) : saidIn(d));
 const PAPERS = ['letter', 'record', 'purchase_request', 'other', 'unknown'];
 export const isPaper = (d) => PAPERS.includes(d.type);
-export const hasSaid = (deal, d, lists = false) => { const mine = new Set(saidIn(deal).map((x) => x.key)); return saidIn(d).some((x) => mine.has(x.key) && !(lists && x.key.startsWith('people:'))); };
+// "The advance must not be more than 40%", "for a rent of not more than AED 85,000 a year": the minutes give a limit, not a value.
+const LIMITED = { prepayment: 1, retention: 1, guarantee: 1, warranty: 1, payment_days: 1, notice: 1, delivery_days: 1, probation: 1, contract_term: 1 };
+function limitsSaid(deal, d) {
+  const out = [];
+  if (!['record', 'order', 'purchase_request', 'letter'].includes(d.type) || !agreed(d) && d.type !== 'order') return out;
+  const days1 = (f) => f.value * ({ day: 1, week: 7, month: 30, year: 365 }[f.unit] ?? 1);
+  const S1 = sentences(d);
+  const mine = saidIn(deal);
+  for (const f of d.facts) {
+    if (!['max', 'min'].includes(f.limit) || f.inGrid) continue;
+    const x = S1.find((y) => y.g.id === f.at && f.s >= y.s && f.e <= y.e + 1);
+    if (!x || IF.test(low(x.text))) continue;
+    if (['percent', 'duration'].includes(f.type)) {
+      const key = topic({ ...f, limit: null }, low(x.text), f.s - x.s, low(passageOf(d, f.at).text));
+      const have = key in LIMITED ? mine.filter((y) => y.key === key && !y.old && y.f.type === f.type) : [];
+      if (!have.length || (f.type === 'duration' && !!have[0].f.working !== !!f.working)) continue;
+      const [a, b] = f.type === 'percent' ? [have[0].f.value, f.value] : [days1(have[0].f), days1(f)];
+      const bad = f.limit === 'max' ? a > b * 1.02 : a < b * 0.98;
+      out.push({ key, f, d, x: have[0].f, bad, title: `The ${SAID[key]} is ${saySaid(have[0].f)} in the ${titleOf(deal)}. "${d.file}" allows not ${f.limit === 'max' ? 'more' : 'less'} than ${saySaid(f)}` });
+    }
+  }
+  return out;
+}
+export const hasSaid = (deal, d, lists = false) => { const mine = new Set(saidIn(deal).map((x) => x.key)); return saidOf(d).some((x) => mine.has(x.key) && !(lists && x.key.startsWith('people:'))) || limitsSaid(deal, d).length > 0; };
 
 export function compareSaid(deal, papers, { amendments = [], signed = false, lists = false } = {}) {
   const mine = saidIn(deal).filter((x) => !x.old);
   const changed = amendments.flatMap(saidIn).filter((x) => !x.old);
-  const said = papers.flatMap((d) => saidIn(d));
+  const said = papers.flatMap((d) => saidOf(d));
   const findings = [];
   const good = [];
   const names = [];
   const name = (key) => (key.startsWith('units:') ? SAID.units : key.startsWith('people:') ? 'number of people' : key.startsWith('rate:') ? `price for one ${/[a-z]/.test(key) && !/[\u0621-\u064A]/.test(key) ? key.slice(5) : `unit (${key.slice(5)})`}` : SAID[key]);
+  for (const x of papers.flatMap((d) => limitsSaid(deal, d))) {
+    const E2 = [evidence(deal, x.x.at, x.x.s, x.x.e, { value: x.x.value }), evidence(x.d, x.f.at, x.f.s, x.f.e, { value: x.f.value })];
+    if (x.bad) findings.push({ key: `limit:${deal.file}|${x.d.file}:${x.key}`, kind: 'term', status: S.disagrees, title: x.title, detail: '', evidence: E2, data: { a: deal.file, b: x.d.file } });
+    else { good.push(...E2); names.push(SAID[x.key]); }
+  }
   for (const key of [...new Set(mine.map((x) => x.key))]) {
     const have = [...mine, ...changed].filter((x) => x.key === key);
     // The mail gives the list price and the price for this deal: the paper has the right one.

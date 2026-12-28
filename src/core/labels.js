@@ -85,7 +85,7 @@ function inSentence(doc, x) {
   return { label: x.label, at: f.at, s: f.s, e: f.e, same: unitsOf(f)[1] === v, say: passageOf(doc, f.at).text.slice(f.s, f.e), money: k === 'money' };
 }
 const crossed = (a, b) => { const [A, B] = [labelled(a), labelled(b)]; const out = []; for (const [k, x] of A) if (!B.has(k)) { const y = inSentence(b, x); if (y) out.push([x, y]); } for (const [k, y] of B) if (!A.has(k)) { const x = inSentence(a, y); if (x) out.push([{ ...x, same: undefined }, { ...y, same: x.same }]); } return out; };
-export const hasLabels = (a, b) => { if (crossed(a, b).length || sameRows(a, b).length || listRows(a, b).length || takeCheques(a, b)) return true; const B = labelled(b); return B.size > 0 && [...labelled(a)].some(([k, x]) => B.has(k) && shape(B.get(k)) === shape(x)); };
+export const hasLabels = (a, b) => { if (crossed(a, b).length || sameRows(a, b).length || textRows(a, b).length || listRows(a, b).length || takeCheques(a, b)) return true; const B = labelled(b); return B.size > 0 && [...labelled(a)].some(([k, x]) => B.has(k) && shape(B.get(k)) === shape(x)); };
 
 // ---------- Rows with a day ----------
 // "Draft report | 15 April 2027" in the contract and in the plan of the project
@@ -108,6 +108,31 @@ function dayRows(doc) {
   return new Map([...out].filter(([, x]) => x));
 }
 const sameRows = (a, b) => { const B = dayRows(b); return B.size ? [...dayRows(a)].filter(([k]) => B.has(k)).map(([k, x]) => [x, B.get(k)]) : []; };
+
+// "The concept is ready by 15 October 2027, the detailed design by 20 December 2027", and a table with these rows
+const FILLER = new Set('the and for with from per all our your من الي علي مع في'.split(' '));
+const stemWord = (w) => w.replace(/^و?ال(?=\p{L}{3})/u, '').replace(/(?<=[a-z]{3})(?<!s)s$/, '');
+function textRows(deal, paper) {
+  const B = dayRows(paper);
+  if (!B.size) return [];
+  const A = dayRows(deal);
+  const names = [...B].filter(([k]) => !A.has(k)).map(([k, y]) => ({ k, y, w: k.split(' ').filter((w) => w.length > 2 && !FILLER.has(w)).map(stemWord) })).filter((n) => n.w.length);
+  const out = new Map();
+  for (const g of deal.passages) {
+    if (g.table) continue;
+    const D = deal.facts.filter((f) => f.type === 'date' && f.at === g.id && f.iso && !f.partial && !f.ambiguous && !f.invalid && f.role !== 'issue').sort((x, y) => x.s - y.s);
+    D.forEach((f, i) => {
+      const cut = Math.max(0, ...[...g.text.slice(0, f.s).matchAll(/[.;؛](?=\s)|\n/g)].map((m) => m.index + 1), i ? D[i - 1].e : 0);
+      const text = g.text.slice(cut, f.s);
+      if (/\bpay|\bpaid|invoice|after|before|\buntil\b|دفع|تسدد|فاتوره|بعد|قبل/.test(low(text))) return;
+      const seg = new Set(fold(text).split(' ').map(stemWord));
+      const hit = names.filter((n) => n.w.every((w) => seg.has(w))).sort((x, y) => y.w.length - x.w.length);
+      if (!hit.length || (hit[1] && hit[1].w.length === hit[0].w.length)) return;
+      out.set(hit[0].k, out.has(hit[0].k) && out.get(hit[0].k)?.[0].f.iso !== f.iso ? null : [{ f, label: hit[0].y.label }, hit[0].y]);
+    });
+  }
+  return [...out.values()].filter(Boolean);
+}
 
 // ---------- A number of things and their list ----------
 // "The Contractor services 6 analysers. The list is in Annex A", and a table with the heading "Analyser"
@@ -224,11 +249,11 @@ export function compareLabels(deal, papers, { amendments = [], findings: seen = 
     if (!bad.length) good.push(F(deal, ev.mine[0]), F(o.d, ev.theirs[0]));
     else findings.push({ key: `event:${deal.file}|${o.d.file}`, kind: 'date', status: S.disagrees, title: `The day is ${sayDate(iso[0])} in the ${titleOf(deal)} and ${sayDate(bad[0].iso)} in "${o.d.file}"`, detail: 'Both papers speak of one event.', evidence: [F(deal, ev.mine[0]), F(o.d, bad[0])], data: { a: deal.file, b: o.d.file, what: 'day of the event', va: iso[0], vb: bad[0].iso } });
   }
-  for (const o of others) for (const [x, y] of sameRows(deal, o.d)) {
+  for (const o of others) for (const [x, y] of [...sameRows(deal, o.d), ...textRows(deal, o.d)]) {
     const F = (d, z) => evidence(d, z.f.at, z.f.s, z.f.e, { value: z.f.iso });
     if (x.f.iso === y.f.iso) { good.push(F(deal, x), F(o.d, y)); continue; }
     if (amendments.some((d) => d.facts.some((f) => f.iso === y.f.iso))) continue;
-    findings.push({ key: `row-day:${deal.file}|${o.d.file}:${fold(x.label)}`, kind: 'date', status: S.disagrees, title: `"${short(x.label, 50)}": ${sayDate(x.f.iso)} in the ${titleOf(deal)} and ${sayDate(y.f.iso)} in "${o.d.file}"`, detail: 'The two tables have a row with the same name.', evidence: [F(deal, x), F(o.d, y)], data: { a: deal.file, b: o.d.file, what: x.label, va: x.f.iso, vb: y.f.iso } });
+    findings.push({ key: `row-day:${deal.file}|${o.d.file}:${fold(x.label)}`, kind: 'date', status: S.disagrees, title: `"${short(x.label, 50)}": ${sayDate(x.f.iso)} in the ${titleOf(deal)} and ${sayDate(y.f.iso)} in "${o.d.file}"`, detail: 'Both papers give a day for this work.', evidence: [F(deal, x), F(o.d, y)], data: { a: deal.file, b: o.d.file, what: x.label, va: x.f.iso, vb: y.f.iso } });
   }
   for (const o of others) for (const { x, n, at, sum } of listRows(deal, o.d)) {
     const E3 = [evidence(deal, x.at, x.s, x.e, { value: x.value }), evidence(o.d, at)];

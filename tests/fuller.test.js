@@ -1,6 +1,6 @@
-// Eight fuller folders, as offices keep them: a contract or an order with the papers around it, in English, in Arabic and in both.
+// Fuller folders, as offices keep them: a contract or an order with the papers around it, in English, in Arabic and in both.
 // Each folder must be ready as it stands. With any one of the wrong values below it must not be ready.
-// At the first try 5 of the 8 folders were ready and 41 of 67 wrong values were found.
+// The first eight at the first try: 5 of the 8 folders were ready and 41 of 67 wrong values were found.
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { go, D as DD, T as TT } from './desk.js';
@@ -82,7 +82,8 @@ F.lic = [
   D('IT rules.docx', { b: 'RULES FOR BUYING SOFTWARE' }, '1. Data must stay in the UAE.', '2. A subscription may not be longer than 36 months.', '3. Fees above AED 40,000 a year need the approval of the Finance Director.', '4. The notice period may not be longer than 3 months.'),
   D('Approval.docx', { b: 'APPROVAL' }, 'Date: 20 July 2027', 'I approve the subscription of DockPlan for 45 users, AED 51,300 a year without VAT, for 24 months.', 'Reem Saab, Finance Director'),
 ];
-M.push(['lic', 0, '45 named', '54 named'],
+M.push(['lic', 0, '3 months written', '6 months written'],
+  ['lic', 0, '45 named', '54 named'],
   ['lic', 0, '51,300', '53,100'],
   ['lic', 0, '31 July 2029', '31 July 2030'],
   ['lic', 0, 'AED 95 per', 'AED 99 per'],
@@ -142,6 +143,108 @@ M.push(['bus', 0, '570,000', '580,000'],
   ['bus', 0, 'for 10 months', 'for 11 months'],
   ['bus', 0, '30 August 2027', '30 August 2028']);
 
+// Six more, in other fields. At the first try 4 of the 6 were ready and 34 of 53 wrong values were found.
+G.fitout = 'sign';
+F.fitout = [
+  D('Subcontract joinery.docx', { b: 'SUBCONTRACT FOR JOINERY WORKS' }, 'Subcontract No. SC-118', 'This Subcontract is made on 6 June 2027 between Al Noor Interiors LLC (the "Main Contractor") and Cedar Joinery LLC (the "Subcontractor").', '1. Works. The Subcontractor makes and installs 24 doors and 6 reception desks for the Harbour Clinic project, as listed in Schedule 1.', '2. Price. The Subcontract Price is AED 138,600 (one hundred thirty-eight thousand six hundred dirhams), excluding VAT.', '3. Time. The works start on 14 June 2027 and are completed within 8 weeks, not later than 9 August 2027.', '4. Payment. 25% is paid in advance (AED 34,650), 65% against monthly certificates (AED 90,090) and 10% (AED 13,860) after the final certificate.', '5. Delay. For each day of delay the Main Contractor deducts AED 700, but not more than 10% of the Subcontract Price.', '6. Defects. The Subcontractor repairs defects for 12 months after completion.', 'Main Contractor: ______________     Subcontractor: ______________'),
+  D('Schedule 1.docx', { b: 'Schedule 1 to Subcontract SC-118' }, [['Item', 'Description', 'Qty', 'Rate', 'Amount'], ['1.1', 'Single door, oak veneer', '20', '3,150', '63,000'], ['1.2', 'Double door, oak veneer', '4', '5,400', '21,600'], ['1.3', 'Reception desk', '6', '9,000', '54,000'], ['', 'Total carried to Subcontract', '', '', '138,600']]),
+  D('Quotation Cedar.docx', 'CEDAR JOINERY LLC', { b: 'Quotation CJ/27/301' }, '12 May 2027', 'Project: Harbour Clinic', [['Description', 'Qty', 'Rate', 'Amount'], ['Single door, oak veneer', '20', '3,150', '63,000'], ['Double door, oak veneer', '4', '5,400', '21,600'], ['Reception desk', '6', '9,500', '57,000'], ['Total excl. VAT', '', '', '141,600']], 'Valid for 45 days. Delivery and installation: 8 weeks. Defects period: 12 months.'),
+  T('Email Cedar 28 May.txt', 'From: r.haddad@cedarjoinery.example', 'To: procurement@alnoorinteriors.example', 'Date: 28 May 2027', 'Subject: Harbour Clinic - joinery', '', 'Dear Priya,', '', 'As discussed today we reduce the reception desks from AED 9,500 to AED 9,000 each. The new total is AED 138,600 without VAT. The other rates stay as quoted.', 'We can start on 14 June and need 8 weeks.', '', 'Best regards,', 'Rami Haddad'),
+  D('Internal approval.docx', { b: 'Request for approval to sign' }, 'Date: 31 May 2027', 'Project: Harbour Clinic', 'Subcontractor: Cedar Joinery LLC', 'Amount: AED 138,600 without VAT. Budget for joinery: AED 145,000.', 'Advance: 25%. Retention: 10%. Delay damages: AED 700 per day.', 'Approved: Hugo Martens, Commercial Director'),
+];
+M.push(['fitout', 0, 'AED 138,600 (one', 'AED 136,800 (one'],
+  ['fitout', 0, '24 doors', '26 doors'],
+  ['fitout', 0, '9 August 2027', '19 August 2027'],
+  ['fitout', 0, '34,650', '36,450'],
+  ['fitout', 1, "'9,000', '54,000'", "'9,500', '57,000'"],
+  ['fitout', 0, 'AED 700', 'AED 900'],
+  ['fitout', 0, '25% is paid in advance (AED 34,650)', '35% is paid in advance (AED 48,510)'],
+  ['fitout', 0, 'for 12 months after', 'for 6 months after'],
+  ['fitout', 0, 'start on 14 June 2027', 'start on 24 June 2027'],
+  ['fitout', 1, 'SC-118', 'SC-181']);
+
+G.arsupply = 'sign';
+F.arsupply = [
+  D('عقد توريد أثاث.docx', { b: 'عقد توريد أثاث مدرسي' }, 'رقم العقد: م-2027/56', 'إنه في يوم الأحد الموافق 11 يوليو 2027 تم الاتفاق بين:', 'الطرف الأول: مدرسة النهضة الخاصة، ويمثلها السيد فهد الكعبي.', 'الطرف الثاني: مصنع الريادة للأثاث، ويمثله السيد أنس قباني.', 'البند الأول: يورد الطرف الثاني الأثاث المبين في الجدول التالي:', [['م', 'الصنف', 'الكمية', 'سعر الوحدة', 'الإجمالي'], ['1', 'طاولة طالب', '120', '210', '25,200'], ['2', 'كرسي طالب', '120', '95', '11,400'], ['3', 'خزانة كتب', '8', '650', '5,200'], ['', 'المجموع قبل الضريبة', '', '', '41,800'], ['', 'ضريبة القيمة المضافة 5%', '', '', '2,090'], ['', 'الإجمالي', '', '', '43,890']], 'البند الثاني: يتم التسليم والتركيب في موعد أقصاه 20 أغسطس 2027.', 'البند الثالث: يدفع الطرف الأول 40% دفعة مقدمة والباقي 60% خلال 30 يوماً من التسليم.', 'البند الرابع: مدة الضمان ثلاث سنوات من تاريخ التسليم.', 'البند الخامس: غرامة التأخير 200 درهم عن كل يوم.', 'الطرف الأول: ____________        الطرف الثاني: ____________'),
+  D('عرض السعر.docx', 'مصنع الريادة للأثاث', { b: 'عرض سعر رقم 2207' }, 'التاريخ: 22 يونيو 2027', 'السادة مدرسة النهضة الخاصة', [['الصنف', 'العدد', 'السعر', 'المجموع'], ['طاولة طالب', '120', '210', '25,200'], ['كرسي طالب', '120', '95', '11,400'], ['خزانة كتب', '8', '650', '5,200'], ['المجموع', '', '', '41,800']], 'الأسعار لا تشمل ضريبة القيمة المضافة.', 'مدة التوريد: ستة أسابيع. الضمان: 3 سنوات.', 'العرض ساري حتى 31 يوليو 2027.'),
+  D('محضر لجنة المشتريات.docx', { b: 'محضر اجتماع لجنة المشتريات' }, 'التاريخ: 1 يوليو 2027', 'اطلعت اللجنة على ثلاثة عروض، وقررت قبول عرض مصنع الريادة للأثاث بمبلغ 41,800 درهم قبل الضريبة.', 'اشترطت اللجنة التسليم قبل بداية العام الدراسي، وفي موعد أقصاه 20 أغسطس 2027، وألا تزيد الدفعة المقدمة على 40%.', 'رئيس اللجنة: مريم الشامسي'),
+  D('كشف الاحتياج.docx', { b: 'كشف احتياج الأثاث' }, [['الصف', 'طاولات', 'كراسي', 'خزائن'], ['الأول', '30', '30', '2'], ['الثاني', '30', '30', '2'], ['الثالث', '28', '28', '2'], ['الرابع', '32', '32', '2'],['المجموع', '120', '120', '8']]),
+];
+M.push(['arsupply', 0, "'8', '650', '5,200'", "'10', '650', '6,500'"],
+  ['arsupply', 0, '43,890', '43,980'],
+  ['arsupply', 0, '20 أغسطس 2027', '20 سبتمبر 2027'],
+  ['arsupply', 0, 'ثلاث سنوات', 'سنة واحدة'],
+  ['arsupply', 0, '40% دفعة مقدمة والباقي 60%', '50% دفعة مقدمة والباقي 50%'],
+  ['arsupply', 2, '41,800', '48,100'],
+  ['arsupply', 3, "'32', '32', '2'],['المجموع', '120'", "'22', '32', '2'],['المجموع', '120'"],
+  ['arsupply', 0, "'120', '95', '11,400'", "'120', '59', '7,080'"]);
+
+G.hotel = 'pay';
+F.hotel = [
+  D('Group booking agreement.docx', { b: 'GROUP BOOKING AGREEMENT' }, 'Agreement ref. GBA-2027-083', 'Hotel: Cape View Hotel, Ras Al Khaimah', 'Client: Orbit Learning FZ-LLC', 'Date of agreement: 2 February 2027', [['Arrival', '14 March 2027'], ['Departure', '17 March 2027'], ['Rooms', '18 single rooms'], ['Room rate', 'AED 420 per room per night, breakfast included'], ['Meeting room', 'AED 1,500 per day, 3 days'], ['Tourism fee', 'AED 15 per room per night']], 'Room rates include 10% service charge and are subject to 5% VAT.', 'A deposit of AED 8,000 is paid on signing. The balance is paid within 14 days after departure.', 'Rooms cancelled later than 1 March 2027 are charged for one night.'),
+  D('Rooming list.docx', { b: 'Rooming list, Orbit Learning, 14 to 17 March 2027' }, [['No.', 'Guest', 'Room type'], ...['Adam Novak', 'Aisha Rahman', 'Bilal Aziz', 'Carla Mendes', 'David Cho', 'Elif Demir', 'Farah Khan', 'George Ellis', 'Huda Salim', 'Ivan Petrov', 'Jana Weiss', 'Karim Fathi', 'Laila Haddad', 'Marco Conti', 'Nadia Omar', 'Oliver Stone', 'Priya Nair', 'Rashid Ali'].map((n, i) => [String(i + 1), n, 'single'])]),
+  D('Hotel invoice.docx', 'Cape View Hotel', { b: 'TAX INVOICE CV-7741' }, 'Invoice date: 17 March 2027', 'Client: Orbit Learning FZ-LLC. Reference: GBA-2027-083', [['Description', 'Quantity', 'Rate', 'Amount'], ['Single room with breakfast, 18 rooms x 3 nights', '54', '420.00', '22,680.00'], ['Meeting room, days', '3', '1,500.00', '4,500.00'], ['Subtotal', '', '', '27,180.00'], ['VAT 5%', '', '', '1,359.00'], ['Tourism fee, 54 room nights', '54', '15.00', '810.00'], ['Total', '', '', '29,349.00'], ['Less deposit paid on 3 February 2027', '', '', '-8,000.00'], ['Balance due', '', '', '21,349.00']], 'Please pay by 31 March 2027.'),
+  T('Mail from the trainer.txt', 'From: jana.weiss@orbit.example', 'To: finance@orbit.example', 'Date: 18 March 2027', 'Subject: Cape View', '', 'Hi,', 'all 18 of us stayed from 14 to 17 March, three nights. The meeting room was fine on all three days.', 'Jana'),
+];
+M.push(['hotel', 2, "'54', '420.00', '22,680.00'", "'54', '450.00', '24,300.00'"],
+  ['hotel', 2, '18 rooms x 3 nights', '18 rooms x 4 nights'],
+  ['hotel', 2, "'3', '1,500.00', '4,500.00'", "'4', '1,500.00', '6,000.00'"],
+  ['hotel', 2, '-8,000.00', '-6,000.00'],
+  ['hotel', 2, '21,349.00', '23,149.00'],
+  ['hotel', 2, "'54', '15.00', '810.00'", "'54', '20.00', '1,080.00'"],
+  ['hotel', 2, '31 March 2027', '21 March 2027'],
+  ['hotel', 0, "'17 March 2027'", "'18 March 2027'"],
+  ['hotel', 2, 'GBA-2027-083', 'GBA-2027-038'],
+  ['hotel', 2, '1,359.00', '1,539.00']);
+
+G.employ = 'sign';
+F.employ = [
+  D('Employment contract.docx', { b: 'EMPLOYMENT CONTRACT / عقد عمل' }, [['English', 'العربية'], ['The Employer is Sandstone Engineering Consultants LLC. The Employee is Ms. Noura Jaber.', 'صاحب العمل هو شركة ساندستون للاستشارات الهندسية. الموظفة هي السيدة نورا جابر.'], ['The Employee works as a structural engineer from 1 September 2027.', 'تعمل الموظفة مهندسة إنشائية اعتباراً من 1 سبتمبر 2027.'], ['The contract is for two years.', 'مدة العقد سنتان.'], ['The monthly salary is AED 17,500: basic salary AED 10,500, housing AED 5,000, transport AED 2,000.', 'الراتب الشهري 17,500 درهم: الراتب الأساسي 10,500 درهم، بدل السكن 5,000 درهم، بدل النقل 2,000 درهم.'], ['The probation period is 6 months.', 'فترة التجربة 6 أشهر.'], ['The Employee has 30 calendar days of paid leave a year.', 'للموظفة إجازة سنوية مدفوعة مدتها 30 يوماً تقويمياً.'], ['Each party may end the contract with a notice of 60 days.', 'يحق لكل طرف إنهاء العقد بإشعار مدته 60 يوماً.']], 'Employer ____________     Employee ____________'),
+  D('Offer letter.docx', 'Sandstone Engineering Consultants LLC', '12 July 2027', 'Dear Ms. Jaber,', 'We are pleased to offer you the position of structural engineer. Your monthly salary will be AED 17,500 (basic AED 10,500, housing AED 5,000, transport AED 2,000). You start on 1 September 2027. The contract is for two years, with a probation period of 6 months and 30 calendar days of leave a year. The notice period is 60 days.', 'Please answer by 20 July 2027.', 'Hans Becker, HR Manager'),
+  T('Answer.txt', 'From: noura.jaber@mail.example', 'To: hr@sandstone.example', 'Date: 16 July 2027', 'Subject: Your offer', '', 'Dear Mr. Becker,', 'thank you, I accept your offer of 12 July. I confirm the start on 1 September 2027 and the salary of AED 17,500 a month.', 'Kind regards, Noura Jaber'),
+  D('HR policy extract.docx', { b: 'HR policy, extract' }, '4.1 The probation period is not longer than 6 months.', '4.3 Annual leave is at least 30 calendar days.', '4.6 The notice period is between 30 and 90 days.', '5.2 A monthly salary above AED 25,000 needs the approval of the General Manager.'),
+];
+M.push(['employ', 0, 'salary is AED 17,500', 'salary is AED 15,700'],
+  ['employ', 0, 'السكن 5,000', 'السكن 5,500'],
+  ['employ', 0, 'from 1 September 2027', 'from 1 October 2027'],
+  ['employ', 0, "'The probation period is 6 months.', 'فترة التجربة 6 أشهر.'", "'The probation period is 9 months.', 'فترة التجربة 9 أشهر.'"],
+  ['employ', 0, "'The contract is for two years.', 'مدة العقد سنتان.'", "'The contract is for one year.', 'مدة العقد سنة واحدة.'"],
+  ['employ', 0, 'notice of 60 days', 'notice of 90 days'],
+  ['employ', 0, "has 30 calendar days of paid leave a year.', 'للموظفة إجازة سنوية مدفوعة مدتها 30 يوماً", "has 22 calendar days of paid leave a year.', 'للموظفة إجازة سنوية مدفوعة مدتها 22 يوماً"],
+  ['employ', 0, 'Ms. Noura Jaber', 'Ms. Noura Jabr']);
+
+G.freight = 'pay';
+F.freight = [
+  D('Transport order 0427.docx', 'Zenith Foods Trading LLC', { b: 'TRANSPORT ORDER 0427' }, 'Date: 5 April 2027', 'Carrier: Desert Line Logistics LLC', 'Your offer DL-0915 of 2 April 2027', 'Route: Jebel Ali to Riyadh', 'Cargo: 22 pallets of canned food, 14,300 kg gross', 'Loading: 11 April 2027, 08:00. Unloading: 14 April 2027.', 'Freight: AED 6,900. Customs papers: AED 450. Waiting at the border is free for 24 hours, then AED 350 for each day.', 'Payment: 30 days after the invoice and the signed CMR.'),
+  D('CMR.docx', { b: 'CMR WAYBILL 558120' }, 'Sender: Zenith Foods Trading LLC. Carrier: Desert Line Logistics LLC', 'Place of loading: Jebel Ali, 11 April 2027. Place of delivery: Riyadh', [['Marks', 'Packages', 'Goods', 'Gross weight, kg'], ['ZF 1-22', '22 pallets', 'Canned food', '14,300']], 'Arrived at the border on 12 April 2027, left on 14 April 2027. Waiting: 2 days.', 'Received in good order on 15 April 2027. Signature: S. Otaibi'),
+  D('Invoice DL-3308.docx', 'Desert Line Logistics LLC', { b: 'INVOICE DL-3308' }, 'Date: 20 April 2027', 'Your order: 0427. CMR: 558120', [['Service', 'Amount, AED'], ['Freight Jebel Ali to Riyadh', '6,900.00'], ['Customs papers', '450.00'], ['Waiting at the border, 1 day over the free time', '350.00'], ['Total', '7,700.00']], 'International transport, VAT 0%.', 'Due: 20 May 2027'),
+];
+M.push(['freight', 2, '6,900.00', '9,600.00'],
+  ['freight', 2, "'450.00'", "'540.00'"],
+  ['freight', 2, '7,700.00', '7,070.00'],
+  ['freight', 1, "'22 pallets'", "'20 pallets'"],
+  ['freight', 1, "'14,300'", "'13,400'"],
+  ['freight', 2, "'350.00'", "'700.00'"],
+  ['freight', 2, 'order: 0427', 'order: 0472'],
+  ['freight', 2, '20 May 2027', '5 May 2027']);
+
+G.archi = 'sign';
+F.archi = [
+  D('اتفاقية استشارات.docx', { b: 'CONSULTANCY AGREEMENT / اتفاقية استشارات' }, 'Ref: CA-27-19      المرجع: CA-27-19', { b: 'ENGLISH' }, '1. Client: Blue Lagoon Resorts LLC. Consultant: Studio Meem Architects.', '2. The Consultant prepares the concept, the detailed design and the tender documents for the beach restaurant.', '3. The fee is AED 210,000 excluding VAT. It is paid in three parts: AED 63,000 after the concept, AED 105,000 after the detailed design, AED 42,000 after the tender documents.', '4. The concept is ready by 15 October 2027, the detailed design by 20 December 2027 and the tender documents by 31 January 2028.', '5. The Client answers within 10 working days.', { b: 'العربية' }, '1. العميل: شركة منتجعات البحيرة الزرقاء. الاستشاري: استوديو ميم للعمارة.', '2. يعد الاستشاري المخطط الأولي والتصميم التفصيلي ووثائق المناقصة للمطعم الشاطئي.', '3. الأتعاب 210,000 درهم غير شاملة ضريبة القيمة المضافة، وتدفع على ثلاث دفعات: 63,000 درهم بعد المخطط الأولي، و105,000 درهم بعد التصميم التفصيلي، و42,000 درهم بعد وثائق المناقصة.', '4. يسلم المخطط الأولي في 15 أكتوبر 2027، والتصميم التفصيلي في 20 ديسمبر 2027، ووثائق المناقصة في 31 يناير 2028.', '5. يرد العميل خلال 10 أيام عمل.', 'Client / العميل ____________      Consultant / الاستشاري ____________'),
+  D('Fee proposal.docx', 'Studio Meem Architects', { b: 'FEE PROPOSAL' }, '1 September 2027', 'Beach restaurant, Blue Lagoon Resorts', [['Stage', 'Share', 'Fee, AED', 'Ready by'], ['Concept', '30%', '63,000', '15 October 2027'], ['Detailed design', '50%', '105,000', '20 December 2027'], ['Tender documents', '20%', '42,000', '31 January 2028'], ['Total', '100%', '210,000', '']], 'VAT is added at 5%.'),
+  T('Reply.txt', 'From: k.mansoor@bluelagoon.example', 'To: office@studiomeem.example', 'Date: 9 September 2027', 'Subject: RE: Fee proposal', '', 'Dear Mona,', 'we accept your proposal: AED 210,000 plus VAT, three stages with the dates of your table. Please send the agreement in both languages.', 'We need 10 working days for each answer.', 'Regards, Khalid Mansoor'),
+  D('Power of attorney.docx', { b: 'AUTHORITY TO SIGN' }, 'Blue Lagoon Resorts LLC gives Mr. Khalid Mansoor the right to sign contracts up to AED 250,000.', 'Valid from 1 January 2027 to 31 December 2027.'),
+];
+M.push(['archi', 0, 'AED 210,000 excluding', 'AED 201,000 excluding'],
+  ['archi', 0, 'و105,000 درهم', 'و150,000 درهم'],
+  ['archi', 0, 'by 20 December 2027', 'by 20 November 2027'],
+  ['archi', 0, 'by 31 January 2028.', 'by 31 January 2029.'],
+  ['archi', 0, 'within 10 working days', 'within 15 working days'],
+  ['archi', 1, "'105,000'", "'115,000'"],
+  ['archi', 1, "'15 October 2027'", "'25 October 2027'"],
+  ['archi', 3, 'AED 250,000', 'AED 150,000'],
+  ['archi', 0, 'AED 42,000 after', 'AED 24,000 after']);
+
 const build = (id, m) => F[id].map((f, i) => { let x = f; if (m && m[1] === i) { let s = JSON.stringify(f).replaceAll('","', "', '").replaceAll('["', "['").replaceAll('"]', "']"); const from = m[2]; if (!s.includes(from)) throw new Error(`${id}: ${from}`); s = s.replace(from, m[3]).replaceAll("', '", '","').replaceAll("['", '["').replaceAll("']", '"]'); x = JSON.parse(s); } return x.l ? TT(x.n, x.l.join('\n')) : DD(x.n.replace('.xlsx.docx', '.docx'), ...x.p); });
 
 for (const id of Object.keys(F)) {
@@ -156,5 +259,5 @@ for (const id of Object.keys(F)) {
     assert.doesNotMatch(r.text, /^Ready/);
   });
 }
-// Three more wrong values are not found, because only one paper of the folder has them: the notice period in "lic", the area of the
-// office in "rent" (its plan is a drawing in words) and the number of pupils in the minutes in "bus" (the contract does not name it).
+// Three more wrong values are not found: the area of the office in "rent" (its plan is a drawing in words), the number of pupils in
+// the minutes in "bus" (the contract does not name it) and the number of the waybill in the invoice in "freight".

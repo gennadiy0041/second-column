@@ -43,6 +43,7 @@ function nightsIn(doc) {
     const from = f.core?.[1] ?? f.e;
     const after = low(g.text.slice(from, from + 40));
     const own = f.unit === 'night' || NIGHTS.test(after) || NIGHTS.test(low(g.text.slice(f.s, f.e)).replace(/^[\d\s]+/, ''));
+    if (/charg|cancel|no.?show|penalt|\bfee\b|\brate\b|\bprice|\bper\b|refund|رسوم|الغاء|غرامه|سعر/.test(low(g.text.slice(Math.max(0, f.s - 70), f.s)).split(/[.;\n]/).pop())) continue;
     if (own || (/^(?:number of |no\.? of |total |hotel |عدد (?:ال)?)?(?:nights?|ليالي?)$/.test(label.replace(/^ال/, '')) && g.text.trim().length < 12)) out.push(f);
   }
   return out;

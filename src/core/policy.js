@@ -12,7 +12,7 @@ import { sameTitle, titleKey, titledPeople } from './roles.js';
 
 const S = STATUS;
 const NAME = { prepayment: 'advance payment', retention: 'retention', penalty: 'penalty', guarantee: 'guarantee', discount: 'discount', stage: 'stage payment', vat: 'VAT', interest: 'interest' };
-const PERIOD = { payment_days: 'payment term', warranty: 'warranty', delivery_days: 'delivery period' };
+const PERIOD = { payment_days: 'payment term', warranty: 'warranty', delivery_days: 'delivery period', notice: 'notice period', probation: 'probation period', leave: 'paid leave' };
 const DAYS = { day: 1, week: 7, month: 30, year: 365 };
 const days = (f) => f.value * DAYS[f.unit];
 

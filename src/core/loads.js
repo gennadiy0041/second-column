@@ -52,7 +52,9 @@ export function loadOf(doc) {
       const label = low(doc.pairs?.find((p) => p.at === g.id)?.label ?? '');
       if (KG.test(low(N.n.slice(m.index + m[1].length, m.index + m[1].length + 20)))) {
         const w = WEIGHT.map(([k, re]) => [k, [...before.matchAll(new RegExp(re.source, 'g'))].pop()?.index ?? -1]).sort((a, b) => b[1] - a[1])[0];
-        const k = w[1] >= 0 ? w[0] : WEIGHT.find(([, re]) => re.test(label))?.[0];
+        // "14,300 kg gross"
+        const behind = /^\s*(?:kgs?|kilo(?:gram)?s?|كجم|كغ|كيلو\S*)\s*[,(]?\s*(gross|net|قايم|صافي|اجمالي)(?!\p{L})/u.exec(low(N.n.slice(m.index + m[1].length, m.index + m[1].length + 30)))?.[1];
+        const k = behind ? (/net|صافي/.test(behind) ? 'net weight' : 'gross weight') : w[1] >= 0 ? w[0] : WEIGHT.find(([, re]) => re.test(label))?.[0];
         if (k) put(k, value, g.id, s, e);
         continue;
       }
