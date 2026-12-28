@@ -6,6 +6,7 @@ import { evidence, totalsOf, vatRate } from './facts.js';
 import { low, normal } from './normal.js';
 import { passageOf } from './read.js';
 import { findValues, round2 } from './values.js';
+import { cellNumber } from './tables.js';
 import { sentences } from './changes.js';
 import { STATUS as S, titleOf } from './checks.js';
 import { sayMoney, sayNumber } from './say.js';
@@ -141,6 +142,30 @@ export function textSums(doc) {
     if (!/(?:together|total|in all|altogether|\bsum|=|to pay|payable|المجموع|الاجمالي|اجمالي|بمجموع|اي)[^.;\d]{0,24}$/.test(low(x.g.text.slice(t.e, w.s)))) continue;
     const want = round2(p.value + t.value);
     out.push({ ok: near(want, w.value, 0.011), sure: true, want, was: w.value, currency: w.currency, calc: `${say(p.value)} + ${say(t.value)} = ${say(want)}`, at: w.at, s: w.s, e: w.e, more: [E(p), E(t)] });
+  }
+  // "Pay each student EUR 450 a month for five months" with six students, and the total in another clause
+  for (const x of sentences(doc)) {
+    const mine = money.filter((f) => f.at === x.g.id && f.s >= x.s && f.e <= x.e);
+    const t0 = low(x.text);
+    if (mine.length !== 1 || mine[0].limit || !/\b(?:each|every|per) (?:of the )?(?:employee|person|participant|student|trainee|guest|delegate|volunteer|intern|worker|researcher)|(?:لكل|كل) (?:موظف|شخص|مشارك|طالب|متدرب|باحث|متطوع)/.test(t0)) continue;
+    const unit = /\b(?:monthly|a month|per month|each month)\b|شهري/.test(t0) ? 'month' : /\b(?:weekly|a week|per week|each week)\b|اسبوعي/.test(t0) ? 'week' : /\b(?:daily|a day|per day|each day)\b|يومي/.test(t0) ? 'day' : null;
+    const time = [...new Set(findValues(x.text).filter((v) => v.type === 'duration' && v.unit === unit).map((v) => v.value))];
+    const T = [...new Map(money.filter((f) => ['total', 'contract_total', 'grand'].includes(f.role) && f.value > mine[0].value * 2).map((f) => [f.value, f])).values()];
+    const heads = [...new Set(people)];
+    if (!unit || time.length !== 1 || T.length !== 1 || heads.length !== 1 || out.some((y) => y.at === T[0].at && y.s === T[0].s)) continue;
+    const want = round2(heads[0] * time[0] * mine[0].value);
+    out.push({ ok: near(want, T[0].value, 0.02), sure: true, want, was: T[0].value, currency: T[0].currency, calc: `${sayNumber(heads[0])} x ${sayNumber(time[0])} x ${say(mine[0].value)} = ${say(want)}`, at: T[0].at, s: T[0].s, e: T[0].e, more: [E(mine[0])] });
+  }
+  // "The cost is 9,600, at 800 for each student" with twelve students
+  for (const x of sentences(doc)) {
+    const mine = money.filter((f) => f.at === x.g.id && f.s >= x.s && f.e <= x.e).sort((a, b) => a.s - b.s);
+    if (mine.length !== 2 || mine[0].value <= mine[1].value || mine.some((f) => f.limit)) continue;
+    const [t, p] = mine;
+    if (!/(?:\bat|\bat the rate of|\bthat is|\bi\.?e\.?|\bor|بواقع|بمعدل|اي)\s*(?:[a-z]{3}\s*)?$/.test(low(x.g.text.slice(t.e, p.s))) || !PERSON.test(low(x.g.text.slice(p.e, p.e + 40))) || out.some((y) => y.at === t.at && y.s === t.s)) continue;
+    const heads = [...new Set(people)];
+    if (heads.length !== 1) continue;
+    const want = round2(heads[0] * p.value);
+    out.push({ ok: [1, 1 + (rate ?? 5) / 100].some((k) => near(want * k, t.value, 0.02)), sure: true, want, was: t.value, currency: t.currency, calc: `${sayNumber(heads[0])} x ${say(p.value)} = ${say(want)}`, at: t.at, s: t.s, e: t.e, more: [E(p)] });
   }
   // "Total 40,572 / advance received 16,228.80 / balance to pay 24,343.20": lines that make one calculation
   for (const r of ledger(doc, money)) if (!out.some((x) => x.at === r.at && x.s === r.s)) out.push(r);
@@ -357,6 +382,34 @@ function ledger(doc, money) {
   const out = [];
   let run = null; let steps = []; let from = null;
   const reset = (v = null, f = null) => { run = v; steps = []; from = f; };
+  const step = (f, label, all, E1) => {
+    const total = L_TOTAL.test(label) && !/^(?:less|minus|خصم)/.test(label);
+    const kind = L_VAT.test(label) ? 'vat' : L_FINAL.test(label) ? 'final' : total && !/^(?:advance|deposit|paid|retention)/.test(label) ? 'total' : L_MINUS.test(label) ? 'minus' : null;
+    if (kind === 'vat' && /\bincl|included|شامل|متضمن/.test(all)) return;
+    if (run === null) { if (kind === null || kind === 'total' || kind === 'final') reset(f.value, f); return; }
+    if (kind === 'vat' || kind === 'minus') { steps.push({ f, k: kind === 'vat' || f.value < 0 ? 1 : -1 }); return; }
+    const full = round2(steps.reduce((s, x) => s + x.k * x.f.value, run));
+    if (near(full, f.value, 0.02)) { if (steps.length) out.push({ ok: true, sure: true, want: full, was: f.value, currency: f.currency, calc: calcOf(run, steps, full), at: f.at, s: f.s, e: f.e, more: [] }); if (kind) reset(f.value, f); return; }
+    if (kind === null || !steps.length || steps.length > 5) { reset(f.value, f); return; }
+    // A line can only inform, and a deposit can be added. When one way fits, nothing is wrong.
+    let ways = [run];
+    for (const x of steps) ways = ways.flatMap((v) => [v, v + x.f.value, v - x.f.value]);
+    if (!ways.some((v) => near(v, f.value, 0.02)) && full > 0) out.push({ ok: false, sure: true, want: full, was: f.value, currency: f.currency, calc: calcOf(run, steps, full), at: f.at, s: f.s, e: f.e, more: [from, ...steps.map((x) => x.f)].slice(0, 4).map(E1) });
+    reset(f.value, f);
+  };
+  const E1 = (x) => evidence(doc, x.at, x.s, x.e, { value: x.value });
+  // "Net | 5,850.00", "VAT 5% | 292.50", "Total AED | 6,142.50": a small table with a label and an amount in each row
+  for (const t of doc.tables) {
+    if (doc.sections.some((s) => s.table === t.id && s.kind !== 'other')) continue;
+    reset();
+    for (const r of t.rows) {
+      const cells = r.filter(Boolean).map((id) => passageOf(doc, id)).filter((g) => g.text.trim());
+      const n = cells.length === 2 && /\p{L}{2}/u.test(cells[0].text) ? cellNumber(cells[1]) : null;
+      if (!n || n.percent || findValues(cells[1].text).some((v) => ['date', 'code', 'duration'].includes(v.type))) { reset(); continue; }
+      step({ value: n.value, currency: n.currency ?? doc.currency, at: cells[1].id, s: 0, e: cells[1].text.length }, low(cells[0].text).trim(), low(cells[0].text), E1);
+    }
+  }
+  reset();
   for (const g of doc.passages) {
     if (g.table || (g.part && g.part !== 'body')) { reset(); continue; }
     let at = 0;
@@ -370,19 +423,7 @@ function ledger(doc, money) {
       const f = mine[0];
       const label = low(g.text.slice(a, f.s)).replace(/^[\s•*–-]+/, '').trim();
       if (/[.;]\s+\p{L}/u.test(label)) { reset(); continue; }
-      const total = L_TOTAL.test(label) && !/^(?:less|minus|خصم)/.test(label);
-      const kind = L_VAT.test(label) ? 'vat' : L_FINAL.test(label) ? 'final' : total && !/^(?:advance|deposit|paid|retention)/.test(label) ? 'total' : L_MINUS.test(label) ? 'minus' : null;
-      if (kind === 'vat' && /\bincl|included|شامل|متضمن/.test(low(line))) continue;
-      if (run === null) { if (kind === null || kind === 'total' || kind === 'final') reset(f.value, f); continue; }
-      if (kind === 'vat' || kind === 'minus') { steps.push({ f, k: kind === 'vat' ? 1 : -1 }); continue; }
-      const full = round2(steps.reduce((s, x) => s + x.k * x.f.value, run));
-      if (near(full, f.value, 0.02)) { if (steps.length) out.push({ ok: true, sure: true, want: full, was: f.value, currency: f.currency, calc: calcOf(run, steps, full), at: f.at, s: f.s, e: f.e, more: [] }); if (kind) reset(f.value, f); continue; }
-      if (kind === null || !steps.length || steps.length > 5) { reset(f.value, f); continue; }
-      // A line can only inform, and a deposit can be added. When one way fits, nothing is wrong.
-      let ways = [run];
-      for (const x of steps) ways = ways.flatMap((v) => [v, v + x.f.value, v - x.f.value]);
-      if (!ways.some((v) => near(v, f.value, 0.02)) && full > 0) out.push({ ok: false, sure: true, want: full, was: f.value, currency: f.currency, calc: calcOf(run, steps, full), at: f.at, s: f.s, e: f.e, more: [from, ...steps.map((x) => x.f)].slice(0, 4).map((x) => evidence(doc, x.at, x.s, x.e, { value: x.value })) });
-      reset(f.value, f);
+      step(f, label, low(line), E1);
     }
   }
   return out;

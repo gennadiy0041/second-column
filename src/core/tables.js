@@ -441,7 +441,7 @@ export function labelPairs(doc, t, skipRows) {
       const a = cells[i];
       const b = cells[i + 1];
       const la = a.text.trim();
-      if (la.length > 60 || cellNumber(a) || a.date || /[.;]\s/.test(la) || la.split('\n').length > 2) continue;
+      if (la.length > 60 || cellNumber(a) || a.date || /[.;]\s/.test(la.replace(/\b(?:no|nos|ref|reg|tel|dept|co)\.\s/gi, ' ')) || la.split('\n').length > 2) continue;
       out.push({ label: la.replace(/\s*:\s*$/, ''), labelAt: a.id, at: b.id, r });
       i++;
     }

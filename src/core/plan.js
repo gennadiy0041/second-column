@@ -155,11 +155,13 @@ export function makePlan(docs, preset, { encoder = false, rules = [], goal = {} 
   const plain0 = mainDoc(docs.filter((d) => !copies.includes(d)), priced);
   const base = source ? mainDoc(docs.filter((d) => !copies.includes(d)), priced, source.data.prefer) : plain0;
   const twinOf = (d) => twins.some((p) => p.includes(d));
+  // An order inside the firm names no supplier. With one offer in the folder and one amount in the order, both speak of one price.
+  const onlyOffer = (b, d) => b.type === 'order' && of('quote').length === 1 && !b.parties.some((p) => ['supplier', 'party2'].includes(p.role)) && new Set(b.facts.filter((f) => f.type === 'money').map((f) => f.value)).size === 1 && !of('price_schedule', 'payment_table', 'invoice', 'contract').length && totalsOf(d).length > 0;
   if (base) {
     for (const d of of(...PAIRED)) {
       if (d === base || copies.includes(d)) continue;
       if (d.type === base.type) { if (!twinOf(d)) outside.push({ title: `${d.type === 'quote' ? 'The price in' : 'What stands in'} "${d.file}"`, why: d.type === 'quote' ? `It is another quotation. The other files were compared with "${base.file}".` : `It is a second ${titleOf({ ...d, number: null })}${d.number ? ` with the number ${d.number.code}` : ''}. The other files were compared with "${base.file}".` }); continue; }
-      if (d.type === 'quote' && !sameSupplier(base, d)) { outside.push({ title: `The price in "${d.file}"`, why: 'This quotation is from another supplier, so its price does not have to agree with the contract.' }); continue; }
+      if (d.type === 'quote' && !sameSupplier(base, d) && !onlyOffer(base, d)) { outside.push({ title: `The price in "${d.file}"`, why: 'This quotation is from another supplier, so its price does not have to agree with the contract.' }); continue; }
       if (!totalsOf(d).length && !d.sections.some((s) => s.kind === 'items' && s.lines.some((l) => l.amount))) { if (d.type !== 'price_schedule' || !hasQty(d)) outside.push({ title: `The total of the ${titleOf(d)}`, why: 'No total was found in this document.' }); continue; }
       add('totals', [base, d], `Compare the total of the ${titleOf(d)} with the ${titleOf(base)}`, d.type === 'invoice' ? 'The invoice must not ask for more than the deal says.' : 'Both documents give a price for one deal.', {}, { invoice: 0, price_schedule: 1, purchase_order: 2 }[d.type] ?? 3);
     }
@@ -186,6 +188,9 @@ export function makePlan(docs, preset, { encoder = false, rules = [], goal = {} 
     if (d === gBase || d.type === 'delivery_note' || d.type === gBase.type) continue;
     add('quantities', [gBase, d], `Compare the goods in the ${titleOf(d)} with the ${titleOf(gBase)}`, 'The same goods must have the same quantity and price.', { mode: d.type === 'invoice' ? 'within' : 'equal' }, 2);
   }
+  // A price list has prices and no quantities. The bill must use these prices.
+  const priceLists = of('price_schedule').filter((d) => !copies.includes(d) && d !== gBase && itemsOf(d).some((x) => x.price) && !itemsOf(d).some((x) => x.qty));
+  for (const l of priceLists) for (const d of [...bills, ...of('purchase_order', 'order')]) if (d !== l && itemsOf(d).some((x) => x.price)) add('quantities', [l, d], `Compare the prices of the ${titleOf(d)} with the ${titleOf(l)}`, 'The bill must use the agreed prices.', { mode: 'within' }, 1);
   // A credit note gives money back for goods of one invoice: the same price, and not more units.
   for (const d of of('credit_note')) { const to = bills.find((b) => b.number && d.refs.some((r) => r.code === b.number.code)) ?? (bills.length === 1 ? bills[0] : gBase); if (to && hasQty(d)) add('quantities', [to, d], `Compare the ${titleOf(d)} with the ${titleOf(to)}`, 'Money comes back for goods that stand in the invoice, at the same price.', { mode: 'credit' }, 3); }
   const [n1, ...rest] = notes;
@@ -199,7 +204,7 @@ export function makePlan(docs, preset, { encoder = false, rules = [], goal = {} 
   // "1,500 copies" in the text of the contract, of the bill and of the one delivery note
   if (notes.length === 1 && !copies.includes(notes[0])) for (const d of of('contract', 'purchase_order', 'order', 'invoice')) if (!copies.includes(d) && !(hasQty(d) && hasQty(notes[0])) && hasCounts(d, notes[0])) add('counts', [d, notes[0]], `Compare the number of units in the ${titleOf(d)} with the ${titleOf(notes[0])}`, 'The delivery must match the deal.', {}, 1);
   // "Received: 1 telescope, 6 microscopes" in a record: against the list of goods
-  for (const d of of('record', 'delivery_note')) if (!hasQty(d) && !copies.includes(d)) { const t = goods.find((x) => x !== d && ['price_schedule', 'purchase_order', 'order', 'contract'].includes(x.type)); if (t) add('textqty', [d, t], `Compare the quantities in the text of the ${titleOf(d)} with the table`, 'The number of units stands in a sentence and in a table.', {}, 1); }
+  for (const d of of('record', 'delivery_note')) if (!hasQty(d) && !copies.includes(d)) { const t = goods.find((x) => x !== d && ['price_schedule', 'purchase_order', 'order', 'contract'].includes(x.type)) ?? (d.type === 'record' && bills.length === 1 ? bills[0] : null); if (t) add('textqty', [d, t], `Compare the quantities in the text of the ${titleOf(d)} with the table`, 'The number of units stands in a sentence and in a table.', {}, 1); }
   for (const d of of('contract', 'order', 'purchase_order')) if (!hasQty(d) && !copies.includes(d)) { const t = goods.find((x) => ['price_schedule', 'purchase_order'].includes(x.type)) ?? goods[0]; if (t && t !== d && t.type !== 'delivery_note') add('textqty', [d, t], `Compare the quantities in the text of the ${titleOf(d)} with the table`, 'A quantity in a sentence can differ from the table.'); }
 
   const counted = docs.filter((d) => d.facts.some((f) => f.role === 'headcount' && f.strong && f.value > 1 && !f.inGrid));

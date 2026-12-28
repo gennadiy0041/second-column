@@ -247,3 +247,14 @@ run('a period that goes back', [
   ['with "between"', () => lesson('between 16 and 9 April 2027'), 'date'],
   ['Arabic', () => [D('قرار.docx', { b: 'قرار إداري رقم 81' }, 'التاريخ: 1 مارس 2027', '1. تقام الدورة من 16 إلى 9 أبريل 2027.')], 'date'],
 ]);
+
+// ---------- A bill that is much lower than the contract is a bill for a part: a note, no question ----------
+
+const oneBill = (total, title = 'INVOICE 5130') => [hire('The price is AED 40,000 without VAT.'), D('Invoice.docx', 'Dune Press LLC', { b: title }, 'Date: 2 May 2027', 'To: Reef Museum LLC', 'Contract No. H-512', `Total without VAT: AED ${total}`)];
+test('a much lower bill is a note, a bill near the price is a question', async () => {
+  const part = await go(oneBill('9,000'));
+  assert.equal(part.verdict, 'ready');
+  assert.ok(part.s.findings.some((f) => f.note && f.kind === 'total' && /9,000/.test(f.title)), 'the note stands on the sheet');
+  for (const files of [oneBill('38,000'), oneBill('9,000', 'FINAL INVOICE 5130')]) assert.equal((await go(files)).verdict, 'not ready');
+  assert.equal((await go(oneBill('44,000'))).verdict, 'not ready');
+});

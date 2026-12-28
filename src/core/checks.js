@@ -761,7 +761,10 @@ function wholeTotals(docA, docB) {
     if (stage && !parts.some((f) => f.role === 'part' || f.role === 'stage')) {
       return { result: 'The invoice is for a part of the price. The contract does not give the amount of this part.', data, findings: [{ key, kind: 'total', status: S.unchecked, title: `The invoice of ${sayMoney(r.b.value, c)} is for a part of the price`, detail: `The ${titleOf(docA)} gives no amount for this part. The invoice is lower than the whole price of ${sayMoney(r.a.value, c)}.`, calc: null, evidence: both, data }] };
     }
-    return { result: `The invoice is lower than the ${titleOf(docA)} by ${sayMoney(-diff, c)}.`, lower: true, data: { ...data, diff }, findings: [{ key, kind: 'total', status: S.look, soft: !stage && fewerGoods(docA, docB), title: `The invoice is ${sayMoney(r.b.value, c)}, the ${titleOf(docA)} is ${sayMoney(r.a.value, c)}`, detail: stage ? 'The invoice is for a part of the price. No part with this amount was found in the contract.' : 'The invoice is lower. It may be for a part of the goods.', calc, evidence: both, data }] };
+    // A bill that is much lower is a bill for a part. Near the whole price, or with the same digits, it can be a typing mistake: then the agent asks.
+    const figs = (v) => [...String(Math.round(v * 100))].sort().join('');
+    const part1 = r.b.value < r.a.value * 0.75 && figs(r.b.value) !== figs(r.a.value) && !/\bfinal\b|full payment|ختامي|نهايي/.test(low(titleText(docB)));
+    return { result: `The invoice is lower than the ${titleOf(docA)} by ${sayMoney(-diff, c)}.`, lower: true, data: { ...data, diff }, findings: [{ key, kind: 'total', status: S.look, soft: !stage && (part1 || fewerGoods(docA, docB)), title: `The invoice is ${sayMoney(r.b.value, c)}, the ${titleOf(docA)} is ${sayMoney(r.a.value, c)}`, detail: stage ? 'The invoice is for a part of the price. No part with this amount was found in the contract.' : 'The invoice is lower. It may be for a part of the goods.', calc, evidence: both, data }] };
   }
   if (r.vatOnly) {
     return { result: `The totals differ by ${rate}% VAT.`, data, findings: [{ key, kind: 'total', status: S.look, title: `The totals differ by exactly ${rate}% VAT`, detail: `The ${titleOf(docA)} says ${sayMoney(r.a.value, c)} and the ${titleOf(docB)} says ${sayMoney(r.b.value, c)}. One of them does not say if VAT is inside.`, calc, evidence: both, data: { ...data, relation: 'vat' } }] };
@@ -949,7 +952,9 @@ export function findAmendment(contract, other, amendments, parent) {
   const calc = `${sayNumber(steps[0].from, 2)} ${steps.map((s) => `${s.to >= s.from ? '+' : '-'} ${sayNumber(Math.abs(round2(s.to - s.from)), 2)}`).join(' ')} = ${sayNumber(total, 2)}`;
   const rate = d.rate ?? 5;
   const B = totalsOf(other);
-  const hit = B.find((t) => same(t.value, total) || near(total * (1 + rate / 100), t.value, 0.02));
+  // The bill can take a retention or an advance off: the sum of its rows before that is the price of the work.
+  const gross = other.type === 'invoice' ? other.sections.filter((s) => s.kind === 'items' && s.sums.some((x) => ['retention', 'advance', 'discount'].includes(x.kind))).map((s) => ({ s, v: round2(s.lines.filter((l) => l.amount && !l.cancelled && !l.optional).reduce((x, l) => x + l.amount.value, 0)) })).filter((x) => same(x.v, total)).map(({ s, v }) => { const l = s.lines.filter((y) => y.amount && !y.cancelled).pop(); return { value: v, currency: l.amount.currency, at: l.amount.at, s: 0, e: null }; })[0] : null;
+  const hit = B.find((t) => same(t.value, total) || near(total * (1 + rate / 100), t.value, 0.02)) ?? gross;
   const base = { key: `total:${contract.file}|${other.file}`, kind: 'total', evidence: evid, data: { ...d, amended: total, by: steps.map((s) => s.doc.file) } };
   if (hit) {
     return { result: `The amendment changes the price to ${sayMoney(total, d.currency)}. This is the total of the ${titleOf(other)}.`, data: { found: true, total }, findings: [{ ...base, status: S.explained, title: `The ${titleOf(other)} is higher than the contract, and the amendment explains it`.replace('higher', d.vb >= d.va ? 'higher' : 'lower'), detail: `Explained by the ${names}.`, calc, explainedBy: steps.map((s) => s.doc.file) }] };
@@ -1175,6 +1180,9 @@ function textPrices(doc, tableDoc, items) {
   return out;
 }
 
+// "Cleaning of pool walls" is a kind of cleaning, "Pool pump, 2 kW" is a pump. In Arabic the first word names the thing.
+const headWords = (desc) => (desc ?? '').split(/\n|\s\/\s|(?<=[A-Za-z0-9)])\s+(?=[\u0621-\u064A])|(?<=[\u0621-\u064A])\s+(?=[A-Za-z])/).flatMap((x) => { const w = bareWords(x.split(/[,،;(:]|\s(?:of|for|with|in|from|to|without)\s/i)[0]).filter((y) => /\p{L}{3}/u.test(y)); return w.length <= 2 ? w : /[\u0621-\u064A]/.test(x) ? [w[0]] : [w[w.length - 1]]; });
+
 export function compareTextQuantities(doc, tableDoc) {
   const items = itemsOf(tableDoc).filter((x) => x.qty && !x.cancelled);
   const findings = [];
@@ -1190,8 +1198,10 @@ export function compareTextQuantities(doc, tableDoc) {
     const q = evidence(doc, f.at, f.s, f.e);
     if (/\b(?:per|each|every|spare|replacement|additional|at least|up to|more|within)\b/i.test(q.quote)) continue;
     const after = bareWords(g.text.slice(f.core?.[1] ?? f.e, (f.core?.[1] ?? f.e) + 60).split(/[.,;:،؛\n]|\s+و(?=\S)|\s(?:في|من|الي|إلى|على|لل|مع|خلال)(?=\s)|\b(?:and|in|for|to|at|on|by|with|of the)\b/i)[0]).slice(0, 5);
+    // "700 metres of fence": the unit is not a part of the name.
+    while (after.length > 1 && /^(?:met(?:re|er)|piece|unit|box|boxe|pack|set|pair|roll|bag|kg|ton|tonne|litre|liter|pcs|متر|قطعه|وحده|صندوق|عبوه)$/.test(after[0])) after.shift();
     if (!after.length) continue;
-    const hit = items.filter((x) => { const w = bareWords(x.desc); const n = after.filter((a) => (a.length > 3 || /\d/.test(a)) && w.includes(a)).length; return n >= 2 || (n === 1 && after.length === 1); });
+    const hit = items.filter((x) => { const w = bareWords(x.desc); const n = after.filter((a) => (a.length > 3 || /\d/.test(a)) && w.includes(a)).length; return n >= 2 || (n === 1 && after.length === 1 && headWords(x.desc).includes(after[0])); });
     if (!hit.length) {
       // "45 machines" in the text, a list of machines with 45 units in all
       const all = items.reduce((s, x) => s + x.qty.value, 0);

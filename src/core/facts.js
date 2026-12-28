@@ -123,7 +123,7 @@ const REF_TYPES = [
   ['credit_note', '(?:credit|debit) (?:note|memo)|اشعار (?:دائن|داين|مدين)'],
   ['invoice', '(?:tax )?invoice|(?:ال)?فاتوره(?: (?:ال)?ضريبيه)?'],
   ['quote', 'quotation|quote|offer|عرض (?:ال)?(?:سعر|اسعار)|(?:ال)?عرض(?:ه|ها|هم|كم|نا)?(?=\\s+رقم)'],
-  ['order', 'order(?: form)?|decision|decree|(?:ال)?قرار|(?:ال)?امر'],
+  ['order', 'order(?: form)?|decision|decree|(?:ال)?قرار(?: (?!رقم)\\p{L}+){0,3}(?= رقم)|(?:ال)?قرار|(?:ال)?امر(?: (?:ال)?اداري)?'],
   ['policy', 'policy'],
 ];
 const REF_BEFORE = REF_TYPES.map(([t, r]) => [t, new RegExp(`(?:^|[^\\p{L}])(?:ل|ب|ال)?(?:${r})\\s*(?:\\/\\s*[^:/]{2,20})?(?:(?:ref(?:erence)?|no|nos|number|رقم)\\s*[.:]?|#)?\\s*[:.(#-]*\\s*$`, 'iu')]);
@@ -163,7 +163,7 @@ const PEOPLE_ROW = /^\s*(?:\(?\d{1,3}\)?[.)\-:\t]?\s*)?([^\d,;:(\t|]{5,60}?)\s*(
 
 const BLANK = [
   /(?:\.{3,}|…+|_{2,})(?:\s?[/-]\s?(?:\.{3,}|…+|_{2,}|\d{2,4}(?!\d)))+/g, // "..../..../2027" is one empty date
-  /_{3,}(?:[ /.]*_{2,})*/g, /\.{6,}|…{2,}/g,
+  /_{3,}(?:[ /.]*_{2,})*/g, /(?<=\p{L}[ \u00a0]|\d[ \u00a0])__(?=[ \u00a0]\p{L}|[ \u00a0]?[.,;]|$)/gu, /\.{6,}|…{2,}/g,
   /\[(?:\s*|[●•.…*]+|(?:insert|enter|add|date|name|amount|number|tbd|tbc|to be|please|xx|اسم|تاريخ|مبلغ|رقم|ادخل|يحدد)[^\]\n]{0,50})\]/giu,
   // "[cost centre]", "[delivery address]": words in square brackets are a place to fill in, except the notes of a copy or a translation.
   /\[(?!\s*(?:signed|sic|stamp\w*|seal\w*|copy|original|end|blank|translat\w+|notes?|confidential|draft|page|logo|signature|initials?|annex|appendix|clause|schedule|table|figure|see|ref|picture|image|illegible|omitted|continued|emphasis|توقيع|ختم|صوره|ترجمه|شعار|موقع)(?![\p{L}]))\s*\p{L}[\p{L}'’&/ -]{2,40}\]/giu,
@@ -281,7 +281,7 @@ export function takeFacts(doc) {
     const many = listed(g.text);
     // "Delivery note No." at the head of a column of a goods table
     const colHead = inGrid ? (() => { const sec = sections.filter((s) => s.table === g.table && s.head < rowIndex).pop(); const id = sec && tr.rows[sec.head]?.[(g.c ?? 0) - 1]; const h = id && passageOf(doc, id); return h && h.c === g.c && h.text.length < 40 ? fold(h.text.split(/\s*\/\s*/)[0]) : ''; })() : '';
-    const refLabel = (t) => { const l = t ?? (label ? fold(label.split(/\s*\/\s*/)[0]) : colHead); return l ? REF_LABEL.find(([, re]) => re.test(l))?.[0] ?? null : null; };
+    const refLabel = (t) => { const l = t ?? (label ? fold(label.split(/\s*\/\s*/)[0]).replace(/\s*\.$/, '') : colHead); return l ? REF_LABEL.find(([, re]) => re.test(l))?.[0] ?? null : null; };
     for (const p of partiesIn(g.text, inGrid ? '' : label)) if (g.part !== 'footer') parties.push({ ...p, at: g.id, lang: g.lang, labelled: true });
     for (const p of peopleIn(g.text)) people.push({ ...p, at: g.id });
     if (label && /^(?:name|full name|signed by|represented by|contact|الاسم)/i.test(low(label)) && looksLikeName(g.text.trim())) people.push({ name: g.text.trim(), s: 0, e: g.text.length, at: g.id });
@@ -782,6 +782,11 @@ export function totalsOf(doc) {
     const goods = doc.sections.filter((s) => s.kind === 'items' && s.lines.some((l) => l.amount));
     const live = goods.length === 1 ? goods[0].lines.filter((l) => l.amount && !l.cancelled) : [];
     if (live.length === 1) { const { amount: m } = live[0]; const g = passageOf(doc, m.at); out.push({ value: m.value, alts: m.alts, currency: m.currency ?? doc.currency, vat: goods[0].cols[goods[0].at.amount]?.vat ?? null, kind: 'total', exact: false, table: goods[0].table, at: m.at, s: 0, e: g.text.length, lang: g.lang, form: 'figures', strong: false, last: true }); }
+  }
+  // "8 persons x AED 850 = AED 6,800" is the only amount after "=": this is the price of the offer.
+  if (!out.length && ['quote', 'invoice'].includes(doc.type) && !doc.sections.some((s) => s.kind === 'items')) {
+    const L = doc.facts.filter((f) => f.type === 'money' && !f.role && !f.limit && !f.inGrid && /\d[^=\n]{0,40}[x×*][^=\n]{0,40}\d[^=\n]{0,24}=\s*(?:[a-z]{3}\s*)?$/.test(low(passageOf(doc, f.at).text.slice(0, f.s))));
+    if (L.length === 1) { const [f] = L; out.push({ value: f.value, alts: f.alts, currency: f.currency ?? doc.currency, vat: basis(f.vat), kind: 'total', exact: false, at: f.at, s: f.s, e: f.e, lang: f.lang, form: f.form, strong: false, fact: f.id }); }
   }
   // A statement for the whole document ("prices do not include VAT") holds for amounts without their own words.
   for (const x of out) if (!x.vat && doc.vatBasis && x.kind !== 'grand') { x.vat = doc.vatBasis; x.vatFromDoc = true; }
