@@ -55,6 +55,7 @@ export function sheetDocx(s, { now } = {}) {
     { style: 'heading', text: 'Documents' },
     { table: true, widths: [46, 24, 30], rows: [['File', 'What it is', 'Read'], ...s.files.map((f) => [f.file, f.what, f.read ? `Yes, ${f.print}${f.aside ? '. Put aside by you' : ''}` : `No. ${f.reason}`])] },
     ...table('Open points', s.open, 'There are no open points.'),
+    ...(s.notes.length ? [...table('Worth a look', s.notes), { style: 'small', text: 'These are doubts, not mistakes. They do not stop the signature. Read them before you sign.' }] : []),
     ...table('What was checked', s.checked, 'Nothing was compared.'),
     { style: 'heading', text: 'What was not checked' }, ...s.notChecked.map((x) => ({ runs: [{ text: `${x.title}. ` }, { text: x.why, color: 'muted' }] })),
     ...(s.decisions.length ? [{ style: 'heading', text: 'Your decisions' }, ...s.decisions.map((t) => ({ text: t }))] : []),
@@ -74,7 +75,9 @@ export function signSheet(state) {
   const open = live.filter((f) => f.open).map(line);
   const unchecked = live.filter((f) => !f.open && [STATUS.unchecked, STATUS.missing].includes(f.status) && !f.settled);
   // A file that the agent did not read is not a checked point, also when a person has read it.
-  const checked = live.filter((f) => !f.open && !unchecked.includes(f) && f.kind !== 'file').map(line);
+  const checked = live.filter((f) => !f.open && !f.note && !unchecked.includes(f) && f.kind !== 'file').map(line);
+  // Doubts that do not stop the signature. The sheet shows them under their own heading, with their quotes.
+  const notes = live.filter((f) => f.note && !f.open).map((f) => ({ ...line(f), done: false }));
   const fixed = state.findings.filter((f) => f.gone && f.settled?.how === 'fix').map(line);
   const preset = state.goal.preset;
   // The document that the goal is about is not in the folder: no answer of a person can make it ready.
@@ -84,7 +87,9 @@ export function signSheet(state) {
   const noTwo = preset === 'languages' && without;
   const verdict = open.length || state.stopped === 'limit' || !state.docs.length || without || !compared ? 'not ready' : 'ready';
   const part = state.goal.only || state.goal.avoid;
-  const verdictText = verdict === 'ready' && part ? 'No open points in the part that you asked for' : verdict === 'not ready' && (noTwo || (!compared && !open.length)) ? 'The two languages were not compared' : SAY[verdict][preset] ?? cap(verdict);
+  const said = verdict === 'ready' && part ? 'No open points in the part that you asked for' : verdict === 'not ready' && (noTwo || (!compared && !open.length)) ? 'The two languages were not compared' : SAY[verdict][preset] ?? cap(verdict);
+  const read = notes.length ? `${plural(notes.length, 'note')} to read` : '';
+  const verdictText = verdict === 'ready' && read ? `${said}. ${read}` : said;
   const letters = state.fixes.filter((x) => x.type === 'letter' && x.status === 'written').length;
   const aside = state.aside ?? [];
   const leftOut = state.left ?? [];
@@ -100,10 +105,10 @@ export function signSheet(state) {
   return {
     verdict, verdictText, part: !!part, goal: state.goal.text, preset, today: state.today,
     summary: verdict === 'ready' ? `${plural(checked.length + fixed.length, 'point was', 'points were')} checked in ${plural(state.docs.length, 'document')}. There are no open points.`
-      : !state.docs.length ? 'No document was read.' : without && !open.length ? `${without.title}. ${without.detail}` : !compared && !open.length ? 'The agent found nothing in the two languages that code can compare. Read the texts side by side.' : state.stopped === 'limit' ? 'The agent reached the limit of steps before the end.' : `${plural(open.length, 'point is', 'points are')} open.${letters ? ` ${plural(letters, 'letter is', 'letters are')} ready for you to send.` : ''}`,
+      : !state.docs.length ? 'No document was read.' : without && !open.length ? `${without.title}. ${without.detail}` : !compared && !open.length ? 'The agent found nothing in the two languages that code can compare. Read the texts side by side.' : state.stopped === 'limit' ? 'The agent reached the limit of steps before the end.' : `${plural(open.length, 'point is', 'points are')} open.${letters ? ` ${plural(letters, 'letter is', 'letters are')} ready for you to send.` : ''}${read ? ` ${cap(read)}.` : ''}`,
     files: state.files.map((f) => ({ file: f.current ?? f.name, original: f.name, what: what(state.docs.find((d) => d.file === f.name)), read: f.status === 'read', reason: f.reason ?? null, print: f.print ?? null, corrected: !!f.current, ...(aside.includes(f.name) ? { aside: true } : {}) }))
       .concat(leftOut.slice(0, 40).map((n) => ({ file: n, original: n, what: 'Unknown', read: false, reason: 'Too many files.', print: null, corrected: false }))),
-    open, checked: [...fixed, ...checked], notChecked,
+    open, notes, checked: [...fixed, ...checked], notChecked,
     decisions: state.questions.filter((q) => q.status === 'answered').map((q) => `${q.text} ${q.options.find((o) => o.id === q.answer)?.label ?? q.answer}.${q.rule ? ` Decided by your rule ${q.rule}.` : ''}`)
       .concat(state.findings.filter((f) => f.settled?.how === 'dismiss').map((f) => `${f.title}. Marked as not a problem${f.settled.reason ? `: ${f.settled.reason}` : ''}.`)),
     outputs: state.outputs.filter((o) => o.kind !== 'sheet').map((o) => o.name),

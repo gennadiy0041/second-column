@@ -15,6 +15,7 @@ import { GOALS, readGoal, goalLimits, makePlan, react, planText } from './plan.j
 import { compareShares } from './shares.js';
 import { compareVersions } from './versions.js';
 import { findLetter, totalsAfter } from './letters.js';
+import { needsPerson } from './notes.js';
 import { questionFor, decidedByRule } from './decide.js';
 import { correctedCopy } from './writer.js';
 import { letterOf, letterText, letterDocx, signSheet, sheetDocx } from './sheet.js';
@@ -265,8 +266,9 @@ export function openDesk({ files = [], left = [], memory = null, encoder = null,
   function upsert(s, task, f) {
     const old = s.findings.find((x) => x.key === f.key);
     const x = { id: old?.id ?? `F${s.findings.length + 1}`, detail: '', calc: null, ...plain(f), task: task?.id ?? null, step: s.step + 1, settled: null, pending: null, gone: false };
-    const wants = f.status === S.disagrees || f.status === S.look || (f.status === S.missing && f.needed) || f.kind === 'file';
+    const wants = needsPerson(f);
     x.open = wants;
+    x.note = f.status === S.look && !wants;
     x.where = placesOf(x, s.docs);
     const sign = signOf(x);
     if (old && signOf(old) === sign) { x.support = old.support; if (old.settled && old.settled.how !== 'fix' && wants) { x.settled = old.settled; x.open = false; } if (wants && (old.failedFix || old.pending)) x.failedFix = true; }
@@ -456,7 +458,7 @@ export function openDesk({ files = [], left = [], memory = null, encoder = null,
     const o = save(s, 'sheet', 'Sign sheet.docx', data);
     s.done = true;
     const x = s.sheet;
-    return { type: 'stop', tool: 'write the sign sheet', title: x.verdictText, why: s.stopped === 'limit' ? `The agent stops after ${s.limit} steps.` : x.open.length ? 'The open points need a person or an answer from outside.' : 'There is nothing left to check, and no question is open.', input: `${plural(x.checked.length, 'checked point')}, ${plural(x.open.length, 'open point')}, ${plural(x.notChecked.length, 'point')} not checked`, result: x.summary, evidence: x.open.flatMap((l) => l.evidence).slice(0, 6), findings: x.open.map((l) => l.id), output: o.id };
+    return { type: 'stop', tool: 'write the sign sheet', title: x.verdictText, why: s.stopped === 'limit' ? `The agent stops after ${s.limit} steps.` : x.open.length ? 'The open points need a person or an answer from outside.' : 'There is nothing left to check, and no question is open.', input: `${plural(x.checked.length, 'checked point')}, ${plural(x.open.length, 'open point')}, ${x.notes.length ? `${plural(x.notes.length, 'note')}, ` : ''}${plural(x.notChecked.length, 'point')} not checked`, result: x.summary, evidence: x.open.flatMap((l) => l.evidence).slice(0, 6), findings: x.open.map((l) => l.id), output: o.id };
   }
 
   // ---------- What a person does ----------
