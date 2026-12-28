@@ -10,7 +10,7 @@ import { fold, low, normal } from './normal.js';
 import { findValues, round2 } from './values.js';
 import { sayDate, addDays, addMonths, dayDiff, compareDates, resolve, orderShown } from './dates.js';
 import { rowLabel, columnSums, cellNumber } from './tables.js';
-import { compareNames, compareOrgs, orgKey, editDistance } from './names.js';
+import { compareNames, compareOrgs, orgKey, editDistance, looksLikeName } from './names.js';
 import { pairClauses, compareValues, GLOSSARY } from './clauses.js';
 import { compareWording } from './phrases.js';
 import { ownerOf } from './offers.js';
@@ -378,11 +378,30 @@ function otherNumbers(doc, s, l) {
 }
 
 // "40% of the contract price, AED 154,400"
+export const shareTables = (doc) => doc.sections.filter((s) => s.kind === 'items' && s.at.share >= 0 && s.at.amount >= 0 && !s.sums.some((x) => x.value !== null && ['total', 'subtotal', 'grand'].includes(x.kind)) && s.lines.filter((l) => !l.cancelled && l.share && l.amount && !l.amount.percent).length > 1);
+
 export function recomputeParts(doc, base = null) {
   const findings = [];
   const good = [];
   const T = [...totalsOf(doc), ...(base ? totalsOf(base).map((x) => ({ ...x, from: base })) : [])].filter((t) => t.kind !== 'subtotal' || t.exact);
   if (!T.length) return { result: 'There is no total to compare the parts with.', findings, none: true };
+  // "Stage 2 | 40% | 74,400" in a table without a total: the price stands in the text
+  for (const s of shareTables(doc)) {
+    const L = s.lines.filter((l) => !l.cancelled && l.share && l.amount);
+    const pct = (l) => (l.share.percent || l.share.value > 1 ? l.share.value : l.share.value * 100);
+    const fits = (t, l) => near((t.value * pct(l)) / 100, l.amount.value, 0.51);
+    const t = [...T].sort((a, b) => L.filter((l) => fits(b, l)).length - L.filter((l) => fits(a, l)).length)[0];
+    const right = L.filter((l) => fits(t, l));
+    if (right.length < L.length * 0.5) continue;
+    const E = (l) => evidence(doc, l.amount.at, 0, null, { value: l.amount.value });
+    for (const l of L.filter((x) => !fits(t, x))) {
+      const want = round2((t.value * pct(l)) / 100);
+      findings.push({ key: `part:${doc.file}:${l.amount.at}`, kind: 'part', status: S.disagrees, title: `${sayPct(pct(l))} of ${sayMoney(t.value, cur(t, l.amount))} is ${sayNumber(want, 2)}, not ${sayNumber(l.amount.value, 2)}`, detail: `"${short(l.desc || l.name)}" in ${the(doc)}.`, calc: `${sayNumber(t.value)} x ${sayPct(pct(l))} = ${sayNumber(want, 2)}`, evidence: [E(l), evidence(doc, l.share.at), ev(t.from ?? doc, t, { value: t.value })], data: { doc: doc.file, at: l.amount.at, was: l.amount.value, right: want, currency: cur(t, l.amount) } });
+    }
+    const sum = round2(L.reduce((a, l) => a + pct(l), 0));
+    if (right.length === L.length && L.length === s.lines.filter((l) => !l.cancelled).length && Math.abs(sum - 100) > 0.05 && !doc.facts.some((f) => f.type === 'percent' && ['retention', 'prepayment'].includes(f.role) && !f.inGrid)) findings.push({ key: `shares:${doc.file}:${s.table}`, kind: 'shares', status: S.disagrees, title: `The parts of the payment add up to ${sayPct(sum)}, not 100%`, detail: `They stand in the table of ${the(doc)}.`, calc: `${L.map((l) => sayPct(pct(l))).join(' + ')} = ${sayPct(sum)}`, evidence: L.slice(0, 5).map((l) => evidence(doc, l.share.at)), data: { doc: doc.file, sum } });
+    else good.push(...right.slice(0, 3).map(E));
+  }
   for (const f of doc.facts) {
     if (f.type !== 'money' || f.role !== 'part' || !f.pct || f.partOf === 'penalty') continue;
     const hit = T.find((t) => readings(t).some((v) => readings(f).some((y) => near((v * f.pct) / 100, y, 0.51))));
@@ -700,7 +719,7 @@ export function bareTable(doc) {
 // Two different totals inside one document
 export function compareOwnTotals(doc) {
   // "The total amount is AED 11,400" in an order, over a table with a total
-  const said = (t) => ['order', 'purchase_order', 'purchase_request', 'contract'].includes(doc.type) && t.kind === 'total' && !t.table && t.strong && (/\btotal\b|اجمالي|المجموع/.test(low(passageOf(doc, t.at).text.slice(0, t.s)).slice(-40)) || /^\s*\)?\s*in total\b/.test(low(passageOf(doc, t.at).text.slice(t.e)))) && !/month|week|\bper\b|\beach\b|شهر|لكل/.test(low(passageOf(doc, t.at).text.slice(Math.max(0, t.s - 60), t.e + 30)));
+  const said = (t) => ['order', 'purchase_order', 'purchase_request', 'contract'].includes(doc.type) && t.kind === 'total' && !t.table && t.strong && (/\btotal\b|اجمالي|المجموع/.test(low(passageOf(doc, t.at).text.slice(0, t.s)).slice(-40)) || /^\s*\)?\s*in total\b/.test(low(passageOf(doc, t.at).text.slice(t.e)))) && !/\b(?:per|an?|each|every|one|single) (?:month|week|quarter|day)\b|monthly|weekly|quarterly|\bper\b|\beach\b|شهري|اسبوعي|لكل|(?:كل|في|عن|لل?)\s?(?:ال)?(?:شهر|اسبوع)(?!\s(?:يناير|فبراير|مارس|ابريل|مايو|يونيو|يوليو|اغسطس|سبتمبر|اكتوبر|نوفمبر|ديسمبر))/.test(low(passageOf(doc, t.at).text.slice(Math.max(0, t.s - 60), t.e + 30)));
   const T = totalsOf(doc).filter((t) => t.exact || t.kind === 'contract' || said(t)).map((t) => (t.kind === 'total' && !t.table && !t.exact ? { ...t, kind: 'contract', said: true } : t));
   const rate = vatRate(doc) ?? 5;
   const findings = [];
@@ -758,7 +777,15 @@ export function termsOf(doc) {
 }
 export const termKey = (f) => (f.type === 'percent' ? `${f.value}%` : `${length(f).join(' ')}${f.working ? ' working' : ''}`);
 export const sayTerm = (f) => (f.type === 'percent' ? sayPct(f.value) : `${sayNumber(f.value)} ${f.working ? 'working ' : ''}${f.unit}${f.value === 1 ? '' : 's'}`);
-export const hasTerms = (a, b) => { const [x, y] = [termsOf(a), termsOf(b)]; return Object.keys(x).some((k) => y[k]); };
+// "300 guests" in the offer and "350 guests" in the contract
+function groupsOf(doc) {
+  const out = {};
+  for (const f of doc.facts) if (f.role === 'headcount' && f.strong && !f.limit && !f.inGrid && f.value > 1 && f.noun) (out[stem(f.noun)] ||= []).push(f);
+  for (const k of Object.keys(out)) if (new Set(out[k].map((f) => f.value)).size !== 1) delete out[k];
+  return out;
+}
+const sameGroup = (a, b) => { const [x, y] = [groupsOf(a), groupsOf(b)]; return Object.keys(x).filter((k) => k && y[k]).map((k) => [x[k][0], y[k][0]]); };
+export const hasTerms = (a, b) => { if (sameGroup(a, b).length) return true; const [x, y] = [termsOf(a), termsOf(b)]; return Object.keys(x).some((k) => y[k]); };
 
 export function compareTerms(docA, docB, { amendments = [] } = {}) {
   const [A, B] = [termsOf(docA), termsOf(docB)];
@@ -778,6 +805,10 @@ export function compareTerms(docA, docB, { amendments = [] } = {}) {
     const changed = amendments.some((d) => termsOf(d)[role]);
     const weak = !one(A[role]) || !one(B[role]) || offered || changed || (role === 'payment_days' && x.from !== y.from && !(docB.type === 'invoice' && [x.from, y.from].every((z) => !z || z === 'invoice'))) || !!x.working !== !!y.working || role === 'delivery_days';
     findings.push({ key: `term:${role}:${docA.file}|${docB.file}`, kind: 'term', status: weak ? S.look : S.disagrees, soft: !one(A[role]) || !one(B[role]) || changed, title: `The ${TERMS[role]} is ${sayTerm(x)} in the ${titleOf(docA)} and ${sayTerm(y)} in the ${titleOf(docB)}`, detail: weak ? 'The two texts may speak of different things. Read them together.' : 'The two documents belong to one deal.', evidence: [ev(docA, x, { value: x.value }), ev(docB, y, { value: y.value })], data: { a: docA.file, b: docB.file, va: x.value, vb: y.value, rule: role } });
+  }
+  for (const [x, y] of sameGroup(docA, docB)) {
+    if (x.value === y.value) { good.push(ev(docA, x), ev(docB, y)); if (!names.includes('number of people')) names.push('number of people'); continue; }
+    findings.push({ key: `group:${docA.file}|${docB.file}:${stem(x.noun)}`, kind: 'headcount', status: S.disagrees, title: `The ${titleOf(docA)} is for ${sayNumber(x.value)} ${low(x.noun)}, the ${titleOf(docB)} for ${sayNumber(y.value)}`, detail: 'The two documents belong to one deal.', calc: `${sayNumber(x.value)} - ${sayNumber(y.value)} = ${sayNumber(x.value - y.value)}`, evidence: [ev(docA, x, { value: x.value }), ev(docB, y, { value: y.value })], data: { a: docA.file, b: docB.file, count: x.value, names: y.value } });
   }
   if (good.length) findings.push({ key: `term-ok:${docA.file}|${docB.file}`, kind: 'term', status: S.agrees, title: `The ${list(names)} ${names.length === 1 ? 'is' : 'are'} the same in the ${titleOf(docA)} and the ${titleOf(docB)}`, detail: '', evidence: good.slice(0, 6), data: { a: docA.file, b: docB.file } });
   const bad = findings.filter((f) => f.status !== S.agrees);
@@ -990,7 +1021,7 @@ export function compareQuantities(docA, docB, { amendments = [], mode = 'equal',
   }
   // Goods that stand in one list only
   const own = (x, d) => (notes && d === docB ? notes.find((n) => n.file === x.doc) ?? d : d);
-  const service = (x) => /deliver|install|transport|shipping|freight|warrant|maintenance|training|assembl|advance|instal?ment|payment|توصيل|تركيب|نقل|صيانه|تدريب|دفعه/.test(low(x.desc));
+  const service = (x) => /commission|\btest(?:s|ing)?\b|start-?up|set-?\s?up|configur|\bsupport\b|supervis|project management|consult|\bdesign|\bservice\b|deliver|install|transport|shipping|freight|warrant|maintenance|training|assembl|advance|instal?ment|payment|توصيل|تركيب|نقل|صيانه|تدريب|دفعه/.test(low(x.desc));
   for (const [x, inDoc, notIn] of [...m.onlyA.map((x) => [x, docA, docB]), ...m.onlyB.map((x) => [x, docB, docA])]) {
     if (delivery && service(x)) continue;
     if (['within', 'credit'].includes(mode) && inDoc === docA) continue;
@@ -1199,7 +1230,8 @@ export function compareParties(docs, main, rules = []) {
         findings.push({ key: `party:${d.file}:${k.role}`, kind: 'party', status: S.look, title: `The ${k.role} is written in two ways: "${k.name}" and "${odd.name}"`, detail: 'It may be one company with a typing mistake, or two companies.', evidence: [ev(main, k), ev(d, odd)], data: { a: k.name, b: odd.name, docA: main.file, docB: d.file, role: k.role } });
         continue;
       }
-      const cand = (bySide[k.role] ?? []).map((p) => ({ p, c: compareOrgs(k.name, p.name) }));
+      // "Client: Mira Santos    Contractor: Fadi Khoury" at the end: the people who sign for the two sides
+      const cand = (bySide[k.role] ?? []).filter((p) => !(isCompany(k.name) && signsFor(d, p))).map((p) => ({ p, c: compareOrgs(k.name, p.name) }));
       const hit = cand.find((x) => x.c === 'same');
       if (hit) { good.push(ev(main, k), ev(d, hit.p)); continue; }
       const rest = cand.filter((x) => x.c !== 'other-script');
@@ -1224,6 +1256,15 @@ export function compareParties(docs, main, rules = []) {
   const bad = findings.length;
   if (good.length) findings.push({ key: 'party-ok', kind: 'party', status: S.agrees, title: `The names of the parties agree in ${plural(new Set(good.map((e) => e.file)).size, 'document')}`, detail: '', evidence: good.slice(0, 8), data: {} });
   return { result: bad ? findings.filter((f) => f.status !== S.agrees).map((f) => f.title).join('; ') + '.' : good.length ? 'The names of the parties agree.' : 'The other documents do not name the parties.', findings, none: !findings.length };
+}
+const isCompany = (n) => /(?<![\p{L}])(?:llc|fze|fzco|fzc|dmcc|ltd|limited|inc|co|company|corp|est|gmbh|group|school|university|college|hospital|clinic|centre|center|شركه|موسسه|جامعه|مدرسه|كليه|مستشفي|مركز|مصنع)(?![\p{L}])|l\.l\.c|ذ\.\s?م/u.test(low(n));
+// A name of a person after the word for a side of the deal, in the last lines of the paper
+function signsFor(doc, p) {
+  if (isCompany(p.name) || !looksLikeName(p.name)) return false;
+  const body = doc.passages.filter((g) => g.part === 'body' && g.text.trim());
+  const i = body.findIndex((g) => g.id === p.at);
+  const line = i >= 0 ? body[i].text.split('\n').find((l) => l.includes(p.name)) ?? '' : '';
+  return i >= body.length - 3 || (line.match(/\p{L}{3,}\s*:/gu) ?? []).length > 1;
 }
 export function findText(doc, name) {
   const key = orgKey(name).replace(/ /g, '');

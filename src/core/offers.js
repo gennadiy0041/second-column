@@ -40,6 +40,14 @@ export function firmPrices(doc, every = null) {
 
 export const ownerOf = (q) => q.parties.find((p) => p.role === 'supplier')?.name ?? q.passages.filter((g) => g.part !== 'footer').slice(0, 5).map((g) => firmName(g.text.match(FIRM)?.[0])).find(Boolean) ?? null;
 
+// "We suggest to buy from Office Point LLC": the paper chooses this offer.
+const CHOOSE = /\bbuy|purchas|suggest|recommend|propos|\bchoos|\bchose|select|award|accept|approv|contract with|in favou?r of|نوصي|توصي|اوصت|نقترح|التعاقد|ترسيه|ارساء|اختيار|اعتماد|شراء من/;
+export function chosenBy(doc, quote) {
+  const key = ownerOf(quote) ? firmKey(ownerOf(quote)) : null;
+  if (!key || key.length < 4) return false;
+  return doc.passages.some((g) => !g.table && g.text.split(/(?<=[.;؛])\s+|\n/).some((x) => CHOOSE.test(low(x)) && (x.match(FIRM) ?? []).length <= 1 && ` ${fold(x)} `.includes(` ${key} `)));
+}
+
 // The prices that a paper gives for one offer: [{ value, at, s, e }]. Only cells that are surely a price.
 function pricesFor(doc, q) {
   const key = ownerOf(q) ? firmKey(ownerOf(q)) : null;

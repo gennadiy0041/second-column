@@ -3,7 +3,7 @@
 
 import { low } from './normal.js';
 import { totalsOf } from './facts.js';
-import { titleOf, itemsOf, sameSupplier, hasTerms, findText, ratesIn, bareTable, STATUS } from './checks.js';
+import { titleOf, itemsOf, sameSupplier, hasTerms, findText, ratesIn, bareTable, shareTables, STATUS } from './checks.js';
 import { hasShares } from './shares.js';
 import { sameDocument } from './versions.js';
 import { isLetter } from './letters.js';
@@ -12,7 +12,7 @@ import { exceptionFits } from './policy.js';
 import { whereOf } from './memory.js';
 import { columnSums } from './tables.js';
 import { textSums } from './sums.js';
-import { listsOffers } from './offers.js';
+import { chosenBy, listsOffers } from './offers.js';
 import { worksPair } from './works.js';
 import { list, plural } from './say.js';
 
@@ -95,7 +95,8 @@ export function mainDoc(docs, test = () => true, prefer = null) {
       // Several offers: the chosen one is the one whose price stands in the text of the request or the order.
       const papers = docs.filter((x) => !['quote', 'policy', 'invoice'].includes(x.type));
       const chosen = (d) => (type === 'quote' && papers.some((x) => x.facts.some((f) => f.type === 'money' && !f.inGrid && totalsOf(d).some((t) => Math.abs(t.value - f.value) < 0.011))) ? 1 : 0);
-      return l.sort((a, b) => chosen(b) - chosen(a) || named(b) - named(a) || (langOfDoc(a) === 'ar') - (langOfDoc(b) === 'ar'))[0];
+      const wanted = (d) => (type === 'quote' && papers.some((x) => chosenBy(x, d)) ? 1 : 0);
+      return l.sort((a, b) => wanted(b) - wanted(a) || chosen(b) - chosen(a) || named(b) - named(a) || (langOfDoc(a) === 'ar') - (langOfDoc(b) === 'ar'))[0];
     }
   }
   return null;
@@ -138,7 +139,7 @@ export function makePlan(docs, preset, { encoder = false, rules = [], goal = {} 
     if (d.facts.some((f) => f.form === 'both' || (f.form === 'words' && f.inWords && f.type === 'money'))) add('words', [d], `Compare figures and words in the ${n}`, 'An amount written in figures and in words must be one amount.', {}, d === main ? 0 : 1);
     if (d.bilingual) add('languages', [d], `Compare both languages of the ${n}`, 'The document stands in English and in Arabic. Often one language is updated and the other is not.');
     if (d.sections.some((s) => ['items', 'people'].includes(s.kind) && (s.lines.some((l) => l.amount) || s.sums.some((x) => x.qtyAt))) || columnSums(d).length) add('table', [d], `Calculate the table of the ${n} again`, 'A total typed by hand can differ from its lines.', {}, d.type === 'quote' ? 2 : 0);
-    if (d.facts.some((f) => f.type === 'money' && f.role === 'part' && f.pct && f.partOf !== 'penalty')) add('parts', [d], `Calculate the parts of the price in the ${n}`, 'A part of the price is given as a percent and as an amount.', { base: main && main !== d ? main.file : null });
+    if (d.facts.some((f) => f.type === 'money' && f.role === 'part' && f.pct && f.partOf !== 'penalty') || shareTables(d).length) add('parts', [d], `Calculate the parts of the price in the ${n}`, 'A part of the price is given as a percent and as an amount.', { base: main && main !== d ? main.file : null });
     if (textSums(d).length) add('sums', [d], `Calculate the sums in the text of the ${n}`, 'A sentence can hold a quantity, a price and a total.', {}, 1);
     if ((totalsOf(d).length > 1 || (totalsOf(d).length && bareTable(d))) && ['contract', 'purchase_order', 'order', 'quote', 'invoice'].includes(d.type)) add('own', [d], `Compare the totals inside the ${n}`, 'The total stands in more than one place of this document.');
   }

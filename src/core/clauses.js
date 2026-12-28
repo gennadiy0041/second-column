@@ -190,12 +190,29 @@ function heads(L) {
   return out;
 }
 
+// "Article 2 - Price", and the sentences stand below without a number: the sentences are the clause.
+function headed(L) {
+  const at = L.map((p, i) => i).filter((i) => L[i].num);
+  const short = (p) => p.text.length < 70 && !/[.؛;]\s*$/.test(p.text.replace(/^\s*\S+\s*[\d٠-٩]+\s*[.)]?/, '')) && !findValues(p.text.replace(/[\d٠-٩]+/, '')).some((v) => ['money', 'percent', 'date', 'duration'].includes(v.type));
+  if (at.length < 2 || at.filter((i) => short(L[i]) && L[i + 1] && !L[i + 1].num).length < at.length * 0.6) return L;
+  const out = [];
+  const usual = Math.max(...at.slice(0, -1).map((i, k) => at[k + 1] - i - 1));
+  at.forEach((i, k) => {
+    const body = L.slice(i + 1, at[k + 1] ?? Math.min(L.length, i + 1 + usual));
+    if (!short(L[i]) || !body.length) { out.push(L[i]); return; }
+    const [f] = body;
+    out.push(body.length === 1 ? { ...f, num: L[i].num } : { num: L[i].num, text: body.map((p) => p.text).join('\n'), at: f.at, s: f.s, e: f.e, lang: f.lang, file: f.file, parts: body });
+  });
+  return out;
+}
+
 // Paragraphs outside a table: by number, else one after the other.
 function loose(E, A, out, all = null) {
   // One file numbers the parts of a clause and the other only the clauses: whole clauses are compared.
   const subs = (L) => L.filter((p) => p.num?.includes('.')).length;
   const [se, sa] = [subs(E), subs(A)];
   if (Math.max(se, sa) >= 2 && Math.min(se, sa) <= Math.max(se, sa) * 0.2 && [E, A].every((L) => new Set(L.filter((p) => p.num).map((p) => p.num.split('.')[0])).size >= 2)) { E = heads(E); A = heads(A); }
+  E = headed(E); A = headed(A);
   const ne = E.filter((p) => p.num).length;
   const na = A.filter((p) => p.num).length;
   if (ne >= 2 && na >= 2) {
@@ -334,6 +351,18 @@ export function compareValues(en, ar, { order = null } = {}) {
     const sums = [others.reduce((a, b) => a + b, 0), ...others];
     return /remain|balance|\brest\b|الباقي|باقي|المتبقي|متبقي|الرصيد/.test(low(there.text)) && sums.some((s) => s > 0 && Math.abs(100 - s - x.v.value) < 0.01);
   };
+  // "2 years" and لمدة سنة: the other side says the period in one word, and it is another period.
+  for (const x of one.slice()) {
+    if (x.cls !== 'duration' || x.v.working || x.v.soft) continue;
+    const [L, text] = x.side === 'en' ? [A, ar] : [E, en];
+    const other = L.filter((v) => v.soft && !usedA.has(v) && !usedE.has(v));
+    if (other.length !== 1 || L.some((v) => v.type === 'duration' && !v.soft && !usedA.has(v) && !usedE.has(v))) continue;
+    const p = (text.parts ?? [text]).find((q) => q.at === other[0].at && q.s === other[0].off) ?? text;
+    const lead = low(p.text.slice(0, other[0].s - (other[0].off ?? 0)));
+    if (other[0].unit !== x.v.unit || other[0].value === x.v.value || !/(?:\bfor|\bis|\bof|within|لمده|مدته|مدتها|مدته\S*|خلال|(?:^|\s)مده(?: \S+)?(?: هي)?)\s*$/.test(lead.replace(/\s*(?:an?|one)\s*$/, ' ')) && !/^(?:لمده|خلال|مده)/.test(low(p.text.slice(other[0].s - (other[0].off ?? 0))))) continue;
+    one.splice(one.indexOf(x), 1);
+    differ.push({ a: x.side === 'en' ? x.v : other[0], b: x.side === 'en' ? other[0] : x.v, cls: 'duration', why: 'value', sure: true });
+  }
   // A Hijri date next to the same date of the Gregorian calendar
   // "quarterly" and "every three months" are one period.
   const twinPeriod = (x) => { if (x.cls !== 'duration' || x.v.working) return false; const [u, p] = span(x.v); const t = low((x.side === 'en' ? ar : en).text); return u === 'm' && PERIODS.some(([m, re]) => m === p && re.test(t)); };

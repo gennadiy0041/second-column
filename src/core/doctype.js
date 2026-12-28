@@ -18,7 +18,7 @@ const TITLE = [
   ['price_schedule', /\b(?:price|pricing|rate|cost|payment) (?:schedule|list|table|annex|breakdown)\b|\bschedule of (?:prices|rates)\b|\bbill of quantities\b|\bboq\b|\bcost breakdown\b|جدول (?:ال)?(?:اسعار|كميات)|قايمه (?:ال)?اسعار|ملحق (?:ال)?اسعار/],
   ['quote', /\b(?:quotation|quote|price offer|commercial offer|proposal|offer (?:no|ref|number)|estimate|bid)\b|^offer\b|عرض (?:ال)?(?:سعر|اسعار|مالي|فني)|(?:ال)?عرض السعر/],
   ['purchase_order', /\bpurchase order\b|\blocal purchase order\b|\bl\.?p\.?o\b|\bp\.?o\.? (?:no|number|#)|امر (?:ال)?شراء/],
-  ['purchase_request', /\b(?:purchase|procurement|material|internal|supply) (?:request|requisition)\b|\brequest (?:for|to) purchase\b|\b(?:purchase |spending |expense )?approval (?:form|request)\b|\brequest for (?:the )?approval\b|\bapproval of (?:a |the )?(?:purchase|procurement)\b|^(?:request|requisition)(?: form)?(?: (?:no|number)\b.*)?$|طلب (?:ال)?(?:شراء|اعتماد|موافقه)|نموذج (?:ال)?(?:اعتماد|موافقه)/],
+  ['purchase_request', /\b(?:purchase|procurement|material|internal|supply) (?:request|requisition)\b|\brequest (?:for|to) (?:the )?(?:purchase|buy|procure|order)\b|\b(?:purchase |spending |expense )?approval (?:form|request)\b|\brequest for (?:the )?approval\b|\bapproval of (?:a |the )?(?:purchase|procurement)\b|^(?:request|requisition)(?: form)?(?: (?:no|number)\b.*)?$|طلب (?:ال)?(?:شراء|اعتماد|موافقه)|نموذج (?:ال)?(?:اعتماد|موافقه)/],
   ['policy', /\b(?:(?<!\b(?:insurance|insured|motor|medical|travel) )policy|policies|regulations?|rules|guidelines|manual|procedures?|delegation of authority|authority matrix|approval matrix|(?:approval|signing|signature|authority|purchas\w+|spending|financial) limits?|limits of (?:authority|approval))\b|حدود (?:ال)?(?:صلاحيات|اعتماد|موافقه|شراء|صرف)|(?:ال)?صلاحيات (?:ال)?(?:ماليه|شراء)|سياسه|لايحه|(?:ال)?ضوابط|قواعد|دليل (?:ال)?(?:مشتريات|اجراءات)|مصفوفه (?:ال)?صلاحيات/],
   ['payment_table', /\b(?:scholarship|stipend|payroll|salary|allowance|grant|payment)s? (?:table|list|schedule|sheet|register)\b|جدول (?:ال)?(?:منح|مكافات|رواتب|مخصصات|بدلات)|كشف (?:ال)?(?:رواتب|مكافات|منح)/],
   ['people_list', /\b(?:list|register|roster) of (?:the )?(?:students?|participants?|employees?|names|trainees?|attendees?|staff|delegates?|candidates?|persons)\b|\b(?:students?|participants?|employees?|staff|names?|trainees?|attend(?:ees?|ance)|delegates?|candidates?|passengers?) (?:list|register|roster|sheet)\b|(?:قايمه|كشف|جدول|بيان) (?:ب?(?:ال)?)?(?:اسماء|طلاب|طلبه|طالبات|مشاركين|موظفين|متدربين)|قايمه باسماء/],
@@ -86,7 +86,7 @@ export function documentType(doc) {
         if (!m) continue;
         named = true;
         if (cited && type !== 'amendment') break;
-        if (message && (MESSAGE.test(t) || !loud) && !['quote', 'letter'].includes(type)) break;
+        if (message && (MESSAGE.test(t) || !loud) && !['quote', 'letter'].includes(type) && !(type === 'purchase_request' && /^(?:memo|memorandum|internal memo|note|مذكره)/.test(head0))) break;
         let w = 10 - Math.min(i, 9) * 0.8;
         if (loud) w += 4;
         if (g.table && i > 2) w -= 4;

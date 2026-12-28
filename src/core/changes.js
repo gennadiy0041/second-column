@@ -5,11 +5,11 @@ import { evidence } from './facts.js';
 import { fold, low } from './normal.js';
 import { findValues, round2 } from './values.js';
 
-export const CHANGE = /confirm|agree|accept|chang|\bnew\b|instead|increas|reduc|revis|amend|updat|from now|postpon|extend|replac|\brais(?:e|ed|es|ing)\b|\blower(?:s|ed)?\b|\bgoes? (?:up|down)\b|\bdrop(?:s|ped)?\b|\badd(?:s|ed|itional|ing)?\b|\balso (?:order|buy|need|take|want)|\bfurther\b|\bextra\b|\bdiscount|\bcharged?\b|\bbecomes?\b|\bnow\b|نوكد|موافق|نوافق|تعديل|يعدل|جديد|بدلا|زياد|يزاد|تزاد|يرفع|ترفع|رفع|تخفيض|يخفض|تخفض|خصم|تمديد|تاجيل|اتفق|اضاف|يضاف|تضاف|ايضا|يصبح|تصبح|ليصبح/;
+export const CHANGE = /no problem|\b(?:is|are) (?:fine|ok|okay|possible)\b|\bthat works\b|\bwe can do\b|لا مانع|لا مشكله|confirm|agree|accept|chang|\bnew\b|instead|increas|reduc|revis|amend|updat|from now|postpon|extend|replac|\brais(?:e|ed|es|ing)\b|\blower(?:s|ed)?\b|\bgoes? (?:up|down)\b|\bdrop(?:s|ped)?\b|\badd(?:s|ed|itional|ing)?\b|\balso (?:order|buy|need|take|want)|\bfurther\b|\bextra\b|\bdiscount|\bcharged?\b|\bbecomes?\b|\bnow\b|نوكد|موافق|نوافق|تعديل|يعدل|جديد|بدلا|زياد|يزاد|تزاد|يرفع|ترفع|رفع|تخفيض|يخفض|تخفض|خصم|تمديد|تاجيل|اتفق|اضاف|يضاف|تضاف|ايضا|يصبح|تصبح|ليصبح/;
 
 // One side only asks: "we propose", "please confirm". Without an answer nothing is agreed.
 const ASKS = /\b(?:please|kindly|could you|can you|do you|if you)\b[^.\n]{0,40}\b(?:confirm|agree|accept|approve)|\bwe (?:propose|suggest|would like to|ask you to|ask for|request)\b|\bour proposal\b|\bpropos(?:e|al)\b|نقترح|نرجو (?:ال)?(?:موافق|تاكيد|قبول)|يرجي (?:ال)?(?:موافق|تاكيد)|نطلب (?:ال)?موافق|هل توافق/g;
-const FIRM = /\bconfirm(?:ed)?\b|\bagreed?\b|\baccept(?:ed)?\b|\bapproved?\b|\bgo ahead\b|\bdone\b|نوكد|موافق|نوافق|تمت الموافقه|اتفق|معتمد/;
+const FIRM = /\bno problem\b|\b(?:is|are) (?:fine|ok|okay)\b|\bthat works\b|لا مانع|لا مشكله|\bconfirm(?:ed)?\b|\bagreed?\b|\baccept(?:ed)?\b|\bapproved?\b|\bgo ahead\b|\bdone\b|نوكد|موافق|نوافق|تمت الموافقه|اتفق|معتمد/;
 export function agreed(doc) {
   if (['amendment', 'annex', 'contract', 'purchase_order', 'order'].includes(doc.type)) return true;
   const t = low(doc.passages.map((g) => g.text).join('\n'));

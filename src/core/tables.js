@@ -56,12 +56,13 @@ const HEAD = [
   ['qtyTime', /^(?:number|no) of (?!(?:items|lines|rows|positions|products|pages)$)[a-z]{3,}(?: [a-z]+)?$|^عدد (?!(?:الاصناف|البنود|الاسطر)$)\p{L}{3,}(?: \p{L}+)?$/u],
   ['unit', /^(?:unit of measure|uom|measure|u o m|الوحده|وحده القياس)$/],
   ['name', /^(?:full |student s? ?|employee |participant |family and |surname and |first and last )?names?(?: of (?:the )?(?:student|employee|participant|trainee)s?)?(?: (?:in )?(?:english|arabic|as in passport))?$|^(?:students?|participants?|employees?|trainees?|attendees?|persons?|candidates?|members?|delegates?|travell?ers?|passengers?|guests?|visitors?|insured(?: persons?)?|card ?holders?|bearer|applicants?|person insured)$|^(?:اسم (?:ال)?(?:طالب|موظف|مشارك|متدرب|مرشح)\S*|الاسم(?: الكامل| الثلاثي| الرباعي| بالعربيه| بالانجليزيه)?|اسم|الطالب|الطلاب|المشارك|المشاركون|الموظف)$/],
+  ['name', /^(?:sur ?name|last name|family name|first name|given names?|fore ?name|اسم العائله|اللقب|الاسم الاول)$|^(?:technician|teacher|lecturer|trainer|coach|driver|nurse|doctor|engineer|worker|guard|operator|cleaner|cook|volunteer|researcher|inspector|speaker|player|musician|artist|intern|الفني|المعلم|المدرب|السايق|الممرض|الطبيب|المهندس|العامل|الحارس|المتطوع|الباحث)s?$/],
   ['share', /^(?:share|percent|percentage|portion|%|pct|part of (?:the )?price|النسبه|نسبه|النسبه المئويه)$/],
   ['info', /^(?:group|supervisor|faculty|department|nationality|country|e ?mail|phone|mobile|gender|sex|date of birth|birth date|course year|year of study|gpa|speciality|specialty|major|programme|program|city|address|signature|job title|section|class|المجموعه|المشرف|الكليه|القسم|الجنسيه|التخصص|البلد|الهاتف|التوقيع)$/],
   ['desc', /descri|^items?$|goods|products?|services?|particulars|specification|materials?|works?$|equipment|details|^item name$|^name of|^(?:article|articles|position|stage|phase|milestone|activity|activities|task|commodity|scope|category|expense|course|book|title|part|component|model name|room|location|zone)$|المرحله|النشاط|الوصف|وصف|البيان|بيان|الصنف|الاصناف|المنتج|السلعه|البضاعه|البند|التفاصيل|الخدمه|المواد/],
   ['date', /^date|date$|^التاريخ|تاريخ/],
   ['status', /status|remarks?|notes?|comments?|condition|الحاله|ملاحظات|ملاحظه/],
-  ['amount', /amount|total|sum|value|^net|extended|\bup to\b|\blimit\b|threshold|الحد (?:الاقصي|الاعلي|المالي)|^السقف|cost|fee|scholarship|stipend|salary|grant|allowance|budget|payment|المبلغ|الاجمالي|اجمالي|القيمه|المجموع|المنحه|المكافاه|الراتب|التكلفه/],
+  ['amount', /^pay$|amount|total|sum|value|^net|extended|\bup to\b|\blimit\b|threshold|الحد (?:الاقصي|الاعلي|المالي)|^السقف|cost|fee|scholarship|stipend|salary|grant|allowance|budget|payment|المبلغ|الاجمالي|اجمالي|القيمه|المجموع|المنحه|المكافاه|الراتب|التكلفه/],
 ];
 const CUR_WORDS = /\b(?:aed|usd|eur|sar|kzt|dhs?|dirhams?|dollars?|euros?|thousands?|000)\b|درهم|دولار|ريال|يورو/g;
 
@@ -215,6 +216,15 @@ export function analyseTable(doc, t) {
     if (used.length === 2 && body.length >= 2 && headKind(text(0, b)) === 'amount' && !cellNumber(cell(0, b)) && !cellNumber(cell(0, a))
       && body.every((r) => wordy(cell(r, a) ?? { text: '' }) && cellNumber(cell(r, b)) && !cell(r, b).date) && body.some(sumRow) && !sumRow(body[0])) heads.push({ r: 0, kinds: { [a]: 'desc', [b]: 'amount' } });
   }
+  // "1 | Aya Haddad | 8A": a list of people without a row of headings. Rows with one cell are groups.
+  if (!heads.length && R >= 3) {
+    const rows = t.rows.map((_, r) => r).filter((r) => t.rows[r].filter((_, c) => text(r, c)).length > 1);
+    const width = Math.max(...t.rows.map((x) => x.length));
+    const share = (c, test) => (rows.length ? rows.filter((r) => test(r)).length / rows.length : 0);
+    const named = [...Array(width).keys()].filter((c) => share(c, (r) => looksLikeName(text(r, c)) && text(r, c).split(/\s+/).length > 1) >= 0.9);
+    const count = [...Array(width).keys()].find((c) => rows.length >= 3 && rows.every((r, i) => { const n = cellNumber(cell(r, c)); return n && n.value === i + 1; }));
+    if (named.length === 1 && count !== undefined && rows.every((r) => !t.rows[r].some((_, c) => c !== count && cellNumber(cell(r, c)) && !cell(r, c).date))) heads.push({ r: -1, kinds: { [count]: 'no', [named[0]]: 'name' } });
+  }
   // The unit of all amounts can stand above the table: "Amounts in AED thousand".
   const first = t.rows.flat().find(Boolean);
   const start = doc.passages.findIndex((g) => g.id === first);
@@ -224,7 +234,7 @@ export function analyseTable(doc, t) {
     return Math.max(1, ...near.map((g) => (/\bin\b|\(|amounts?|figures|prices|المبالغ|الاسعار/.test(low(g.text)) ? scaleIn(g.text) : 1)));
   };
   // A second row with the same words is a repeated header on the next page.
-  const main = heads.filter((h, i) => !heads.slice(0, i).some((g) => t.rows[g.r].map((_, c) => fold(text(g.r, c))).join('|') === t.rows[h.r].map((_, c) => fold(text(h.r, c))).join('|')));
+  const main = heads.filter((h, i) => !heads.slice(0, i).some((g) => (t.rows[g.r] ?? []).map((_, c) => fold(text(g.r, c))).join('|') === (t.rows[h.r] ?? []).map((_, c) => fold(text(h.r, c))).join('|')));
   const sections = main.map((h, i) => section(h, i + 1 < main.length ? main[i + 1].r : R));
 
   function section(h, end) {
@@ -244,6 +254,23 @@ export function analyseTable(doc, t) {
       // "Unit | Qty": the column "Unit" with the words "pcs" is not the quantity.
       else if (cols[c].kind === 'qty' && !numeric(c) && Object.keys(cols).some((k) => Number(k) !== c && cols[k].kind === 'qty' && numeric(Number(k)))) cols[c].kind = 'unit';
     }
+    // "Days | Hours | Rate | Pay": the hours times the rate are the pay, the days are only told.
+    const qs = Object.keys(cols).map(Number).filter((c) => ['qty', 'qtyTime'].includes(cols[c].kind) && numeric(c));
+    const [pc, ac] = [Object.keys(cols).map(Number).find((c) => cols[c].kind === 'unitPrice'), Object.keys(cols).map(Number).filter((c) => cols[c].kind === 'amount').pop()];
+    if (qs.length > 1 && pc !== undefined && ac !== undefined) {
+      const rows = [...Array(end - h.r - 1).keys()].map((i) => h.r + 1 + i).filter((r) => [pc, ac].every((c) => cellNumber(cell(r, c))));
+      const right = (c) => rows.filter((r) => { const q = cellNumber(cell(r, c)); return q && Math.abs(q.value * cellNumber(cell(r, pc)).value - cellNumber(cell(r, ac)).value) < 0.02 * Math.max(1, q.value); }).length;
+      const best = qs.slice().sort((a, b) => right(b) - right(a))[0];
+      if (rows.length && right(best) >= rows.length * 0.5) for (const c of qs) if (c !== best) cols[c].kind = 'told';
+    }
+    // "Mask | 10 | 92 | 920" under "Article | Qty | AED | Sum": the first amount times the quantity is the second one.
+    const moneyCols = Object.keys(cols).map(Number).filter((c) => cols[c].kind === 'amount');
+    const qCol = Object.keys(cols).map(Number).find((c) => ['qty', 'qtyTime'].includes(cols[c].kind));
+    if (moneyCols.length === 2 && qCol !== undefined && !Object.values(cols).some((x) => x.kind === 'unitPrice')) {
+      const rows = [...Array(end - h.r - 1).keys()].map((i) => h.r + 1 + i).map((r) => [qCol, ...moneyCols].map((c) => cellNumber(cell(r, c))?.value)).filter((v) => v.every((x) => typeof x === 'number'));
+      const fit = rows.filter(([q, p, a]) => q !== 1 && Math.abs(q * p - a) < 0.02 * Math.max(1, q)).length;
+      if (fit && fit >= rows.length * 0.5) cols[moneyCols[0]].kind = 'unitPrice';
+    }
     // "Material | Description": a column of short codes next to a column of words is the code of the goods.
     const descs = Object.keys(cols).map(Number).filter((c) => cols[c].kind === 'desc');
     const coded = (c) => { const v = values(c).map((g) => g.text.trim()); return v.length > 0 && v.filter((s) => /^[\p{L}\d][\p{L}\d./-]{1,15}$/u.test(s) && /\d/.test(s)).length >= v.length * 0.7; };
@@ -254,7 +281,7 @@ export function analyseTable(doc, t) {
       const [p, a] = [kindAt('unitPrice'), kindAt('amount')];
       const rows = [...Array(end - h.r - 1).keys()].map((i) => h.r + 1 + i).filter((r) => cellNumber(cell(r, p)) && cellNumber(cell(r, a)));
       const right = (c) => rows.filter((r) => { const q = cellNumber(cell(r, c)); return q && q.value !== 1 && Math.abs(q.value * cellNumber(cell(r, p)).value - cellNumber(cell(r, a)).value) < 0.02; }).length;
-      const free = t.rows[h.r].map((_, c) => c).filter((c) => !cols[c] && text(h.r, c) && numeric(c));
+      const free = (t.rows[h.r] ?? []).map((_, c) => c).filter((c) => !cols[c] && text(h.r, c) && numeric(c));
       // One row, or no row that fits: "Cars", "Boxes" as the only column of whole numbers is still the quantity.
       const whole = (k) => /^\p{L}{3,}s$/u.test(fold(text(h.r, k))) && !/^(?:status|days|months|years|weeks|points|remarks|pages|rows|lines|series|class|address)$/.test(fold(text(h.r, k))) && rows.length > 0 && rows.every((r) => { const q = cellNumber(cell(r, k)); return q && Number.isInteger(q.value) && q.value > 1; });
       const fit = free.filter((k) => right(k) > 0);
@@ -267,13 +294,17 @@ export function analyseTable(doc, t) {
     // "Unit" next to "Quantity" is the unit of measure; "Total" can stand twice (before and with VAT).
     const amounts = Object.keys(cols).filter((c) => cols[c].kind === 'amount').map(Number);
     const at = { no: of('no'), code: of('code'), desc: of('desc'), qty: of('qty', 'qtyTime'), qtyOld: of('qtyOld'), qtyNew: of('qtyNew'), qtyDelta: of('qtyDelta'), qtyOrdered: of('qtyOrdered'), qtyDelivered: of('qtyDelivered'), price: of('unitPrice'), amount: amounts.length ? amounts[amounts.length > 1 && of('vatAmt') > amounts[0] ? 0 : amounts.length - 1] : -1, vat: of('vatAmt'), incl: of('amountIncl'), discount: of('discount'), share: of('share'), name: of('name'), pid: of('pid'), status: of('status'), approver: of('approver'), date: of('date') };
+    // "Surname | First name": one name in two cells
+    const [family, given] = [/^(?:sur ?name|last name|family name|اسم العائله|اللقب)$/, /^(?:first name|given names?|fore ?name|name|الاسم(?: الاول)?)$/].map((re) => Object.keys(cols).map(Number).find((c) => cols[c].kind === 'name' && re.test(fold(cols[c].label))) ?? -1);
+    at.name2 = -1;
+    if (family >= 0 && given >= 0) { at.name = given; at.name2 = family; }
     if (at.incl < 0 && amounts.length > 1 && at.vat > amounts[0]) at.incl = amounts[amounts.length - 1];
     // "No | Item | Qty": the word "item" can head the line numbers and the goods. The words in the column decide.
     if (at.desc < 0 && (at.qty >= 0 || at.price >= 0 || at.qtyDelivered >= 0 || at.qtyOrdered >= 0 || at.qtyNew >= 0 || at.amount >= 0)) {
       const wordyCol = (c) => { const v = t.rows.slice(h.r + 1, end).map((_, i) => text(h.r + 1 + i, c)).filter(Boolean); return v.length > 0 && v.filter((s) => /\p{L}{2}/u.test(s)).length >= v.length * 0.5; };
       const c = Object.keys(cols).map(Number).find((k) => cols[k].kind === 'no' && /item|البند|line|pos/.test(low(cols[k].label)) && wordyCol(k))
         // A column without a known heading that holds words, next to the numbers
-        ?? (at.name < 0 && at.code < 0 ? t.rows[h.r].map((_, k) => k).find((k) => !cols[k] && text(h.r, k) && wordyCol(k)) : undefined);
+        ?? (at.name < 0 && at.code < 0 ? (t.rows[h.r] ?? []).map((_, k) => k).find((k) => !cols[k] && text(h.r, k) && wordyCol(k)) : undefined);
       if (c !== undefined) { at.desc = c; if (at.no === c) at.no = Object.keys(cols).map(Number).find((k) => k !== c && cols[k].kind === 'no') ?? -1; cols[c] = { ...(cols[c] ?? { label: text(h.r, c), currency: null, scale: 1, vat: null }), kind: 'desc' }; }
     }
     const lines = [];
@@ -313,7 +344,7 @@ export function analyseTable(doc, t) {
         else if (kind === 'words') sums.push({ ...base, value: null });
         continue;
       }
-      const name = at.name >= 0 ? cells[at.name]?.text.trim() ?? '' : '';
+      const name = at.name >= 0 ? [cells[at.name]?.text.trim(), at.name2 >= 0 ? cells[at.name2]?.text.trim() : ''].filter(Boolean).join(' ') : '';
       const desc = [at.desc, at.name].filter((c) => c >= 0).map((c) => cells[c]?.text.trim()).filter(Boolean)[0] ?? '';
       const val = (c) => { const n = num(c); return n ? { value: n.value * (cols[c]?.scale || 1), alts: n.alts?.map((x) => x * (cols[c]?.scale || 1)), currency: n.currency || cols[c]?.currency || null, at: cells[c].id, percent: n.percent, formula: cells[c].formula ?? null } : null; };
       const line = {
@@ -366,7 +397,7 @@ export function analyseTable(doc, t) {
     const names = lines.filter((l) => l.name);
     // A list of people can have hours, a rate and an amount for each person. It stays a list of people.
     const persons = has('name') && names.length > 0 && names.filter((l) => looksLikeName(l.name)).length >= names.length * 0.5;
-    const ofPeople = persons && (has('pid') || /student|employee|participant|full|first|family|surname|passport|staff|trainee|attendee|candidate|delegate|passenger|الطالب|الموظف|المشارك|المتدرب|الكامل|الثلاثي|الرباعي/.test(low(cols[at.name].label)) || t.rows[h.r].some((_, c) => /\bhours?\b|\bdays?\b|\bnights?\b|\bposition\b|job|\brole\b|nationality|\bgroup\b|ساعات|الايام|الوظيفه|الجنسيه/.test(low(text(h.r, c)))));
+    const ofPeople = persons && (has('pid') || /student|employee|participant|full|first|family|surname|passport|staff|trainee|attendee|candidate|delegate|passenger|الطالب|الموظف|المشارك|المتدرب|الكامل|الثلاثي|الرباعي/.test(low(cols[at.name].label)) || (t.rows[h.r] ?? []).some((_, c) => /\bhours?\b|\bdays?\b|\bnights?\b|\bposition\b|job|\brole\b|nationality|\bgroup\b|ساعات|الايام|الوظيفه|الجنسيه/.test(low(text(h.r, c)))));
     if (has('approver') && (has('amount') || has('desc')) && !has('qty')) kind = 'rules';
     else if (ofPeople && !has('qtyDelivered') && !has('qtyOrdered')) kind = 'people';
     else if ((has('desc') || has('code')) && (has('qty') || has('price') || has('amount') || has('qtyDelivered') || has('qtyNew') || has('qtyDelta'))) kind = 'items';

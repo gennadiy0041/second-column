@@ -60,7 +60,7 @@ export function compareShares(doc) {
     if (sum < 100 && REST.test(low(b.text)) && !l.some((f) => REST.test(low(near60(doc, f))))) continue; // "40% in advance and the rest on delivery"
     const roles = l.filter((f) => f.role === 'prepayment').length <= 1;
     findings.push({
-      key: `shares:${doc.file}:${b.at[0]}`, kind: 'shares', status: (b.one || roles) && !l.some((f) => f.unsure) ? STATUS.disagrees : STATUS.look, title: `The parts of the payment add up to ${sayPct(sum)}, not 100%`, detail: `They stand in ${b.one ? 'one place' : `${b.at.length} places`} of the ${titleOf(doc)}. ${sum > 100 ? 'The buyer would pay more than the price.' : `${sayPct(round2(100 - sum))} of the price has no date.`}`,
+      key: `shares:${doc.file}:${b.at[0]}`, kind: 'shares', status: ((b.one || roles) && !l.some((f) => f.unsure)) || (b.one && sum > 100.01 && sum <= 200 && l.every((f) => /\bpa(?:y|id|yable|yment)|due|دفع|سداد|تسدد/.test(low(passageOf(doc, f.at).text)))) ? STATUS.disagrees : STATUS.look, title: `The parts of the payment add up to ${sayPct(sum)}, not 100%`, detail: `They stand in ${b.one ? 'one place' : `${b.at.length} places`} of the ${titleOf(doc)}. ${sum > 100 ? 'The buyer would pay more than the price.' : `${sayPct(round2(100 - sum))} of the price has no date.`}`,
       calc: `${l.map((f) => sayPct(f.value)).join(' + ')} = ${sayPct(sum)}`, evidence: l.slice(0, 5).map(E), data: { doc: doc.file, sum, lang: b.lang },
     });
   }
