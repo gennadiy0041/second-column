@@ -27,13 +27,14 @@ The agent works in a loop.
 6. **Ask.** When two documents disagree and nothing decides, it shows both passages and asks one question.
 7. **Fix.** It writes a corrected copy with tracked changes, or a letter. You approve each one. The original file is not changed.
 8. **Check again.** It reads the new file and repeats the checks.
-9. **Remember.** It can keep your answer as a rule in this browser. A rule changes the next run, and you can delete it.
+9. **Remember.** If you tick the box, it keeps your answer as a rule in this browser. In the next folder the rule answers the same question.
+   Some rules change the plan as well, for example which document the totals are compared with. The plan names each rule that fits the folder. You can delete a rule.
 10. **Stop.** The sign sheet says what agrees, what is open and what was not checked.
 
 Amounts, dates and names are compared by code, not by a language model. The same folder gives the same answer each time.
 
-There is a place for a sentence model that compares the meaning of clauses in two languages. The model is not in this version.
-Until it is added, the sign sheet says that the meaning was not compared.
+In two languages it compares amounts, dates, periods and a few key words: who pays, must or may, before or after, per week or per day.
+It does not compare the meaning of clauses, and the sign sheet says so. The core has a place for a sentence model (`setEncoder`), but this version has no model.
 
 ## Try it
 
@@ -64,27 +65,44 @@ python -X utf8 tests/e2e.py      the page: all four folders in Edge (needs Playw
 python -X utf8 demo/make.py      builds the demo folders again (needs python-docx and openpyxl)
 ```
 
-Accuracy on folders that the code was not tuned on:
+## What was measured
 
-MEASURED: to be filled
+A set of 64 folders was made for a test and frozen before the run: 32 with planted mistakes (72 in all) and 32 without a mistake.
+All 64 are synthetic and were made by an AI agent. The first run was on 28 December 2026, with commit `1388086`, without a sentence model.
+
+| First run, commit 1388086 | |
+| --- | --- |
+| Planted mistakes found | 51 of 72 |
+| Shown as "to look at", not as a mistake | 7 of 72 |
+| Missed | 14 of 72 |
+| Clean folders called ready | 11 of 32 |
+| Clean folders with at least one false alarm | 12 of 32 |
+| False alarms | 38 in 64 folders, 13 of them in one folder |
+| Folders with a mistake that were called ready | 3 of 32 |
+| Folders where the program stopped with an error | 0 of 64 |
+
+The program was corrected after this run, and the causes of the misses and false alarms were used for that. So these numbers describe
+the old version. The same set cannot prove the corrected version: that needs new folders. No new measurement was made.
+The numbers say nothing about real contracts and real offices.
 
 ## Limits
 
 - It reads .docx, .xlsx, .csv and .txt. It does not read PDF files, scans, pictures, or the old .doc and .xls formats. The sign sheet names each file that was not read.
 - It reads English and Arabic.
-- Without the sentence model it does not compare the meaning of clauses.
+- It does not compare the meaning of clauses.
+- Policy rules without a number ("no suppliers from outside the country") are named on the sign sheet, not checked.
 - It writes corrected copies of .docx files. A mistake in a spreadsheet, or in a document from the other side, goes into a letter.
 - It can miss a mistake, and it can raise a false alarm. Read the documents yourself before you sign.
 - It does not give legal advice.
-- The Arabic texts in the demo folders and in the corrections were not reviewed by a native speaker yet.
-- Limits of size: 30 files at a time, 30 MB for one file.
+- The Arabic texts in the demo folders and in the corrections were not reviewed by a native speaker yet. Arabic text on the page uses a font of your computer.
+- Limits of size: 30 files at a time, 30 MB for one file. The sign sheet names the files that were left out, and it is not ready until you say that you read them.
 
 ## What is where
 
 ```
 index.html        the page
 src/core          reading, facts, plan, checks, agent loop, rules, writer. No code for the page, so it runs in Node too
-src/ui            the desk, the line between two passages, the steps, the questions, the sign sheet
+src/ui            the desk, the line between two passages, the steps, the questions, the sign sheet. worker.js runs the core
 demo              four folders and the script that makes them
 tests             tests of the core, and e2e.py for the page
 ```
@@ -96,4 +114,4 @@ No libraries are used. .docx and .xlsx files are unpacked with the `Decompressio
 Gennadiy Kozlov, a student in Kokshetau, Kazakhstan, made it for the Create AI Agents Championship in Dubai.
 Claude Code (Anthropic) wrote almost all of the code.
 
-Type: IBM Plex Sans, SIL Open Font License 1.1 (`src/ui/fonts/OFL.txt`).
+License of the code: MIT (`LICENSE`). Type: IBM Plex Sans, SIL Open Font License 1.1 (`src/ui/fonts/OFL.txt`).

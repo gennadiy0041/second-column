@@ -31,15 +31,16 @@ often only one language is updated during negotiations while the other column st
 7. Fix. Writes a corrected copy (.docx) with changes marked, or a letter to the author. A person approves each one.
 8. Check again. After the fix it re-reads the corrected files, not its own memory of them.
 9. Remember. A decision ("the price schedule is the source", "this supplier writes VAT separately") is kept locally as a rule,
-   shown in a list, can be deleted, and changes the next plan.
+   shown in a list, can be deleted, and answers the same question in the next folder. Rules that fit the folder are named in the plan,
+   and some of them change it (which document the totals are compared with).
 10. Stop. A sign sheet: ready / not ready, what was checked, evidence for each line, what was NOT checked.
 
 ## Rules of the product
 - Numbers, dates and names are compared by code, never by a language model.
-- Meaning is compared by a small multilingual sentence model that runs in the page (multilingual-e5-small, int8, 118 MB, MIT,
-  loaded from huggingface.co only after a click). Uses: which Arabic clause matches which English clause; a clause with no pair;
-  unknown document type; mapping free-text goals to a goal. Without the model the agent still works and says what it could not check.
-- Files never leave the computer. No server, no account, no key, no analytics. The only network call is the model download.
+- Meaning is not compared in this version. The first plan was a small multilingual sentence model in the page (multilingual-e5-small,
+  int8, 118 MB, MIT). The core keeps a place for it (`setEncoder`). The agent says on the sign sheet that the meaning was not compared.
+  Clauses are paired by table row, clause number and content.
+- Files never leave the computer. No server, no account, no key, no analytics. After the page has loaded there are no calls to other sites.
 - Every finding: file, place, exact quote, the calculation. No finding without a quote.
 - "Not found" and "could not check" are honest results and are shown as clearly as findings.
 - No scores or ratings of people.
@@ -73,7 +74,7 @@ A desk, not a chat. Left: the documents as pages of paper with highlighted passa
 opening to the reason. When two passages conflict, one line joins them across the desk: this is the signature element.
 Bottom: the sign sheet, with an empty signature line that stays grey until everything is settled.
 Desk #C7D0CB, paper #FFFFFF, ink #15201B, muted #56645D, conflict #C8321A, settled #1E6B4A, signature blue #1B3FA8.
-Type: IBM Plex Sans and IBM Plex Sans Arabic (OFL, self-hosted woff2 subsets), so both languages have the same weight on the page;
+Type: IBM Plex Sans (OFL, self-hosted woff2 subsets). IBM Plex Sans Arabic was planned; this version uses an Arabic font of the computer;
 tabular figures for amounts. No gradients, no glow, no emoji, no purple. Works at 380 px width and with a keyboard. RTL text is
 set right-to-left with `dir="rtl" lang="ar"`.
 
