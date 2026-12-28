@@ -8,7 +8,14 @@ import { STATUS, titleOf } from './checks.js';
 import { sayMoney, sayNumber, sayPct } from './say.js';
 
 const REST = /remain|balance|\brest\b|outstanding|الباقي|باقي|المتبقي|متبقي|الرصيد/;
-const NOT_SHARE = /cancel|terminat|refund|penalt|delay|increase|interest|discount|الغاء|(?:^|\s)(?:و?الغي|يلغ|تلغ)|فسخ|غرام|تاخير|فايده|خصم/;
+const NOT_SHARE = /cancel|terminat|refund|penalt|delay|increase|interest|discount|الغاء|(?:^|\s)(?:و?الغي|يلغ|تلغ)|فسخ|غرام|تاخير|فايده|خصم(?! (?:ال)?دفع)|\b(?:takes?|gets?|taken|took)\b[^.;]{0,30}\bback\b|recover|recoup|amorti[sz]|\b(?:deduct|taken off|set off|repa(?:y|id))|(?:^|\s)(?:و?[يت]?سترد|و?استرداد|و?[يت]?سترجع|تستقطع|يستقطع)|\b(?:in|from|of) (?:each|every) (?:\w+ )?(?:certificate|invoice|bill)|(?:في|من) كل (?:شهاده|مستخلص|فاتوره)/;
+// "11 x AED 1,648.00 = AED 18,128.00" is a line of goods, not a payment.
+const FORMULA = /\d[^=\n]{0,40}[x×*][^=\n]{0,40}\d[^=\n]{0,24}=/;
+const lineOf = (g, f) => g.text.slice(g.text.lastIndexOf('\n', f.s - 1) + 1, (g.text + '\n').indexOf('\n', f.e));
+// "in three parts:", "على ثلاث دفعات:"
+const PARTS = /(?:\bin(?:to)?|علي)\s+(\p{L}+|\d{1,2})\s+(?:equal |unequal )?(?:parts|instal?ments|stages|steps|payments|portions|دفعات|اقساط|مراحل|اجزاء)[^:.]{0,40}[:.]/u;
+// "AED 93,000 after the approval of the design": an amount with an event is a part of the payment, whatever the event is.
+const EVENT = /^\s*\)?\s*(?:\([^)]*\)\s*)?(?:(?:is|are|will be) (?:paid|payable|due) )?(?:after|when|once|on|upon|at|with|before|by|as soon as|بعد|عند|عندما|لدي|قبل|مع|فور)(?!\p{L})/u;
 const langOf = (g) => (g.lang === 'ar' ? 'ar' : g.lang === 'en' ? 'en' : 'other');
 const near = (a, b, tol = 0.011) => Math.abs(a - b) <= tol + 1e-9;
 
@@ -20,18 +27,18 @@ export function shareGroups(doc) {
     let gap = 0;
     for (const g of doc.passages) {
       if (langOf(g) !== lang || !['body', undefined].includes(g.part)) continue;
-      const mine = doc.facts.filter((f) => f.at === g.id && f.type === type && !f.limit && !f.soft && !f.inGrid && !NOT_SHARE.test(low(evidence(doc, f.at, f.s, f.e).quote)));
+      const mine = doc.facts.filter((f) => f.at === g.id && f.type === type && !f.limit && !f.soft && !f.inGrid && !NOT_SHARE.test(low(evidence(doc, f.at, f.s, f.e).quote)) && !(type === 'money' && FORMULA.test(low(lineOf(g, f)))));
       const facts = mine.filter((f) => ['prepayment', 'stage'].includes(f.role));
       // "The Sponsor pays USD 20,000 by 1 June and USD 20,000 by 1 September": each amount has its own day.
       if (type === 'money' && !facts.length && /\bpa(?:y|ys|id|yable|yment)\b|(?:^|\s)(?:و?[يت]?دفع|تسدد|يسدد)/.test(low(g.text))) {
         const dated = mine.filter((f) => [null, 'total', 'stage'].includes(f.role) && /^\s*\)?\s*(?:(?:is|are|will be) (?:paid|payable|due) )?(?:by|on|until|before|not later than|no later than|في|قبل|بتاريخ|حتي)\s+(?:the\s+)?\d/.test(low(g.text.slice(f.e, f.e + 60))));
         if (dated.length > 1) facts.push(...dated);
-        // "It is paid in three parts: AED 44,100 when the contract is signed, AED 73,500 when ..."
-        const parts = /(?:\bin(?:to)?|علي)\s+(\p{L}+|\d{1,2})\s+(?:equal )?(?:parts|instal?ments|stages|steps|payments|دفعات|اقساط|مراحل)[^:.]{0,30}:/u.exec(low(g.text));
-        const n = parts && findValues(parts[1]).find((v) => v.type === 'number')?.value;
-        const rest = parts ? mine.filter((f) => f.s >= parts.index + parts[0].length && ![...facts].includes(f)) : [];
-        if (n > 1 && !facts.length && rest.length === n) facts.push(...rest);
       }
+      // "It is paid in three parts: AED 44,100 when the contract is signed, AED 73,500 when ..."
+      const parts = PARTS.exec(low(g.text));
+      const n = parts && findValues(parts[1]).find((v) => v.type === 'number')?.value;
+      if (n > 1 && facts.length !== n) { const rest = mine.filter((f) => f.role !== 'vat' && f.s >= parts.index + parts[0].length); if (rest.length === n) { facts.length = 0; facts.push(...rest); } }
+      if (type === 'money' && facts.length) facts.push(...mine.filter((f) => !facts.includes(f) && f.role === null && EVENT.test(low(g.text.slice(f.e, f.e + 60)))).map((f) => ({ ...f, unsure: true })));
       // "25% when the roof is closed": a part of the payment in words that the agent does not know
       if (type === 'percent' && (facts.length || block)) facts.push(...mine.filter((f) => f.role === null).map((f) => ({ ...f, unsure: true })));
       // "- AED 35,400 when the films are approved": a line that begins with an amount
@@ -86,7 +93,8 @@ export function compareShares(doc) {
   // Amounts without percents: AED 10,000 and AED 10,000 of AED 25,000
   for (const b of groups.filter((x) => x.type === 'money').map((x) => ({ ...x, facts: x.facts.filter((f) => !comesBack(doc, f)).map((f) => ({ ...f, times: times(doc, f) })) })).filter((x) => x.facts.length > 1 || x.facts[0]?.times > 1).map((x) => ({ ...x, one: new Set(x.facts.map((f) => f.at)).size === 1 }))) {
     if (groups.some((x) => x.type === 'percent' && x.facts.length > 1 && x.at.some((id) => b.at.includes(id))) || !T.length) continue;
-    const sets = [b.facts, unique(b.facts)];
+    const known = b.facts.filter((f) => !f.unsure);
+    const sets = [b.facts, unique(b.facts), known, unique(known)].filter((l) => l.length);
     if (sets.some((l) => T.some((t) => near(add(l), t.value, 0.51)))) { good.push(...b.facts.map(E)); continue; }
     const sum = add(b.facts);
     const t = T.find((x) => x.kind === 'contract') ?? T[0];
@@ -96,6 +104,8 @@ export function compareShares(doc) {
       calc: `${b.facts.map((f) => `${f.times > 1 ? `${f.times} x ` : ''}${sayNumber(f.value, 2)}`).join(' + ')} = ${sayNumber(sum, 2)}`, evidence: [...b.facts.slice(0, 4).map(E), evidence(doc, t.at, t.s, t.e, { value: t.value })], data: { doc: doc.file, sum, want: t.value, lang: b.lang },
     });
   }
+  // One mistake in both languages is one point.
+  for (const f of [...findings]) { const first = findings.find((x) => x.title === f.title); if (first !== f) { first.evidence.push(...f.evidence); findings.splice(findings.indexOf(f), 1); } }
   if (good.length) findings.push({ key: `shares-ok:${doc.file}`, kind: 'shares', status: STATUS.agrees, title: `The parts of the payment make the whole price in the ${titleOf(doc)}`, detail: '', evidence: good.slice(0, 6), data: { doc: doc.file } });
   const bad = findings.filter((f) => f.status !== STATUS.agrees);
   return { result: bad.length ? bad.map((f) => f.title).join('; ') + '.' : good.length ? 'The parts of the payment add up to 100%.' : 'The parts of the payment are not all given as numbers.', findings, none: !findings.length };

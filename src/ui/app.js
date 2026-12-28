@@ -1,6 +1,6 @@
 // The page: a desk with the documents, the agent's steps, the slip for the person and the sign sheet.
 
-import { docOf, createMemory, GOALS, readGoal, goalLimits, TYPES } from '../core/index.js';
+import { docOf, createMemory, GOALS, readGoal, goalLimits, nameOf } from '../core/index.js';
 import { $, h, say, calm, wide, plural, saveFile } from './el.js';
 import { FOLDERS, openDemo, takeFiles, dropped, MAX_FILES } from './folders.js';
 import { drawDoc, writtenEdits, plannedEdits } from './page.js';
@@ -95,7 +95,7 @@ function show(view) {
 
 const docNow = (name) => app.state?.docs.find((d) => d.file === name) ?? app.docs.get(name);
 const fileNow = (name) => app.state?.files.find((f) => f.name === name) ?? { name, status: 'waiting' };
-const shortName = (name) => { const d = app.state?.docs.find((x) => x.file === name); return d?.type && d.type !== 'unknown' ? `${TYPES[d.type][0].toUpperCase()}${TYPES[d.type].slice(1)}${d.number ? ` ${d.number.code}` : ''}` : name.replace(/\.[a-z]+$/i, ''); };
+const shortName = (name) => { const d = app.state?.docs.find((x) => x.file === name); return d?.type && d.type !== 'unknown' ? `${nameOf(d)[0].toUpperCase()}${nameOf(d).slice(1)}${d.number ? ` ${d.number.code}` : ''}` : name.replace(/\.[a-z]+$/i, ''); };
 const openIn = (name) => app.state?.findings.filter((f) => f.open && !f.gone && f.evidence.some((e) => e.file === name)).length ?? 0;
 
 function thumb(name, { now = false, marks = [] } = {}) {

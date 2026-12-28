@@ -15,7 +15,7 @@ import { pairClauses, compareValues, GLOSSARY } from './clauses.js';
 import { compareWording } from './phrases.js';
 import { ownerOf, chosenBy } from './offers.js';
 import { pairByMeaning, NOT_LOADED } from './meaning.js';
-import { TYPES } from './doctype.js';
+import { TYPES, nameOf } from './doctype.js';
 import { sayMoney, sayNumber, sayPct, plural, list, cap, short } from './say.js';
 
 export const STATUS = { agrees: 'agrees', disagrees: 'disagrees', explained: 'explained', look: 'to look at', unchecked: 'could not check', missing: 'not found' };
@@ -23,8 +23,7 @@ const S = STATUS;
 
 export const titleOf = (doc) => {
   if (!doc) return '';
-  const t = TYPES[doc.type] ?? 'document';
-  return doc.type === 'unknown' ? doc.file : `${t}${doc.number ? ' ' + doc.number.code : ''}`;
+  return doc.type === 'unknown' ? `file "${doc.file}"` : `${nameOf(doc)}${doc.number ? ' ' + doc.number.code : ''}`;
 };
 const the = (doc) => `the ${titleOf(doc)}`;
 export const same = (a, b) => Math.abs(a - b) < 0.005;
@@ -1677,7 +1676,7 @@ export function checkDates(docs, { order = null } = {}) {
     if (s && e && s.iso < e.iso) x.p.push({ s, e, g: passageOf(x.d, e.at) });
   }
   const base1 = periods.filter((x) => ['contract', 'order', 'purchase_order'].includes(x.d.type) && new Set(x.p.map((y) => y.s.iso + y.e.iso)).size === 1);
-  if (base1.length === 1) for (const x of periods.filter((y) => ['letter', 'annex', 'unknown', 'record', 'people_list'].includes(y.d.type) && new Set(y.p.map((z) => z.s.iso + z.e.iso)).size === 1)) {
+  if (base1.length === 1) for (const x of periods.filter((y) => ['letter', 'annex', 'unknown', 'other', 'record', 'people_list'].includes(y.d.type) && new Set(y.p.map((z) => z.s.iso + z.e.iso)).size === 1)) {
     const [p, q] = [base1[0].p[0], x.p[0]];
     if (p.s.iso === q.s.iso && p.e.iso === q.e.iso) { good.push(E(base1[0].d, p.e), E(x.d, q.e)); continue; }
     if ((p.s.iso !== q.s.iso && p.e.iso !== q.e.iso) || /chang|instead|extend|postpon|shorten|new (?:date|period|term)|تمديد|تاجيل|بدلا|تعديل/.test(low(q.g.text))) continue;
@@ -1896,7 +1895,7 @@ export function compareReferences(docs) {
     const tooClose = (code) => every.some((o) => { const k = codeKey(o.number.code); return k === codeKey(code) || (editDistance(codeKey(code), k, 3) <= 2 && !inRow(code, o.number.code)); });
     // An offer that came by e-mail: "Subject: our quotation K-20". The number is its own, and it is another offer.
     if (type === 'quote') for (const d of docs) {
-      if (!['letter', 'unknown'].includes(d.type) || d.number) continue;
+      if (!['letter', 'unknown', 'other'].includes(d.type) || d.number) continue;
       const head = new Set(d.passages.slice(0, 8).map((g) => g.id));
       const mine = d.refs.filter((r) => r.strong && r.type === 'quote');
       if (mine.length && new Set(mine.map((r) => codeKey(r.code))).size === 1 && head.has(mine[0].at) && !tooClose(mine[0].code)) every.push({ ...d, number: mine[0], mailed: d });
@@ -1929,7 +1928,7 @@ export function compareReferences(docs) {
         // One number is almost the number of a paper in the folder, and of no other paper.
         const near2 = others.filter((x) => far(x) <= 2).length;
         const sure = typo ? near2 === 1 && (others.length <= 1 || !row || !inRow(r.code, o.number.code)) : others.length <= 1 && cited.length === 1;
-        if (!typo && ['letter', 'unknown', 'record'].includes(d.type) && row) {
+        if (!typo && ['letter', 'unknown', 'other', 'record'].includes(d.type) && row) {
           findings.push({ key: `ref:${d.file}:${type}:${codeKey(r.code)}`, kind: 'reference', status: S.unchecked, title: `The ${titleOf(d)} names ${TYPES[type]} ${r.code}, and it is not in the folder`, detail: 'It may be another offer or an earlier paper.', evidence: [ev(d, r)], data: { a: d.file, code: r.code } });
           continue;
         }

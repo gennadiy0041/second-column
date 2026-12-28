@@ -3,13 +3,13 @@
 import { evidence, totalsOf, vatRate } from './facts.js';
 import { fold } from './normal.js';
 import { STATUS, titleOf, alignTotals, codeKey, matchItems, itemsOf, termsOf, termKey, sayTerm, TERMS } from './checks.js';
-import { TYPES } from './doctype.js';
+import { nameOf } from './doctype.js';
 import { sayDate } from './dates.js';
 import { list, plural, sayMoney, sayNumber, short } from './say.js';
 
 // One document in two versions: the same kind and the same number, or no number and the same title.
 export function sameDocument(a, b) {
-  if (a === b || a.type !== b.type || ['unknown', 'policy', 'letter', 'annex', 'people_list', 'payment_table'].includes(a.type)) return false;
+  if (a === b || a.type !== b.type || ['unknown', 'other', 'policy', 'letter', 'annex', 'people_list', 'payment_table'].includes(a.type)) return false;
   if (a.number && b.number) return codeKey(a.number.code) === codeKey(b.number.code);
   if (a.number || b.number) return false;
   const head = (d) => d.passages.slice(0, 3).map((g) => fold(g.text)).join(' | ');
@@ -32,7 +32,7 @@ export function alikeText(a, b) {
 }
 
 export function compareVersions(a, b) {
-  const name = `${TYPES[a.type]}${a.number ? ` ${a.number.code}` : ''}`;
+  const name = `${nameOf(a)}${a.number ? ` ${a.number.code}` : ''}`;
   const base = { key: `versions:${a.file}|${b.file}`, kind: 'versions', data: { a: a.file, b: b.file, name } };
   const lines = (d) => d.passages.filter((g) => g.part === 'body' || g.part === undefined).map((g) => ({ g, t: fold(g.text) })).filter((x) => x.t);
   const [la, lb] = [lines(a), lines(b)];

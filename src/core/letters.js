@@ -10,7 +10,7 @@ import { CHANGE, agreed, explainRow } from './changes.js';
 
 const near = (a, b, tol = 0.011) => Math.abs(a - b) <= tol;
 
-export const isLetter = (d) => { const t = low(d.passages.map((g) => g.text).join('\n')); return ['letter', 'unknown', 'annex', 'amendment', 'record'].includes(d.type) && (CHANGE.test(t) || FINAL.test(t)); };
+export const isLetter = (d) => { const t = low(d.passages.map((g) => g.text).join('\n')); return ['letter', 'unknown', 'other', 'annex', 'amendment', 'record', 'purchase_request'].includes(d.type) && (CHANGE.test(t) || FINAL.test(t)); };
 // "The final number of guests is 270"
 const FINAL = /\bfinal (?:number|count|head-?count|list)\b|العدد النهائي/;
 

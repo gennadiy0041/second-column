@@ -2,7 +2,7 @@
 
 import { makeDocx } from './writer.js';
 import { STATUS } from './checks.js';
-import { TYPES } from './doctype.js';
+import { nameOf } from './doctype.js';
 import { sayDate } from './dates.js';
 import { cap, plural } from './say.js';
 
@@ -65,7 +65,7 @@ export function sheetDocx(s, { now } = {}) {
   ], { title: 'Sign sheet', now });
 }
 
-const what = (d) => (d ? cap(TYPES[d.type] ?? 'document') + (d.number ? ` ${d.number.code}` : '') : 'Unknown');
+const what = (d) => (d ? cap(nameOf(d)) + (d.number ? ` ${d.number.code}` : '') : 'Unknown');
 
 export function signSheet(state) {
   const live = state.findings.filter((f) => !f.gone);

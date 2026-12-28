@@ -172,8 +172,8 @@ export function makePlan(docs, preset, { encoder = false, rules = [], goal = {} 
 
   // "The committee decided to buy from X LLC for AED 138,600" against the contract with X LLC, when the offer itself is not in the folder
   if (deal && ['contract', 'purchase_order'].includes(deal.type)) for (const d of of('record', 'purchase_request')) if (!of('quote').some((q) => sameSupplier(deal, q)) && listsOffers(d, [deal])) add('offers', [d, deal], `Compare the price in "${d.file}" with the ${titleOf(deal)}`, 'The contract must have the price that was decided.', {}, 1);
-  if (deal) for (const d of of('letter', 'unknown', 'annex', 'quote')) if (d !== deal && !copies.includes(d) && hasNamed(deal, d)) add('named', [deal, d], `Compare the amounts with one name in the ${titleOf(deal)} and the ${titleOf(d)}`, 'The salary, the rent, the deposit or a payment must be the same.');
-  for (const i of of('invoice')) for (const d of of('letter', 'unknown')) if (hasFinal(d, i)) add('named', [i, d], `Compare the final number in the ${titleOf(d)} with the ${titleOf(i)}`, 'The bill must be for the final number.');
+  if (deal) for (const d of of('letter', 'unknown', 'other', 'annex', 'quote')) if (d !== deal && !copies.includes(d) && hasNamed(deal, d)) add('named', [deal, d], `Compare the amounts with one name in the ${titleOf(deal)} and the ${titleOf(d)}`, 'The salary, the rent, the deposit or a payment must be the same.');
+  for (const i of of('invoice')) for (const d of of('letter', 'unknown', 'other')) if (hasFinal(d, i)) add('named', [i, d], `Compare the final number in the ${titleOf(d)} with the ${titleOf(i)}`, 'The bill must be for the final number.');
   for (const d of docs) if (listsOffers(d, of('quote'))) add('offers', [d, ...of('quote')], `Compare the prices of the offers in "${d.file}" with the offers`, 'A price can be copied with a mistake.', {}, 1);
 
   if (deal) for (const d of of('payment_table')) if (d !== deal && hasPayments(deal, d)) add('payments', [deal, d], `Add up the payments in "${d.file}"`, 'All payments together must make the price of the contract.');

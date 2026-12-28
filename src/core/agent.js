@@ -8,7 +8,7 @@ import { takeFacts, evidence, totalsOf } from './facts.js';
 import { crc32 } from './zip.js';
 import * as C from './checks.js';
 import { checkPolicy } from './policy.js';
-import { TYPES } from './doctype.js';
+import { nameOf } from './doctype.js';
 import { getEncoder } from './meaning.js';
 import { createMemory, signOf, placesOf } from './memory.js';
 import { GOALS, readGoal, goalLimits, makePlan, react, planText } from './plan.js';
@@ -136,7 +136,7 @@ export function openDesk({ files = [], left = [], memory = null, encoder = null,
       const d = plain(takeFacts(s.docs[i]));
       s.docs[i] = d;
       f.stage = 2; f.type = d.type;
-      return { type: 'look', tool: 'name the document', title: d.type === 'unknown' ? `"${f.name}" is not a known kind of document` : `"${f.name}" is ${/^[aeiou]/.test(TYPES[d.type]) ? 'an' : 'a'} ${TYPES[d.type]}${d.number ? `, No. ${d.number.code}` : ''}`, why: 'What a document is decides what it must agree with.', input: f.name, result: d.typeReason, evidence: d.typeAt ? [evidence(d, d.typeAt)] : [], file: f.name };
+      return { type: 'look', tool: 'name the document', title: d.type === 'unknown' ? `"${f.name}" is not a known kind of document` : `"${f.name}" is ${/^[aeiou]/.test(nameOf(d)) ? 'an' : d.label === 'minutes' ? 'the' : 'a'} ${nameOf(d)}${d.number ? `, No. ${d.number.code}` : ''}`, why: 'What a document is decides what it must agree with.', input: f.name, result: d.typeReason, evidence: d.typeAt ? [evidence(d, d.typeAt)] : [], file: f.name };
     }
     f.stage = 3;
     const d = s.docs[i];

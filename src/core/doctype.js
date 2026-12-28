@@ -4,29 +4,54 @@ import { low, fold } from './normal.js';
 
 export const TYPES = {
   contract: 'contract', amendment: 'amendment', price_schedule: 'price schedule', quote: 'quotation', invoice: 'invoice', credit_note: 'credit note', delivery_note: 'delivery note',
-  purchase_order: 'purchase order', purchase_request: 'purchase request', order: 'order', people_list: 'list of people', payment_table: 'payment table', policy: 'policy', record: 'record of work', letter: 'letter', annex: 'annex', unknown: 'unknown document',
+  purchase_order: 'purchase order', purchase_request: 'purchase request', order: 'order', people_list: 'list of people', payment_table: 'payment table', policy: 'policy', record: 'record of work', letter: 'letter', annex: 'annex', other: 'paper', unknown: 'unknown document',
 };
 
 // Narrow types stand before wide ones: an amendment to a contract is an amendment.
 const TITLE = [
   ['amendment', /\b(?:amendment|addendum|variation order|change order|supplement(?:al|ary)? agreement|side letter)\b|(?:^|\s)(?:ملحق تعديل|ملحق (?:رقم|عقد|اتفاقيه)|تعديل (?:رقم|عقد|اتفاقيه|العقد)|اتفاقيه تعديل|ملحق للعقد)/],
-  ['delivery_note', /^deliveries\b(?=.{0,40}\d)|\bdelivery (?:note|order|receipt|docket|challan)\b|\bgoods (?:received|receipt|delivery) note\b|\bpacking (?:list|slip)\b|\bgrn\b|\bacceptance (?:report|certificate)\b|سند (?:تسليم|استلام|توريد)|اذن تسليم|مذكره تسليم|محضر (?:تسليم|استلام|قبول)|بيان تسليم/],
+  ['delivery_note', /^deliveries\b(?=.{0,40}\d)|\bdelivery (?:notes?|orders?|receipts?|dockets?|challans?|slips?|log|register|record)\b|\bgoods (?:received|receipt|delivery) notes?\b|\bpacking (?:list|slip)s?\b|\bgrn\b|\bacceptance (?:report|certificate)\b|سند (?:ال)?(?:تسليم|استلام|توريد)|سندات (?:ال)?(?:تسليم|استلام|توريد)|(?:اذن|اذون|اذونات) (?:ال)?تسليم|مذكر(?:ه|ات) (?:ال)?تسليم|محضر (?:ال)?(?:تسليم|استلام|قبول)|(?:بيان|سجل|كشف) (?:ال)?(?:تسليم|تسليمات|توريدات|استلام)(?!\p{L})/u],
   // What was done or said, written down after the deal: it names a contract, and it is not the contract.
-  ['record', /\b(?:completion|hand-?\s?over|works?|progress|performance|commissioning|inspection|evaluation|site|service|meeting) (?:record|report|certificate|statement|minutes|protocol|sheet|act)\b|\b(?:certificate|records?|statement|minutes|protocol|act|report) (?:of|on) (?:the )?(?:\w+ )?(?:completion|works?|performance|services?|progress|meeting|hand-?\s?over|inspection)\b|^minutes\b|\btime-?\s?sheets?\b|(?:سجل|كشف) (?:ال)?ساعات|(?:^|\s)محضر(?!\p{L})|شهاده (?:ال)?(?:انجاز|اتمام|استكمال|اداء)|تقرير (?:ال)?(?:انجاز|اعمال|سير|تقدم|متابعه)|بيان (?:ال)?(?:اعمال|انجاز)/u],
+  ['record', /\b(?:completion|hand-?\s?over|works?|progress|performance|commissioning|inspection|evaluation|site|service|meeting) (?:record|report|certificate|statement|minutes|protocol|sheet|act)\b|\b(?:certificate|records?|statement|minutes|protocol|act|report) (?:of|on) (?:the )?(?:\w+ )?(?:completion|works?|performance|services?|progress|meeting|hand-?\s?over|inspection)\b|^minutes\b|\btime-?\s?sheets?\b|^measured works?\b|\bmeasurement (?:sheet|record|list)s?\b|حصر (?:ال)?(?:كميات|اعمال)|(?:سجل|كشف) (?:ال)?ساعات|(?:^|\s)محضر(?!\p{L})|شهاده (?:ال)?(?:انجاز|اتمام|استكمال|اداء)|تقرير (?:ال)?(?:انجاز|اعمال|سير|تقدم|متابعه)|بيان (?:ال)?(?:اعمال|انجاز)/u],
   ['credit_note', /\b(?:credit|debit) (?:note|memo|memorandum)\b|اشعار (?:دائن|داين|مدين|خصم)/],
-  ['invoice', /\b(?:tax |commercial |proforma |pro forma |sales |advance |final )*invoice\b|\bbill\b(?! to| of quantit)|فاتوره/],
+  ['invoice', /\b(?:tax |commercial |proforma |pro forma |sales |advance |final )*invoice\b|\bbill\b(?! to| of (?:quantit|lading|material|sale))|فاتوره/],
   ['price_schedule', /\b(?:price|pricing|rate|cost|payment) (?:schedule|list|table|annex|breakdown)\b|\bschedule of (?:prices|rates)\b|\bbill of quantities\b|\bboq\b|\bcost breakdown\b|\b(?:cost|price|budget) (?:plan|sheet|overview|calculation)\b|جدول (?:ال)?(?:اسعار|كميات|تكاليف|تكلفه)|قايمه (?:ال)?اسعار|ملحق (?:ال)?اسعار/],
   ['quote', /\b(?:quotation|quote|price offer|commercial offer|proposal|offer (?:no|ref|number)|estimate|bid)\b|^offer\b|عرض (?:ال)?(?:سعر|اسعار|مالي|فني)|(?:ال)?عرض السعر/],
   ['purchase_order', /\bpurchase order\b|\blocal purchase order\b|\bl\.?p\.?o\b|\bp\.?o\.? (?:no|number|#)|امر (?:ال)?شراء/],
-  ['purchase_request', /\b(?:purchase|procurement|material|internal|supply|trip|travel|event|training|expense|budget|spending|payment) (?:request|requisition|application)\b|طلب (?:ال)?(?:سفر|مهمه|صرف|تدريب)|\brequest (?:for|to) (?:the )?(?:purchase|buy|procure|order)\b|\b(?:purchase |spending |expense )?approval (?:form|request)\b|\brequest for (?:the )?approval\b|\bapproval of (?:a |the )?(?:purchase|procurement)\b|^(?:request|requisition)(?: form)?(?: (?:no|number)\b.*)?$|طلب (?:ال)?(?:شراء|اعتماد|موافقه)|نموذج (?:ال)?(?:اعتماد|موافقه)/],
+  ['purchase_request', /\b(?:purchase|procurement|material|internal|supply|trip|travel|event|training|expense|budget|spending|payment) (?:request|requisition|application)\b|طلب (?:ال)?(?:سفر|مهمه|صرف|تدريب)|\brequest (?:for|to) (?:the )?(?:purchase|buy|procure|order)\b|\b(?:purchase |spending |expense |budget )?approval (?:form|request|note|sheet|slip|memo|record)\b|^(?:budget |purchase |spending )?approvals?(?:$|\s*\/|\s+(?:of|for)\b|\s*[-–:,]?\s*\d)|\brequest for (?:the )?approval\b|\bapproval of (?:a |the )?(?:purchase|procurement)\b|^(?:request|requisition)(?: form)?(?: (?:no|number)\b.*)?$|طلب (?:ال)?(?:شراء|اعتماد|موافقه)|نموذج (?:ال)?(?:اعتماد|موافقه)|^(?:ال)?(?:موافقه|اعتماد)(?:$|\s+(?:علي|(?:ال)?(?:شراء|صرف|ميزانيه|مدير|اداره)))/],
   ['policy', /\b(?:(?<!\b(?:insurance|insured|motor|medical|travel) )policy|policies|regulations?|rules|guidelines|manual|procedures?|delegation of authority|authority matrix|approval matrix|(?:approval|signing|signature|authority|purchas\w+|spending|financial) limits?|limits of (?:authority|approval))\b|حدود (?:ال)?(?:صلاحيات|اعتماد|موافقه|شراء|صرف)|(?:ال)?صلاحيات (?:ال)?(?:ماليه|شراء)|سياسه|لايحه|^نظام (?:ال)?(?:مشتريات|شراء|صلاحيات|اعتماد|توقيع)|(?:ال)?ضوابط|قواعد|دليل (?:ال)?(?:مشتريات|اجراءات)|مصفوفه (?:ال)?صلاحيات/],
-  ['payment_table', /\b(?:list|table|schedule|plan) of (?:the )?(?:post-?dated )?(?:cheques|checks|payments|instal?lments)\b|\b(?:cheque|check|instal?lment|payment) (?:list|plan|table)s?\b|(?:كشف|جدول|قايمه|بيان) (?:ال|ب?ال)?(?:شيكات|دفعات|اقساط)|\b(?:scholarship|stipend|payroll|salary|allowance|grant|payment)s? (?:table|list|schedule|sheet|register)\b|جدول (?:ال)?(?:منح|مكافات|رواتب|مخصصات|بدلات)|كشف (?:ال)?(?:رواتب|مكافات|منح)/],
+  ['payment_table', /\b(?:interim )?payment certificates?\b|شهاده (?:ال)?دفع|^(?:ال)?مستخلص(?!\p{L})|\b(?:list|table|schedule|plan) of (?:the )?(?:post-?dated )?(?:cheques|checks|payments|instal?lments)\b|\b(?:cheque|check|instal?lment|payment) (?:list|plan|table)s?\b|(?:كشف|جدول|قايمه|بيان) (?:ال|ب?ال)?(?:شيكات|دفعات|اقساط)|\b(?:scholarship|stipend|payroll|salary|allowance|grant|payment)s? (?:table|list|schedule|sheet|register)\b|جدول (?:ال)?(?:منح|مكافات|رواتب|مخصصات|بدلات)|كشف (?:ال)?(?:رواتب|مكافات|منح)/u],
   ['people_list', /\b(?:list|register|roster) of (?:the )?(?:students?|participants?|employees?|names|trainees?|attendees?|staff|delegates?|candidates?|persons)\b|\b(?:students?|participants?|employees?|staff|names?|trainees?|attend(?:ees?|ance)|delegates?|candidates?|passengers?) (?:list|register|roster|sheet)\b|(?:قايمه|كشف|جدول|بيان) (?:ب?(?:ال)?)?(?:اسماء|طلاب|طلبه|طالبات|مشاركين|موظفين|متدربين)|قايمه باسماء/],
-  ['order', /^(?:university |rector'?s |dean'?s |internal |administrative |service |work |job |task |sales |supply |rental |hire )*(?:order|decision|decree|directive|resolution)\b|\b(?:order|decision) (?:no|number|#)|^(?:قرار|امر)(?: اداري| جامعي)?(?:$|\s)|قرار رقم|امر رقم|امر اداري/],
-  ['letter', /^(?:dear\b|subject:|re:|(?:letter|invitation)\b|(?:cover|official|guarantee) letter)|^(?:الموضوع|تحيه طيبه|السيد)/],
+  ['order', /^(?:university |rector'?s |dean'?s |internal |administrative |service |work |job |task |sales |supply |rental |hire |travel |trip |mission |duty |business |assignment |training |event |licen[cs]e |subscription )*(?:order|decision|decree|directive|resolution)\b|\b(?:order|decision) (?:no|number|#)|^(?:قرار|امر)(?: اداري| جامعي)?(?:$|\s)|قرار رقم|امر رقم|امر اداري/],
+  ['letter', /^(?:dear\b|subject:|re:|(?:letter|invitation)\b|(?:cover|official|guarantee) letter)|^(?:الموضوع\s*:|تحيه طيبه|السيد)/],
   ['contract', /\bengagement letter\b|\bletter of engagement\b|خطاب (?:ال)?ارتباط|\b(?:(?:sub-?)?contract|agreement|memorandum of understanding|terms and conditions|lease)\b|^(?:rental|hire) of\b|\b(?:insurance|motor|medical|travel) policy\b|(?:^|\s)(?:ال)?(?:عقد|اتفاقيه|مذكره تفاهم)|(?:وثيقه|بوليصه) (?:ال)?تامين/],
 ];
 const CHANGE = /\b(?:is|are|shall be) (?:replaced|amended|changed|increased|reduced|extended)\b|\binstead of\b|\bagree(?:d)? to (?:change|extend|increase|reduce|amend)|\b(?:increase|reduce|raise)[sd]? (?:the )?(?:contract )?(?:price|value|amount)|\bis read as\b|تعدل|يعدل|تعديل|بدلا من|زياده قيمه|تمديد|يستبدل|ليصبح|لتصبح|(?:^|\s)و?[يت]صبح(?!\p{L})|اتفق\S*(?: \S+){0,2} علي (?:زياده|تخفيض|تغيير|رفع|خفض|اضافه|الغاء)|\bbecomes?\b/u;
+// Papers that go with a deal and do not make it. The word is the name that the person knows.
+const OTHER = [
+  ['bill of lading', /\bbills? of lading\b|\b(?:sea|air) ?waybill\b|\b(?:awb|cmr)\b|بوليصه (?:ال)?شحن|سند (?:ال)?شحن/],
+  ['insurance certificate', /\binsurance certificate\b|\bcertificate of insurance\b|شهاده (?:ال)?تامين/],
+  ['booking', /\b(?:booking|reservation) (?:confirmation|voucher|details)\b|\bconfirmation of (?:the )?(?:booking|reservation)\b|\b(?:hotel|flight|travel|ticket|venue) (?:booking|reservation|confirmation|voucher)s?\b|^(?:booking|reservation)\b|^(?:e-?)?tickets?$|(?:تاكيد|قسيمه) (?:ال)?حجز|^حجز(?!\p{L})/u],
+  ['programme', /^(?:conference |event |training |course |workshop |draft |final )*(?:programme|program|agenda|itinerary|timetable)\b|\b(?:programme|program|agenda|itinerary|timetable)$|^(?:برنامج|جدول اعمال)(?!\p{L})/u],
+  ['certificate', /^(?:[a-z-]+ ){0,3}certificate\b(?! (?:of|on) (?:work|perform|progress|complet|service))|^شهاده(?!\p{L})/u],
+  ['licence', /^(?:trade |commercial |business |professional )*licen[cs]e(?! (?:agreement|contract|order|terms))\b|رخصه (?:تجاريه|مهنيه|عمل)/],
+  ['notice', /^(?:important )?(?:notice|announcement|circular)\b|^(?:اعلان|تعميم)(?!\p{L})/u],
+];
+const otherOf = (t) => OTHER.find(([, re]) => re.test(t))?.[0] ?? null;
+
+// The name of a paper as the person knows it: "minutes" and "timesheet" are both records.
+const LABELS = {
+  record: [['minutes', /\bminutes\b|محضر (?:ال)?(?:اجتماع|لجنه|جلسه|مجلس|اللجنه)|^محضر$/], ['timesheet', /\btime-?\s?sheets?\b|(?:سجل|كشف) (?:ال)?ساعات/], ['certificate', /\bcertificate\b|شهاده/], ['report', /\breport\b|تقرير/], ['measured work', /\bmeasured works?\b|\bmeasurement|حصر (?:ال)?(?:كميات|اعمال)/]],
+  payment_table: [['payment certificate', /\bpayment certificate\b|شهاده (?:ال)?دفع|مستخلص/], ['list of cheques', /cheque|check list|شيكات/], ['payroll', /payroll|\bsalar(?:y|ies)\b|رواتب/], ['cost sheet', /\bcosts?\b|تكاليف|تكلفه/]],
+  delivery_note: [['packing list', /\bpacking (?:list|slip)/]],
+  purchase_request: [['approval', /^(?:budget )?approvals?\b(?! (?:request|form))|\bapproval (?:note|sheet|slip|memo|record)\b|^(?:ال)?(?:موافقه|اعتماد)(?!\p{L})/u]],
+};
+export const nameOf = (doc) => doc.label ?? TYPES[doc.type] ?? 'document';
+function labelFor(type, ...texts) {
+  for (const t of texts) for (const [label, re] of LABELS[type] ?? []) if (t && re.test(t)) return label;
+  return null;
+}
+
 const ANNEX = /^(?:annex|appendix|attachment|enclosure|schedule)\b|^(?:ال)?(?:ملحق|مرفق)(?![\p{L}])/u;
 // "Contract No.: 14" inside an invoice names another document. It is not a title.
 const NAMED = '(?:(?:the )?(?:contract|agreement|order|purchase order|(?:purchase )?request|po|p\\.o\\.|invoice|quotation|quote|amendment|delivery note|policy|ref(?:erence)?|our ref|your ref)\\s*(?:no\\.?|number|ref\\.?|date|#)?|(?:رقم|تاريخ|مرجع) (?:ال)?\\S+)';
@@ -57,6 +82,21 @@ const LISTING = /^(?:the |monthly |annual )?(?:\p{L}[\p{L}'-]* ){0,3}?(?:list|ta
 const PAYS = /\b(?:payments?|stipends?|scholarships?|salar(?:y|ies)|wages|overtime|allowances?|grants?|remunerations?|fees)\b|مدفوعات|مكافات|منح|رواتب|اجور|بدلات|مخصصات/;
 
 export function documentType(doc) {
+  const out = typeOf(doc);
+  const line = out.at ? low(doc.passages.find((g) => g.id === out.at)?.text ?? '').trim().split('\n')[0] : '';
+  const label = out.label ?? labelFor(out.type, line, fold(doc.file.replace(/^.*[\\/]/, '').replace(/\.[a-z0-9]+$/i, '')));
+  return label ? { ...out, label } : out;
+}
+
+// "Dear Mr. Daou,", "Hello Dina,": what comes after it is a message, and its lines are not titles.
+const SALUTE = /^(?:dear\b|hello\b|hi\b|good (?:morning|afternoon|day)\b|greetings\b|to whom it may concern|السلام عليكم|تحيه طيبه|بعد التحيه|(?:السيد|السيده|الساده|الاستاذ|الاستاذه|الدكتور|الدكتوره|المهندس|حضره|عزيز\p{L}*|الاخ|الاخت)(?!\p{L})[^:|]{0,70}(?:المحترم\p{L}*|[,،])\s*$)/u;
+const CLOSE = /^(?:(?:with )?(?:(?:best|kind|warm) )?regards|(?:with )?best wishes|yours (?:sincerely|faithfully|truly)|sincerely|respectfully|many thanks|thank you)\b|^(?:مع (?:خالص |فايق |اطيب )?(?:ال)?(?:تحيه|شكر|تقدير|تحيات|احترام)|و?تفضلوا|شاكرين|وشكرا|شكرا)/;
+// "We are pleased to inform you ...": the first words of a letter without a salutation
+const OPENING = /^(?:we (?:are pleased|are happy|are glad|refer|write|confirm|hereby)|with reference to|further to|thank you for|يسرنا|يسعدنا|نود|نشير|اشاره الي|بالاشاره الي|نفيدكم|نحيطكم|نشكركم)(?!\p{L})/u;
+// The text of a message that offers goods for a price
+const OFFERS = /\bwe (?:can |are (?:pleased|happy|glad) to |would like to |hereby |now )?(?:offer|quote)\b|\bour (?:best )?(?:price|offer|quotation|quote)\b(?: (?:is|for|as follows|of|includes))|\b(?:offer|quotation|quote|prices?) (?:is|are) valid\b|\bvalid (?:until|for|till)\b|نقدم (?:لكم )?(?:ال)?عرض|نعرض (?:عليكم|لكم)|عرضنا (?:هو|كما|التالي)|(?:يسري|صالح) (?:هذا )?(?:ال)?عرض|(?:ال)?عرض (?:صالح|ساري)/;
+
+function typeOf(doc) {
   const first = doc.passages.filter((g) => g.part === 'body' && g.text.trim()).slice(0, 14);
   const head = doc.passages.filter((g) => g.part === 'header' && g.text.trim()).slice(0, 4);
   const votes = [];
@@ -67,6 +107,15 @@ export function documentType(doc) {
   // An invoice can say "From: ... To: ..." too. A message begins with such a line or has a subject.
   const head0 = low(first.find((g) => g.text.trim())?.text.trim().split('\n')[0] ?? '');
   const message = new Set(top).size >= 2 && top.some((x) => /^(?:from|subject|re|من|الموضوع)$/.test(x)) && (top.some((x) => /^(?:subject|re|الموضوع)$/.test(x)) || MESSAGE.test(head0) || /^(?:memo|memorandum|e-?mail|message|letter|note|مذكره|رساله)\b|^(?:مذكره|رساله)/.test(head0));
+  // Lines after the salutation, or after the first sentence of a letter, are the text of a letter.
+  const flat = first.flatMap((g, i) => (g.table ? [] : g.text.split('\n').map((x) => ({ i, g, t: low(x).trim() })))).filter((x) => x.t);
+  const ends = doc.passages.filter((g) => g.part === 'body' && !g.table && g.text.trim()).slice(-5).flatMap((g) => low(g.text).split('\n')).some((t) => CLOSE.test(t.trim()));
+  const hi = flat.find((x) => x.i < 9 && SALUTE.test(x.t)) ?? (ends || message ? flat.find((x) => x.i > 0 && x.i < 9 && OPENING.test(x.t)) : null);
+  const mail = message || !!hi;
+  const whole = low(doc.passages.filter((g) => g.part === 'body').slice(0, 60).map((g) => g.text).join('\n'));
+  // "Re: Quote Q-55" and "Your quotation" speak about an offer that came before.
+  const answer = /(?:^|\n)\s*(?:subject|الموضوع)?\s*:?\s*(?:re|fw|fwd|رد)\s*:/.test(whole) || (whole.match(/(?:^|\n)\s*(?:from|من)\s*:/g) ?? []).length > 1;
+  const offers = mail && !answer && (OFFERS.test(whole) || (doc.sections || []).some((s) => s.kind === 'items' && s.lines.some((l) => l.price || l.amount)));
   const pairCell = (g, i) => { if (!g.table || i < 1) return false; const next = first.find((x) => x.table === g.table && x.r === g.r && x.c > g.c); return !!next && /\d/.test(next.text) && NAMED_ONLY.test(low(g.text.split(/\s+\/\s+/)[0]).trim()); };
   first.forEach((g, i) => {
     if (pairCell(g, i) && first.slice(0, i).some((x) => LISTING.test(low(x.text).trim()) || TITLE.some(([k, re]) => k !== 'letter' && re.test(low(x.text))))) return;
@@ -76,9 +125,15 @@ export function documentType(doc) {
       if (!t || t.length > 130) continue;
       // Sentences are not titles.
       if (/[.;]\s+\S/.test(t.replace(/\b(?:no|nos|nr|ref|dr|prof|eng|mr|mrs|ms|st|co|ltd|annex)\./g, '')) || (t.length > 90 && !g.bold && !g.heading)) continue;
-      const loud = g.bold || g.heading || line === line.toUpperCase();
+      const strong = g.bold || g.heading;
+      const loud = strong || line === line.toUpperCase();
+      // Arabic has no capital letters: in a message only a bold line is louder than the others.
+      const cry = strong || (/\p{Lu}/u.test(line) && line === line.toUpperCase());
       // "DELIVERY NOTE No. DN-118" as the first line of a text file is its title.
       const shout = (i === 0 && !g.table) || /^[^\p{Ll}]*\p{Lu}{4}[^\p{Ll}]*(?:\s(?:No|Nr|Ref)\b|$)/u.test(line.trim());
+      if (hi && !cry && !shout && (i > hi.i || (i === hi.i && !SALUTE.test(t) && g === hi.g && low(g.text).indexOf(t) > low(g.text).indexOf(hi.t)))) continue;
+      // "Sum insured: AED 5,000, which is 110% of the invoice value": a line with a fact is not a title.
+      if (i > 0 && !strong && !shout && !/^(?:this|the present|هذا|هذه) /.test(t) && (/\d\s?%|\b(?:aed|usd|eur|sar|kzt|dhs?)\b\s*\d|\d\s*(?:aed|usd|eur|sar|dirhams?|درهم\p{L}*|ريال)/u.test(t) || (/[.؟?!]$/.test(t) && t.split(/\s+/).length > 5))) continue;
       const own = beforeCitation(t);
       // "Course on fire safety, 1 to 3 March, Order No. 41" under the title
       const aside = i > 0 && !g.bold && !g.heading && /\p{L}{3}.*[,;(]\s*(?:contract|agreement|order|decision|purchase order|p\.?o\.?|(?:ال)?عقد|(?:ال)?قرار|(?:ال)?امر)\s*(?:(?:no|number|رقم)\b\.?|#)?\s*:?\s*\S*\d/u.test(t);
@@ -89,7 +144,8 @@ export function documentType(doc) {
         if (!m) continue;
         named = true;
         if (cited && type !== 'amendment') break;
-        if (message && (MESSAGE.test(t) || !loud) && !['quote', 'letter'].includes(type) && !(type === 'purchase_request' && /^(?:memo|memorandum|internal memo|note|مذكره)/.test(head0))) break;
+        if (type === 'quote' && mail && !cry && (MESSAGE.test(t) || i > 0) && (!offers || /\byour (?:\w+ )?(?:quot|offer|proposal|bid)|عرضكم|عرض \S+كم/.test(t))) break;
+        if (message && (MESSAGE.test(t) || !cry) && !['quote', 'letter'].includes(type) && !(type === 'purchase_request' && /^(?:memo|memorandum|internal memo|note|مذكره)/.test(head0))) break;
         let w = 10 - Math.min(i, 9) * 0.8;
         if (loud) w += 4;
         if (g.table && i > 2) w -= 4;
@@ -136,6 +192,8 @@ export function documentType(doc) {
   const parties = count(/\b(?:the parties|this (?:contract|agreement)|either party|other party|hereinafter)\b|هذا العقد|هذه الاتفاقيه|الطرف(?:ان|ين)|اي طرف/g);
   if (parties >= 2) structure.push(['contract', Math.min(4, 1 + parties * 0.7), 'it speaks of "the Parties" and "this contract"']);
 
+  // An offer that comes as a message is an offer, also when it starts with "Dear Lara".
+  if (offers && votes.some((v) => v.type === 'quote')) for (const v of votes) if (v.type === 'letter') v.w = 0;
   const score = {};
   for (const v of votes) if (!score[v.type] || score[v.type].w < v.w) score[v.type] = v;
   const rank = Object.values(score).map((v) => {
@@ -158,10 +216,16 @@ export function documentType(doc) {
     const s = structure.find(([t]) => t === type);
     return { type, sure: best.w >= 7 || byName === type, reason: `The ${best.header ? 'page header' : 'title'} says "${best.line.slice(0, 90)}"${s ? ' and ' + s[2] : ''}.`, at: best.at };
   }
+  // "Booking confirmation", "Bill of lading", "برنامج المؤتمر": a paper that goes with the deal
+  const titles = [...flat.filter((x) => x.i < 3 && (!hi || x.i < hi.i) && x.t.length < 100).map((x) => ({ t: x.t, at: x.g.id, line: x.g.text.split('\n').find((y) => low(y).trim() === x.t) ?? x.t })), { t: name, at: null }];
+  const side = titles.map((x) => ({ ...x, label: otherOf(x.t) })).find((x) => x.label);
+  if (side && !byName) return { type: 'other', label: side.label, sure: !!side.at, reason: side.at ? `The title says "${side.line.trim().slice(0, 90)}".` : `The file name says "${name}".`, at: side.at };
   if (byName && !message) return { type: byName, sure: false, reason: `The file name says "${name}". The text has no clear title.`, at: null };
   structure.sort((a, b) => b[1] - a[1]);
   if (structure.length && structure[0][1] >= 2) return { type: structure[0][0], sure: false, reason: `There is no clear title, but ${structure[0][2]}.`, at: null };
   if (message) return { type: 'letter', sure: true, reason: 'It starts like a message, with a sender and a subject.', at: first[0].id };
+  if (hi) return { type: 'letter', sure: true, reason: 'It is written to a person.', at: hi.g.id };
+  if (/^(?:notes?|messages?|e-?mails?|memos?|sms|chat|whatsapp|call)\b|^(?:رساله|رسايل|مذكره|ملاحظه|ملاحظات|بريد)(?!\p{L})/u.test(name) && !goods && !people) return { type: 'letter', sure: false, reason: `The file name says "${name}".`, at: null };
   const annex = first.slice(0, 4).find((g) => (ANNEX.test(low(g.text).trim()) || (goods?.at.price >= 0 && /^(?:specification|spec|(?:ال)?مواصفات|(?:ال)?مواصفه)(?!\p{L})/u.test(low(g.text).trim()))) && g.text.length < 130);
   if (annex) return { type: goods?.at.price >= 0 ? 'price_schedule' : 'annex', sure: false, reason: `The title says "${annex.text.trim().split('\n')[0].slice(0, 90)}".`, at: annex.id };
   return { type: 'unknown', sure: false, reason: 'No title and no known structure was found.', at: null };

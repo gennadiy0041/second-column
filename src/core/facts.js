@@ -575,7 +575,7 @@ export function takeFacts(doc) {
 
   // Names that stand in the document without a label: a letterhead is matched later against the parties of the contract.
   if (type.type === 'delivery_note' && !sections.some((s) => s.kind === 'items')) { const s = goodsInText(doc); if (s) sections.push(s); }
-  const out = { ...doc, type: type.type, typeSure: type.sure, typeReason: type.reason, typeAt: type.at, currency, vatBasis, facts, sections, pairs, parties, refs, people, approvers, unread, blanks: blanksIn(D, parties), bilingual: Object.values(tableOf).some((t) => t.bilingual) || twoLanguages(doc) };
+  const out = { ...doc, type: type.type, typeSure: type.sure, typeReason: type.reason, typeAt: type.at, label: type.label ?? null, currency, vatBasis, facts, sections, pairs, parties, refs, people, approvers, unread, blanks: blanksIn(D, parties), bilingual: Object.values(tableOf).some((t) => t.bilingual) || twoLanguages(doc) };
   out.list = peopleList(out);
   out.number = ownNumber(out);
   // "No. OB/918 of 21 October 2027" at the top: the date after the own number is the date of the document.
