@@ -5,7 +5,7 @@ import { normal, low, fold } from './normal.js';
 import { findValues, cents, round2 } from './values.js';
 import { compareDates } from './dates.js';
 import { analyseTable, labelPairs, vatIn, currencyIn, scaleIn } from './tables.js';
-import { documentType } from './doctype.js';
+import { documentType, beforeCitation } from './doctype.js';
 import { partiesIn, peopleIn, looksLikeName } from './names.js';
 import { passageOf } from './read.js';
 
@@ -114,7 +114,7 @@ const REF_TYPES = [
   ['purchase_request', '(?:purchase|procurement|material|internal) (?:request|requisition)|(?:request|requisition)(?: form)?|p\\.?r\\.?|طلب (?:ال)?شراء'],
   ['amendment', 'amendment|addendum|(?:ال)?تعديل|(?:ال)?ملحق'],
   ['purchase_order', 'purchase order|p\\.?\\s?o\\.?|l\\.?p\\.?o\\.?|امر (?:ال)?شراء'],
-  ['delivery_note', 'delivery note|d\\.?n\\.?|سند (?:ال)?تسليم|اذن (?:ال)?تسليم'],
+  ['delivery_note', 'delivery note|goods (?:received|delivery) note|d\\.?n\\.?|(?:سند|اذن|مذكره|بيان|محضر) (?:ال)?(?:تسليم|استلام)(?: (?:ال)?بضاعه)?'],
   ['contract', '(?:[a-z]+ )?(?:contract|agreement)|(?:ال)?عقد|(?:ال)?اتفاقيه|عقد توريد(?: اثاث)?'],
   ['invoice', '(?:tax )?invoice|(?:ال)?فاتوره(?: (?:ال)?ضريبيه)?'],
   ['quote', 'quotation|quote|offer|عرض (?:ال)?(?:سعر|اسعار)'],
@@ -584,7 +584,9 @@ function ownNumber(doc) {
   const want = OWN[doc.type];
   if (!want) return null;
   const order = new Map(doc.passages.map((g, i) => [g.id, i]));
-  const early = doc.refs.filter((r) => (order.get(r.at) ?? 99) < 25);
+  // "Terms to Order No. 7": the number after the words "to Order" belongs to the order, not to this document.
+  const cited = (r) => { const t = passageOf(doc, r.at).text; const a = t.lastIndexOf('\n', r.s - 1) + 1; return beforeCitation(t.slice(a, r.e)) !== null; };
+  const early = doc.refs.filter((r) => (order.get(r.at) ?? 99) < 25 && !cited(r));
   return early.find((r) => want.includes(r.type)) ?? (doc.type !== 'amendment' ? early.find((r) => !r.type && (order.get(r.at) ?? 99) < 8) : null) ?? null;
 }
 
@@ -615,6 +617,8 @@ export function totalsOf(doc) {
       if (!vat && hasVat) vat = x.kind === 'subtotal' || (i === 0 && ends.length > 1) ? 'excl' : 'incl';
       if (!vat && x.kind === 'subtotal') vat = 'excl';
       out.push({ value: x.value, alts: x.alts, currency: x.currency, vat, kind: x.kind === 'total' && vat === 'incl' ? 'grand' : x.kind, exact: true, table: s.table, at: x.at, s: 0, e: g.text.length, lang: g.lang, form: 'figures', strong: true, last: i === ends.length - 1 });
+      // The same row gives the sum with VAT in a column of its own.
+      if (x.incl) out.push({ value: x.incl.value, alts: x.incl.alts, currency: x.incl.currency ?? x.currency, vat: 'incl', kind: 'grand', exact: true, table: s.table, at: x.incl.at, s: 0, e: passageOf(doc, x.incl.at).text.length, lang: g.lang, form: 'figures', strong: true, last: i === ends.length - 1 });
     });
   }
   // A table with one row needs no total: the row is the total.

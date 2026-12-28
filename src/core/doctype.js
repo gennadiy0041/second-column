@@ -4,13 +4,15 @@ import { low, fold } from './normal.js';
 
 export const TYPES = {
   contract: 'contract', amendment: 'amendment', price_schedule: 'price schedule', quote: 'quotation', invoice: 'invoice', delivery_note: 'delivery note',
-  purchase_order: 'purchase order', purchase_request: 'purchase request', order: 'order', people_list: 'list of people', payment_table: 'payment table', policy: 'policy', letter: 'letter', annex: 'annex', unknown: 'unknown document',
+  purchase_order: 'purchase order', purchase_request: 'purchase request', order: 'order', people_list: 'list of people', payment_table: 'payment table', policy: 'policy', record: 'record of work', letter: 'letter', annex: 'annex', unknown: 'unknown document',
 };
 
 // Narrow types stand before wide ones: an amendment to a contract is an amendment.
 const TITLE = [
   ['amendment', /\b(?:amendment|addendum|variation order|change order|supplement(?:al|ary)? agreement|side letter)\b|(?:^|\s)(?:ملحق تعديل|ملحق (?:رقم|عقد|اتفاقيه)|تعديل (?:رقم|عقد|اتفاقيه|العقد)|اتفاقيه تعديل|ملحق للعقد)/],
   ['delivery_note', /\bdelivery (?:note|order|receipt|docket|challan)\b|\bgoods (?:received|receipt|delivery) note\b|\bpacking (?:list|slip)\b|\bgrn\b|\bacceptance (?:report|certificate)\b|سند (?:تسليم|استلام|توريد)|اذن تسليم|مذكره تسليم|محضر (?:تسليم|استلام|قبول)|بيان تسليم/],
+  // What was done or said, written down after the deal: it names a contract, and it is not the contract.
+  ['record', /\b(?:completion|hand-?\s?over|works?|progress|performance|commissioning|inspection|site|service|meeting) (?:record|report|certificate|statement|minutes|protocol|sheet|act)\b|\b(?:certificate|records?|statement|minutes|protocol|act|report) (?:of|on) (?:the )?(?:\w+ )?(?:completion|works?|performance|services?|progress|meeting|hand-?\s?over|inspection)\b|^minutes\b|(?:^|\s)محضر(?!\p{L})|شهاده (?:ال)?(?:انجاز|اتمام|استكمال|اداء)|تقرير (?:ال)?(?:انجاز|اعمال|سير|تقدم|متابعه)|بيان (?:ال)?(?:اعمال|انجاز)/u],
   ['invoice', /\b(?:tax |commercial |proforma |pro forma |sales |advance |final )*invoice\b|\bbill\b(?! to| of quantit)|فاتوره/],
   ['price_schedule', /\b(?:price|pricing|rate|cost|payment) (?:schedule|list|table|annex|breakdown)\b|\bschedule of (?:prices|rates)\b|\bbill of quantities\b|\bboq\b|\bcost breakdown\b|جدول (?:ال)?(?:اسعار|كميات)|قايمه (?:ال)?اسعار|ملحق (?:ال)?اسعار/],
   ['quote', /\b(?:quotation|quote|price offer|commercial offer|proposal|offer (?:no|ref|number)|estimate|bid)\b|^offer\b|عرض (?:ال)?(?:سعر|اسعار|مالي|فني)|(?:ال)?عرض السعر/],
@@ -29,13 +31,34 @@ const ANNEX = /^(?:annex|appendix|attachment|enclosure|schedule)\b|^(?:ال)?(?:
 const NAMED = '(?:(?:the )?(?:contract|agreement|order|purchase order|po|p\\.o\\.|invoice|quotation|quote|amendment|delivery note|policy|ref(?:erence)?|our ref|your ref)\\s*(?:no\\.?|number|ref\\.?|date|#)?|(?:رقم|تاريخ|مرجع) (?:ال)?\\S+)';
 const CITES_PLAIN = new RegExp(`^${NAMED}\\s*[:.]?\\s*\\S*\\d`);
 const CITES = new RegExp(`^${NAMED}\\s*:`);
+const NAMED_ONLY = /^(?:the )?(?:contract|agreement|order|purchase order|po|p\.o\.|invoice|quotation|quote|decision|(?:ال)?(?:عقد|قرار|امر|امر الشراء|اتفاقيه|فاتوره))(?: (?:no\.?|number|ref\.?|رقم))?\s*:?$/;
 const UNDER = /^(?:to|under|as per|ref|reference|according to|annex \d+ to|pursuant to|related to|in reference to|الي|وفقا|بموجب|المرجع)(?![\p{L}])/u;
+
+// "Payments under Order No. 7", "List to Contract No. 5", "محضر أعمال للعقد رقم 5": the words before the citation name the
+// document, the number belongs to another one. Returns the words before the citation, or null when nothing is cited.
+const CITED_EN = /^(.*?\p{L}{3}.*?)[\s,;:(-]+(?:to|under|for|per|with|from|by|on|of|against|according to|pursuant to|(?:attached|enclosed|related|relating|belonging|annexed) (?:to|with)|in respect of)\s+(?:the |our |your |this )?(?:[a-z][a-z-]* ){0,3}?(?:contract|agreement|order|decision|decree|resolution|invoice|lease|p\.?o\.?)(?=[^\p{L}]*(?:(?:no|nos|number|ref|dated|of) ?[.:#]?\s*\S*\d|\S*\d))/iu;
+const CITED_AR = /^(.*?\p{L}{3}.*?)(?:[\s,،:(-]+(?:وفق|وفقا|بموجب|بشان|بخصوص|بناء|حسب|طبقا|استنادا|الي|تابعه?|التابعه?|المرفقه?|مرفقه?|الملحقه?|ملحقه?|الخاصه?|خاصه?|ضمن|علي|عن|من)\s+(?:علي |ل)?|\s+(?=لل?\p{L}|ب)|\s*[،,:(-]\s*(?=ال))(?:ل|لل|ب|بال|ال)?(?:عقد|قرار|امر|اتفاقيه)(?!\p{L})[^\d]{0,40}?(?:رقم|المورخ|بتاريخ|\d)/u;
+export function beforeCitation(line) {
+  const t = low(line).trim();
+  const m = CITED_EN.exec(t) ?? CITED_AR.exec(t);
+  return m ? m[1].trim() : null;
+}
+// "العقد رقم 5" with the article is "the contract No. 5", said about another document. A title has no article.
+const THE_AR = /^ال(?:عقد|قرار|امر|اتفاقيه)(?!\p{L})[^\d]{0,30}?(?:رقم|\d)/u;
+// Lists and tables: what they hold says what they are.
+const LISTING = /^(?:the |monthly |annual )?(?:\p{L}[\p{L}'-]* ){0,3}?(?:list|table|register|roster|sheet|payments?|calculation|overview|statement)(?!\p{L})|^(?:ال)?(?:كشف|جدول|قايمه|بيان|المدفوعات|مدفوعات)(?!\p{L})/u;
+
+const PAYS = /\b(?:payments?|stipends?|scholarships?|salar(?:y|ies)|wages|overtime|allowances?|grants?|remunerations?|fees)\b|مدفوعات|مكافات|منح|رواتب|اجور|بدلات|مخصصات/;
 
 export function documentType(doc) {
   const first = doc.passages.filter((g) => g.part === 'body' && g.text.trim()).slice(0, 14);
   const head = doc.passages.filter((g) => g.part === 'header' && g.text.trim()).slice(0, 4);
   const votes = [];
+  const list0 = (doc.sections || []).find((s) => s.kind === 'people');
+  // "Order | 75-P" in a table of facts under another title is a line about another document.
+  const pairCell = (g, i) => { if (!g.table || i < 1) return false; const next = first.find((x) => x.table === g.table && x.r === g.r && x.c > g.c); return !!next && /\d/.test(next.text) && NAMED_ONLY.test(low(g.text).trim()); };
   first.forEach((g, i) => {
+    if (pairCell(g, i) && first.slice(0, i).some((x) => LISTING.test(low(x.text).trim()) || TITLE.some(([k, re]) => k !== 'letter' && re.test(low(x.text))))) return;
     for (const line of g.text.split('\n').slice(0, 3)) {
       // "Annex 2 to Order No. 118-S. Scholarship table": the words after the citation name the document.
       const t = low(line).trim().replace(/^(?:annex|appendix|attachment|schedule|enclosure|(?:ال)?ملحق|مرفق)\s*(?:no\.?|رقم)?\s*(?:\(?[\p{L}\d]{1,3}\)?\s*)?(?:to|of|ل|ب)\s*.*?\d\S*?[.,:;-]?(?:\s+(?=[-–:]?\s*\p{L}{3})|$)/u, '');
@@ -45,10 +68,13 @@ export function documentType(doc) {
       const loud = g.bold || g.heading || line === line.toUpperCase();
       // "DELIVERY NOTE No. DN-118" as the first line of a text file is its title.
       const shout = (i === 0 && !g.table) || /^[^\p{Ll}]*\p{Lu}{4}[^\p{Ll}]*(?:\s(?:No|Nr|Ref)\b|$)/u.test(line.trim());
-      const cited = (CITES.test(t) || UNDER.test(t) || (CITES_PLAIN.test(t) && !loud && !shout)) && !(g.bold && i === 0);
+      const own = beforeCitation(t);
+      const cited = (CITES.test(t) || UNDER.test(t) || (i > 0 && THE_AR.test(t)) || (CITES_PLAIN.test(t) && !loud && !shout)) && !(g.bold && i === 0);
+      let named = false;
       for (const [type, re] of TITLE) {
-        const m = re.exec(t);
+        const m = re.exec(own ?? t);
         if (!m) continue;
+        named = true;
         if (cited && type !== 'amendment') break;
         let w = 10 - Math.min(i, 9) * 0.8;
         if (loud) w += 4;
@@ -58,6 +84,9 @@ export function documentType(doc) {
         votes.push({ type, w, line: line.trim(), at: g.id });
         break;
       }
+      // "Overtime list, March 2027" and "Payments under Order No. 7" over a table with names
+      const pays = !list0 && PAYS.test(own ?? t) && (doc.sections || []).some((s) => s.at.amount >= 0);
+      if (!named && !cited && (list0 || pays) && i < 3 && LISTING.test(own ?? t)) votes.push({ type: pays || list0.at.amount >= 0 ? 'payment_table' : 'people_list', w: 10 - i * 0.8 + (loud ? 4 : 0), line: line.trim(), at: g.id });
     }
   });
   // "ملحق رقم 1 للعقد" and "Annex 2 to the contract" can be a list of prices or a change of the contract. The words of a change decide.

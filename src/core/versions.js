@@ -16,6 +16,19 @@ export function sameDocument(a, b) {
   return head(a).length > 12 && head(a) === head(b);
 }
 
+// Two versions of one document have most of their text in common, or at least the same title line.
+// A list, a record of work or a payment sheet can carry the same number, but it reads differently.
+export function alikeText(a, b) {
+  const words = (d) => d.passages.filter((g) => g.part === 'body' || g.part === undefined).map((g) => fold(g.text)).join(' ').split(' ').filter(Boolean).slice(0, 6000);
+  const pairs = (w) => new Set(w.slice(1).map((x, i) => `${w[i]} ${x}`));
+  const [A, B] = [pairs(words(a)), pairs(words(b))];
+  if (!A.size || !B.size) return false;
+  let n = 0;
+  for (const x of A) if (B.has(x)) n++;
+  const title = (d) => (d.typeAt ? fold(d.passages.find((g) => g.id === d.typeAt)?.text ?? '') : '');
+  return n / Math.min(A.size, B.size) >= 0.4 || (title(a).length > 8 && title(a) === title(b) && n / Math.min(A.size, B.size) >= 0.2);
+}
+
 export function compareVersions(a, b) {
   const name = `${TYPES[a.type]}${a.number ? ` ${a.number.code}` : ''}`;
   const base = { key: `versions:${a.file}|${b.file}`, kind: 'versions', data: { a: a.file, b: b.file, name } };
@@ -26,6 +39,10 @@ export function compareVersions(a, b) {
   const top = (d) => evidence(d, (d.number ?? {}).at ?? d.typeAt ?? d.passages[0].id, d.number?.s ?? 0, d.number?.e ?? null);
   if (!oa.length && !ob.length) {
     return { result: 'The two files have the same text.', findings: [{ ...base, status: STATUS.agrees, title: `Two files hold the same text: the ${name}`, detail: `"${a.file}" and "${b.file}".`, evidence: [top(a), top(b)] }] };
+  }
+  if (!alikeText(a, b)) {
+    const title = `Two files carry the number of the ${name}, and their texts are different`;
+    return { result: `${title}.`, findings: [{ ...base, status: STATUS.look, soft: true, title, detail: `"${a.file}" and "${b.file}". They do not look like two versions of one text. One of them may be another paper of the same deal.`, evidence: [top(a), top(b)] }] };
   }
   const diffs = [];
   const ev = [];
