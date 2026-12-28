@@ -1,0 +1,13 @@
+{
+  "name": "before-you-sign",
+  "version": "0.1.0",
+  "description": "An agent for the last ten minutes before a signature. Runs in the browser; files never leave the computer.",
+  "type": "module",
+  "private": true,
+  "license": "MIT",
+  "engines": { "node": ">=22" },
+  "scripts": {
+    "test": "node --test",
+    "demo": "python -X utf8 demo/make.py"
+  }
+}
