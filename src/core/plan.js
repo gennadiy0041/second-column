@@ -14,6 +14,7 @@ import { columnSums } from './tables.js';
 import { textSums } from './sums.js';
 import { chosenBy, listsOffers } from './offers.js';
 import { hasPayments } from './payments.js';
+import { hasCounts } from './counts.js';
 import { worksPair } from './works.js';
 import { list, plural } from './say.js';
 
@@ -35,7 +36,7 @@ const PARTS = {
   languages: { say: 'both languages', re: /language|translat|arabic|english|لغ|ترجم/, tools: ['languages', 'meaning'] },
   amounts: { say: 'the amounts', re: /amount|price|total|\bsums?\b|money|figures|مبلغ|مبالغ|سعر|اسعار/, tools: ['payments', 'words', 'own', 'totals', 'table', 'parts', 'shares', 'amendment', 'invoice-sum', 'sums', 'offers', 'works'] },
   dates: { say: 'the dates', re: /\bdates?\b|deadline|تاريخ|تواريخ/, tools: ['dates'] },
-  goods: { say: 'the quantities', re: /quantit|goods|deliver|كمي|بضاع|تسليم/, tools: ['quantities', 'textqty'] },
+  goods: { say: 'the quantities', re: /quantit|goods|deliver|كمي|بضاع|تسليم/, tools: ['quantities', 'textqty', 'counts'] },
   names: { say: 'the names', re: /\bnames?\b|people|list of|اسم|اسماء/, tools: ['names', 'parties', 'headcount'] },
   policy: { say: 'the policy', re: /policy|policies|سياسه|لايحه/, tools: ['policy'] },
   blanks: { say: 'the blank places', re: /blank|empty|فراغ/, tools: ['blanks'] },
@@ -106,8 +107,8 @@ export function mainDoc(docs, test = () => true, prefer = null) {
 // ---------- Tasks ----------
 
 const WEIGHT = {
-  sign: { versions: 110, shares: 79, 'invoice-sum': 89, words: 100, languages: 96, own: 92, totals: 88, policy: 84, table: 80, sums: 79, offers: 77, payments: 75, works: 75, terms: 76, parts: 78, quantities: 74, textqty: 73, headcount: 72, names: 70, parties: 60, dates: 56, references: 52, amendment: 50, blanks: 46, meaning: 20 },
-  pay: { versions: 110, 'invoice-sum': 101, shares: 65, totals: 100, quantities: 96, table: 92, sums: 90, offers: 60, payments: 93, works: 94, words: 88, references: 84, dates: 80, parties: 76, terms: 74, amendment: 72, own: 70, parts: 66, languages: 62, policy: 58, textqty: 54, headcount: 50, names: 46, blanks: 40, meaning: 10 },
+  sign: { versions: 110, shares: 79, 'invoice-sum': 89, words: 100, languages: 96, own: 92, totals: 88, policy: 84, table: 80, sums: 79, offers: 77, payments: 75, works: 75, terms: 76, parts: 78, quantities: 74, textqty: 73, counts: 73, headcount: 72, names: 70, parties: 60, dates: 56, references: 52, amendment: 50, blanks: 46, meaning: 20 },
+  pay: { versions: 110, 'invoice-sum': 101, shares: 65, totals: 100, quantities: 96, table: 92, sums: 90, offers: 60, payments: 93, works: 94, words: 88, references: 84, dates: 80, parties: 76, terms: 74, amendment: 72, own: 70, parts: 66, languages: 62, policy: 58, textqty: 54, counts: 91, headcount: 50, names: 46, blanks: 40, meaning: 10 },
   languages: { versions: 110, languages: 100, words: 90, meaning: 80 },
 };
 
@@ -195,6 +196,8 @@ export function makePlan(docs, preset, { encoder = false, rules = [], goal = {} 
     if (!other.length) outside.push({ title: `The quantities in the ${titleOf(n)}`, why: 'No list of goods was read in the other documents, so there was nothing to compare with.' });
   }
   if (preset === 'pay' && bills.length && !notes.length) outside.push({ title: 'What was delivered', why: 'There is no delivery note in the folder.' });
+  // "1,500 copies" in the text of the contract, of the bill and of the one delivery note
+  if (notes.length === 1 && !copies.includes(notes[0])) for (const d of of('contract', 'purchase_order', 'order', 'invoice')) if (!copies.includes(d) && !(hasQty(d) && hasQty(notes[0])) && hasCounts(d, notes[0])) add('counts', [d, notes[0]], `Compare the number of units in the ${titleOf(d)} with the ${titleOf(notes[0])}`, 'The delivery must match the deal.', {}, 1);
   // "Received: 1 telescope, 6 microscopes" in a record: against the list of goods
   for (const d of of('record', 'delivery_note')) if (!hasQty(d) && !copies.includes(d)) { const t = goods.find((x) => x !== d && ['price_schedule', 'purchase_order', 'order', 'contract'].includes(x.type)); if (t) add('textqty', [d, t], `Compare the quantities in the text of the ${titleOf(d)} with the table`, 'The number of units stands in a sentence and in a table.', {}, 1); }
   for (const d of of('contract', 'order', 'purchase_order')) if (!hasQty(d) && !copies.includes(d)) { const t = goods.find((x) => ['price_schedule', 'purchase_order'].includes(x.type)) ?? goods[0]; if (t && t !== d && t.type !== 'delivery_note') add('textqty', [d, t], `Compare the quantities in the text of the ${titleOf(d)} with the table`, 'A quantity in a sentence can differ from the table.'); }

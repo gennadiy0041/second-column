@@ -127,7 +127,9 @@ export function textSums(doc) {
   if (terms.length === 1 && monthly.length === 1) for (const x of sentences(doc)) {
     const p = monthly[0];
     const t = money.filter((f) => f.at === x.g.id && f.s >= x.s && f.e <= x.e && f !== p && f.value > p.value);
-    if (p.at !== x.g.id || p.s < x.s || p.e > x.e || t.length !== 1 || !(TOTAL.test(low(x.text)) || /whole (?:period|term|time)|entire (?:period|term)|المده كلها|كامل المده/.test(low(x.text)))) continue;
+    // "The total for the term is AED 56,700": the monthly price can stand in another clause.
+    const forTerm = t.length === 1 && t[0].per !== 'month' && /\btotal (?:\w+ )?(?:for|over|of) (?:the )?(?:whole |entire |full |contract )?(?:term|period|duration)\b|(?:اجمالي|مجموع|قيمه)\S*(?: \S+){0,2} (?:عن|خلال|طوال|لكامل|كامل) (?:كامل )?(?:ال)?مده/.test(low(x.text));
+    if (forTerm ? false : p.at !== x.g.id || p.s < x.s || p.e > x.e || t.length !== 1 || !(TOTAL.test(low(x.text)) || /whole (?:period|term|time)|entire (?:period|term)|المده كلها|كامل المده/.test(low(x.text)))) continue;
     const want = round2(terms[0] * p.value);
     out.push({ ok: [1, 1 + (rate ?? 5) / 100].some((k) => near(want * k, t[0].value, 0.02)), sure: true, want, was: t[0].value, currency: t[0].currency, calc: `${sayNumber(terms[0])} x ${say(p.value)} = ${say(want)}`, at: t[0].at, s: t[0].s, e: t[0].e, more: [E(p)] });
   }
@@ -139,6 +141,22 @@ export function textSums(doc) {
     if (!/(?:together|total|in all|altogether|\bsum|=|to pay|payable|المجموع|الاجمالي|اجمالي|بمجموع|اي)[^.;\d]{0,24}$/.test(low(x.g.text.slice(t.e, w.s)))) continue;
     const want = round2(p.value + t.value);
     out.push({ ok: near(want, w.value, 0.011), sure: true, want, was: w.value, currency: w.currency, calc: `${say(p.value)} + ${say(t.value)} = ${say(want)}`, at: w.at, s: w.s, e: w.e, more: [E(p), E(t)] });
+  }
+  // "Total 40,572 / advance received 16,228.80 / balance to pay 24,343.20": lines that make one calculation
+  for (const r of ledger(doc, money)) if (!out.some((x) => x.at === r.at && x.s === r.s)) out.push(r);
+  // "One copy costs AED 22.40. The total is AED 33,600" and "1,500 copies"
+  const singles = money.filter((f) => f.role === 'unit_price' && !f.per && !f.limit);
+  const wholes = [...new Map(money.filter((f) => ['total', 'contract_total'].includes(f.role) && !f.limit).map((f) => [f.value, f])).values()];
+  if (new Set(singles.map((f) => f.value)).size === 1 && wholes.length === 1 && !doc.sections.some((s) => s.kind === 'items')) {
+    const [p, t] = [singles[0], wholes[0]];
+    const [pre, post] = [low(textOf(doc, p).slice(Math.max(0, p.s - 60), p.s)).split(/[.;:]\s/).pop(), low(textOf(doc, p).slice(p.e, p.e + 40))];
+    const w = (/(?:^|\s)(?:one|each|an?|every|single|per)\s+(\p{L}{3,})(?:\s+(?:costs?|is|will cost|for))?\s*(?:[a-z]{3}\s*)?$/u.exec(pre) ?? /^\s*(?:per|for (?:one|each|every|an?)|each|an?)\s+(\p{L}{3,})/u.exec(post))?.[1];
+    if (w && !/^(?:day|week|month|year|hour|quarter)$/.test(w)) {
+      const stem = w.replace(/y$/, '').replace(/s$/, '');
+      const n = [...new Set(doc.passages.filter((g) => !g.table).flatMap((g) => [...low(g.text).matchAll(new RegExp(`(?<![\\d.,/-])(\\d{1,3}(?:,\\d{3})+|\\d{1,6})\\s+(?:[a-z]+\\s+)?${stem}(?:y|s|es|ies)?(?![a-z])`, 'g'))].filter((m) => !/\b(?:of|per|each|every|clause|no\.?)\s*$/.test(low(g.text).slice(0, m.index))).map((m) => Number(m[1].replace(/,/g, '')))))].filter((x) => x > 1);
+      const at0 = out.some((x) => x.at === t.at && x.s === t.s);
+      if (n.length === 1 && !at0 && t.value > n[0] * p.value * 0.3 && t.value < n[0] * p.value * 3) { const want = round2(n[0] * p.value); out.push({ ok: [1, 1 + (rate ?? 5) / 100].some((k) => near(want * k, t.value, 0.51)), sure: true, want, was: t.value, currency: t.currency, calc: `${sayNumber(n[0])} x ${say(p.value)} = ${say(want)}`, at: t.at, s: t.s, e: t.e, more: [E(p)] }); }
+    }
   }
   // "The price for one month is 27,000, that is 3,000 for each worker, and 324,000 for the year"
   const YEAR = /\b(?:annual|yearly|per (?:year|annum)|a year|for the (?:whole )?year|for (?:one|12) (?:year|months))\b|سنوي|(?:في|عن) (?:ال)?سنه/;
@@ -329,6 +347,47 @@ export function textSums(doc) {
   }
   return out;
 }
+
+// Lines below each other, each with one amount: a total, what is taken off, the tax, and what is left to pay.
+const L_VAT = /^(?:\+|plus|add|and)?\s*(?:\d+(?:\.\d+)?\s*%\s*)?(?:vat|v\.a\.t|tax|value added)|^(?:\+|يضاف|تضاف)?\s*(?:قيمه |مبلغ )?(?:ال)?ضريبه/;
+const L_FINAL = /to (?:pay|be paid)\b|payable|balance|remain|outstanding|\bdue\b|left to|المستحق|المتبقي|الباقي|للدفع|الواجب|المطلوب/;
+const L_MINUS = /^(?:less|minus|deduct)|discount|retention|\bkept\b|\bheld\b|advance|deposit|already paid|^(?:amount )?paid|prepaid|received|خصم|محتجز|المدفوع|دفعه مقدمه|الدفعه المقدمه|مسدد|يخصم|ناقص/;
+const L_TOTAL = /total|^sum\b|^net\b|\bafter\b|subtotal|المجموع|اجمالي|الصافي|صافي|بعد/;
+function ledger(doc, money) {
+  const out = [];
+  let run = null; let steps = []; let from = null;
+  const reset = (v = null, f = null) => { run = v; steps = []; from = f; };
+  for (const g of doc.passages) {
+    if (g.table || (g.part && g.part !== 'body')) { reset(); continue; }
+    let at = 0;
+    for (const line of g.text.split('\n')) {
+      const [a, b] = [at, at + line.length];
+      at = b + 1;
+      if (!line.trim()) continue;
+      const mine = money.filter((f) => f.at === g.id && f.s >= a && f.e <= b);
+      // Only "label, amount": no price for one unit, no sentence.
+      if (mine.length !== 1 || mine[0].limit || mine[0].role === 'unit_price' || mine[0].s - a > 60 || b - mine[0].e > 24) { reset(); continue; }
+      const f = mine[0];
+      const label = low(g.text.slice(a, f.s)).replace(/^[\s•*–-]+/, '').trim();
+      if (/[.;]\s+\p{L}/u.test(label)) { reset(); continue; }
+      const total = L_TOTAL.test(label) && !/^(?:less|minus|خصم)/.test(label);
+      const kind = L_VAT.test(label) ? 'vat' : L_FINAL.test(label) ? 'final' : total && !/^(?:advance|deposit|paid|retention)/.test(label) ? 'total' : L_MINUS.test(label) ? 'minus' : null;
+      if (kind === 'vat' && /\bincl|included|شامل|متضمن/.test(low(line))) continue;
+      if (run === null) { if (kind === null || kind === 'total' || kind === 'final') reset(f.value, f); continue; }
+      if (kind === 'vat' || kind === 'minus') { steps.push({ f, k: kind === 'vat' ? 1 : -1 }); continue; }
+      const full = round2(steps.reduce((s, x) => s + x.k * x.f.value, run));
+      if (near(full, f.value, 0.02)) { if (steps.length) out.push({ ok: true, sure: true, want: full, was: f.value, currency: f.currency, calc: calcOf(run, steps, full), at: f.at, s: f.s, e: f.e, more: [] }); if (kind) reset(f.value, f); continue; }
+      if (kind === null || !steps.length || steps.length > 5) { reset(f.value, f); continue; }
+      // A line can only inform, and a deposit can be added. When one way fits, nothing is wrong.
+      let ways = [run];
+      for (const x of steps) ways = ways.flatMap((v) => [v, v + x.f.value, v - x.f.value]);
+      if (!ways.some((v) => near(v, f.value, 0.02)) && full > 0) out.push({ ok: false, sure: true, want: full, was: f.value, currency: f.currency, calc: calcOf(run, steps, full), at: f.at, s: f.s, e: f.e, more: [from, ...steps.map((x) => x.f)].slice(0, 4).map((x) => evidence(doc, x.at, x.s, x.e, { value: x.value })) });
+      reset(f.value, f);
+    }
+  }
+  return out;
+}
+const calcOf = (run, steps, full) => `${sayNumber(run, 2)}${steps.map((x) => ` ${x.k > 0 ? '+' : '-'} ${sayNumber(x.f.value, 2)}`).join('')} = ${sayNumber(full, 2)}`;
 
 export function compareTextSums(doc) {
   const all = textSums(doc);

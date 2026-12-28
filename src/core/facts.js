@@ -67,7 +67,7 @@ const MONEY = [
   ['new_total', /(?:new|revised|amended|adjusted|updated)\s+(?:total\s+)?(?:contract\s+)?(?:price|value|total|amount|sum)|becomes?|(?:changed|increased|reduced|raised|amended|revised|from[^.]{3,60}?)\s+to|ليصبح|لتصبح|يصبح|تصبح|(?:القيمه|السعر|المبلغ|الثمن) (?:المعدل\S?|الجديد\S?)/g],
   ['contract_total', /contract\s+(?:price|value|sum|amount|total|cost|fee)|(?:price|value|cost|amount|sum) of (?:the|this) (?:contract|agreement)|(?:قيمه|ثمن|سعر|مبلغ|اجمالي) (?:هذا |هذه )?(?:ال)?(?:عقد|اتفاقيه)|(?:القيمه|السعر|المبلغ|الثمن) الاجمالي\S? (?:ل|من )?(?:هذا |هذه )?(?:ل?ل?)?(?:عقد|اتفاقيه)/g],
   ['subtotal', /sub-?\s?total|net (?:total|amount)|المجموع الفرعي/g],
-  ['grand', /grand total|(?:amount|sum) to (?:pay|be paid)|total (?:amount )?(?:due|payable)|amount (?:due|payable)|balance due|invoice total|net payable|المبلغ المستحق|الاجمالي المستحق|المجموع الكلي|الاجمالي العام|اجمالي الفاتوره|المبلغ الاجمالي المستحق/g],
+  ['grand', /grand total|(?:amount|sum) to (?:pay|be paid)|\bplease (?:pay|transfer|remit)\b|total (?:amount )?(?:due|payable)|amount (?:due|payable)|balance due|invoice total|net payable|المبلغ المستحق|الاجمالي المستحق|المجموع الكلي|الاجمالي العام|اجمالي الفاتوره|المبلغ الاجمالي المستحق/g],
   ['stage', /instal?ments?|milestone|\bstages?\b|\bphases?\b|\bbalance\b|remaining|remainder|\brest\b|second payment|third payment|final payment|first payment|(?:on|upon|after|at) (?:the )?(?:delivery|completion|acceptance|signature|signing|hand-?over|installation|commissioning|approval|opening|testing|receipt)|قسط|(?:ال)?دفعه|المتبقي\S?|الرصيد|الباقي|النسبه المتبقيه|(?:عند|بعد) (?:ال)?(?:تسليم|توقيع|انجاز|استلام|قبول|تركيب|اكتمال)/g],
   ['unit_price', /unit (?:price|rate|cost)|(?:price|rate|cost|fee) (?:for|of) (?:one|each|every|an? (?:single )?)\s*(?:unit|piece|guest|person|student|participant|hour|day|month|copy|set|item|visit|seat|licen[cs]e)\w*|(?:price|rate|cost|fee) per|per unit|\bmonthly\b|\bdaily\b|\bhourly\b|سعر الوحده|للوحده|شهري\S*|يومي\S*/g],
   ['total', /\btotals?\b|overall|aggregate|altogether|\bin all\b|\bprice\b|consideration|اجمالي\S?|الاجمالي\S?|المجموع|مجموع|الثمن|\bالسعر\b/g],
@@ -214,7 +214,10 @@ function blanksIn(doc, parties = []) {
         // "The work is checked by Mr ____ on Monday" is a sentence with a hole, not a place for a signature.
         const rest = g.text.slice(e).split('\n')[0];
         const hole = drawn && (rest.match(/\p{L}/gu) ?? []).length >= 3 && !/[_.…]{3,}/.test(rest) && /\b(?:is|are|was|were|shall|will|must|may|can)\b|(?:^|[^\p{L}])(?:mr|ms|mrs|dr|السيده?)\.?\s*\/?\s*$/u.test(line);
-        const sign = drawn && !hole && (signRow(g.text.slice(g.text.lastIndexOf('\n', s - 1) + 1).split('\n')[0]) || SIGN_LINE.test(line.slice(-60)) || signBlock(doc, g, s) || (own.trim() && FOR_PARTY.test(own) && !VALUE_WORD.test(own)) || (order.get(g.id) > tail && !VALUE_WORD.test(line.slice(-40))));
+        // "within ____ days", or a long sentence that goes on after the line
+        const words = (t) => (t.match(/\p{L}{2,}/gu) ?? []).length;
+        const goes = drawn && !/[_.…]{3,}/.test(rest) && ((words(line) >= 2 && BLANK_AFTER.test(low(rest))) || (words(line) >= 4 && words(rest) >= 3 && !SIGN_LINE.test(low(`${line} ${rest}`))));
+        const sign = drawn && !hole && !goes && (signRow(g.text.slice(g.text.lastIndexOf('\n', s - 1) + 1).split('\n')[0]) || SIGN_LINE.test(line.slice(-60)) || signBlock(doc, g, s) || (own.trim() && FOR_PARTY.test(own) && !VALUE_WORD.test(own)) || (order.get(g.id) > tail && !VALUE_WORD.test(line.slice(-40))));
         out.push({ at: g.id, s, e, text: m[0], sign });
       }
     }
@@ -326,7 +329,8 @@ export function takeFacts(doc) {
         if (v.type === 'year') return;
         const near = g.text.slice(Math.max(a, v.s - 70), v.s);
         const nb = normal(near).n;
-        if (ANNEX_OF.test(nb) && /^\D*\d{1,2}\D*$/.test(v.code ?? '')) return;
+        // "Annex 2 to the contract": 2 is the number of the annex. "Attachment to Order 31/HR": this is the order.
+        if (ANNEX_OF.test(nb) && /^\D*\d{1,2}\D*$/.test(v.code ?? '') && !(/\d[/-]\p{L}{2,}|\p{L}{2,}[/-]\d/u.test(v.code ?? '') && /\s(?:to|of|ل\S*)\s+(?:the |this )?(?:contract|agreement|order)\s*(?:(?:no|number)\s*[.:]?)?\s*$|(?:لل|بال)(?:عقد|قرار|امر|اتفاقيه)\s*(?:رقم)?\s*$/iu.test(nb))) return;
         let t = plainRef;
         if (!t) for (const [k, re] of REF_BEFORE) if (re.test(nb)) { t = k; break; }
         if (!t) t = refLabel();

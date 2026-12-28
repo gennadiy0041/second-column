@@ -211,3 +211,39 @@ run('a size in the text is not a quantity', [
   ['another number of ceiling lamps', () => lampOrder('1. The Seller delivers 25 ceiling panel lamps, size 30 x 120 cm, and 10 garden lamps.', lampRows), 'quantity'],
   ['another number of garden lamps', () => lampOrder('1. The Seller delivers 20 ceiling panel lamps and 16 garden lamps, 40 watt.', lampRows), 'quantity'],
 ]);
+
+// ---------- Counted things in the text, and lines that make one calculation ----------
+
+const printing = (n = '2,400') => D('Contract.docx', { b: 'CONTRACT No. PR-72' }, 'Date: 5 April 2027', 'Customer: Reef Museum LLC', 'Printer: Dune Press LLC', `1. The Printer prints ${n} leaflets on thick paper.`, '2. One leaflet costs AED 1.50. The total is AED 3,600 without VAT.', '3. The Customer pays within 20 days after the delivery.');
+const slip = (text) => D('Delivery note.docx', { b: 'Delivery note DP-19' }, '20 April 2027', 'Contract PR-72', text, 'Received: Alya Nasser');
+run('things counted in the text of two papers', [
+  ['the same number', () => [printing(), slip('2,400 leaflets, 24 boxes of 100 leaflets')]],
+  ['a first part of the goods', () => [printing(), slip('First part of the goods: 1,000 leaflets')]],
+  ['Arabic, the same number', () => [D('عقد.docx', { b: 'عقد رقم م-72' }, 'التاريخ: 5 أبريل 2027', 'العميل: متحف الشاطئ', 'المورد: مطبعة الكثبان', '1. يطبع المورد 900 كتيب للعميل.', '2. القيمة 4,500 درهم دون الضريبة.'), D('سند.docx', { b: 'سند تسليم رقم 19' }, 'التاريخ: 20 أبريل 2027', 'العقد رقم م-72', '900 كتيب في 9 صناديق', 'المستلم: علياء ناصر')]],
+  ['fewer leaflets came', () => [printing(), slip('2,300 leaflets in 23 boxes')], 'quantity'],
+  ['Arabic, fewer booklets came', () => [D('عقد.docx', { b: 'عقد رقم م-72' }, 'التاريخ: 5 أبريل 2027', 'العميل: متحف الشاطئ', 'المورد: مطبعة الكثبان', '1. يطبع المورد 900 كتيب للعميل.', '2. القيمة 4,500 درهم دون الضريبة.'), D('سند.docx', { b: 'سند تسليم رقم 19' }, 'التاريخ: 20 أبريل 2027', 'العقد رقم م-72', '800 كتيب في 8 صناديق', 'المستلم: علياء ناصر')], 'quantity'],
+  ['another number of leaflets in the contract', () => [printing('2,700')], 'arithmetic'],
+]);
+
+const hire = (price) => D('Contract.docx', { b: 'CONTRACT No. H-512' }, 'Date: 3 April 2027', 'Client: Reef Museum LLC', 'Contractor: Dune Press LLC', '1. The Contractor gives the Client the hall for an exhibition.', `2. ${price}`);
+const plainBill = (price, ...lines) => [hire(price), D('Invoice.docx', 'Dune Press LLC', { b: 'INVOICE 5120' }, 'Date: 2 May 2027', 'To: Reef Museum LLC', 'Contract No. H-512', ...lines)];
+const hireAr = (...lines) => [D('عقد.docx', { b: 'عقد رقم H-512' }, 'التاريخ: 3 أبريل 2027', 'العميل: متحف الشاطئ', 'المورد: مطبعة الكثبان', '1. يقدم المورد القاعة للعميل.', '2. القيمة الإجمالية 9,450 درهم شاملة الضريبة، ويدفع العميل دفعة مقدمة قدرها 2,000 درهم.'), D('فاتورة.docx', { b: 'فاتورة رقم 5121' }, 'التاريخ: 2 مايو 2027', 'إلى: متحف الشاطئ', 'العقد رقم H-512', ...lines)];
+const withAdvance = 'The price is AED 9,450 including VAT. The Client pays AED 2,000 in advance.';
+run('lines with one amount each', [
+  ['the paid advance is taken off', () => plainBill(withAdvance, 'Total: AED 9,450.00', 'Advance received: AED 2,000.00', 'Balance to pay: AED 7,450.00')],
+  ['a deposit is added', () => plainBill('The rent of the hall is AED 6,000. The Client pays a deposit of AED 1,500.', 'Rent of the hall: AED 6,000.00', 'Deposit: AED 1,500.00', 'Total to pay: AED 7,500.00')],
+  ['the tax is only shown', () => plainBill('The price is AED 5,250 including VAT.', 'Total: AED 5,250.00', 'VAT 5%: AED 250.00', 'To be paid: AED 5,250.00')],
+  ['Arabic lines', () => hireAr('المجموع: 9,450 درهم', 'الدفعة المقدمة: 2,000 درهم', 'المتبقي: 7,450 درهم')],
+  ['a wrong balance', () => plainBill(withAdvance, 'Total: AED 9,450.00', 'Advance received: AED 2,000.00', 'Balance to pay: AED 7,540.00'), 'arithmetic'],
+  ['a wrong Arabic balance', () => hireAr('المجموع: 9,450 درهم', 'الدفعة المقدمة: 2,000 درهم', 'المتبقي: 7,540 درهم'), 'arithmetic'],
+  ['a wrong sum after the tax', () => plainBill('The price is AED 5,000 without VAT.', 'Net: AED 5,000.00', 'VAT 5%: AED 250.00', 'To be paid: AED 5,520.00'), 'arithmetic'],
+]);
+
+const lesson = (days) => [D('Contract.docx', { b: 'TRAINING CONTRACT No. TC-8' }, 'Date: 1 March 2027', 'Client: Reef Museum LLC', 'Trainer: Skill Yard LLC', `1. The course takes place ${days}.`, '2. The price is AED 8,000 without VAT.')];
+run('a period that goes back', [
+  ['days in order', () => lesson('from 6 to 9 April 2027')],
+  ['two months', () => lesson('from 28 April to 2 May 2027')],
+  ['days that go back', () => lesson('from 16 to 9 April 2027'), 'date'],
+  ['with "between"', () => lesson('between 16 and 9 April 2027'), 'date'],
+  ['Arabic', () => [D('قرار.docx', { b: 'قرار إداري رقم 81' }, 'التاريخ: 1 مارس 2027', '1. تقام الدورة من 16 إلى 9 أبريل 2027.')], 'date'],
+]);

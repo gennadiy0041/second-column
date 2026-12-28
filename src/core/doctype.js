@@ -15,7 +15,7 @@ const TITLE = [
   ['record', /\b(?:completion|hand-?\s?over|works?|progress|performance|commissioning|inspection|evaluation|site|service|meeting) (?:record|report|certificate|statement|minutes|protocol|sheet|act)\b|\b(?:certificate|records?|statement|minutes|protocol|act|report) (?:of|on) (?:the )?(?:\w+ )?(?:completion|works?|performance|services?|progress|meeting|hand-?\s?over|inspection)\b|^minutes\b|\btime-?\s?sheets?\b|(?:سجل|كشف) (?:ال)?ساعات|(?:^|\s)محضر(?!\p{L})|شهاده (?:ال)?(?:انجاز|اتمام|استكمال|اداء)|تقرير (?:ال)?(?:انجاز|اعمال|سير|تقدم|متابعه)|بيان (?:ال)?(?:اعمال|انجاز)/u],
   ['credit_note', /\b(?:credit|debit) (?:note|memo|memorandum)\b|اشعار (?:دائن|داين|مدين|خصم)/],
   ['invoice', /\b(?:tax |commercial |proforma |pro forma |sales |advance |final )*invoice\b|\bbill\b(?! to| of quantit)|فاتوره/],
-  ['price_schedule', /\b(?:price|pricing|rate|cost|payment) (?:schedule|list|table|annex|breakdown)\b|\bschedule of (?:prices|rates)\b|\bbill of quantities\b|\bboq\b|\bcost breakdown\b|\b(?:cost|price|budget) (?:plan|sheet|overview|calculation)\b|جدول (?:ال)?(?:اسعار|كميات)|قايمه (?:ال)?اسعار|ملحق (?:ال)?اسعار/],
+  ['price_schedule', /\b(?:price|pricing|rate|cost|payment) (?:schedule|list|table|annex|breakdown)\b|\bschedule of (?:prices|rates)\b|\bbill of quantities\b|\bboq\b|\bcost breakdown\b|\b(?:cost|price|budget) (?:plan|sheet|overview|calculation)\b|جدول (?:ال)?(?:اسعار|كميات|تكاليف|تكلفه)|قايمه (?:ال)?اسعار|ملحق (?:ال)?اسعار/],
   ['quote', /\b(?:quotation|quote|price offer|commercial offer|proposal|offer (?:no|ref|number)|estimate|bid)\b|^offer\b|عرض (?:ال)?(?:سعر|اسعار|مالي|فني)|(?:ال)?عرض السعر/],
   ['purchase_order', /\bpurchase order\b|\blocal purchase order\b|\bl\.?p\.?o\b|\bp\.?o\.? (?:no|number|#)|امر (?:ال)?شراء/],
   ['purchase_request', /\b(?:purchase|procurement|material|internal|supply|trip|travel|event|training|expense|budget|spending|payment) (?:request|requisition|application)\b|طلب (?:ال)?(?:سفر|مهمه|صرف|تدريب)|\brequest (?:for|to) (?:the )?(?:purchase|buy|procure|order)\b|\b(?:purchase |spending |expense )?approval (?:form|request)\b|\brequest for (?:the )?approval\b|\bapproval of (?:a |the )?(?:purchase|procurement)\b|^(?:request|requisition)(?: form)?(?: (?:no|number)\b.*)?$|طلب (?:ال)?(?:شراء|اعتماد|موافقه)|نموذج (?:ال)?(?:اعتماد|موافقه)/],
@@ -26,10 +26,10 @@ const TITLE = [
   ['letter', /^(?:dear\b|subject:|re:|(?:letter|invitation)\b|(?:cover|official|guarantee) letter)|^(?:الموضوع|تحيه طيبه|السيد)/],
   ['contract', /\b(?:contract|agreement|memorandum of understanding|terms and conditions|lease)\b|\b(?:insurance|motor|medical|travel) policy\b|(?:^|\s)(?:ال)?(?:عقد|اتفاقيه|مذكره تفاهم)|(?:وثيقه|بوليصه) (?:ال)?تامين/],
 ];
-const CHANGE = /\b(?:is|are|shall be) (?:replaced|amended|changed|increased|reduced|extended)\b|\binstead of\b|\bagree(?:d)? to (?:change|extend|increase|reduce|amend)|\b(?:increase|reduce|raise)[sd]? (?:the )?(?:contract )?(?:price|value|amount)|\bis read as\b|تعدل|يعدل|تعديل|بدلا من|زياده قيمه|تمديد|يستبدل|ليصبح|لتصبح/;
+const CHANGE = /\b(?:is|are|shall be) (?:replaced|amended|changed|increased|reduced|extended)\b|\binstead of\b|\bagree(?:d)? to (?:change|extend|increase|reduce|amend)|\b(?:increase|reduce|raise)[sd]? (?:the )?(?:contract )?(?:price|value|amount)|\bis read as\b|تعدل|يعدل|تعديل|بدلا من|زياده قيمه|تمديد|يستبدل|ليصبح|لتصبح|(?:^|\s)و?[يت]صبح(?!\p{L})|اتفق\S*(?: \S+){0,2} علي (?:زياده|تخفيض|تغيير|رفع|خفض|اضافه|الغاء)|\bbecomes?\b/u;
 const ANNEX = /^(?:annex|appendix|attachment|enclosure|schedule)\b|^(?:ال)?(?:ملحق|مرفق)(?![\p{L}])/u;
 // "Contract No.: 14" inside an invoice names another document. It is not a title.
-const NAMED = '(?:(?:the )?(?:contract|agreement|order|purchase order|po|p\\.o\\.|invoice|quotation|quote|amendment|delivery note|policy|ref(?:erence)?|our ref|your ref)\\s*(?:no\\.?|number|ref\\.?|date|#)?|(?:رقم|تاريخ|مرجع) (?:ال)?\\S+)';
+const NAMED = '(?:(?:the )?(?:contract|agreement|order|purchase order|(?:purchase )?request|po|p\\.o\\.|invoice|quotation|quote|amendment|delivery note|policy|ref(?:erence)?|our ref|your ref)\\s*(?:no\\.?|number|ref\\.?|date|#)?|(?:رقم|تاريخ|مرجع) (?:ال)?\\S+)';
 const CITES_PLAIN = new RegExp(`^${NAMED}\\s*[:.]?\\s*\\S*\\d`);
 const CITES = new RegExp(`^${NAMED}\\s*:`);
 const NAMED_ONLY = /^(?:the )?(?:contract|agreement|order|purchase order|po|p\.o\.|invoice|quotation|quote|decision|(?:ال)?(?:عقد|قرار|امر|امر الشراء|اتفاقيه|فاتوره))(?: (?:no\.?|number|ref\.?|رقم))?\s*:?$/;
@@ -45,7 +45,7 @@ export function beforeCitation(line) {
   return m ? m[1].trim() : null;
 }
 // "العقد رقم 5" with the article is "the contract No. 5", said about another document. A title has no article.
-const THE_AR = /^ال(?:عقد|قرار|امر|اتفاقيه)(?!\p{L})[^\d]{0,30}?(?:رقم|\d)/u;
+const THE_AR = /^(?:ال(?:عقد|قرار|امر|اتفاقيه|طلب|فاتوره|سند)|(?:طلب|امر|عرض|سند|عقد|فاتوره) ال\p{L}{3,})(?!\p{L})[^\d]{0,30}?(?:رقم|\d)/u;
 const MESSAGE = /^(from|to|cc|date|sent|subject|re|من|الي|التاريخ|الموضوع)\s*:/;
 
 // Lists and tables: what they hold says what they are.
@@ -149,7 +149,7 @@ export function documentType(doc) {
   structure.sort((a, b) => b[1] - a[1]);
   if (structure.length && structure[0][1] >= 2) return { type: structure[0][0], sure: false, reason: `There is no clear title, but ${structure[0][2]}.`, at: null };
   if (message) return { type: 'letter', sure: true, reason: 'It starts like a message, with a sender and a subject.', at: first[0].id };
-  const annex = first.slice(0, 4).find((g) => ANNEX.test(low(g.text).trim()) && g.text.length < 130);
+  const annex = first.slice(0, 4).find((g) => (ANNEX.test(low(g.text).trim()) || (goods?.at.price >= 0 && /^(?:specification|spec|(?:ال)?مواصفات|(?:ال)?مواصفه)(?!\p{L})/u.test(low(g.text).trim()))) && g.text.length < 130);
   if (annex) return { type: goods?.at.price >= 0 ? 'price_schedule' : 'annex', sure: false, reason: `The title says "${annex.text.trim().split('\n')[0].slice(0, 90)}".`, at: annex.id };
   return { type: 'unknown', sure: false, reason: 'No title and no known structure was found.', at: null };
 }

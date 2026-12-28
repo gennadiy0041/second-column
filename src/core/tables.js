@@ -45,7 +45,7 @@ const HEAD = [
   ['qtyDelivered', /deliver(?:ed|y)?(?: qty| quantity)?$|^(?:qty|quantity) (?:deliver|receiv|ship|suppl|accept)|^(?:received|shipped|supplied|accepted)(?: qty| quantity)?$|^(?!date|time|order|name|cash|money|amount|payment)[a-z]+ (?:received|shipped|supplied|accepted)$|الكميه (?:المسلمه|المستلمه|الموره|المورده|الموصله)|^(?:المسلم|المستلم|المسلمه|المستلمه)$/],
   ['unitPrice', /^(?!total)(?:\p{L}+ ){0,2}(?:price|rate|fee|pay|wage|salary|charge|cost)(?: \p{L}+)? (?:per|for (?:each|every|one|an?)) (?!cent)\p{L}+(?: \p{L}+)?$|^(?:ال)?(?:سعر|اجر|اجره|بدل|راتب|تكلفه|رسوم)(?: \p{L}+){0,2} (?:عن كل |لكل |لل|عن ال)\p{L}+$/u],
   ['unitPrice', /^(?:price |rate |cost |fee |fees |pay |wage |salary |amount |charge )?(?:per|for (?:one|each)|for (?:an?|1)|a) (?:unit|piece|item|hour|day|night|week|month|visit|session|student|employee|person|participant|people|head|guest|copy|page|licen[cs]e|seat|trip|km|kg|m|sq m|m2)\b|^(?:hourly|daily|monthly|weekly) (?:rent|price|fee|charge|cost|pay|wage|rate|fee|pay|price|wage)$|^(?:سعر |اجر |قيمه |بدل )?(?:لل|لكل |عن كل |في ال)(?:ساعه|يوم|ليله|شهر|طالب|موظف|شخص|مشارك|قطعه|وحده|نسخه|زياره|جلسه)$|^(?:سعر|اجر|بدل) (?:الساعه|اليوم|الليله|الشهر|النسخه|الزياره|الجلسه|المتر|الطالب|الموظف|الشخص)|unit (?:price|rate|cost|value)|(?:price|rate|cost)(?: per| each| unit)|^(?:unit )?(?:price|rate)s?$|سعر الوحده|سعر (?:ال)?(?:قطعه|افرادي)|السعر الافرادي|^السعر$|^سعر$/],
-  ['unitPrice', /^(?:unit )?price (?:after|with|less|minus|net of|incl\w*) (?:the )?discount$|^(?:discounted|net|reduced) (?:unit )?price$|^(?:value|price|cost|amount|sum) (?:of|for) (?:one|1|each)(?: \p{L}+)?$|^(?:سعر|قيمه|ثمن|تكلفه) (?:ال)?(?:واحد|واحده|وحده|قطعه)$|^(?:ال)?سعر (?:ال\p{L}+ )?بعد (?:ال)?خصم$/u],
+  ['unitPrice', /^(?:unit )?price (?:after|with|less|minus|net of|incl\w*) (?:the )?discount$|^(?:discounted|net|reduced) (?:unit )?price$|^(?:value|price|cost|amount|sum) (?:of|for) (?:one|1|each)(?: \p{L}+)?$|^(?:سعر|قيمه|ثمن|تكلفه) (?:ال)?(?:واحد|واحده|وحده|قطعه)$|^(?:ال)?سعر (?:ال\p{L}+ )?بعد (?:ال)?خصم$|^(?:اجر|راتب|سعر|بدل) ال(?!كلي|اجمالي|عرض|عقد|شامل|بيع|شراء)\p{L}+$/u],
   ['vatRate', /(?:vat|tax) (?:rate|percent)|^vat$(?=%)|نسبه الضريبه/],
   ['amountIncl', /(?:total|amount|price).*(?:incl|with|including|inclusive).*(?:vat|tax)|gross|الاجمالي (?:شامل|مع)|المبلغ شامل/],
   ['vatAmt', /^(?:vat|tax|value added tax)(?: \d+)?(?: amount)?$|^(?:amount of )?vat$|^(?:ضريبه القيمه المضافه|الضريبه|مبلغ الضريبه|قيمه الضريبه)(?: \d+)?$/],
@@ -81,9 +81,10 @@ export function headKind(text) {
   return bare ?? (MONEY_HEAD.test(low(text)) ? 'amount' : null);
 }
 
-const CANCEL = /\b(?:cancel(?:l?ed|lation)?|void(?:ed)?|withdrawn|withdrew|deleted|removed|excluded|not\s+(?:going|participating|attending|required|coming|counted|included(?:\s+in\s+the\s+(?:total|number|count))?|part\s+of\s+the\s+(?:total|group)|in\s+the\s+(?:total|count))|outside\s+the\s+total)\b|ملغي|ملغاه|الغي(?:ت)?(?![\p{L}])|لاغي|منسحب|انسحب|محذوف|شطب|(?:غير|لا|لم|ليس)\s+(?:محسوب|محتسب|مشمول|مشارك|مسافر|داخل|يحتسب|تحتسب|يحسب|تحسب|يدخل|تدخل|يشارك|تشارك|يسافر|تسافر|يشمل|تشمل)|(?:خارج|مستثن[يى])\S*\s+(?:من\s+)?(?:ال)?(?:عدد|مجموع|اجمالي)|اعتذر|لن\s+(?:يشارك|تشارك|يسافر|تسافر)/iu;
+const CANCEL = /\b(?:cancel(?:l?ed|lation)?|void(?:ed)?|withdrawn|withdrew|deleted|removed|excluded|(?:left|quit)\s+(?:the\s+)?(?:company|firm|job|school|university|team|group|course)|resigned|dismissed|not\s+(?:paid|entitled|eligible|going|participating|attending|required|coming|counted|included(?:\s+in\s+the\s+(?:total|number|count))?|part\s+of\s+the\s+(?:total|group)|in\s+the\s+(?:total|count))|outside\s+the\s+total)\b|ملغي|ملغاه|الغي(?:ت)?(?![\p{L}])|لاغي|منسحب|انسحب|محذوف|شطب|(?:غير|لا|لم|ليس)\s+(?:محسوب|محتسب|مشمول|مشارك|مسافر|داخل|يحتسب|تحتسب|يحسب|تحسب|يدخل|تدخل|يشارك|تشارك|يسافر|تسافر|يشمل|تشمل)|(?:خارج|مستثن[يى])\S*\s+(?:من\s+)?(?:ال)?(?:عدد|مجموع|اجمالي)|اعتذر|مستقيل|استقال\S*|ترك(?:ت)?\s+العمل|(?:لا|لم|لن)\s+(?:يصرف|تصرف|يستحق|تستحق)|لن\s+(?:يشارك|تشارك|يسافر|تسافر)/iu;
 // "Optional", "Alternative", "Option B": a row with a price that the total can leave out.
 const OPTIONAL = /\boption(?:al)?\b|\balternative\b|\bprovisional\b|\bif\s+(?:required|ordered|requested)\b|\bon\s+request\b|اختياري|بديل|عند الطلب/iu;
+const SURE_TOTAL = /^(?:(?:grand |sub-?)?totals?|sum|in all|al?l ?together|overall|(?:ال)?(?:مجموع|اجمالي)(?: (?:الكلي|العام))?)\s*:?$/;
 const SUM = {
   words: /in words|كتابه|بالحروف/,
   subtotal: /sub ?-?total|^net$|^net (?:total|amount|value|price|sum)|net (?:total|amount|value|price)|taxable|^الصافي$|total\b.{0,24}\b(?:before|excl\w*|without|net of|ex)\b|(?:before|excl\w*|without) (?:vat|tax)|المجموع الفرعي|(?:الاجمالي|المجموع|المبلغ).{0,16}(?:قبل|بدون|دون|غير شامل|الخاضع)|الصافي/,
@@ -340,7 +341,8 @@ export function analyseTable(doc, t) {
       const q = num(at.qty) || num(at.qtyDelivered) || num(at.qtyNew);
       const p = num(at.price);
       const lead = full[0].text;
-      const kind = (q && p) ? null : label.split(' / ').map(sumKind).find(Boolean) ?? null;
+      // "All together | 390 | 11 | 4,290": a total can have a number of units and a price for one, too.
+      const kind = (q && p && !SURE_TOTAL.test(low(label).trim())) ? null : label.split(' / ').map(sumKind).find(Boolean) ?? null;
       const said = norm(label + ' ' + (cells[at.status]?.text ?? ''));
       const cancelled = full.some((g) => g.strike) || CANCEL.test(said);
       if (!kind && !(q && p) && aboutRow(label)) { about.push({ r, label, at: full[0].id }); continue; }

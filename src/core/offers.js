@@ -39,10 +39,17 @@ export function firmPrices(doc, every = null) {
   return [...out.values()];
 }
 
-export const ownerOf = (q) => q.parties.find((p) => p.role === 'supplier')?.name ?? q.passages.filter((g) => g.part !== 'footer').slice(0, 5).map((g) => firmName(g.text.match(FIRM)?.[0])).find(Boolean) ?? null;
+export const ownerOf = (q) => q.parties.find((p) => p.role === 'supplier')?.name ?? q.passages.filter((g) => g.part !== 'footer').slice(0, 5).map((g) => firmName(g.text.match(FIRM)?.[0])).find(Boolean) ?? headName(q) ?? null;
+
+// "Bright Hall Trading" as the first line above the title of the offer: a firm without LLC in its name
+function headName(q) {
+  const g = q.passages.find((x) => x.part === 'body' && x.text.trim());
+  const t = g && !g.table && !g.text.trim().includes('\n') ? g.text.trim() : '';
+  return t.length > 4 && t.length < 45 && !/[\d:;.,]/.test(t) && /^(?:\p{Lu}[\p{L}&'’-]*|and|of|[\u0621-\u064A]{2,})(?:\s+(?:\p{Lu}[\p{L}&'’-]*|and|of|&|[\u0621-\u064A]{2,})){1,5}$/u.test(t) && !/quot|offer|price|invoice|order|estimate|proposal|عرض|سعر|فاتوره|طلب/.test(low(t)) ? t : null;
+}
 
 // "We suggest to buy from Office Point LLC": the paper chooses this offer.
-const CHOOSE = /\bbuy|purchas|suggest|recommend|propos|\bchoos|\bchose|select|award|accept|approv|contract with|in favou?r of|نوصي|توصي|اوصت|نقترح|التعاقد|ترسيه|ارساء|اختيار|اعتماد|شراء من/;
+const CHOOSE = /\bbuy|purchas|suggest|recommend|propos|\bchoos|\bchose|select|award|accept|approv|contract with|in favou?r of|نوصي|توصي|اوصت|نقترح|التعاقد|ترسيه|ارساء|اختيار|اعتماد|شراء من|المقترح|المختار|الموصي به|^\s*(?:the )?(?:supplier|vendor|seller)\s*:|^\s*(?:ال)?(?:مورد|بايع)\s*:/;
 export function chosenBy(doc, quote) {
   const key = ownerOf(quote) ? firmKey(ownerOf(quote)) : null;
   if (!key || key.length < 4) return false;

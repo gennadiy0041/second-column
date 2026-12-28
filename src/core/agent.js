@@ -18,6 +18,8 @@ import { compareShares } from './shares.js';
 import { compareVersions } from './versions.js';
 import { findLetter, totalsAfter } from './letters.js';
 import { comparePayments } from './payments.js';
+import { compareCounts } from './counts.js';
+import { agreed } from './changes.js';
 import { compareWorks } from './works.js';
 import { needsPerson } from './notes.js';
 import { questionFor, decidedByRule } from './decide.js';
@@ -246,7 +248,7 @@ export function openDesk({ files = [], left = [], memory = null, encoder = null,
         const done = all.filter((f) => f.status === S.explained).length;
         return { result: done ? `${plural(done, 'difference is', 'differences are')} explained by ${list([...new Set(r.seen.map((x) => `"${x.file}"`))])}.` : all.length ? all[0].detail : 'The new value stands in none of these files.', findings: all };
       }
-      case 'totals': return C.compareTotals(d[0], d[1], live(s).filter((x) => x.type === 'amendment'));
+      case 'totals': return C.compareTotals(d[0], d[1], live(s).filter((x) => x.type === 'amendment' || (x.type === 'letter' && agreed(x))));
       case 'terms': return C.compareTerms(d[0], d[1], { amendments: live(s).filter((x) => x.type === 'amendment') });
       case 'invoice-sum': return t.args.alone ? C.compareInvoiceSum(null, d) : C.compareInvoiceSum(d[0], d.slice(1));
       case 'find-amendment': { const p = byKey(s, t.args.parent); return p ? C.findAmendment(d[0], d[1], d.slice(2).filter((x) => x.type === 'amendment'), p) : { result: 'The difference is gone.', findings: [] }; }
@@ -258,6 +260,7 @@ export function openDesk({ files = [], left = [], memory = null, encoder = null,
         return r;
       }
       case 'textqty': return C.compareTextQuantities(d[0], d[1]);
+      case 'counts': return compareCounts(d[0], d[1], live(s).filter((x) => x.type === 'amendment' || x.type === 'letter'));
       case 'headcount': return C.compareHeadcount(d);
       case 'names': return C.compareNameLists(d, rules);
       case 'parties': return C.compareParties(d, d[0], rules);
@@ -562,6 +565,6 @@ export function docOf(state, e) {
 const TOOL = {
   words: 'compare figures and words', languages: 'compare both languages', meaning: 'compare the meaning', table: 'recompute a table', parts: 'recompute parts of the price', own: 'compare totals inside a document', totals: 'compare totals between documents', terms: 'compare the terms', 'invoice-sum': 'add up the invoices',
   shares: 'add up the payment parts', versions: 'compare two versions', 'find-letter': 'look for a letter',
-  'find-amendment': 'look for an amendment', amendment: 'check the amendment', quantities: 'compare quantities', textqty: 'compare text with a table', headcount: 'compare headcount with the list', names: 'compare names', parties: 'compare names of the parties', dates: 'check dates', references: 'compare references', policy: 'check against the policy', blanks: 'find blanks', support: 'look for a third place',
+  'find-amendment': 'look for an amendment', amendment: 'check the amendment', quantities: 'compare quantities', textqty: 'compare text with a table', counts: 'compare counted things', headcount: 'compare headcount with the list', names: 'compare names', parties: 'compare names of the parties', dates: 'check dates', references: 'compare references', policy: 'check against the policy', blanks: 'find blanks', support: 'look for a third place',
 };
 export { TOOL as TOOLS };

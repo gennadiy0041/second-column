@@ -212,11 +212,13 @@ export function peopleIn(text) {
 }
 
 const NOT_NAME = /\b(?:director|manager|head|department|office|finance|buyer|supplier|company|llc|total|date|signature|position|university|school|institute|centre|center|trading|number|student|list|table|annex|order|contract)\b|المدير|مدير|قسم|شركه|الاجمالي|المجموع|التاريخ|التوقيع/iu;
+const AR_SMALL = /^(?:في|من|إلى|الى|على|عن|مع|وفق|وفقا|حسب|خلال|قبل|بعد|بين|هذا|هذه|بهذا|بهذه|لهذا|ذلك|كل|لكل|أو|او|ثم|التي|الذي|لا|لم|لن|يتم|تم|هو|هي|كما|حتى|عند|غير)$/;
 export function looksLikeName(v) {
   const t = normal(v).n.trim();
   if (/[\d_@:/\\]/.test(t) || NOT_NAME.test(t)) return false;
   const w = t.replace(TITLES, '').split(/\s+/);
   if (w.length < 2 || w.length > 7) return false;
-  if (isAr(t)) return w.every((x) => /^[\u0621-\u064A.-]+$/.test(x));
+  // A sentence has small words, a name has none.
+  if (isAr(t)) return w.every((x) => /^[\u0621-\u064A.-]+$/.test(x)) && !w.some((x) => AR_SMALL.test(x));
   return w.every((x) => /^(?:\p{Lu}[\p{L}'.-]*|al|el|bin|ibn|bint|de|van|von|da|abu)$/u.test(x)) || (t === t.toUpperCase() && w.every((x) => /^[\p{L}'.-]+$/u.test(x)));
 }
