@@ -1249,6 +1249,13 @@ export function compareQuantities(docA, docB, { amendments = [], mode = 'equal',
       continue;
     }
     if (notes) { const one = y.parts?.[0]; if (one) { docB = one.d; note = one.d; } }
+    // One name, two models: "Air conditioner AC-240" and "Air conditioner AC-180". Two firms can number their goods in two ways: then no code is the same.
+    if (x.code && y.code && fold(x.code) !== fold(y.code) && !x.model && fold(x.desc) === fold(y.desc)) {
+      const plan = (s) => s.toUpperCase().replace(/[^\p{L}\p{N}]/gu, '').replace(/\d+/g, '9');
+      const label = (z) => fold(z.line?.codeLabel ?? '');
+      const kin = label(x) === label(y) && plan(x.code) === plan(y.code) && /\d/.test(x.code) && !/^\d{1,3}$/.test(x.code);
+      if (kin && (/model|موديل|طراز/.test(label(x)) || m.pairs.some(([p, q]) => p !== x && p.code && fold(p.code) === fold(q.code)) || (m.pairs.length === 1 && x.code.replace(/\d/g, '') === y.code.replace(/\d/g, '')))) findings.push({ key: `model:${docA.file}|${docB.file}:${fold(x.desc)}`, kind: 'quantity', status: S.disagrees, title: `"${short(x.desc)}" is ${x.code} in the ${titleOf(docA)} and ${y.code} in the ${titleOf(docB)}`, detail: 'The two papers name two different goods, or one of the numbers is wrong.', evidence: [evidence(docA, x.line.codeAt ?? x.at, 0, null, { item: short(x.desc, 80) }), evidence(docB, y.line.codeAt ?? y.at, 0, null, { item: short(y.desc, 80) })], data: { a: docA.file, b: docB.file, item: x.desc } });
+    }
     // "120.00 less 10%" in the order and "Price after discount 108.00" in the invoice is one price.
     const paid = (z) => (z.discount && z.price ? round2(z.discount.percent ? z.price.value * (1 - z.discount.value / 100) : z.qty ? z.price.value - z.discount.value / z.qty.value : z.price.value) : null);
     const less = x.price && y.price && [paid(x) ?? x.price.value, paid(y) ?? y.price.value];

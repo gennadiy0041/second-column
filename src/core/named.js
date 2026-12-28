@@ -14,7 +14,7 @@ import { sayDate } from './dates.js';
 const OTHER = /separate|another|additional|\bextra\b|\bother\b|second|(?:^|\s)(?:اخر|اضافي|منفصل)/;
 const SALARY = /salary|الراتب|راتب/;
 const NAMES = [
-  ['basic salary', /\bbasic(?: salary| pay)?$|الراتب الاساسي$|^الاساسي$/, true],
+  ['basic salary', /\bbasic(?: salary| pay)?$|(?:ال)?راتب (?:ال)?اساسي$|^\s*(?:ال)?اساسي$/, true],
   ['housing', /\b(?:housing|accommodation)(?: allowance)?$|(?:بدل )?(?:ال)?سكن$/, true],
   ['transport', /\btransport(?:ation)?(?: allowance)?$|(?:بدل )?(?:ال)?(?:نقل|مواصلات)$/, true],
   ['monthly salary', /\b(?:monthly |gross |total |full )+salary(?: per month)?$|\bsalary(?: per month)?$|(?:ال)?راتب (?:ال)?(?:شهري|اجمالي)$/, true],
@@ -50,6 +50,16 @@ export function namedAmounts(doc) {
     if (year && /rent|ايجار/.test(t)) { out.set('rent for a year', [...(out.get('rent for a year') ?? []), f]); continue; }
     if (!n) continue;
     out.set(n, [...(out.get(n) ?? []), f]);
+  }
+  // "Housing allowance | 3,000" in a table of the pay
+  if (SALARY.test(all)) for (const s of doc.sections) {
+    if (s.kind !== 'items' || s.lines.some((l) => l.qty || l.price)) continue;
+    for (const l of s.lines) {
+      const n = l.amount && !l.cancelled && !l.amount.percent ? NAMES.find(([, re, pay]) => pay && re.test(low(l.desc).replace(/\([^)]*\)/g, ' ').trim()))?.[0] : null;
+      if (n) out.set(n, [...(out.get(n) ?? []), { type: 'money', value: l.amount.value, currency: l.amount.currency ?? doc.currency, at: l.amount.at, s: 0, e: null }]);
+    }
+    const t = s.sums.filter((x) => ['total', 'grand', 'subtotal'].includes(x.kind) && x.value > 0);
+    if (t.length === 1 && s.lines.some((l) => /basic|الاساسي/.test(low(l.desc))) && !out.has('monthly salary') && !out.has('salary for a year')) out.set('monthly salary', [{ type: 'money', value: t[0].value, currency: t[0].currency ?? doc.currency, at: t[0].at, s: 0, e: null }]);
   }
   for (const [n, l] of out) if (new Set(l.map((f) => f.value)).size !== 1) out.delete(n); else out.set(n, l[0]);
   return out;

@@ -120,7 +120,7 @@ export function findValues(text, opts = {}) {
   for (const m of src.matchAll(PHONE)) mark(m.index, m.index + m[0].length, 'phone');
   for (const m of src.matchAll(TIME)) mark(m.index, m.index + m[0].length, 'time');
   // "the employees of the annex (8 persons)": 8 is not the number of the annex.
-  for (const m of src.matchAll(CLAUSE)) { const rest = src.slice(m.index + m[0].length, m.index + m[0].length + 60); if (/\(\s*\d+$/.test(m[0]) && (PERSON.test(rest.replace(/^\s*\)?/, ' ')) || PERSON_AR.test(rest)) && !/^\s*\)/.test(rest)) continue; mark(m.index, m.index + m[0].length, 'label'); }
+  for (const m of src.matchAll(CLAUSE)) { const rest = src.slice(m.index + m[0].length, m.index + m[0].length + 60); if (/\(\s*\d+$/.test(m[0]) && (PERSON.test(rest.replace(/^\s*\)?/, ' ')) || PERSON_AR.test(rest)) && !/^\s*\)/.test(rest)) continue; if (/:\s*\d+$/.test(m[0]) && (PERSON.test(rest) || UNIT.test(rest) || PERSON_AR.test(rest) || UNIT_AR.test(rest))) continue; mark(m.index, m.index + m[0].length, 'label'); }
   for (const m of src.matchAll(NET)) { const s = m.index + m[0].length - m[1].length; mark(s, s + m[1].length, 'duration', { value: Number(m[1]), unit: 'day', working: false, form: 'figures', core: [s, s + m[1].length] }); }
   if (!opts.cell) {
     for (const m of src.matchAll(LEAD)) {

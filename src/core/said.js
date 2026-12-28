@@ -1,14 +1,14 @@
 // What letters, minutes, requests and approvals say about the terms of the deal: "We deliver by 22 August", "the guarantee is 10%".
 // The same words are read in the contract, and the last agreed word must be the one in the contract.
 
-import { evidence, vatRate } from './facts.js';
+import { evidence, totalsOf, vatRate } from './facts.js';
 import { low } from './normal.js';
 import { passageOf } from './read.js';
 import { STATUS as S, titleOf, codeKey, ev, sayTerm } from './checks.js';
 import { sentences, agreed, FIRM } from './changes.js';
 import { countsAt } from './counts.js';
 import { sayDate } from './dates.js';
-import { cap, list, plural, sayNumber } from './say.js';
+import { list, sayMoney, sayNumber } from './say.js';
 
 export const SAID = {
   delivery: 'delivery date', start: 'start date', end: 'end date', warranty: 'warranty', payment_days: 'payment term', notice: 'notice period', delivery_days: 'delivery period',
@@ -104,6 +104,60 @@ export function saidIn(doc) {
 // "The Client tells the final number of guests by 17 November": the number in the contract is not the last one.
 const LATER = /(?:final|exact|actual|definitive) (?:number|count|head-?count)|العدد (?:النهايي|الفعلي)/;
 const stemOf = (w) => low(w).replace(/^ال(?=\p{L}{3})/u, '').replace(/s$/, '').replace(/(?:ين|ون|ا)$/, '');
+// "Yes, agreed: AED 18,500 without VAT": the price of the whole deal in a letter or in minutes
+const PRICE = /\b(?:price|fee|fees|sum|amount|total|cost|costs)\b|\bfor (?:aed|usd|eur|sar|kzt)|سعر|مبلغ|قيمه|اتعاب|(?:ال)?اجر(?:ه)?(?!\p{L})|تكلفه|اجمالي|مقابل/u;
+const NOT_PRICE = /\b(?:per|each|every|monthly|weekly|daily|hourly|advance|deposit|down ?payment|penalt\w*|fine|discount|sav(?:e|es|ing)|budget|limit|up to|maximum|at least|minimum|vat of|tax of|paid|already|balance|remaining|rest|instal?ment|first|second|third|half|part|extra|additional|delivery|transport|shipping|install?ation|training|option(?:al)?|last year|other|another|competitor|their|compare\w*|worth|insurance|guarantee|cheques?|salary|rent|allowance)\b|لكل|شهري|يومي|مقدم|عربون|تامين|غرامه|خصم|ميزانيه|سقف|دفعه|قسط|متبقي|باقي|اضافي|توصيل|نقل|تركيب|تدريب|عرض اخر|راتب|ايجار|شيك|ضمان|واحد|للوحده/;
+function pricesIn(doc) {
+  const out = [];
+  const S1 = sentences(doc);
+  const when = new Map(saidDates(doc));
+  const asked = /\?|؟/;
+  for (const f of doc.facts) {
+    if (f.type !== 'money' || f.inGrid || f.limit || f.per || f.twin || !(f.value >= 100) || ['vat', 'unit_price', 'penalty', 'guarantee', 'discount', 'prepayment', 'retention', 'stage', 'part', 'change'].includes(f.role)) continue;
+    const x = S1.find((y) => y.g.id === f.at && f.s >= y.s && f.e <= y.e + 1);
+    if (!x) continue;
+    const t = low(x.text);
+    if (IF.test(t) || NOT_PRICE.test(t) || !(PRICE.test(t) || FIRM.test(t))) continue;
+    const pos = f.s - x.s;
+    out.push({ f, doc, old: f.role === 'old_total' || BEFORE_OLD.test(t.slice(Math.max(0, pos - 60), pos)), ask: asked.test(t) || (QUESTION.test(t) && !FIRM.test(t)), firm: FIRM.test(t) || f.role === 'new_total', date: when.get(f.at) ?? doc.issued?.iso ?? null });
+  }
+  return out;
+}
+const letters1 = (d) => d.type === 'letter' || d.type === 'record';
+// Is there a price that was agreed in the letters, and is it the price of the contract?
+export function agreedPrice(deal, papers, rate = 5) {
+  const T = totalsOf(deal).filter((t) => t.kind !== 'old' && t.value > 0);
+  if (!T.length) return null;
+  const k = 1 + rate / 100;
+  const mine = (v) => T.find((t) => [t.value, t.value * k, t.value / k].some((z) => Math.abs(z - v) <= 0.02));
+  const l = papers.filter(letters1).flatMap(pricesIn).map((x, i) => ({ ...x, i })).sort((a, b) => (a.date ?? '').localeCompare(b.date ?? '') || a.i - b.i);
+  const firm = l.filter((x) => x.firm && !x.ask && !x.old);
+  const last = firm[firm.length - 1];
+  if (!last) return null;
+  // Both prices stand in the letters: one was the offer, the other one was agreed. A price that stands alone can be the price of something else.
+  const before = l.filter((x) => x !== last && mine(x.f.value) && !(x.firm && !x.old && !x.ask && (x.date ?? '') === (last.date ?? '')));
+  const hit = mine(last.f.value);
+  if (hit) return { ok: true, last, t: hit };
+  if (!before.length || deal.facts.some((f) => f.type === 'money' && Math.abs(f.value - last.f.value) < 0.011) || (last.f.currency && T[0].currency && last.f.currency !== T[0].currency)) return null;
+  return { ok: false, last, t: mine(before[before.length - 1].f.value), was: before[before.length - 1] };
+}
+// Each mail of a thread has its own date.
+function saidDates(doc) {
+  let when = doc.issued?.iso ?? null;
+  return doc.passages.map((g) => { const d = g.text.length < 90 && doc.facts.find((f) => f.type === 'date' && f.at === g.id && f.role === 'issue' && !f.partial); if (d) when = d.iso; return [g.id, when]; });
+}
+export function comparePrice(deal, papers, { signed = false } = {}) {
+  const p = agreedPrice(deal, papers, vatRate(deal) ?? 5);
+  if (!p) return { result: 'The letters do not agree on a price.', findings: [], none: true };
+  const E = (d, x) => evidence(d, x.at, x.s, x.e, { value: x.value });
+  const c = p.last.f.currency ?? deal.currency;
+  const later = signed && deal.issued?.iso && p.last.date > deal.issued.iso;
+  const f = p.ok
+    ? { key: `said-price:${deal.file}`, kind: 'price', status: S.agrees, title: `The price in the ${titleOf(deal)} is the price that was agreed in "${p.last.doc.file}"`, detail: '', evidence: [E(deal, p.t), E(p.last.doc, p.last.f)], data: { a: deal.file, b: p.last.doc.file } }
+    : { key: `said-price:${deal.file}`, kind: 'price', status: later ? S.explained : S.disagrees, title: `The ${titleOf(deal)} says ${sayMoney(p.t.value, c)}. The last agreed price in "${p.last.doc.file}" is ${sayMoney(p.last.f.value, c)}`, detail: later ? `The letter is newer than the ${titleOf(deal)}.` : 'The price in the contract was named earlier, and then it was changed.', ...(later ? { explainedBy: [p.last.doc.file] } : {}), calc: `${sayNumber(p.t.value, 2)} - ${sayNumber(p.last.f.value, 2)} = ${sayNumber(p.t.value - p.last.f.value, 2)}`, evidence: [E(deal, p.t), E(p.last.doc, p.last.f), E(p.was?.doc ?? p.last.doc, p.was?.f ?? p.last.f)], data: { a: deal.file, b: p.last.doc.file, what: 'price', va: p.t.value, vb: p.last.f.value } };
+  return { result: `${f.title}.`, findings: [f], none: false };
+}
+
 const PAPERS = ['letter', 'record', 'purchase_request', 'other', 'unknown'];
 export const isPaper = (d) => PAPERS.includes(d.type);
 export const hasSaid = (deal, d, lists = false) => { const mine = new Set(saidIn(deal).map((x) => x.key)); return saidIn(d).some((x) => mine.has(x.key) && !(lists && x.key.startsWith('people:'))); };

@@ -476,6 +476,7 @@ export function analyseTable(doc, t) {
         name, nameAt: at.name >= 0 ? cells[at.name]?.id : null, pid: at.pid >= 0 ? cells[at.pid]?.text.trim() ?? '' : '', pidAt: at.pid >= 0 ? cells[at.pid]?.id : null,
         cells: full.length,
       };
+      if (line.code) { line.codeAt = cells[at.code].id; line.codeLabel = cols[at.code]?.label ?? ''; }
       if (at.serial >= 0 && cells[at.serial]?.text.trim()) { line.serial = cells[at.serial].text.trim(); line.serialAt = cells[at.serial].id; }
       // "Received 20 | Rejected 3": 17 units stay.
       const back = val(at.qtyRejected);

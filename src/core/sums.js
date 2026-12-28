@@ -24,8 +24,37 @@ const num = (s) => Number(s.replace(/,/g, ''));
 const textOf = (doc, f) => passageOf(doc, f.at).text;
 
 // [{ ok, sure, calc, want, was, at, s, e, more: [evidence] }]
+// "USD 10,000 at the rate of 3.6725: AED 36,725.00". One amount in each currency, or nothing is calculated.
+const RATE = /(?:\brate\b|exchange|سعر (?:ال)?صرف|بسعر)[^\d\n]{0,40}?(\d{1,3}\.\d{2,6})(?![\d.,])|(?<![\d.,])1(?:\.0+)?\s*(?:usd|eur|gbp|دولار|يورو)\s*(?:=|is|equals|يساوي)\s*(?:aed|sar|kzt)?\s*(\d{1,3}\.\d{2,6})(?![\d.,])/g;
+function exchanged(doc) {
+  const rates = [];
+  for (const g of doc.passages) for (const m of low(g.text).matchAll(RATE)) rates.push({ v: Number(m[1] ?? m[2]), g });
+  const v = [...new Set(rates.map((r) => r.v))];
+  if (v.length !== 1 || !(v[0] > 0) || Math.abs(v[0] - 1) < 0.001) return [];
+  const T = totalsOf(doc);
+  const plain = doc.facts.filter((f) => f.type === 'money' && !f.inGrid && !f.limit && !f.per && f.currency && f.value > v[0] * 1.5 && !['vat', 'unit_price', 'discount', 'penalty', 'old_total', 'prepayment', 'retention'].includes(f.role));
+  const L = [...T.map((t) => ({ ...t, currency: t.currency ?? doc.currency })), ...plain.filter((f) => !T.some((t) => t.at === f.at && t.s === f.s))].filter((x) => x.currency);
+  const cur = [...new Set(L.map((x) => x.currency))];
+  if (cur.length !== 2) return [];
+  const [a, b] = cur.map((c) => L.filter((x) => x.currency === c));
+  const fits = (x, y) => [[x, y], [y, x]].some(([p, q]) => Math.abs(p.value * v[0] - q.value) <= (Number.isInteger(q.value) ? 0.51 : 0.02));
+  const E = (x) => evidence(doc, x.at, x.s, x.e, { value: x.value });
+  // The amount in the second currency is the one that was calculated: the last one in the text.
+  const [from, to] = L.indexOf(a[a.length - 1]) < L.indexOf(b[b.length - 1]) || a.some((x) => T.includes(x)) ? [a, b] : [b, a];
+  const t = to[to.length - 1];
+  const one = (l) => new Set(l.map((x) => x.value)).size === 1;
+  if (from.some((x) => fits(x, t))) return [{ ok: true, sure: true, want: t.value, was: t.value, currency: t.currency, calc: '', at: t.at, s: t.s, e: t.e, more: [E(from.find((x) => fits(x, t)))] }];
+  if (!one(from) || !one(to)) return [];
+  const f = from[0];
+  const up = Math.abs(f.value * v[0] - t.value) < Math.abs(f.value / v[0] - t.value);
+  const want = round2(up ? f.value * v[0] : f.value / v[0]);
+  // A rate far away from both amounts belongs to something else.
+  if (Math.abs(want - t.value) > want * 0.25) return [];
+  return [{ ok: false, sure: true, want, was: t.value, currency: t.currency, calc: `${sayNumber(f.value, 2)} ${up ? 'x' : '/'} ${v[0]} = ${sayNumber(want, 2)}`, at: t.at, s: t.s, e: t.e, more: [E(f), evidence(doc, rates[0].g.id)] }];
+}
+
 export function textSums(doc) {
-  const out = [];
+  const out = [...exchanged(doc)];
   const free = doc.facts.filter((f) => !f.inGrid);
   const rate = vatRate(doc);
   const people = [...new Set(free.filter((f) => f.role === 'headcount' && f.strong && !f.limit).map((f) => f.value))];

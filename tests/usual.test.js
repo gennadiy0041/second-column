@@ -188,3 +188,68 @@ const cases = [['clean clean', C.clean(), 0, 'pay'],
 ];
 batch(cases);
 }
+
+{
+const C = {};
+
+// 1. Terms sheet with "vs" units: warranty in years against months, delivery in weeks against days
+C.units = (w = '2 years', d = '6 weeks') => [D('Purchase agreement.docx', { b: 'PURCHASE AGREEMENT' }, 'No. PA-33 of 2 February 2027', 'Seller: Delta Medical LLC', 'Buyer: Palm Clinic LLC', 'The Seller sells one X-ray unit for AED 310,000 excluding VAT.', 'Delivery: 42 days after signature.', 'Warranty: 24 months from installation.'), D('Offer.docx', { b: 'OFFER' }, 'Delta Medical LLC', 'Date: 20 January 2027', 'To: Palm Clinic LLC', 'One X-ray unit, AED 310,000 excluding VAT', `Delivery: ${d} after signature`, `Warranty: ${w}`, 'Valid for 30 days')];
+// 2. Invoice in USD with the rate
+C.rate = (t = '36,725.00') => [D('Order.docx', { b: 'PURCHASE ORDER 615' }, 'Date: 3 March 2027', 'Vendor: Nordic Labs Inc.', [['Item', 'Qty', 'Price USD', 'Total USD'],
+  ['Reagent kit', '10', '1,000.00', '10,000.00'],
+  ['Total', '', '', '10,000.00']], 'Payment in AED at the rate of 3.6725 AED for 1 USD.'), D('Invoice.docx', { b: 'COMMERCIAL INVOICE NL-20' }, 'Date: 20 March 2027', 'PO 615', [['Item', 'Qty', 'Price USD', 'Total USD'],
+  ['Reagent kit', '10', '1,000.00', '10,000.00'],
+  ['Total', '', '', '10,000.00']], `To pay: AED ${t} (rate 3.6725)`)];
+// 3. Two e-mails: price first refused, then agreed
+C.thread = (p = '18,500') => [D('Agreement.docx', { b: 'DESIGN AGREEMENT' }, 'Date: 12 May 2027', 'Client: Palm Clinic LLC', 'Designer: Studio Nine FZE', `The fee is AED ${p} excluding VAT.`, 'The work is finished within 4 weeks.'), T('mail.txt', 'From: hello@studionine.example\nTo: office@palm.example\nDate: 3 May 2027\nSubject: Design work\n\nOur price is AED 20,000 without VAT.\n\nFrom: office@palm.example\nTo: hello@studionine.example\nDate: 5 May 2027\nSubject: RE: Design work\n\nThis is above our budget. Can you do it for AED 18,500?\n\nFrom: hello@studionine.example\nTo: office@palm.example\nDate: 6 May 2027\nSubject: RE: RE: Design work\n\nYes, agreed: AED 18,500 without VAT, ready in 4 weeks.')];
+// 4. Arabic rental of a car: days x rate, deposit
+C.car = (n = '10', t = '1,800') => [D('عقد ايجار سيارة.docx', { b: 'عقد إيجار سيارة' }, 'رقم العقد 774', 'المؤجر: شركة الدرب لتأجير السيارات', 'المستأجر: عيادة النخيل', 'مدة الإيجار: من 5 مايو 2027 إلى 15 مايو 2027 (10 أيام)', 'الأجرة اليومية: 180 درهماً', 'إجمالي الأجرة: 1,800 درهم', 'مبلغ التأمين: 1,000 درهم'), D('فاتورة.docx', { b: 'فاتورة رقم 5561' }, 'التاريخ: 16 مايو 2027', 'عقد رقم 774', [['البيان', 'الأيام', 'سعر اليوم', 'المبلغ'],
+  ['إيجار سيارة', n, '180', t],
+  ['المجموع', '', '', t]])];
+// 5. Minutes with an action table: who, what, until when
+C.actions = (d = '30 June 2027') => [D('Contract.docx', { b: 'SOFTWARE CONTRACT SW-5' }, 'Date: 1 April 2027', 'Client: Palm Clinic LLC', 'Contractor: Bitworks LLC', 'The price is AED 92,000 excluding VAT.', 'The system goes live on 30 June 2027.', 'Support: 12 months after go-live.'), D('Minutes.docx', { b: 'MINUTES OF THE KICK-OFF MEETING' }, 'Date: 28 March 2027', 'Project: contract SW-5', [['Topic', 'Decision'],
+  ['Price', 'AED 92,000 without VAT'],
+  ['Go-live', d],
+  ['Support', '12 months']])];
+// 6. Job offer in Arabic with allowances: total
+C.pay = (h = '3,000', t = '11,000') => [D('عقد عمل.docx', { b: 'عقد عمل' }, 'التاريخ: 1 يونيو 2027', 'صاحب العمل: عيادة النخيل', 'الموظف: سامر الحلبي', [['البند', 'المبلغ الشهري (درهم)'],
+  ['الراتب الأساسي', '7,000'],
+  ['بدل السكن', h],
+  ['بدل النقل', '1,000'],
+  ['المجموع', t]], 'فترة التجربة: 3 أشهر', 'الإجازة السنوية: 30 يوماً'), D('عرض عمل.docx', { b: 'عرض عمل' }, 'التاريخ: 20 مايو 2027', 'السيد سامر الحلبي', 'نعرض عليكم وظيفة محاسب براتب إجمالي 11,000 درهم شهرياً: أساسي 7,000 درهم، سكن 3,000 درهم، نقل 1,000 درهم.', 'فترة التجربة 3 أشهر، والإجازة السنوية 30 يوماً.')];
+// 7. Insurance policy: insured sum and period against the contract that asks for it
+C.ins = (s = '1,000,000', e = '31 December 2027') => [D('Works contract.docx', { b: 'WORKS CONTRACT 12/2027' }, 'Date: 2 January 2027', 'Client: Palm Clinic LLC', 'Contractor: Rawabi Build LLC', 'Price: AED 640,000 excluding VAT.', 'The works start on 1 February 2027 and end on 30 November 2027.', 'The Contractor keeps a third-party insurance of at least AED 1,000,000 for the whole time of the works.'), D('Insurance certificate.docx', { b: 'CERTIFICATE OF INSURANCE' }, 'Insured: Rawabi Build LLC', 'Cover: third-party liability', `Sum insured: AED ${s}`, `Period: 1 January 2027 to ${e}`)];
+// 8. School trip: price per child, number of children in a letter
+C.trip = (n = '38', t = '3,420') => [D('Offer museum.docx', { b: 'OFFER 88' }, 'Date: 4 October 2027', 'Science Museum', 'Entry and guide: AED 90 per child', 'Group: 38 children'), D('Request.docx', { b: 'REQUEST FOR PAYMENT' }, 'Date: 10 October 2027', 'School trip to the Science Museum, offer 88', `Children: ${n}`, 'Price for one child: AED 90', `Total: AED ${t}`)];
+// 9. Warranty card / installation record: model names
+C.model = (m = 'AC-240') => [D('Supply contract.docx', { b: 'SUPPLY CONTRACT 8-27' }, 'Date: 6 June 2027', 'Supplier: Cool Air LLC', 'Buyer: Palm Clinic LLC', [['Item', 'Model', 'Qty', 'Price', 'Total'],
+  ['Split air conditioner', 'AC-240', '6', '2,400.00', '14,400.00'],
+  ['Total', '', '', '', '14,400.00']]), D('Quotation.docx', { b: 'QUOTATION 551' }, 'Cool Air LLC', 'Date: 1 June 2027', [['Item', 'Model', 'Qty', 'Price', 'Total'],
+  ['Split air conditioner', m, '6', '2,400.00', '14,400.00'],
+  ['Total', '', '', '', '14,400.00']])];
+// 10. Percent split of payment in the offer vs contract
+C.split = (a = '40', b = '60') => [D('Contract.docx', { b: 'PRINTING CONTRACT P-19' }, 'Date: 9 September 2027', 'Customer: Palm Clinic LLC', 'Printer: Ink House LLC', '5,000 brochures for AED 7,500 excluding VAT.', 'Payment: 40% in advance and 60% after delivery.', 'Delivery on 30 September 2027.'), T('order confirmation.txt', `From: Ink House LLC\nTo: Palm Clinic LLC\nDate: 7 September 2027\nSubject: Confirmation\n\nWe confirm your order: 5,000 brochures, AED 7,500 excluding VAT.\nTerms: ${a}% advance, ${b}% after delivery.\nDelivery date 30 September 2027.`)];
+const cases = [['units clean', C.units()],
+  ['units warranty', C.units('1 year'), 1],
+  ['units delivery', C.units('2 years', '8 weeks'), 1],
+  ['rate clean', C.rate(), 0, 'pay'],
+  ['rate wrong', C.rate('37,625.00'), 1, 'pay'],
+  ['thread clean', C.thread()],
+  ['thread 20', C.thread('20,000'), 1],
+  ['car clean', C.car(), 0, 'pay'],
+  ['car 12', C.car('12', '2,160'), 1, 'pay'],
+  ['actions clean', C.actions()],
+  ['actions date', C.actions('31 July 2027'), 1],
+  ['pay clean', C.pay()],
+  ['pay housing', C.pay('2,500', '10,500'), 1],
+  ['ins clean', C.ins()],
+  ['ins sum', C.ins('500,000'), 1],
+  ['ins ends', C.ins(undefined, '30 September 2027'), 1],
+  ['trip clean', C.trip()],
+  ['trip 41', C.trip('41', '3,690'), 1],
+  ['model clean', C.model()],
+  ['model other', C.model('AC-180'), 1],
+  ['split clean', C.split()],
+  ['split 50', C.split('50', '50'), 1]];
+batch(cases);
+}

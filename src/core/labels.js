@@ -54,7 +54,34 @@ export function labelled(doc) {
   return new Map([...out].filter(([, x]) => x));
 }
 const shape = (x) => x.sig.map(([k]) => k).join('|');
-export const hasLabels = (a, b) => { const B = labelled(b); return B.size > 0 && [...labelled(a)].some(([k, x]) => B.has(k) && shape(B.get(k)) === shape(x)); };
+const base = (w) => word(w.replace(/^(?:goes|going|gone|went)$/, 'go')).replace(/(?<=[a-z]{4})(?:ing|ed)$/, '').replace(/^(?:وال|بال|لل|ال)(?=\p{L}{3})/u, '');
+const toks = (t) => low(t).split(/[^\p{L}\p{M}]+/u).filter((x) => x && !SMALL.has(x)).map(base);
+const unitsOf = (f) => (f.type === 'date' ? ['date', f.iso] : f.type === 'percent' ? ['%', f.value] : f.type === 'duration' ? (f.unit === 'year' ? ['month', f.value * 12] : f.unit === 'week' ? ['day', f.value * 7] : [f.unit, f.value]) : f.type === 'money' ? ['money', f.value] : null);
+// "Go-live | 30 June 2027" in the minutes and "The system goes live on 30 June 2027" in the contract.
+// The sentence has all words of the label and one value of this kind. A label of one common word is not enough.
+function inSentence(doc, x) {
+  if (x.facts.length !== 1) return null;
+  const [k, v] = unitsOf(x.facts[0]) ?? [];
+  const key = toks(x.label.replace(/\([^)]*\)/g, ' '));
+  const own = key.filter((w) => !OWN.test(w));
+  if (!k || !own.length || (own.length < 2 && (k === 'money' || own[0].length < 5))) return null;
+  const hits = [];
+  for (const g of doc.passages) {
+    if (g.table || (g.part && g.part !== 'body')) continue;
+    for (const m of g.text.matchAll(/[^.;؛\n]+(?:\.(?=\S)[^.;؛\n]*)*/gu)) {
+      const has = new Set(toks(m[0]));
+      if (!key.every((w) => has.has(w))) continue;
+      const l = doc.facts.filter((f) => f.at === g.id && f.s >= m.index && f.e <= m.index + m[0].length && unitsOf(f)?.[0] === k && !f.limit && !f.soft && !f.partial && !f.ambiguous && !f.invalid && !BUSY.has(f.role));
+      if (l.length > 1) return null;
+      if (l.length) hits.push(l[0]);
+    }
+  }
+  if (!hits.length || new Set(hits.map((f) => String(unitsOf(f)))).size > 1) return null;
+  const f = hits[0];
+  return { label: x.label, at: f.at, s: f.s, e: f.e, same: unitsOf(f)[1] === v, say: passageOf(doc, f.at).text.slice(f.s, f.e), money: k === 'money' };
+}
+const crossed = (a, b) => { const [A, B] = [labelled(a), labelled(b)]; const out = []; for (const [k, x] of A) if (!B.has(k)) { const y = inSentence(b, x); if (y) out.push([x, y]); } for (const [k, y] of B) if (!A.has(k)) { const x = inSentence(a, y); if (x) out.push([{ ...x, same: undefined }, { ...y, same: x.same }]); } return out; };
+export const hasLabels = (a, b) => { if (crossed(a, b).length) return true; const B = labelled(b); return B.size > 0 && [...labelled(a)].some(([k, x]) => B.has(k) && shape(B.get(k)) === shape(x)); };
 
 // ---------- The day of an event ----------
 const PROGRAMME = /\bagenda\b|\bprogram(?:me)?\b|\binvitation\b|\brun ?sheet\b|\brunning order\b|\bschedule of the (?:day|event)\b|(?:^|\s)(?:ال)?(?:برنامج|دعوه)(?!\p{L})|جدول (?:ال)?(?:اعمال|فعاليات)/u;
@@ -98,6 +125,16 @@ export function compareLabels(deal, papers, { amendments = [], findings: seen = 
       const sure = agreed(o.d);
       findings.push({ key: `label:${deal.file}|${o.d.file}:${key}`, kind: 'term', status: sure ? S.disagrees : S.look, soft: !sure, title: `"${short(x.label, 50)}" is ${short(x.say, 50)} in the ${titleOf(deal)} and ${short(y.say, 50)} in "${o.d.file}"`, detail: sure ? 'Both papers use the same words for it.' : 'The other paper asks for this value. No paper in the folder accepts it.', evidence: [E(deal, x), E(o.d, y)], data: { a: deal.file, b: o.d.file, what: x.label, va: x.say, vb: y.say } });
     }
+  }
+  for (const o of others) for (const [x, y] of crossed(deal, o.d)) {
+    if (y.same) { good.push(E(deal, x), E(o.d, y)); continue; }
+    const key = labelKey(x.label) ?? labelKey(y.label);
+    if (met(deal, x, o.d, y) || amendments.some((d) => labelled(d).has(key) || inSentence(d, { ...x, facts: x.facts ?? y.facts }))) continue;
+    // A newer paper has the value of the contract: it explains the older one.
+    if (others.some((z) => z !== o && z.when >= o.when && crossed(deal, z.d).some(([p, q]) => q.same && p.at === x.at && p.s === x.s))) continue;
+    if ((x.money || y.money) && [1.05, 1.15].some((k) => { const [p, q] = [x, y].map((z) => Number(z.say.replace(/[^\d.]/g, ''))); return Math.abs(p * k - q) < 0.02 || Math.abs(q * k - p) < 0.02; })) continue;
+    const sure = agreed(o.d);
+    findings.push({ key: `label:${deal.file}|${o.d.file}:${key}`, kind: 'term', status: sure ? S.disagrees : S.look, soft: !sure, title: `"${short(x.label, 50)}" is ${short(x.say, 50)} in the ${titleOf(deal)} and ${short(y.say, 50)} in "${o.d.file}"`, detail: sure ? 'Both papers use the same words for it.' : 'The other paper asks for this value. No paper in the folder accepts it.', evidence: [E(deal, x), E(o.d, y)], data: { a: deal.file, b: o.d.file, what: x.label, va: x.say, vb: y.say } });
   }
   for (const o of others) {
     const ev = isProgramme(o.d) ? eventDays(deal, o.d) : null;
