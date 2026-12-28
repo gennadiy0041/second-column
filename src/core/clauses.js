@@ -247,6 +247,13 @@ function match(a, b) {
 }
 
 // Compares all values. Returns { same: [[a, b]], differ: [{ a, b, cls, why }], one: [{ v, side, cls }], left: number of small words not compared }
+const PERIODS = [
+  [3, /\bquarterly\b|\b(?:each|every|per|a) (?:calendar )?quarter\b|ربع سنوي|كل ربع|ربعي(?!\p{L})|فصلي/u],
+  [6, /\b(?:half|semi|bi)-?\s?(?:yearly|annual(?:ly)?)\b|\btwice (?:a|per) year\b|\bevery half(?:-| a )?year\b|نصف سنوي|كل نصف سنه|مرتين (?:في السنه|سنويا)/u],
+  [12, /\b(?:yearly|annual(?:ly)?|per annum|(?:each|every|a|per) year)\b|سنوي|كل (?:سنه|عام)/u],
+  [1, /\bmonthly\b|\b(?:each|every|a|per) month\b|شهري|كل شهر/u],
+];
+
 export function compareValues(en, ar, { order = null } = {}) {
   const take = (all) => (all.parts ?? [all]).flatMap((p) => findValues(p.text).filter((v) => CLASS[v.type]).map((v) => ({ ...(v.type === 'date' ? resolve(v, order) : v), s: v.s + p.s, e: v.e + p.s, at: p.at, off: p.s })));
   const E = take(en);
@@ -304,6 +311,8 @@ export function compareValues(en, ar, { order = null } = {}) {
     return /remain|balance|\brest\b|الباقي|باقي|المتبقي|متبقي|الرصيد/.test(low(there.text)) && sums.some((s) => s > 0 && Math.abs(100 - s - x.v.value) < 0.01);
   };
   // A Hijri date next to the same date of the Gregorian calendar
+  // "quarterly" and "every three months" are one period.
+  const twinPeriod = (x) => { if (x.cls !== 'duration' || x.v.working) return false; const [u, p] = span(x.v); const t = low((x.side === 'en' ? ar : en).text); return u === 'm' && PERIODS.some(([m, re]) => m === p && re.test(t)); };
   const twinDate = (x) => x.v.hijri && (x.side === 'en' ? E : A).some((v) => v.type === 'date' && !v.hijri && v.at === x.v.at && (x.side === 'en' ? usedE : usedA).has(v));
-  return { same, differ, one: one.filter((x) => !(x.cls === 'duration' && softs.length) && !rest(x) && !twinDate(x)), values: E.length + A.length };
+  return { same, differ, one: one.filter((x) => !(x.cls === 'duration' && softs.length) && !rest(x) && !twinDate(x) && !twinPeriod(x)), values: E.length + A.length };
 }

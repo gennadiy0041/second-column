@@ -26,13 +26,26 @@ const PAY_AR = [
 const party = (m) => WHO[(m.slice(1).findIndex((x) => x !== undefined)) % 4];
 
 const plain = (say) => () => say;
+
+// "No part of the Contract may be ...", "Neither party shall ...", "Nothing in this clause can ...": the negation stands
+// at the start of the sentence, and the verb is "may" or "shall". The sense is "must not".
+const NEG = "(?:no(?! (?:later|less|more|earlier|sooner|longer|fewer) than\\b)|neither|none of|nobody|nothing|no one|never|not one|in no (?:event|case|circumstances)|under no circumstances|at no time|on no account)";
+const NEG_START = new RegExp(`(?:^|[,:]\\s+|\\b(?:and|but|that)\\s+)${NEG}\\b(?!.*\\b(?:may|must|shall|can|will|but|however)\\b)[^;]*$`, 'i');
+const NEG_NEAR = /(?<!\b(?:if|where|when|is|are|was|has|have|with|there|case)\s)\bno (?:[a-z]+ ){1,5}$|\bnor\s+$/i;
+export function negatedBefore(n, i) {
+  let a = 0;
+  for (const m of n.slice(0, i).matchAll(/[.;!?](?=\s)|\n/g)) if (!/(?:^|\s)(?:no|art|\d{1,2}(?:\.\d{1,2})*)$/i.test(n.slice(Math.max(0, m.index - 8), m.index))) a = m.index + 1;
+  const seg = n.slice(a, i).replace(/^\s*(?:\(?[\d.]{1,6}[).]?\s+)?/, '');
+  return NEG_START.test(seg) || NEG_NEAR.test(seg);
+}
+const modal = (say) => (m) => (negatedBefore(m.input, m.index) ? 'must not' : say);
 const KINDS = [
   { kind: 'payer', en: PAY_EN.map((re) => [re, party]), ar: PAY_AR.map((re) => [re, party]), clash: (a, b) => AGAINST[a] === b,
     say: (a, b) => `English says that the ${a} pays, Arabic says that the ${b} pays` },
   { kind: 'duty',
-    en: [[/\b(?:may|must|shall|can)\s+not\b|\bcannot\b|\bis\s+not\s+(?:allowed|permitted|entitled)\b|\bprohibited\b/gi, plain('must not')], [/\b(?:must|shall|has\s+to|have\s+to|is\s+obliged\s+to|is\s+required\s+to)\b(?!\s+not)/gi, plain('must')], [/\bmay\b(?!\s+not)|\bis\s+entitled\s+to\b|\bhas\s+the\s+right\s+to\b/gi, plain('may')]],
-    ar: [[/لا\s+(?:يجوز|يحق|يمكن|يسمح)|(?<![\p{L}])(?:يحظر|يمنع)|يجب\s+(?:الا|عدم)|ليس\s+له/gu, plain('must not')], [/(?<!لا\s)(?<![\p{L}])(?:يجب(?!\s+(?:الا|عدم))|يلتزم|يتعين|يلزم|يتعهد)/gu, plain('must')], [/(?<!لا\s)(?<![\p{L}])(?:يجوز|يحق|يمكن|له\s+الحق|بامكان)/gu, plain('may')]],
-    clash: (a, b) => a !== b, say: (a, b) => `English says "${a}", Arabic says "${b}"` },
+    en: [[/\b(?:may|must|shall|can)\s+not\b|\bcannot\b|\bis\s+not\s+(?:allowed|permitted|entitled)\b|\bprohibited\b|\bforbidden\b/gi, plain('must not')], [/\b(?:must|shall|has\s+to|have\s+to|is\s+obliged\s+to|is\s+required\s+to)\b(?!\s+not)/gi, modal('must')], [/\b(?:may|can)\b(?!\s+not)|\bis\s+entitled\s+to\b|\bhas\s+the\s+right\s+to\b/gi, modal('may')]],
+    ar: [[/لا\s+(?:يجوز|يحق|يمكن|يسمح)|(?<![\p{L}])(?:يحظر|يمنع|ممنوع)|(?<![\p{L}])ليس\s+ل\S+(?:\s+\S+){0,4}?\s+(?:ان|الحق)(?![\p{L}])|يجب\s+(?:الا|عدم)|ليس\s+له/gu, plain('must not')], [/(?<!لا\s)(?<![\p{L}])(?:يجب(?!\s+(?:الا|عدم))|يلتزم|يتعين|يلزم|يتعهد)/gu, plain('must')], [/(?<!لا\s)(?<![\p{L}])(?:يجوز|يحق|يمكن|له\s+الحق|بامكان)/gu, plain('may')]],
+    clash: (a, b, x, y) => a !== b && !onlyIf(a, x, b, y) && !onlyIf(b, y, a, x), say: (a, b) => `English says "${a}", Arabic says "${b}"` },
   { kind: 'order', alone: /\b(?:not|until|unless|no|never)\b|(?<![\p{L}])(?:لا|لن|الا|ما لم)(?![\p{L}])/iu,
     en: [[/\bbefore\b|\bprior\s+to\b/gi, plain('before')], [/\bafter\b/gi, plain('after')]],
     ar: [[/(?<!من\s)(?<![\p{L}])قبل(?![\p{L}])/gu, plain('before')], [/(?<![\p{L}])بعد(?![\p{L}])/gu, plain('after')]],
@@ -42,6 +55,11 @@ const KINDS = [
     ar: [[/(?<![\p{L}])(?:ل)?كل\s+(?:(يوم)|(اسبوع)|(شهر)|(سنه|عام))(?![\p{L}])|(?<![\p{L}])(?:ال)?(?:(يومي\S{0,2})|(اسبوعي\S{0,2})|(شهري\S{0,2})|(سنوي\S{0,2}))(?![\p{L}])/gu, (m) => ['day', 'week', 'month', 'year'][m.slice(1).findIndex((x) => x !== undefined) % 4]]],
     clash: (a, b) => a !== b, say: (a, b) => `English says for each ${a}, Arabic says for each ${b}` },
 ];
+
+// "may be used only for the work" and "must not be used except for the work" say one thing.
+const ONLY = /\bonly\b|\bsolely\b|(?<![\p{L}])(?:فقط|حصرا|الا)(?![\p{L}])/iu;
+const EXCEPT = /\b(?:except|unless|other than|without|but for)\b|(?<![\p{L}])(?:الا|سوي|بدون|دون|ما لم|باستثناء|بغير)(?![\p{L}])/iu;
+const onlyIf = (a, x, b, y) => a !== 'must not' && b === 'must not' && ONLY.test(x) && EXCEPT.test(y);
 
 function read(text, list) {
   const N = normal(text);
@@ -60,7 +78,7 @@ export function compareWording(en, ar) {
     if (!a.one || !b.one) continue;
     if (k.alone && (k.alone.test(a.n) || k.alone.test(b.n))) continue; // "not before" and "only after" can say one thing
     if (a.one.is === b.one.is) same.push([a.one, b.one]);
-    else if (k.clash(a.one.is, b.one.is)) differ.push({ kind: k.kind, a: a.one, b: b.one, say: k.say(a.one.is, b.one.is) });
+    else if (k.clash(a.one.is, b.one.is, a.n, b.n)) differ.push({ kind: k.kind, a: a.one, b: b.one, say: k.say(a.one.is, b.one.is) });
   }
   return { same, differ };
 }
