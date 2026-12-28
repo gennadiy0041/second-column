@@ -79,6 +79,7 @@ All 64 are synthetic and were made by an AI agent. The first run was on 28 Decem
 | Clean folders with at least one false alarm | 12 of 32 |
 | False alarms | 38 in 64 folders, 13 of them in one folder |
 | Folders with a mistake that were called ready | 3 of 32 |
+| Folders with a mistake that were called "not ready" | 0 of 32: in 29 of 32 the run stopped at an open question, and nobody answers questions in this test |
 | Folders where the program stopped with an error | 0 of 64 |
 
 The program was corrected after this run, and the causes of the misses and false alarms were used for that. So these numbers describe
