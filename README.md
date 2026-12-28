@@ -20,7 +20,7 @@ the court, so it is better to find the difference before the signature.
 The agent works in a loop.
 
 1. **Goal.** Choose "Ready to sign?", "Ready to pay?" or "Do both languages say the same?", or write the goal in your own words.
-2. **Look.** It opens each file and decides what it is: a contract, an order, a price schedule, an invoice, a delivery note, a quotation, a policy.
+2. **Look.** It opens each file and decides what it is: a contract, an order, a price schedule, an invoice, a delivery note, a quotation, a policy, a letter, minutes, a log of hours or trips.
 3. **Plan.** It lists the facts that must agree in this folder for this goal.
 4. **Act.** It makes one check at a time. Each step shows its reason, its result and the exact words in the documents.
 5. **Re-plan.** A result adds or drops steps. When an invoice is higher than the contract, it looks for an amendment before it calls that a mistake.
@@ -32,6 +32,7 @@ The agent works in a loop.
    Some rules change the plan as well, for example which document the totals are compared with. The plan names each rule that fits the folder. You can delete a rule.
 10. **Stop.** The sign sheet says what agrees, what is open, what is worth a look and what was not checked.
     A note does not stop the verdict, but the verdict names it: "Ready to sign. 1 note to read".
+    When a paper, a column or a value met nothing in another file, the sheet names it. If a whole paper met nothing, the verdict says so: "Ready to sign. 1 file to read yourself".
 
 ![The sign sheet: ready to sign, and one note under the heading "Worth a look"](docs/shots/6-note.png)
 
@@ -87,7 +88,8 @@ All 64 are synthetic and were made by an AI agent. The first run was on 28 Decem
 | Folders where the program stopped with an error | 0 of 64 |
 
 The program was corrected after this run, more than once. All 64 folders were read for that, so the set is now a set for development.
-The numbers above describe the old version. The same set cannot prove the corrected version: that needs new folders.
+Another AI agent wrote 20 more folders to test the corrected version. They showed new mistakes, the program was corrected again, and these folders are now a set for development too.
+The numbers above describe the old version. These two sets cannot prove the corrected version: that needs new folders.
 The numbers say nothing about real contracts and real offices.
 
 ## Limits
@@ -95,6 +97,7 @@ The numbers say nothing about real contracts and real offices.
 - It reads .docx, .xlsx, .csv and .txt. It does not read PDF files, scans, pictures, or the old .doc and .xls formats. The sign sheet names each file that was not read. A table inside a .txt file is read as plain text, and the sheet says so.
 - It reads English and Arabic.
 - It does not compare the meaning of clauses.
+- In letters, minutes and e-mails it looks for dates, periods, percents, numbers of things and people, and the last agreed price. It does not understand the rest of the text. The sign sheet names those of their values that stand in no other file.
 - Policy rules without a number ("no suppliers from outside the country") are named on the sign sheet, not checked.
 - It writes corrected copies of .docx files. A mistake in a spreadsheet, or in a document from the other side, goes into a letter.
 - It can miss a mistake, and it can raise a false alarm. Read the documents yourself before you sign.
