@@ -108,7 +108,7 @@ const STYLES = `${HEAD}<w:styles ${NS}><w:docDefaults><w:rPrDefault><w:rPr><w:rF
 <w:style w:type="table" w:default="1" w:styleId="TableNormal"><w:name w:val="Normal Table"/><w:tblPr><w:tblInd w:w="0" w:type="dxa"/><w:tblCellMar><w:top w:w="0" w:type="dxa"/><w:left w:w="108" w:type="dxa"/><w:bottom w:w="0" w:type="dxa"/><w:right w:w="108" w:type="dxa"/></w:tblCellMar></w:tblPr></w:style>
 </w:styles>`;
 
-const COLOR = { bad: 'C8321A', good: '1E6B4A', muted: '56645D', blue: '1B3FA8' };
+const COLOR = { bad: 'C8321A', good: '1E6B4A', muted: '56645D', blue: '1B3FA8', ink: '15201B' };
 
 // "Corrected: خمسة أيام is now ...": Word needs its own right-to-left run for the Arabic words inside an English line, and the other way round.
 const AR_PART = /[\u0600-\u06FF\u0750-\u077F\uFB50-\uFDFF\uFE70-\uFEFC]+(?:[^\p{L}\n"“”]{0,8}[\u0600-\u06FF\u0750-\u077F\uFB50-\uFDFF\uFE70-\uFEFC]+)*/gu;

@@ -22,6 +22,7 @@ OUT = sys.argv[1] if len(sys.argv) > 1 else HERE
 STAMP = datetime.datetime(2026, 12, 21, 9, 0, 0)
 NOTE = 'Invented data. Made for a demonstration.'
 AR = re.compile(r'[\u0600-\u06FF]')
+LTR = re.compile(r'([A-Za-z][A-Za-z0-9]*(?:[-/.][A-Za-z0-9]+)*|\+\d[\d ]+\d)')
 
 
 # ---------- Word ----------
@@ -51,15 +52,17 @@ def write(par, text, size=10, bold=False, color=None):
         ppr.append(OxmlElement('w:bidi'))
         par.alignment = WD_ALIGN_PARAGRAPH.LEFT  # "left" means the start side in a right-to-left paragraph
     for i, piece in enumerate(re.split(r'\*\*', text)):
-        if not piece:
-            continue
-        run = par.add_run(piece)
-        run.font.size = Pt(size)
-        run.bold = bool(bold or i % 2)
-        if color:
-            run.font.color.rgb = RGBColor.from_string(color)
-        if arabic:
-            rtl_run(run)
+        # A code or a telephone number inside Arabic text is a left-to-right run of its own, or Word turns its parts around.
+        for k, bit in enumerate(LTR.split(piece) if arabic else [piece]):
+            if not bit:
+                continue
+            run = par.add_run(bit)
+            run.font.size = Pt(size)
+            run.bold = bool(bold or i % 2)
+            if color:
+                run.font.color.rgb = RGBColor.from_string(color)
+            if arabic and not k % 2:
+                rtl_run(run)
     return par
 
 
