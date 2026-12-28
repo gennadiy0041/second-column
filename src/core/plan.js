@@ -88,7 +88,10 @@ export function mainDoc(docs, test = () => true, prefer = null) {
     if (l.length) {
       // The one that the other documents name most often; the English one before its translation.
       const named = (d) => docs.filter((x) => x !== d && d.number && x.refs.some((r) => r.code === d.number.code)).length;
-      return l.sort((a, b) => named(b) - named(a) || (langOfDoc(a) === 'ar') - (langOfDoc(b) === 'ar'))[0];
+      // Several offers: the chosen one is the one whose price stands in the text of the request or the order.
+      const papers = docs.filter((x) => !['quote', 'policy', 'invoice'].includes(x.type));
+      const chosen = (d) => (type === 'quote' && papers.some((x) => x.facts.some((f) => f.type === 'money' && !f.inGrid && totalsOf(d).some((t) => Math.abs(t.value - f.value) < 0.011))) ? 1 : 0);
+      return l.sort((a, b) => chosen(b) - chosen(a) || named(b) - named(a) || (langOfDoc(a) === 'ar') - (langOfDoc(b) === 'ar'))[0];
     }
   }
   return null;

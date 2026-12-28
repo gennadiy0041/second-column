@@ -113,6 +113,9 @@ function sumKind(label) {
   return null;
 }
 
+const ROLE_COL = /^(?:position|title|role|post|level|job title|authority|who|manager|المنصب|الوظيفه|المسمي الوظيفي|الدرجه|المستوي|الصفه)$/;
+const LIMIT_COL = /\blimit|up to|threshold|ceiling|may (?:approve|sign)|maximum|authority|(?:^|\s)(?:حد|حدود)(?:\s|$)|(?:^|\s)الحد|سقف|صلاحي/;
+
 // The number in a cell, or null. Takes the currency from the cell itself.
 export function cellNumber(g) {
   if (!g || !g.text) return null;
@@ -161,6 +164,12 @@ export function analyseTable(doc, t) {
       const n = cellNumber(cell(r, c));
       if ((n && !(k && (n.percent || MONEY_HEAD.test(low(s))))) || cell(r, c).date) numbers++;
       if (k) { kinds[c] = k; known++; }
+    }
+    // "Position | Limit per order": the table says who may approve what.
+    if (filled >= 2 && !numbers && !long && !Object.values(kinds).some((k) => ['qty', 'unitPrice', 'name', 'approver'].includes(k))) {
+      const by = t.rows[r].findIndex((_, c) => ROLE_COL.test(fold(text(r, c))));
+      const lim = by < 0 ? -1 : t.rows[r].findIndex((_, c) => c !== by && LIMIT_COL.test(low(text(r, c))));
+      if (lim >= 0) { known += (kinds[by] ? 0 : 1) + (kinds[lim] ? 0 : 1); kinds[by] = 'approver'; kinds[lim] = 'amount'; }
     }
     const uniq = new Set(Object.values(kinds));
     if (known >= 2 && uniq.size >= 2 && !numbers && !long && known >= filled * 0.5) heads.push({ r, kinds });

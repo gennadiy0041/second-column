@@ -6,6 +6,7 @@ import { fold, low, normal } from './normal.js';
 import { findValues, round2 } from './values.js';
 import { STATUS, titleOf, ev, sayTerm, sameSupplier } from './checks.js';
 import { sayMoney, sayPct, plural, short } from './say.js';
+import { sameTitle, titleKey, titledPeople } from './roles.js';
 
 const S = STATUS;
 const NAME = { prepayment: 'advance payment', retention: 'retention', penalty: 'penalty', guarantee: 'guarantee', discount: 'discount', stage: 'stage payment', vat: 'VAT', interest: 'interest' };
@@ -19,7 +20,7 @@ const UP = /(?:up to|not (?:more|higher|greater) than|not exceed\w*|at most|\bbe
 const OVER = /(?:above|over|more than|exceed\w*|\bfrom\b|greater than|higher than|(?:ي|ت)زيد (?:عن|علي)|يزيد|تزيد|(?:ي|ت)تجاوز|اكثر من|فوق)\s*(?:aed|usd|eur|sar)?\s*$/;
 const WHO_EN = /^(?:the |a |an )?((?:[\p{L}&-]+ ){0,5}?(?:head|director|manager|dean|president|board|chancellor|provost|rector|officer|committee|chair\w*|cfo|ceo|coo|chief|secretary|treasurer|council)(?: (?:of|for) (?:the )?[\p{L}&-]+(?: [\p{L}&-]+)?)?(?: (?:officer|office|committee|directors|council|board))?)/iu;
 const WHO_AR = /^((?:ال)?(?:مدير|رييس|عميد|مجلس|لجنه|امين|نايب|وكيل|مشرف)(?:ه)?(?: [\u0621-\u064A]+){0,3})/;
-const BY_AFTER = /^[^:]*?(?:\b(?:approved|signed|authori[sz]ed|decided|confirmed|accepted) (?:only )?(?:by|from)|(?:approval|signature|consent|decision|authori[sz]ation) (?:of|from|by)|(?:يعتمد\S*|يوافق عليه\S*|يوقع\S*|تعتمد\S*|بموافقه|موافقه|بتوقيع|توقيع|باعتماد|اعتماد|من صلاحيه|من اختصاص)(?: من)?)\s+/;
+const BY_AFTER = /^[^:]*:?[^:]*?(?:\b(?:approved|signed|authori[sz]ed|decided|confirmed|accepted) (?:only )?(?:by|from)|(?:approval|signature|consent|decision|authori[sz]ation) (?:of|from|by)|(?:يعتمد\S*|يوافق عليه\S*|يوقع\S*|تعتمد\S*|بموافقه|موافقه|بتوقيع|توقيع|باعتماد|اعتماد|من صلاحيه|من اختصاص)(?: من)?)\s+/;
 
 // The person who may approve, in a line with one or two amounts
 function whoIn(text, a, b) {
@@ -40,6 +41,24 @@ function whoIn(text, a, b) {
   return w && /^\s*(?:[:–—|(-]|\b(?:approves?|signs?|may|can|decides?|authori[sz]es?|has|have)\b|يعتمد|يوافق|يوقع|له|حتي)/.test(low(text.slice(w.e, a))) && N ? w : null;
 }
 
+// "no limit", "above this": the last line of a list of limits
+const NO_END = /no (?:upper )?limit|unlimited|without (?:a )?limit|any amount|\babove\b|\bmore\b|\bover\b|بلا حد|بدون حد|دون حد|غير محدود|ما زاد|ما يزيد|اكثر من ذلك|فوق ذلك/;
+// "three written quotations", "3 (three) offers", "ثلاثة عروض": how many offers a sentence names
+const OFFER = /^\s*(?:\(\s*[\p{L}\d]+\s*\)\s*)?(?:(?!and\b|or\b|days?\b|weeks?\b|months?\b)[a-z-]+\s+){0,2}(?:quot|offers?\b|bids?\b|proposals?\b|(?:suppliers?|vendors?|companies|firms) (?:for|were|was|are|to|and)?)|^\s*(?:\(\s*[\p{L}\d]+\s*\)\s*)?(?:عروض|عرض)/u;
+export function offersSaid(text, vals = findValues(text)) {
+  const list = vals.filter((v) => ['number', 'count'].includes(v.type) && Number.isInteger(v.value) && v.value >= 1 && v.value <= 10 && !(v.s <= 3 && /^\s*[.)]?\s*$/.test(text.slice(0, v.s)) && v.form !== 'words'));
+  return list.find((v) => OFFER.test(low(text.slice(v.core?.[1] ?? v.e))) || (v.noun !== undefined && /offer|quot|bid|عرض|عروض/.test(low(text.slice(v.s, v.e))))) ?? list.find((v) => /(?:quotations?|quotes?|offers?|bids?)(?: (?:needed|required|compared|received|asked for))?\s*[:|=]\s*$|(?:عروض\S*)(?: \S+){0,2}\s*[:|=]\s*$/.test(low(text.slice(0, v.s)))) ?? ofWord(text);
+}
+// "العروض الثلاثة", "all three were compared"
+const AR_COUNT = { اثنين: 2, ثلاثه: 3, اربعه: 4, خمسه: 5 };
+function ofWord(text) {
+  const N = normal(text);
+  const m = /عروض (?:ال)?(اثنين|ثلاثه|اربعه|خمسه)(?![\p{L}])/u.exec(N.n);
+  if (!m) return null;
+  const [s, e] = N.span(m.index, m.index + m[0].length);
+  return { value: AR_COUNT[m[1]], s, e, type: 'number', form: 'words' };
+}
+
 const MUST = /\b(?:must|shall|may not|cannot|can not|not allowed|not permitted|only|at least|not more|not less|no more|no less|required?|requires?|needs?|prohibited|forbidden|maximum|minimum|max\.|min\.|limit)\b|^no\b|يجب|لا يجوز|يلزم|يشترط|الحد الا|علي الاقل|لا يقل|لا يزيد|لا يتجاوز|ممنوع|يحظر|فقط/;
 
 export function readPolicy(p) {
@@ -57,13 +76,14 @@ export function readPolicy(p) {
     }
   }
   // Quotations: "Three written quotations are required for a purchase above AED 50,000"
-  for (const g of p.passages) {
-    const t = low(g.text);
+  for (const g of p.passages) for (const [a, b] of spans(g.text)) {
+    const line = g.text.slice(a, b);
+    const t = low(line);
     if (!/quot|offers|bids|عروض|عرض (?:ال)?(?:سعر|اسعار)/.test(t)) continue;
-    const vals = findValues(g.text);
-    const n = vals.find((v) => v.type === 'number' && v.value >= 2 && v.value <= 10 && /quot|offer|bid|عروض|عرض/.test(low(g.text.slice(v.s, v.e + 40))));
+    const vals = findValues(line);
+    const n = offersSaid(line, vals);
     const m = vals.find((v) => v.type === 'money' || (v.type === 'number' && v.grouped));
-    if (n) take({ what: 'quotes', limit: 'min', value: n.value, above: m && /above|over|more than|exceed|from|greater|تزيد|يزيد|تتجاوز|يتجاوز|اكثر|فوق/.test(t) ? m.value : 0, f: { at: g.id, s: n.s, e: n.e } });
+    if (n && n.value >= 2) take({ what: 'quotes', limit: 'min', value: n.value, above: m && /above|over|more than|exceed|from|greater|تزيد|يزيد|تتجاوز|يتجاوز|اكثر|فوق/.test(t) ? m.value : 0, f: { at: g.id, s: a + n.s, e: a + n.e } });
   }
   // Approvals in a table: "Up to 50,000 | Head of Department"
   for (const s of p.sections) {
@@ -74,15 +94,21 @@ export function readPolicy(p) {
       const cells = t.rows[r].map((id) => (id ? passageOf(p, id) : null));
       for (const c of cells) if (c) used.add(`${c.id}:0`);
       const who = cells[s.at.approver]?.text.trim();
-      const range = cells.find((g, c) => g && c !== s.at.approver && /\d/.test(normal(g.text).n));
+      const asks = t.rows[s.head].findIndex((id) => id && /quot|offer|\bbids?\b|عروض/.test(low(passageOf(p, id).text)));
+      const range = cells.find((g, c) => g && c !== s.at.approver && c !== asks && /\d/.test(normal(g.text).n)) ?? cells.find((g, c) => g && c !== s.at.approver && c !== asks && NO_END.test(low(g.text)));
       if (!who || !range) continue;
       const q = low(range.text);
       const nums = findValues(range.text, { cell: true }).filter((v) => ['money', 'number'].includes(v.type)).map((v) => v.value);
-      if (!nums.length) continue;
+      if (!nums.length && !NO_END.test(q)) continue;
+      // "Offers needed | 3" in the row of this person
+      const want = asks >= 0 && cells[asks] ? findValues(cells[asks].text, { cell: true }).find((v) => v.type === 'number' && v.value >= 1 && v.value <= 10) : null;
+      const quotes = (min, max) => { if (want && want.value >= 2) rules.push({ what: 'quotes', limit: 'min', value: want.value, above: min, to: max, f: { at: cells[asks].id, s: 0, e: cells[asks].text.length } }); };
+      if (!nums.length) { rules.push({ what: 'approval', min: floor, max: Infinity, open: true, who, f: { at: cells[s.at.approver].id, s: 0, e: cells[s.at.approver].text.length }, range: { at: range.id, s: 0, e: range.text.length } }); quotes(floor, Infinity); continue; }
       const up = nums.length === 1 && /above|over|more than|exceed|from|greater|>|اكثر|فوق|تزيد|يزيد|تتجاوز/.test(q) && !/not exceed|لا/.test(q);
       const min = nums.length > 1 ? nums[0] : up ? nums[0] : floor;
       const max = nums.length > 1 ? nums[1] : up ? Infinity : nums[0];
       rules.push({ what: 'approval', min, max, open: up, who, f: { at: cells[s.at.approver].id, s: 0, e: cells[s.at.approver].text.length }, range: { at: range.id, s: 0, e: range.text.length } });
+      quotes(min, max);
       floor = max;
     }
   }
@@ -163,10 +189,16 @@ export function checkPolicy(policy, docs, main, { rules = [] } = {}) {
   const unread = R.unread;
   const rest = unread.length ? [{ key: `policy-unread:${policy.file}`, kind: 'policy', status: S.unchecked, title: `${plural(unread.length, 'rule')} of the policy ${unread.length === 1 ? 'was' : 'were'} not compared`, detail: `The agent cannot read ${unread.length === 1 ? 'it' : 'them'} as a limit. Check ${unread.length === 1 ? 'it' : 'them'} yourself: ${unread.slice(0, 5).map((x) => `"${short(passageOf(policy, x.at).text.slice(x.s, x.e), 140)}"`).join(' ')}`, evidence: unread.slice(0, 5).map((x) => evidence(policy, x.at, x.s, x.e)), data: { doc: policy.file, count: unread.length } }] : [];
   if (!R.length) return { result: 'No rule with a limit could be read in the policy.', findings: rest.length ? rest : [{ key: `policy:${policy.file}`, kind: 'policy', status: S.unchecked, title: 'No rule with a limit could be read in the policy', detail: 'Read it yourself.', evidence: [], data: { doc: policy.file } }] };
-  const net = (d) => { const T = totalsOf(d).filter((t) => t.kind !== 'grand'); return T.find((t) => t.exact) ?? T[0] ?? totalsOf(d)[0] ?? null; };
-  // The price can stand in the quotation or in the request when the form has no total.
-  const from = main && net(main) ? main : docs.find((d) => d !== main && ['purchase_request', 'quote', 'price_schedule', 'purchase_order', 'invoice'].includes(d.type) && net(d) && (!main || d.type !== 'quote' || sameSupplier(main, d))) ?? null;
-  const total = from ? net(from) : null;
+  // The limits are without VAT, or the policy says that VAT is inside.
+  const gross = policy.vatBasis === 'incl';
+  const net = (d) => { const all = totalsOf(d); const T = all.filter((t) => (t.kind === 'grand') === gross); return T.find((t) => t.exact) ?? T[0] ?? all[0] ?? null; };
+  const from = priceIn(docs, main, net);
+  const ap0 = R.find((r) => r.what === 'approval');
+  const limitCur = (r) => findValues(passageOf(policy, r.range.at).text.slice(r.range.s, r.range.e)).find((v) => v.currency)?.currency ?? policy.currency ?? null;
+  const first = from ? net(from) : null;
+  // "USD 10,000, that is AED 36,725": the policy speaks of dirhams.
+  const total = first && ap0 && limitCur(ap0) && first.currency && limitCur(ap0) !== first.currency ? equivalent(docs, first, limitCur(ap0)) ?? first : first;
+  const at = total?.doc ?? from;
   const supplier = main?.parties.find((p) => p.role === 'supplier' && p.lang !== 'ar')?.name ?? main?.parties.find((p) => p.role === 'supplier')?.name ?? null;
   const where = main ? main.number?.code ?? main.file : null;
   const seen = new Set();
@@ -178,11 +210,21 @@ export function checkPolicy(policy, docs, main, { rules = [] } = {}) {
     const P = ev(policy, r.f, { value: r.value });
     if (r.what === 'quotes') {
       if (r.above && !total) { findings.push({ key: 'policy:quotes', kind: 'policy', status: S.unchecked, title: `The rule about ${r.value} quotations was not compared`, detail: 'No total was found, so the agent cannot say if the limit applies.', evidence: [P], data: { rule: 'quotes' } }); continue; }
-      if (total && total.value <= r.above) continue;
+      if (total && (total.value <= r.above || total.value > (r.to ?? Infinity))) continue;
       const q = docs.filter((d) => d.type === 'quote' || (d.type === 'letter' && /\bquot|\boffer|عرض (?:ال)?(?:سعر|اسعار)/.test(low(d.passages.slice(0, 8).map((g) => g.text).join(' '))) && totalsOf(d).length));
       const ok = q.length >= r.value;
       if (!q.length && !main) continue;
-      findings.push({ key: 'policy:quotes', kind: 'policy', status: ok ? S.agrees : S.missing, title: `The policy asks for ${r.value} quotations, and the folder has ${q.length}`, detail: r.above ? `The price ${sayMoney(total.value, total.currency)} is above the limit of ${sayMoney(r.above, total.currency)}.` : '', evidence: [P, ...(total ? [ev(from, total)] : []), ...q.slice(0, 4).map((d) => evidence(d, d.typeAt ?? d.passages[0].id))], needed: !ok, data: { rule: 'quotes', want: r.value, have: q.length } });
+      const base = { key: 'policy:quotes', kind: 'policy', title: `The policy asks for ${r.value} quotations, and the folder has ${q.length}`, detail: r.above ? `The price ${sayMoney(total.value, total.currency)} is above the limit of ${sayMoney(r.above, total.currency)}.` : '', evidence: [P, ...(total ? [ev(at, total)] : []), ...q.slice(0, 4).map((d) => evidence(d, d.typeAt ?? d.passages[0].id))], data: { rule: 'quotes', want: r.value, have: q.length } };
+      if (ok) { findings.push({ ...base, status: S.agrees }); continue; }
+      const papers = docs.filter((d) => d !== policy && d.type !== 'policy');
+      // A comparison of the offers, or the minutes, lists them all with their prices.
+      const listed = papers.map((d) => ({ d, x: offersListed(d) })).filter((y) => y.x && y.x.count >= r.value)[0];
+      const only = papers.find((d) => d.type !== 'quote' && SINGLE.test(low(d.passages.map((g) => g.text).join('\n'))) && d.passages.some((g) => g.text.length >= 60 && !g.table && WHY.test(low(g.text))));
+      const said = papers.map((d) => ({ d, x: countSaid(d) })).filter((y) => y.x && y.x.value >= r.value)[0];
+      if (listed) findings.push({ ...base, status: S.agrees, title: `The policy asks for ${r.value} quotations. ${q.length ? `${plural(q.length, 'quotation')} ${q.length === 1 ? 'is' : 'are'} in the folder, and ` : ''}"${listed.d.file}" compares ${listed.x.count} offers`, evidence: [P, evidence(listed.d, listed.x.at), ...base.evidence.slice(1)] });
+      else if (only && SINGLE.test(low(policy.passages.map((g) => g.text).join('\n')))) findings.push({ ...base, status: S.explained, title: `The policy asks for ${r.value} quotations or a reason for one supplier. The reason is in "${only.file}"`, detail: 'Read the reason before you sign.', explainedBy: [only.file], evidence: [P, evidence(only, only.passages.find((g) => g.text.length >= 60 && WHY.test(low(g.text))).id)] });
+      else if (said) findings.push({ ...base, status: S.look, soft: true, title: `The policy asks for ${r.value} quotations. The folder has ${q.length}, and "${said.d.file}" speaks of ${said.x.value}`, detail: 'The other offers are not in the folder.', evidence: [P, evidence(said.d, said.x.at, said.x.s, said.x.e), ...base.evidence.slice(1)] });
+      else findings.push({ ...base, status: S.missing, needed: true });
       continue;
     }
     const word = r.limit === 'max' ? 'not more' : 'not less';
@@ -215,7 +257,7 @@ export function checkPolicy(policy, docs, main, { rules = [] } = {}) {
         const share = (v) => round2((v / total.value) * 100);
         const top = sums.sort((a, b) => b.value - a.value)[0];
         const bad = r.limit === 'max' ? Math.min(...T.map((t) => (top.value / t) * 100)) > r.value + 0.01 : share(top.value) < r.value;
-        const base = { key, kind: 'policy', calc: `${top.facts.map((x) => x.value.toLocaleString('en-US')).join(' + ')}${top.facts.length > 1 ? ` = ${top.value.toLocaleString('en-US')}` : ''}; ${top.value.toLocaleString('en-US')} / ${total.value.toLocaleString('en-US')} = ${sayPct(share(top.value))}`, evidence: [...top.facts.map((x) => ev(main, x, { value: x.value })), ev(from, total, { value: total.value }), P].slice(0, 5), data: { rule: r.what, doc: main.file, policy: policy.file, a: share(top.value), limit: r.value, supplier, where, facts: [], many: top.facts.length > 1, amount: top.value, currency: total.currency ?? null, total: total.value } };
+        const base = { key, kind: 'policy', calc: `${top.facts.map((x) => x.value.toLocaleString('en-US')).join(' + ')}${top.facts.length > 1 ? ` = ${top.value.toLocaleString('en-US')}` : ''}; ${top.value.toLocaleString('en-US')} / ${total.value.toLocaleString('en-US')} = ${sayPct(share(top.value))}`, evidence: [...top.facts.map((x) => ev(main, x, { value: x.value })), ev(at, total, { value: total.value }), P].slice(0, 5), data: { rule: r.what, doc: main.file, policy: policy.file, a: share(top.value), limit: r.value, supplier, where, facts: [], many: top.facts.length > 1, amount: top.value, currency: total.currency ?? null, total: total.value } };
         push(findings, rules, r, base, bad, `The ${name} is ${sayMoney(top.value, total.currency)}, which is ${sayPct(share(top.value))} of the price`, name, word);
       } else if (sums.length) findings.push({ key, kind: 'policy', status: S.unchecked, title: `The ${name} was not compared with the policy limit of ${sayPct(r.value)}`, detail: 'The contract gives an amount, and no total was found to calculate the share.', evidence: [ev(main, sums[0].facts[0]), P], data: { rule: r.what } });
       else if (advance) {
@@ -240,24 +282,34 @@ export function checkPolicy(policy, docs, main, { rules = [] } = {}) {
     push(findings, rules, r, base, bad, many ? `The ${name}s add up to ${sayPct(top.value)}` : `The ${name} is ${sayPct(top.value)}`, name, word);
   }
   const ap = R.filter((r) => r.what === 'approval');
-  const money = (r) => findValues(passageOf(policy, r.range.at).text.slice(r.range.s, r.range.e)).find((v) => v.currency)?.currency ?? policy.currency ?? null;
-  const other = ap.length && total?.currency && money(ap[0]) && money(ap[0]) !== total.currency ? money(ap[0]) : null;
-  if (other) findings.push({ key: 'policy:approval', kind: 'policy', status: S.unchecked, title: 'Who must approve the purchase was not checked', detail: `The limits are in ${other}, the price is in ${total.currency}.`, evidence: [ev(policy, ap[0].range), ev(from, total, { value: total.value })], data: { rule: 'approval' } });
+  const other = ap.length && total?.currency && limitCur(ap[0]) && limitCur(ap[0]) !== total.currency ? limitCur(ap[0]) : null;
+  if (other) findings.push({ key: 'policy:approval', kind: 'policy', status: S.unchecked, title: 'Who must approve the purchase was not checked', detail: `The limits are in ${other}, the price is in ${total.currency}.`, evidence: [ev(policy, ap[0].range), ev(at, total, { value: total.value })], data: { rule: 'approval' } });
   else if (ap.length && !total) findings.push({ key: 'policy:approval', kind: 'policy', status: S.unchecked, title: 'Who must approve the purchase was not checked', detail: 'The policy has limits for approval, and no total was found in the folder.', evidence: [ev(policy, ap[0].f)], data: { rule: 'approval' } });
   if (ap.length && total && !other) {
     const r = ap.filter((x) => (x.open ? total.value > x.min : total.value >= x.min) && total.value <= x.max).sort((a, b) => b.min - a.min)[0];
-    const P = (x) => [ev(policy, x.f), ev(policy, x.range), ev(from, total, { value: total.value })];
+    const P = (x) => [ev(policy, x.f), ev(policy, x.range), ev(at, total, { value: total.value })];
     if (r) {
       const names = [...new Set(ap.filter((x) => x.min === r.min && x.max === r.max).map((x) => x.who))]; // the same line in two languages
-      const hit = names.map((n) => findWho(docs, n)).find(Boolean) ?? null;
       const say = sayMoney(total.value, total.currency);
-      if (hit) findings.push({ key: 'policy:approval', kind: 'policy', status: S.agrees, title: `${say} needs the ${r.who}, and the ${r.who} is named`, detail: '', evidence: [hit, ...P(r)], data: { rule: 'approval', who: r.who } });
-      else {
+      const all = titledPeople(docs);
+      const as = (people, who, sure = 'yes') => { const k = titleKey(who); return people.find((x) => sameTitle(k, x.key) === sure)?.ev ?? null; };
+      // The person in the line for the approval counts first, then everybody with a title.
+      let [own, over, less, maybe] = [null, null, null, null];
+      for (const people of [all.filter((x) => x.approves), all]) {
+        if (own || over || less || !people.length && people !== all) continue;
+        own = names.map((n) => as(people, n) ?? (people === all ? findWho(docs, n) : null)).find(Boolean) ?? null;
+        // A person with a higher limit may sign too.
+        over = own ? null : ap.filter((x) => x.max > r.max || (x.open && x !== r && x.min > r.min)).map((x) => ({ x, at: as(people, x.who) })).find((q) => q.at) ?? null;
         // Another person of the list is named, whose limit is lower.
-        const less = ap.filter((x) => x.max < total.value).map((x) => ({ x, at: findWho(docs, x.who) })).filter((q) => q.at).sort((a, b) => b.x.max - a.x.max)[0];
-        findings.push(less ? { key: 'policy:approval', kind: 'policy', status: S.disagrees, title: `${say} is above the limit of the ${less.x.who}, ${sayMoney(less.x.max, total.currency)}. The ${r.who} must approve it`, detail: `The ${r.who} was not found in the folder.`, evidence: [less.at, ev(policy, less.x.range), ...P(r)].slice(0, 5), data: { rule: 'approval', who: r.who } }
-          : { key: 'policy:approval', kind: 'policy', status: S.missing, title: `${say} needs the approval of the ${r.who}. It was not found in the folder`, detail: 'The policy names this person for this amount.', evidence: P(r), needed: true, data: { rule: 'approval', who: r.who } });
+        less = own || over ? null : ap.filter((x) => x.max < total.value).map((x) => ({ x, at: as(people, x.who) ?? (people === all ? findWho(docs, x.who) : null) })).filter((q) => q.at).sort((a, b) => b.x.max - a.x.max)[0] ?? null;
+        maybe ??= own || over || less ? null : names.map((n) => as(people, n, 'maybe')).find(Boolean) ?? null;
       }
+      const base = { key: 'policy:approval', kind: 'policy', data: { rule: 'approval', who: r.who } };
+      if (own) findings.push({ ...base, status: S.agrees, title: `${say} needs the ${r.who}, and the ${r.who} is named`, detail: '', evidence: [own, ...P(r)] });
+      else if (over) findings.push({ ...base, status: S.agrees, title: `${say} needs the ${r.who}. The ${over.x.who} is named and may approve more`, detail: '', evidence: [over.at, ev(policy, over.x.range), ...P(r)].slice(0, 5) });
+      else if (less) findings.push({ ...base, status: S.disagrees, title: `${say} is above the limit of the ${less.x.who}, ${sayMoney(less.x.max, total.currency)}. The ${r.who} must approve it`, detail: `The ${r.who} was not found in the folder.`, evidence: [less.at, ev(policy, less.x.range), ...P(r)].slice(0, 5) });
+      else if (maybe) findings.push({ ...base, status: S.look, soft: true, title: `${say} needs the ${r.who}. The paper names "${maybe.quote.trim()}"`, detail: 'It can be the same post with another name.', evidence: [maybe, ...P(r)] });
+      else findings.push({ ...base, status: S.missing, title: `${say} needs the approval of the ${r.who}. It was not found in the folder`, detail: 'The policy names this person for this amount.', evidence: P(r), needed: true });
     } else if (ap.every((x) => x.max < total.value)) {
       const top = ap.slice().sort((a, b) => b.max - a.max)[0];
       findings.push({ key: 'policy:approval', kind: 'policy', status: S.disagrees, title: `${sayMoney(total.value, total.currency)} is above every approval limit of the policy`, detail: `The highest limit is ${sayMoney(top.max, total.currency)}, for the ${top.who}.`, evidence: P(top), data: { rule: 'approval', who: top.who } });
@@ -268,6 +320,57 @@ export function checkPolicy(policy, docs, main, { rules = [] } = {}) {
   findings.push(...rest);
   const tail = rest.length ? ` ${rest[0].title}.` : '';
   return { result: (bad.length ? bad.map((f) => f.title).join('; ') + '.' : n ? `${plural(n, 'rule')} of the policy ${n === 1 ? 'was' : 'were'} checked. The folder fits ${n === 1 ? 'it' : 'them'}.` : 'The rules of the policy do not apply to this folder.') + tail, findings, none: !findings.length };
+}
+
+// The paper with the price of this deal
+function priceIn(docs, main, net) {
+  if (main && net(main)) return main;
+  const c = docs.filter((d) => d !== main && ['purchase_request', 'quote', 'price_schedule', 'purchase_order', 'invoice'].includes(d.type) && net(d) && (!main || d.type !== 'quote' || sameSupplier(main, d)));
+  const own = c.find((d) => d.type !== 'quote');
+  if (own || c.length < 2 || !main) return own ?? c[0] ?? null;
+  // The request names several suppliers. The offer is the one whose price the text of the request names.
+  const said = c.filter((d) => main.facts.some((f) => f.type === 'money' && !f.inGrid && totalsOf(d).some((t) => Math.abs(t.value - f.value) < 0.011)));
+  return said.length === 1 ? said[0] : new Set(c.map((d) => net(d).value)).size === 1 ? c[0] : null;
+}
+const EQUALS = /equivalent|equal to|equals|\bi\.?e\.?\b|that is|approximately|about|converted|=|≈|يعادل|اي(?![\p{L}])|يساوي|تقريبا/u;
+function equivalent(docs, total, currency) {
+  for (const doc of docs) if (doc.type !== 'policy') for (const g of doc.passages) for (const [a, b] of spans(g.text)) {
+    const f = doc.facts.filter((x) => x.type === 'money' && x.at === g.id && x.s >= a && x.e <= b);
+    const [x, y] = [f.find((z) => z.currency === total.currency && Math.abs(z.value - total.value) < 0.011), f.find((z) => z.currency === currency && z.form !== 'words')];
+    if (x && y && EQUALS.test(low(g.text.slice(a, b)))) return { ...total, doc, value: y.value, currency, at: g.id, s: y.s, e: y.e };
+  }
+  return null;
+}
+
+const SINGLE = /single[- ]source|sole[- ](?:source|supplier)|(?:only|just) one supplier|one supplier only|only supplier|المورد الوحيد|مورد وحيد|مصدر وحيد|مورد واحد فقط/;
+const WHY = /because|reason|\bonly\b|exclusive|cannot|would have to|لان|بسبب|السبب|حصري|الوحيد|وحده/;
+const ORG = /(?<![\p{L}])(?:llc|fze|fzco|fzc|ltd|limited|inc|company|est|gmbh|شركه|موسسه)(?![\p{L}])|l\.l\.c|ذ\.\s?م\.\s?م|م\.\s?م\.\s?ح/u;
+const BIDDER = /^(?:supplier|bidder|vendor|company|offer(?: from)?|name of (?:the )?(?:supplier|bidder|company)|المورد|الشركه|مقدم العرض|اسم (?:المورد|الشركه))s?$/;
+// A table with one line or one column for each offer: { count, at }
+function offersListed(doc) {
+  if (['quote', 'invoice', 'delivery_note', 'contract'].includes(doc.type)) return null;
+  for (const t of doc.tables) {
+    const cell = (r, c) => (t.rows[r]?.[c] ? passageOf(doc, t.rows[r][c]) : null);
+    const num = (r, c) => { const g = cell(r, c); return !!g && findValues(g.text, { cell: true }).some((v) => ['money', 'number'].includes(v.type) && v.value >= 10); };
+    const wide = Math.max(...t.rows.map((x) => x.length));
+    for (let r = 0; r < Math.min(3, t.rows.length); r++) {
+      const cols = [...Array(wide).keys()].filter((c) => cell(r, c) && ORG.test(low(cell(r, c).text)) && t.rows.some((_, k) => k > r && num(k, c)));
+      if (cols.length >= 2) return { count: cols.length, at: cell(r, cols[0]).id };
+    }
+    for (let c = 0; c < wide; c++) {
+      const head = t.rows.findIndex((_, r) => cell(r, c) && BIDDER.test(fold(cell(r, c).text)));
+      const rows = t.rows.map((_, r) => r).filter((r) => r > head && cell(r, c) && (head >= 0 ? /\p{L}{2}/u.test(cell(r, c).text) : ORG.test(low(cell(r, c).text))) && [...Array(wide).keys()].some((k) => k !== c && num(r, k)));
+      const names = new Set(rows.map((r) => fold(cell(r, c).text)));
+      if (names.size >= 2) return { count: names.size, at: cell(rows[0], c).id };
+    }
+  }
+  return null;
+}
+// "the cheapest of three offers"
+function countSaid(doc) {
+  if (['quote', 'invoice', 'delivery_note'].includes(doc.type)) return null;
+  for (const g of doc.passages) for (const [a, b] of spans(g.text)) { const n = offersSaid(g.text.slice(a, b)); if (n && n.value >= 2) return { value: n.value, at: g.id, s: a + n.s, e: a + n.e }; }
+  return null;
 }
 
 function push(findings, rules, r, base, bad, lead, name, word) {
