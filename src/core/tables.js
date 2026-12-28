@@ -42,7 +42,7 @@ const HEAD = [
   ['discount', /discount|rebate|خصم/],
   ['qty', /^(?:qty|quantity|quantities|qnty|units?|pcs|pieces|count|number of units|no of units|الكميه|كميه|العدد|عدد|عدد الوحدات)$|^(?:qty|quantity)\b|^الكميه/],
   ['unit', /^(?:unit of measure|uom|measure|u o m|الوحده|وحده القياس)$/],
-  ['name', /^(?:full |student s? ?|employee |participant |family and |surname and |first and last )?names?(?: of (?:the )?(?:student|employee|participant|trainee)s?)?(?: (?:in )?(?:english|arabic|as in passport))?$|^(?:students?|participants?|employees?|trainees?|attendees?|persons?|candidates?|members?|delegates?)$|^(?:اسم (?:ال)?(?:طالب|موظف|مشارك|متدرب|مرشح)\S*|الاسم(?: الكامل| الثلاثي| الرباعي| بالعربيه| بالانجليزيه)?|اسم|الطالب|الطلاب|المشارك|المشاركون|الموظف)$/],
+  ['name', /^(?:full |student s? ?|employee |participant |family and |surname and |first and last )?names?(?: of (?:the )?(?:student|employee|participant|trainee)s?)?(?: (?:in )?(?:english|arabic|as in passport))?$|^(?:students?|participants?|employees?|trainees?|attendees?|persons?|candidates?|members?|delegates?|travell?ers?|passengers?|guests?|visitors?|insured(?: persons?)?|card ?holders?|bearer|applicants?|person insured)$|^(?:اسم (?:ال)?(?:طالب|موظف|مشارك|متدرب|مرشح)\S*|الاسم(?: الكامل| الثلاثي| الرباعي| بالعربيه| بالانجليزيه)?|اسم|الطالب|الطلاب|المشارك|المشاركون|الموظف)$/],
   ['share', /^(?:share|percent|percentage|portion|%|pct|part of (?:the )?price|النسبه|نسبه|النسبه المئويه)$/],
   ['info', /^(?:group|supervisor|faculty|department|nationality|country|e ?mail|phone|mobile|gender|sex|date of birth|birth date|course year|year of study|gpa|speciality|specialty|major|programme|program|city|address|signature|job title|section|class|المجموعه|المشرف|الكليه|القسم|الجنسيه|التخصص|البلد|الهاتف|التوقيع)$/],
   ['desc', /descri|^items?$|goods|products?|services?|particulars|specification|materials?|works?$|equipment|details|^item name$|^name of|^(?:article|articles|position|stage|phase|milestone|activity|activities|task|commodity|scope|category|expense|course|book|title|part|component|model name|room|location|zone)$|المرحله|النشاط|الوصف|وصف|البيان|بيان|الصنف|الاصناف|المنتج|السلعه|البضاعه|البند|التفاصيل|الخدمه|المواد/],
@@ -189,7 +189,10 @@ export function analyseTable(doc, t) {
         const n = c >= 0 ? num(c) : null;
         const col = cols[c] || {};
         const base = { kind, r, c, label, at: n ? cells[c].id : full[0].id, labelAt: full[0].id, cancelled };
-        if (n) sums.push({ ...base, value: n.value * (col.scale || 1), alts: n.alts?.map((x) => x * (col.scale || 1)), currency: n.currency || col.currency || null, vat: vatIn(label) || (c === at.incl ? 'incl' : null), rate: /(\d+(?:\.\d+)?)\s*%/.exec(norm(label))?.[1] ?? null, qty: num(at.qty)?.value ?? num(at.qtyDelivered)?.value ?? null, formula: cells[c].formula ?? null });
+        // "Total | 24" in the column of quantities is not an amount.
+        const qc = [at.qtyDelivered, at.qty, at.qtyNew].find((k) => k >= 0 && num(k));
+        if (qc !== undefined && !n?.percent) Object.assign(base, { qtyAt: cells[qc].id, qtyCol: qc });
+        if (n && c === qc) { if (['total', 'subtotal', 'grand'].includes(kind)) sums.push({ ...base, value: null, qty: n.value }); } else if (n) sums.push({ ...base, value: n.value * (col.scale || 1), alts: n.alts?.map((x) => x * (col.scale || 1)), currency: n.currency || col.currency || null, vat: vatIn(label) || (c === at.incl ? 'incl' : null), rate: /(\d+(?:\.\d+)?)\s*%/.exec(norm(label))?.[1] ?? null, qty: num(at.qty)?.value ?? num(at.qtyDelivered)?.value ?? null, formula: cells[c].formula ?? null });
         else if (kind === 'words') sums.push({ ...base, value: null });
         continue;
       }

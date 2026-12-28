@@ -4,7 +4,7 @@ import { low, fold } from './normal.js';
 
 export const TYPES = {
   contract: 'contract', amendment: 'amendment', price_schedule: 'price schedule', quote: 'quotation', invoice: 'invoice', delivery_note: 'delivery note',
-  purchase_order: 'purchase order', order: 'order', people_list: 'list of people', payment_table: 'payment table', policy: 'policy', letter: 'letter', unknown: 'unknown document',
+  purchase_order: 'purchase order', order: 'order', people_list: 'list of people', payment_table: 'payment table', policy: 'policy', letter: 'letter', annex: 'annex', unknown: 'unknown document',
 };
 
 // Narrow types stand before wide ones: an amendment to a contract is an amendment.
@@ -13,15 +13,16 @@ const TITLE = [
   ['delivery_note', /\bdelivery (?:note|order|receipt|docket|challan)\b|\bgoods (?:received|receipt|delivery) note\b|\bpacking (?:list|slip)\b|\bgrn\b|\bacceptance (?:report|certificate)\b|سند (?:تسليم|استلام|توريد)|اذن تسليم|مذكره تسليم|محضر (?:تسليم|استلام|قبول)|بيان تسليم/],
   ['invoice', /\b(?:tax |commercial |proforma |pro forma |sales |advance |final )*invoice\b|\bbill\b(?! to| of quantit)|فاتوره/],
   ['price_schedule', /\b(?:price|pricing|rate|cost|payment) (?:schedule|list|table|annex|breakdown)\b|\bschedule of (?:prices|rates)\b|\bbill of quantities\b|\bboq\b|\bcost breakdown\b|جدول (?:ال)?(?:اسعار|كميات)|قايمه (?:ال)?اسعار|ملحق (?:ال)?اسعار/],
-  ['quote', /\b(?:quotation|quote|price offer|commercial offer|proposal|offer no|estimate|bid)\b|عرض (?:ال)?(?:سعر|اسعار|مالي|فني)|(?:ال)?عرض السعر/],
+  ['quote', /\b(?:quotation|quote|price offer|commercial offer|proposal|offer (?:no|ref|number)|estimate|bid)\b|^offer\b|عرض (?:ال)?(?:سعر|اسعار|مالي|فني)|(?:ال)?عرض السعر/],
   ['purchase_order', /\bpurchase order\b|\blocal purchase order\b|\bl\.?p\.?o\b|\bp\.?o\.? (?:no|number|#)|امر (?:ال)?شراء|طلب (?:ال)?شراء/],
   ['policy', /\b(?:policy|policies|regulations?|rules|guidelines|manual|procedures?|delegation of authority|authority matrix|approval matrix)\b|سياسه|لايحه|(?:ال)?ضوابط|قواعد|دليل (?:ال)?(?:مشتريات|اجراءات)|مصفوفه (?:ال)?صلاحيات/],
   ['payment_table', /\b(?:scholarship|stipend|payroll|salary|allowance|grant|payment)s? (?:table|list|schedule|sheet|register)\b|جدول (?:ال)?(?:منح|مكافات|رواتب|مخصصات|بدلات)|كشف (?:ال)?(?:رواتب|مكافات|منح)/],
   ['people_list', /\b(?:list|register|roster) of (?:the )?(?:students?|participants?|employees?|names|trainees?|attendees?|staff|delegates?|candidates?|persons)\b|\b(?:students?|participants?|employees?|staff|names?|trainees?|attend(?:ees?|ance)|delegates?|candidates?|passengers?) (?:list|register|roster)\b|(?:قايمه|كشف|جدول|بيان) (?:ب?(?:ال)?)?(?:اسماء|طلاب|طلبه|طالبات|مشاركين|موظفين|متدربين)|قايمه باسماء/],
   ['order', /^(?:university |rector'?s |dean'?s |internal |administrative )*(?:order|decision|decree|directive|resolution)\b|\b(?:order|decision) (?:no|number|#)|^(?:قرار|امر)(?: اداري| جامعي)?(?:$|\s)|قرار رقم|امر رقم|امر اداري/],
-  ['letter', /^(?:dear\b|subject:|re:)|^(?:الموضوع|تحيه طيبه|السيد)/],
+  ['letter', /^(?:dear\b|subject:|re:|(?:letter|invitation)\b|(?:cover|official|guarantee) letter)|^(?:الموضوع|تحيه طيبه|السيد)/],
   ['contract', /\b(?:contract|agreement|memorandum of understanding|terms and conditions|lease)\b|(?:^|\s)(?:ال)?(?:عقد|اتفاقيه|مذكره تفاهم)/],
 ];
+const ANNEX = /^(?:annex|appendix|attachment|enclosure|schedule)\b|^(?:ال)?(?:ملحق|مرفق)(?![\p{L}])/u;
 // "Contract No.: 14" inside an invoice names another document. It is not a title.
 const NAMED = '(?:(?:the )?(?:contract|agreement|order|purchase order|po|p\\.o\\.|invoice|quotation|quote|amendment|delivery note|policy|ref(?:erence)?|our ref|your ref)\\s*(?:no\\.?|number|ref\\.?|date|#)?|(?:رقم|تاريخ|مرجع) (?:ال)?\\S+)';
 const CITES_PLAIN = new RegExp(`^${NAMED}\\s*[:.]?\\s*\\S*\\d`);
@@ -98,5 +99,7 @@ export function documentType(doc) {
   if (byName) return { type: byName, sure: false, reason: `The file name says "${name}". The text has no clear title.`, at: null };
   structure.sort((a, b) => b[1] - a[1]);
   if (structure.length && structure[0][1] >= 2) return { type: structure[0][0], sure: false, reason: `There is no clear title, but ${structure[0][2]}.`, at: null };
+  const annex = first.slice(0, 4).find((g) => ANNEX.test(low(g.text).trim()) && g.text.length < 130);
+  if (annex) return { type: goods?.at.price >= 0 ? 'price_schedule' : 'annex', sure: false, reason: `The title says "${annex.text.trim().split('\n')[0].slice(0, 90)}".`, at: annex.id };
   return { type: 'unknown', sure: false, reason: 'No title and no known structure was found.', at: null };
 }

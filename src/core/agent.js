@@ -210,7 +210,7 @@ export function openDesk({ files = [], memory = null, encoder = null, now = null
       case 'invoice-sum': return C.compareInvoiceSum(d[0], d.slice(1));
       case 'find-amendment': { const p = byKey(s, t.args.parent); return p ? C.findAmendment(d[0], d[1], d.slice(2).filter((x) => x.type === 'amendment'), p) : { result: 'The difference is gone.', findings: [] }; }
       case 'amendment': return C.checkAmendment(d[0], d[1]);
-      case 'quantities': return C.compareQuantities(d[0], d[1], { mode: t.args.mode, amendments: t.args.amended ? d.slice(2) : [] });
+      case 'quantities': return C.compareQuantities(d[0], d[1], { mode: t.args.mode, more: t.args.notes ? d.slice(2) : [], amendments: t.args.amended ? d.slice(2) : [] });
       case 'textqty': return C.compareTextQuantities(d[0], d[1]);
       case 'headcount': return C.compareHeadcount(d);
       case 'names': return C.compareNameLists(d, rules);

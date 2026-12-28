@@ -72,6 +72,8 @@ const PCT = [
 ];
 const PER = /^\s*\)?\s*(?:per\b|each\b|\/\s*(?:unit|month|day|hour|pc|piece|year|kg|m)|a (?:day|week|month|year)|monthly|daily|yearly|للوحده|لكل|عن كل|شهريا|يوميا|سنويا|لل(?:وحده|قطعه))/;
 
+const YEARLY = /^\s*\)?\s*(?:per (?:year|annum)\b|a year\b|\/\s*year|yearly|annually|سنويا)/; // the price of a yearly contract
+
 // The nearest known word before the value, then after it.
 function nearest(list, before, after, reach = 60) {
   let best = null;
@@ -86,6 +88,20 @@ function nearest(list, before, after, reach = 60) {
     for (const m of after.slice(0, reach).matchAll(re)) if (!best || m.index < best.dist) best = { role, dist: m.index, after: true, word: m[0], len: m[0].length };
   }
   return best;
+}
+
+// "40% in advance (EUR 25,600) and 60% (EUR 38,400) after delivery": every percent has its own words.
+function percentRole(text, a, b, v, values) {
+  const list = values.filter((x) => x.type === 'percent' && x.s >= a && x.e <= b);
+  const i = list.findIndex((x) => x.s === v.s);
+  const prev = list[i - 1];
+  const next = list[i + 1];
+  let before = low(text.slice(prev ? prev.e : a, v.s)).replace(VAT_WORDS, ' ').replace(/(?:exclu|incl|plus|without)\w*\s+$/, '');
+  if (prev) before = before.slice(Math.max(0, ...[...before.matchAll(/\band\b|[,;،]|(?:^|\s)و(?=\s|$|\S)/g)].map((m) => m.index)));
+  const after = low(text.slice(v.e, next ? next.s : b)).replace(/^\s*(?:of|من) (?:the |total )?(?:\w+ ){0,2}?(?:price|value|amount|sum|total)/, '');
+  const n = nearest(PCT, before, after, 110);
+  if (n || !prev) return n;
+  return { role: 'stage', dist: 0, word: '' };
 }
 
 const REF_TYPES = [
@@ -268,21 +284,21 @@ export function takeFacts(doc) {
         const afterPart = /^[\s,)(-]*(?:\(?\s*)?(?:which is|equal to|equivalent to|i\.e\.|being|representing|اي|ما يعادل|وهو ما يمثل|تمثل)?[\s(]*(\d+(?:\.\d+)?)\s?%\s*(?:of|من)/.exec(after);
         if ((part && pctBefore) || afterPart || (pctBefore && !(prev && prev.s > pctBefore.e) && v.s - pctBefore.e < 60 && !/vat|tax|ضريبه/.test(before.slice(-90)) && !/total|contract (?:price|value)|اجمالي/.test(low(g.text.slice(pctBefore.e, v.s)).replace(/(?:of|من) .*$/, '')))) {
           const pv = pctBefore && !afterPart ? pctBefore : values.slice(i + 1).find((x) => x.type === 'percent');
-          const ctx = nearest(PCT, low(g.text.slice(a, (pv ?? v).s)).replace(VAT_WORDS, ' '), low(g.text.slice((pv ?? v).e, b)), 120);
+          const ctx = pv ? percentRole(g.text, a, b, pv, values) : nearest(PCT, low(g.text.slice(a, v.s)).replace(VAT_WORDS, ' '), low(g.text.slice(v.e, b)), 120);
           f.role = ctx?.role === 'vat' ? 'vat' : 'part';
           f.partOf = ctx?.role ?? 'stage';
           f.pct = pv?.value ?? null;
           f.pctAt = pv ? [pv.s, pv.e] : null;
           f.strong = true;
         } else {
-          const n = nearest(MONEY, before, after);
+          const n = nearest(MONEY, before, after.replace(VAT_WORDS, ' '));
           if (n) {
             f.role = n.role;
             f.word = n.word.trim();
             f.strong = !n.after || n.dist < 30;
             if (n.role === 'contract_total' && /(?:up to|not exceed\w*|limit\w*|below|above|لا يتجاوز|سقف)[^.]{0,30}$/.test(before.slice(0, n.end))) { f.role = 'limit'; }
-            if (['total', 'contract_total', 'subtotal', 'grand'].includes(n.role) && PER.test(after)) f.role = 'unit_price';
-            if (n.role === 'total' && /\bprice\b|السعر/.test(n.word) && PER.test(after)) f.role = 'unit_price';
+            if (['total', 'contract_total', 'subtotal', 'grand'].includes(n.role) && PER.test(after) && !YEARLY.test(after)) f.role = 'unit_price';
+            if (n.role === 'total' && /\bprice\b|السعر/.test(n.word) && PER.test(after)) f.role = YEARLY.test(after) ? 'total' : 'unit_price';
           } else if (PER.test(after)) { f.role = 'unit_price'; f.strong = true; }
         }
         // "from AED 127,000.00 to AED 146,050.00"
@@ -295,7 +311,7 @@ export function takeFacts(doc) {
         return;
       }
       if (v.type === 'percent') {
-        const n = nearest(PCT, low(g.text.slice(Math.max(a, 0), v.s)).replace(/(?:exclu|incl|plus|without)\w*\s+$/, ''), after.replace(/^\s*(?:of|من) (?:the |total )?(?:\w+ ){0,2}?(?:price|value|amount|sum|total)/, ''), 110);
+        const n = percentRole(g.text, a, b, v, values);
         f.role = /^\s*\)?\s*(?:vat|value added|tax|ضريبه)/.test(after) ? 'vat' : n?.role ?? null;
         const capText = low(g.text.slice(a, v.s));
         f.limit = /(?:not exceed\w*|may not be (?:more|higher|greater) than|not (?:be )?(?:more|higher|greater) than|no more than|at most|up to|maximum(?: of)?|limited to|below|under|limit(?: is| of)?|لا يتجاوز|لا تتجاوز|لا يزيد علي|لا يزيد عن|لا تزيد عن|لا تزيد علي|بحد اقصي|الحد الاقصي)[^.%]{0,40}$/.test(capText) ? 'max'
@@ -360,6 +376,12 @@ export function takeFacts(doc) {
   const currency = Object.entries(curCount).sort((a, b) => b[1] - a[1])[0]?.[0] ?? currencyIn(bodyText.slice(0, 20000));
   for (const s of sections) for (const x of s.sums) { x.currency ??= currency; }
   for (const f of facts) if (f.type === 'money') f.currency ??= currency;
+
+  // A contract often names its price without the word "total". One amount in figures and words is the price.
+  if (['contract', 'purchase_order', 'order', 'quote'].includes(type.type) && !facts.some((f) => f.type === 'money' && ['contract_total', 'total', 'grand', 'subtotal', 'new_total'].includes(f.role)) && !sections.some((s) => s.sums.some((x) => ['total', 'subtotal', 'grand'].includes(x.kind)))) {
+    const full = facts.filter((f) => f.type === 'money' && f.form === 'both' && !f.inGrid && (!f.role || (f.role === 'unit_price' && /\bprice\b|fee|rent|سعر/.test(f.word ?? ''))));
+    if (full.length && new Set(full.map((f) => f.value)).size === 1) for (const f of full) { f.role = 'total'; f.strong = true; f.guess = true; }
+  }
 
   // "Contractor: A. Supplier: B." In a subcontract the contractor is the one who buys.
   const sellers = [...new Set(parties.filter((x) => x.role === 'supplier' && x.lang !== 'ar').map((x) => x.name))];
@@ -463,7 +485,7 @@ export function totalsOf(doc) {
   for (const s of doc.sections) {
     if (s.kind !== 'items' && s.kind !== 'people') continue;
     const hasVat = s.sums.some((x) => x.kind === 'vat');
-    const ends = s.sums.filter((x) => ['subtotal', 'total', 'grand'].includes(x.kind));
+    const ends = s.sums.filter((x) => ['subtotal', 'total', 'grand'].includes(x.kind) && x.value !== null);
     ends.forEach((x, i) => {
       const g = passageOf(doc, x.at);
       let vat = x.vat;
@@ -471,6 +493,12 @@ export function totalsOf(doc) {
       if (!vat && x.kind === 'subtotal') vat = 'excl';
       out.push({ value: x.value, alts: x.alts, currency: x.currency, vat, kind: x.kind === 'total' && vat === 'incl' ? 'grand' : x.kind, exact: true, table: s.table, at: x.at, s: 0, e: g.text.length, lang: g.lang, form: 'figures', strong: true, last: i === ends.length - 1 });
     });
+  }
+  // A table with one row needs no total: the row is the total.
+  if (!out.length && ['quote', 'price_schedule', 'invoice', 'purchase_order'].includes(doc.type)) {
+    const goods = doc.sections.filter((s) => s.kind === 'items' && s.lines.some((l) => l.amount));
+    const live = goods.length === 1 ? goods[0].lines.filter((l) => l.amount && !l.cancelled) : [];
+    if (live.length === 1) { const { amount: m } = live[0]; const g = passageOf(doc, m.at); out.push({ value: m.value, alts: m.alts, currency: m.currency ?? doc.currency, vat: goods[0].cols[goods[0].at.amount]?.vat ?? null, kind: 'total', exact: false, table: goods[0].table, at: m.at, s: 0, e: g.text.length, lang: g.lang, form: 'figures', strong: false, last: true }); }
   }
   // A statement for the whole document ("prices do not include VAT") holds for amounts without their own words.
   for (const x of out) if (!x.vat && doc.vatBasis && x.kind !== 'grand') { x.vat = doc.vatBasis; x.vatFromDoc = true; }

@@ -90,7 +90,7 @@ export function makePlan(docs, preset, { encoder = false } = {}) {
     const n = titleOf(d);
     if (d.facts.some((f) => f.form === 'both' || (f.form === 'words' && f.inWords && f.type === 'money'))) add('words', [d], `Compare figures and words in the ${n}`, 'An amount written in figures and in words must be one amount.', {}, d === main ? 0 : 1);
     if (d.bilingual) add('languages', [d], `Compare both languages of the ${n}`, 'The document stands in English and in Arabic. Often one language is updated and the other is not.');
-    if (d.sections.some((s) => ['items', 'people'].includes(s.kind) && s.lines.some((l) => l.amount))) add('table', [d], `Calculate the table of the ${n} again`, 'A total typed by hand can differ from its lines.', {}, d.type === 'quote' ? 2 : 0);
+    if (d.sections.some((s) => ['items', 'people'].includes(s.kind) && (s.lines.some((l) => l.amount) || s.sums.some((x) => x.qtyAt)))) add('table', [d], `Calculate the table of the ${n} again`, 'A total typed by hand can differ from its lines.', {}, d.type === 'quote' ? 2 : 0);
     if (d.facts.some((f) => f.type === 'money' && f.role === 'part' && f.pct && f.partOf !== 'penalty')) add('parts', [d], `Calculate the parts of the price in the ${n}`, 'A part of the price is given as a percent and as an amount.', { base: main && main !== d ? main.file : null });
     if (totalsOf(d).length > 1 && ['contract', 'purchase_order', 'order', 'quote', 'invoice'].includes(d.type)) add('own', [d], `Compare the totals inside the ${n}`, 'The total stands in more than one place of this document.');
   }
@@ -101,7 +101,7 @@ export function makePlan(docs, preset, { encoder = false } = {}) {
     for (const d of of(...PAIRED)) {
       if (d === base || copies.includes(d) || d.type === base.type) continue;
       if (d.type === 'quote' && !sameSupplier(base, d)) { outside.push({ title: `The price in "${d.file}"`, why: 'This quotation is from another supplier, so its price does not have to agree with the contract.' }); continue; }
-      if (!totalsOf(d).length) { if (d.type !== 'price_schedule' || !hasQty(d)) outside.push({ title: `The total of the ${titleOf(d)}`, why: 'No total was found in this document.' }); continue; }
+      if (!totalsOf(d).length && !d.sections.some((s) => s.kind === 'items' && s.lines.some((l) => l.amount))) { if (d.type !== 'price_schedule' || !hasQty(d)) outside.push({ title: `The total of the ${titleOf(d)}`, why: 'No total was found in this document.' }); continue; }
       add('totals', [base, d], `Compare the total of the ${titleOf(d)} with the ${titleOf(base)}`, d.type === 'invoice' ? 'The invoice must not ask for more than the deal says.' : 'Both documents give a price for one deal.', {}, { invoice: 0, price_schedule: 1, purchase_order: 2 }[d.type] ?? 3);
     }
   } else if (docs.some((d) => totalsOf(d).length) && docs.length > 1 && preset !== 'languages') outside.push({ title: 'The total price', why: 'No contract, order or quotation with a total was found.' });
@@ -117,7 +117,9 @@ export function makePlan(docs, preset, { encoder = false } = {}) {
     if (d === gBase || d.type === 'delivery_note' || d.type === gBase.type) continue;
     add('quantities', [gBase, d], `Compare the goods in the ${titleOf(d)} with the ${titleOf(gBase)}`, 'The same goods must have the same quantity and price.', { mode: d.type === 'invoice' ? 'within' : 'equal' }, 2);
   }
-  for (const n of notes) {
+  const [n1, ...rest] = notes;
+  if (rest.length && (bills.length || gBase)) for (const d of bills.length ? bills : [gBase]) add('quantities', [d, n1, ...rest], `Compare the ${titleOf(d)} with ${notes.length} delivery notes`, 'The units of all delivery notes are added up.', { notes: true });
+  else for (const n of notes) {
     const other = bills.length ? bills : gBase ? [gBase] : [];
     for (const d of other) add('quantities', [d, n], `Compare the ${titleOf(d)} with what was delivered`, d.type === 'invoice' ? 'Pay for the units that came.' : 'The delivery must match the deal.');
     if (!other.length) outside.push({ title: `The quantities in the ${titleOf(n)}`, why: 'No other document has a list of these goods.' });
