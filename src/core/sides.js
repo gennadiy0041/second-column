@@ -38,6 +38,16 @@ const PAY_DONE = '(?:paid|borne|covered|settled|met|reimbursed)';
 const MAY = '(?:(?:shall|must|will|should|has to|is to|agrees to)\\s+)?(?:(?:also|alone|then|itself|always)\\s+)?';
 const COST = '(?:تكلفه|تكاليف|نفقات|نفقه|مصاريف|مصروفات|رسوم|اجور|اجره|ثمن|قيمه)';
 
+// The usual names of the two sides. The first word is the group: a client and a buyer are one side.
+const FIXED = [
+  ['buyer', ['buyer', 'client', 'customer', 'purchaser'], ['المشتري', 'العميل', 'الزبون']],
+  ['seller', ['seller', 'supplier', 'vendor', 'contractor', 'provider', 'service provider'], ['البايع', 'المورد', 'المقاول', 'المتعهد', 'مقدم الخدمه', 'مزود الخدمه']],
+  ['landlord', ['landlord', 'lessor'], ['الموجر']],
+  ['tenant', ['tenant', 'lessee'], ['المستاجر']],
+  ['employer', ['employer'], ['صاحب العمل', 'رب العمل']],
+  ['employee', ['employee', 'worker'], ['الموظف', 'العامل']],
+];
+
 // pairs: [{ en, ar }] texts of the paired clauses -> { read(i) -> { a, b, same } | { unread: true } | null }
 export function ownSides(pairs, whole = null, rows = []) {
   const EN = pairs.map((p) => normal(p.en).n);
@@ -115,7 +125,44 @@ export function ownSides(pairs, whole = null, rows = []) {
   };
   const says = (i) => new RegExp(`\\b[Tt]he\\s+(?:${NOUN})\\s+${MAY}${PAY}\\b|\\b${PAY_DONE}\\s+by\\s+[Tt]he\\s+(?:${NOUN})|\\bat\\s+(?:the|its|their|his)\\s+(?:own\\s+)?(?:expense|cost)\\b`, 'u').test(EN[i])
     && /(?<![\p{L}])(?:و|ف)?(?:س)?(?:ي|ت)(?:دفع|سدد|تحمل|غطي)(?![\p{L}])|علي\s+(?:نفقه|نفقته|نفقتها|حساب|حسابه|حسابها|عاتق)(?![\p{L}])/u.test(AR[i]);
+  // Who acts in a clause, and to whom something goes: "the rights go back to the Illustrator" and "إلى الناشر"
+  const wordsEn = [...new Set([...T, ...FIXED.flatMap((x) => x[1])])].sort((a, b) => b.length - a.length);
+  const wordsAr = [...new Set([...U, ...FIXED.flatMap((x) => x[2])])].sort((a, b) => b.length - a.length);
+  const fixed = (w, k) => FIXED.find((x) => x[k].includes(w))?.[0] ?? null;
+  const once = (n, res) => { const l = res.flatMap((re) => [...n.matchAll(re)]).map((m) => ({ is: squash(m[1].toLowerCase()), s: m.index + m[0].length - m[1].length, e: m.index + m[0].length })); return new Set(l.map((x) => x.is)).size === 1 ? l[0] : null; };
+  const slots = (i) => {
+    const E = `(${wordsEn.map(esc).join('|')})(?![\\p{L}])`;
+    const A = wordsAr.map((w) => esc(w.replace(/^ال/, ''))).join('|');
+    const out = [];
+    const en = EN[i];
+    const ar = AR[i];
+    if (!wordsEn.length || !wordsAr.length) return out;
+    const back = (x) => { const w = x?.is; return w ? { ...x, is: U.find((u) => u === w || u === `ال${w}`) ?? FIXED.flatMap((f) => f[2]).find((u) => u === w || u === `ال${w}`) ?? w } : null; };
+    out.push(['to', once(en, [new RegExp(`\\b(?:to)\\s+the\\s+${E}(?!\\s*['’]s)`, 'giu')]), back(once(ar, [new RegExp(`(?<![\\p{L}])(?:الي|الى)\\s+(?:ال)?(${A})(?![\\p{L}])`, 'gu')]))]);
+    // The first words of the clause: "The Illustrator may show", "يجوز للرسامة"
+    const e0 = new RegExp(`^\\s*(?:\\(?[\\d.]{1,5}[.)]?\\s+)?the\\s+${E}\\s+(?:shall|must|will|may|can|has to|is|[a-z]+s)\\b`, 'iu').exec(en);
+    const a0 = new RegExp(`^\\s*(?:\\(?[\\d.]{1,5}[.)]?\\s+)?(?:لا\\s+)?(?:(?:س)?(?:ي|ت)[\\u0621-\\u064A]{2,}|علي|علي\\s+ان)\\s+(?:ال|لل)?(${A})(?![\\p{L}])`, 'u').exec(ar);
+    const at = (m) => (m ? { is: squash(m[1].toLowerCase()), s: m.index + m[0].indexOf(m[1]), e: m.index + m[0].indexOf(m[1]) + m[1].length } : null);
+    out.push(['acts', at(e0), back(at(a0))]);
+    return out;
+  };
   return {
+    // -> { a, b, say } when the two languages name different sides in one place of the clause
+    names(i) {
+      for (const [what, a, b] of slots(i)) {
+        if (!a || !b) continue;
+        const own = partner(b.is, i);
+        const [fa, fb] = [fixed(a.is, 1), fixed(b.is, 2)];
+        const same = own ? own === a.is : fa && fb ? fa === fb : null;
+        if (same !== false || (!own && !AR.some((n, k) => k !== i && inAr(n, b.is) && !inEn(EN[k], a.is)))) continue;
+        const [en, ar] = [pairs[i].en, pairs[i].ar];
+        const span = (x, t) => { const [s, e] = normal(t).span(x.s, x.e); return { s, e }; };
+        const sb = span(b, ar);
+        const nameB = own ? `the ${shown.get(own) ?? own}` : `"${ar.slice(sb.s, sb.e)}"`;
+        return { kind: what === 'to' ? 'receiver' : 'actor', a: span(a, en), b: sb, say: what === 'to' ? `English says to the ${shown.get(a.is) ?? a.is}, Arabic says to ${nameB}` : `The sentence is about the ${shown.get(a.is) ?? a.is} in English and about ${nameB} in Arabic` };
+      }
+      return null;
+    },
     read(i) {
       const a = payersEn(i);
       const b = payersAr(i).map((x) => ({ ...x, en: partner(x.is, i) }));

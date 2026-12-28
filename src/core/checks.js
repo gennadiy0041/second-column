@@ -12,7 +12,7 @@ import { sayDate, addDays, addMonths, dayDiff, compareDates, resolve, orderShown
 import { rowLabel, columnSums, plainSums, cellNumber } from './tables.js';
 import { compareNames, compareOrgs, orgKey, editDistance, looksLikeName } from './names.js';
 import { pairClauses, compareValues, GLOSSARY } from './clauses.js';
-import { compareWording, KEY_WORDS } from './phrases.js';
+import { compareWording, smallNumbers, KEY_WORDS } from './phrases.js';
 import { ownSides } from './sides.js';
 import { ownerOf, chosenBy, choice } from './offers.js';
 import { pairByMeaning, NOT_LOADED } from './meaning.js';
@@ -205,6 +205,8 @@ async function compareTwoLanguages(doc, other, { model, order = null } = {}) {
         else if (p?.same) w.same.unshift([p.a, p.b, 'payer']);
         else if (p) w.differ.push({ kind: 'payer', a: p.a, b: p.b, say: p.say });
       }
+      if (!w.differ.some((k) => k.kind === 'payer')) { const p = own.names(i); if (p) w.differ.push(p); }
+      { const p = smallNumbers(x.en.text, x.ar.text); if (p) w.differ.push(p); }
       for (const k of w.same) kinds.add(k[2]);
       wording += w.same.length;
       for (const [a, b] of w.same.slice(0, 1)) if (good.length < 8) good.push(evidence(docOf(x.en), x.en.at, x.en.s + a.s, x.en.s + a.e), evidence(docOf(x.ar), x.ar.at, x.ar.s + b.s, x.ar.s + b.e));
@@ -2147,6 +2149,16 @@ export function checkDates(docs, { order = null } = {}) {
         const terms = [];
         for (const x of docs) if (x === d || ['contract', 'purchase_order', 'order'].includes(x.type)) for (const t of x.facts) if (t.type === 'duration' && t.role === 'payment_days' && !t.soft) terms.push({ x, t });
         const usable = terms.filter(({ t }) => t.unit === 'day' && !t.working && t.from !== 'other');
+        // "30 days after the delivery": the days are counted from the one delivery note of the folder
+        const late = terms.filter(({ x, t }) => t.unit === 'day' && !t.working && t.from === 'other' && /^\s*\)?\s*(?:days?|يوما|ايام)?\s*(?:after|from|of|following|من|بعد)\s+(?:the )?(?:date of |day of |تاريخ )?(?:the )?(?:receipt|delivery|receiving|acceptance|(?:ال)?استلام|(?:ال)?تسليم|(?:ال)?توريد)(?! (?:of )?(?:the |an? )?(?:tax )?(?:invoice|bill|(?:ال)?فاتوره))/.test(low(passageOf(x, t.at).text.slice(t.e, t.e + 70))));
+        const came = [...new Map(docs.filter((x) => x.type === 'delivery_note' && x.issued?.iso).map((x) => [x.issued.iso, x])).values()];
+        if (!usable.length && issue.iso && due.iso && came.length === 1 && new Set(late.map((u) => u.t.value)).size === 1 && docs.filter((x) => x.type === 'delivery_note').length === 1) {
+          const { x, t } = late[0];
+          const want = addDays(came[0].issued.iso, t.value);
+          const eDay = E(came[0], came[0].issued);
+          if (want === due.iso) good.push(E(d, due), eDay);
+          else if (due.iso < want) push({ key: `due:${d.file}`, kind: 'due', status: dayDiff(due.iso, want) > 2 ? S.disagrees : S.look, title: `${sayNumber(t.value)} days from the delivery on ${sayDate(came[0].issued.iso)} is ${sayDate(want)}, the invoice says ${sayDate(due.iso)}`, detail: `The payment term stands in the ${TYPES[x.type]}.`, calc: `${sayDate(came[0].issued.iso)} + ${t.value} days = ${sayDate(want)}`, evidence: [E(d, due), ev(x, t), eDay], data: { doc: d.file } }, []);
+        }
         if (issue.iso && due.iso && usable.length) {
           const hit = usable.find(({ t }) => addDays(issue.iso, t.value) === due.iso);
           if (hit) good.push(E(d, due), ev(hit.x, hit.t));
@@ -2313,7 +2325,7 @@ export function compareReferences(docs) {
     for (const d of docs) {
       if (every.some((o) => o.mailed === d)) continue;
       const owners = every.filter((o) => o === d || type !== 'quote' || o.mailed || !strangers(d, o));
-      const cited = d.refs.filter((r) => r.strong && (r.type === type || (type === 'contract' && r.type === 'policy' && every.some((o) => /insurance|تامين/.test(low(titleText(o))))) || (type === 'purchase_order' && r.type === 'order' && !docs.some((x) => x.type === 'order' && x.number))) && !(d.number && codeKey(r.code) === codeKey(d.number.code) && d.type === type));
+      const cited = d.refs.filter((r) => r.strong && (r.type === type || (type === 'order' && r.type === 'booking' && every.some((o) => o.label === 'booking')) || (type === 'contract' && r.type === 'policy' && every.some((o) => /insurance|تامين/.test(low(titleText(o))))) || (type === 'purchase_order' && r.type === 'order' && !docs.some((x) => x.type === 'order' && x.number))) && !(d.number && codeKey(r.code) === codeKey(d.number.code) && d.type === type));
       if (!cited.length || !owners.length) continue;
       if (owners.includes(d) && owners.length === 1) continue;
       const hit = cited.find((r) => owners.some((o) => o !== d && codeKey(o.number.code) === codeKey(r.code)));

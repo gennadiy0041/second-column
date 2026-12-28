@@ -18,7 +18,8 @@ const near = (a, b) => Math.abs(a - b) <= 0.02;
 const OFF = /discount|rebate|reduc|\blower|خصم|تخفيض|حسم/;
 const NOT_OFF = /\b(?:cannot|can't|unable|refus\w*|reject\w*|declin\w*)\b[^.]{0,40}(?:discount|reduc)|رفض\S* [^.]{0,30}(?:خصم|تخفيض)|\b(?:no|without|asked for|instead of)\b[^.]{0,30}(?:discount|reduc)|(?:دون|بدون|بلا) (?:اي )?(?:خصم|تخفيض)/;
 // "مؤسسة المدى بمبلغ": the name ends before the words of the sentence
-const firmName = (m) => (m && /^(?:شركة|مؤسسة)/.test(m) ? m.split(/\s+(?=(?:ب(?:مبلغ|سعر|قيمة|قيمه|إجمالي|اجمالي)|في|على|علي|من|إلى|الى|هو|هي|رقم|قدمت|عرضت|وشركة|ومؤسسة|و|بتاريخ|لتوريد|لأن|لأنها|التي|عن)(?!\p{L}))/u)[0] : m);
+const firmName = (m0) => { const m = firmCut(m0); return m && m.replace(/\s+(?:لمدة|لمده|مدة|خلال|لتقديم|لتنفيذ|لتركيب|للقيام|لمشروع|بعد|قبل|حتى|عن|مع|لأنه|كمورد|كمقاول)(?!\p{L}).*$/u, ''); };
+const firmCut = (m) => (m && /^(?:شركة|مؤسسة)/.test(m) ? m.split(/\s+(?=(?:ب(?:مبلغ|سعر|قيمة|قيمه|إجمالي|اجمالي)|في|على|علي|من|إلى|الى|هو|هي|رقم|قدمت|عرضت|وشركة|ومؤسسة|و|بتاريخ|لتوريد|لأن|لأنها|التي|عن)(?!\p{L}))/u)[0] : m);
 const A_TIME = /^\s*(?:\/\s*|(?:a|an|per|each|every|for (?:one|each|every)) )(?:\p{L}+ )?(?:hour|day|week|month|quarter|year|unit|piece|person|guest|head|visit|page|word|trip|night|km|kg|ton|m2)\b|^\s*(?:monthly|weekly|daily|hourly|yearly|annually|p\.?m\.?\b)|^\s*(?:شهري|سنوي|يومي|اسبوعي|(?:في|عن|لكل|كل) (?:كل )?(?:ال)?(?:ساعه|يوم|اسبوع|شهر|سنه|قطعه|شخص|زياره|صفحه))/u;
 export const firmKey = (name) => fold(name).split(' ').filter((w) => !LEGAL.test(w)).slice(0, 2).join(' ');
 

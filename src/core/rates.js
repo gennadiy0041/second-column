@@ -108,7 +108,8 @@ export function comparePriced(bills, docs, findings) {
     out.push(...daysCharged(bill, docs));
     // The whole sum is the agreed one: then the charges in it are agreed, too.
     out.push(...compareExtras(bill, docs).filter((f) => !all || f.status !== S.look));
-    const u = unpriced(bill, docs, findings);
+    out.push(...namedRows(bill, docs, unpriced(bill, docs, findings).rows));
+    const u = unpriced(bill, docs, [...findings, ...out]);
     if (u.total) continue;
     // No paper of the deal has an amount, or the bill is for a part of the price and the contract does not say how much: a person must know it, and there is nothing to decide.
     const empty = !docs.some((d) => d !== bill && ['contract', 'purchase_order', 'order', 'quote', 'price_schedule', 'amendment'].includes(d.type) && (d.facts.some((f) => f.type === 'money' && f.value > 0) || itemsOf(d).some((x) => x.price || x.amount)));
@@ -118,6 +119,33 @@ export function comparePriced(bills, docs, findings) {
     else if (u.rows.length) out.push({ key: `unpriced:${bill.file}`, kind: 'unpriced', status: S.unchecked, title: `${plural(u.rows.length, 'price')} in the ${titleOf(bill)} ${u.rows.length === 1 ? 'was' : 'were'} not compared`, detail: `The agent found no price for ${list(u.rows.slice(0, 5).map((x) => `"${short(x.desc ?? '', 40)}"`))}${u.rows.length > 5 ? ` and ${u.rows.length - 5} more` : ''} in the other papers. Compare ${u.rows.length === 1 ? 'it' : 'them'} yourself.`, evidence: [evidence(bill, (u.rows[0].price ?? u.rows[0].amount).at, 0, null, { value: (u.rows[0].price ?? u.rows[0].amount).value })], data: { doc: bill.file, prices: u.rows.length } });
   }
   return { result: out.length ? `${list(out.map((f) => f.title))}.` : 'The prices of the bill met the prices of the deal.', findings: out };
+}
+
+// "New pump seal, approval of 12 January | 420.00" in the bill, "We approve the new pump seal for AED 240" in a letter:
+// a row that no price of the contract has met, and a sentence of another paper that names the same thing with an amount.
+function namedRows(bill, docs, rows) {
+  const out = [];
+  const papers = docs.filter((d) => d !== bill && !['invoice', 'credit_note', 'policy', 'delivery_note'].includes(d.type) && !asksPayment(d));
+  for (const x of rows) {
+    const words = wordsOf((x.desc ?? '').split(/[,،;(]/)[0]);
+    if (words.length < 2) continue;
+    const hits = [];
+    for (const d of papers) for (const g of d.passages) {
+      if (g.table && g.text.length < 60) continue;
+      for (const m of g.text.matchAll(/[^.;؛\n]+(?:[.;](?!\s|$)[^.;؛\n]*)*/g)) {
+        const have = wordsOf(m[0]);
+        const n = words.filter((w) => have.includes(w)).length;
+        if (n < 2 || n < words.length * 0.75) continue;
+        const f = d.facts.filter((y) => y.type === 'money' && y.at === g.id && y.s >= m.index && y.e <= m.index + m[0].length && !y.limit && y.role !== 'vat');
+        if (f.length === 1) hits.push({ d, f: f[0] });
+      }
+    }
+    const vals = [x.price?.value, x.amount?.value].filter((v) => v);
+    if (!hits.length || new Set(hits.map((h) => h.f.value)).size !== 1 || vals.some((v) => same(v, hits[0].f.value)) || Math.max(...vals) > 5 * hits[0].f.value || hits[0].f.value > 5 * Math.max(...vals)) continue;
+    const c = x.price ?? x.amount;
+    out.push({ key: `price:named:${bill.file}:${c.at}`, kind: 'price', status: S.disagrees, title: `"${short(x.desc ?? '', 60)}" is ${sayMoney(c.value, c.currency ?? bill.currency)} in the ${titleOf(bill)} and ${sayMoney(hits[0].f.value, hits[0].f.currency ?? bill.currency)} in "${hits[0].d.file}"`, detail: 'The bill must have the price that was agreed.', evidence: [evidence(bill, c.at, 0, null, { value: c.value }), evidence(hits[0].d, hits[0].f.at, hits[0].f.s, hits[0].f.e, { value: hits[0].f.value })], data: { a: hits[0].d.file, b: bill.file, item: x.desc } });
+  }
+  return out;
 }
 
 // "Fuel surcharge 6%", "Delivery 200": a charge under the rows of the bill. The contract or a later letter must know it.

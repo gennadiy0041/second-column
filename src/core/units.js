@@ -1,0 +1,207 @@
+// Prices for one thing times the number of the things, when both stand in the text: "142 square metres" in one clause and
+// "AED 170,400, that is AED 1,200 for each square metre" in another one. Then the places and the sizes that a paper names:
+// "office 1507", "142 sqm". They must be the same in every paper about the place.
+
+import { evidence } from './facts.js';
+import { low, fold } from './normal.js';
+import { passageOf } from './read.js';
+import { round2 } from './values.js';
+import { sayNumber } from './say.js';
+import { STATUS as S, titleOf } from './checks.js';
+
+const near = (a, b, tol = 0.011) => Math.abs(a - b) <= tol;
+const say = (v) => sayNumber(v, Number.isInteger(v) ? 0 : 2);
+
+// "142 square metres", "1,530 sq ft", "142 متر مربع"
+const AREA = /(?<![\d.,/-])(\d[\d,]*(?:\.\d+)?)\s*(square met(?:re|er)s?|sq\.?\s?m(?:t|tr|trs|ts)?\b\.?|sqm\b|m2(?!\p{L})|m²|square f(?:ee|oo)t|sq\.?\s?ft\b\.?|sqft\b|(?:متر|مترا|امتار|م)\s?(?:مربع(?:ا|ه)?|2|²)(?!\p{L})|قدم(?:ا)?\s?مربع(?:ا|ه)?)/gu;
+const kindOf = (w) => (/f(?:ee|oo)?t|قدم/.test(w) ? 'foot' : 'metre');
+export function areasOf(doc) {
+  const out = [];
+  for (const g of doc.passages) {
+    if (g.part && g.part !== 'body') continue;
+    const t = low(g.text);
+    if (t.length !== g.text.length) continue;
+    for (const m of t.matchAll(AREA)) {
+      const value = Number(m[1].replace(/,/g, ''));
+      if (!(value > 1) || /(?:per|each|every|for|لكل|عن كل|up to|at least|about|approx\w*|حوالي|نحو)\s*(?:\(\s*)?$/.test(t.slice(Math.max(0, m.index - 24), m.index)) && !/\bfor\s*$/.test(t.slice(0, m.index))) continue;
+      out.push({ at: g.id, s: m.index, e: m.index + m[0].length, value, kind: kindOf(m[2]), text: g.text.slice(m.index, m.index + m[0].length) });
+    }
+  }
+  return out;
+}
+const PER_AREA = /^\s*\)?\s*(?:per|a|for (?:each|every|one|a)|each|\/|لكل|عن كل|للمتر|لل)\s*(square met|sq\.?\s?m|sqm|m2|m²|square f|sq\.?\s?ft|sqft|متر|المتر|قدم|مربع)/;
+const LINK = /that is|\bi\.?e\.?\b|which is|equal|\bat\b|\bor\b|=|\(|\btotal|\btogether|\bin all|\baltogether|\bmakes?\b|\bcomes to|(?:^|[\s(])(?:اي|بواقع|بمعدل|وهو|يعادل|اجمال\S*|مجموع\S*|بمجموع)(?!\p{L})/u;
+
+// rates: [{ f, unit }], things: [{ f, b }], one(unit) -> the word without its ending. -> the form of sums.js
+export function unitSums(doc, { rates, things, one, done = [], rate = null, E }) {
+  const out = [];
+  const money = doc.facts.filter((f) => f.type === 'money' && !f.inGrid && !f.limit && f.value > 0 && f.role !== 'vat');
+  const areas = areasOf(doc);
+  const list = rates.map((r) => ({ f: r.f, n: [...new Set(things.filter((x) => x.b === one(r.unit) && x.b.length > 2).map((x) => x.f.value))], at: things.find((x) => x.b === one(r.unit))?.f }));
+  for (const f of money) {
+    const k = PER_AREA.exec(low(passageOf(doc, f.at).text.slice(f.e, f.e + 40)));
+    if (!k) continue;
+    const l = areas.filter((x) => x.kind === (/f|قدم/.test(k[1]) ? 'foot' : 'metre'));
+    list.push({ f, n: [...new Set(l.map((x) => x.value))], at: l[0] });
+  }
+  for (const { f: p, n, at } of list) {
+    if (n.length !== 1 || !at) continue;
+    const g = passageOf(doc, p.at);
+    if (g.table && g.text.length < 40) continue;
+    const cut = [...g.text.matchAll(/[.;؛]\s|\n/g)].map((m) => m.index + 1);
+    const [a, b] = [Math.max(0, ...cut.filter((i) => i <= p.s)), Math.min(g.text.length, ...cut.filter((i) => i >= p.e))];
+    // "for each student and month": two units, and only one of them is counted here
+    if (/^[^.,;،]{0,40}\b(?:and|per|a|each|every)\s+(?:\w+ )?(?:hour|day|week|month|night|year|visit)\b|^[^.,;،]{0,40}(?:في|لكل|كل) (?:ال)?(?:ساعه|يوم|اسبوع|شهر|ليله)/.test(low(g.text.slice(p.e, b)))) continue;
+    const here = money.filter((x) => x !== p && x.at === p.at && x.s >= a && x.e <= b);
+    if (!here.length || here.length > 3) continue;
+    const big = [...here].sort((x, y) => y.value - x.value)[0];
+    const rest = here.filter((x) => x !== big);
+    if (rest.length && !/\btotal|\bin all|altogether|together|اجمال|مجموع/.test(low(g.text.slice(a, b)))) continue;
+    if (!LINK.test(low(g.text.slice(Math.min(p.e, big.e), Math.max(p.s, big.s)))) && !LINK.test(low(g.text.slice(big.e, Math.min(b, big.e + 14)))) || done.concat(out).some((d) => d.at === big.at && d.s < big.e && d.e > big.s)) continue;
+    const own = round2(n[0] * p.value);
+    const want = round2(own + rest.reduce((z, x) => z + x.value, 0));
+    const ks = [1, 1 + (rate ?? 5) / 100];
+    const ok = ks.some((k) => near(want * k, big.value, 0.51));
+    if (!ok && (big.value > want * 1.6 || big.value < want / 1.6)) continue;
+    out.push({ ok, sure: true, want, was: big.value, currency: big.currency, calc: `${sayNumber(n[0])} x ${say(p.value)}${rest.map((x) => ` + ${say(x.value)}`).join('')} = ${say(want)}`, at: big.at, s: big.s, e: big.e, more: [E(p), evidence(doc, at.at, at.s, at.e, { value: n[0] })] });
+  }
+  return out;
+}
+
+const WORD = { two: 2, three: 3, four: 4, five: 5, six: 6, twelve: 12, دفعتين: 2, قسطين: 2, شيكين: 2, ثلاث: 3, ثلاثه: 3, اربع: 4, اربعه: 4, خمس: 5, خمسه: 5, ست: 6, سته: 6 };
+const PARTS = /(?<!\p{L})(two|three|four|five|six|ثلاث|ثلاثه|اربع|اربعه|خمس|خمسه|ست|سته|\d)\s+(?:equal |separate )?(?:parts|instal?ments|payments|stages|transfers|دفعات|اقساط|مراحل)(?!\p{L})|(?<!\p{L})(?:علي |في )?(دفعتين|قسطين)(?!\p{L})/u;
+const EACH = /(?<!\p{L})(two|three|four|five|six|twelve|شيكين|ثلاثه|اربعه|خمسه|سته|\d{1,2})\s+(?:post-?dated |bank |equal )?(cheques|checks|instal?ments|payments|شيكات|اقساط|دفعات)(?!\p{L})/u;
+// "pays in three parts: 90,000 after the signature, 54,000 after the first report and 36,000 at the end" and
+// "with four cheques of AED 42,600 each": the parts must make the one sum of the contract.
+export function partSums(doc, { done = [], rate = null, E }) {
+  const out = [];
+  const money = doc.facts.filter((f) => f.type === 'money' && !f.inGrid && !f.limit && f.value > 0 && !['vat', 'penalty', 'guarantee'].includes(f.role));
+  const taken = (f) => done.concat(out).some((d) => (d.at === f.at && d.s < f.e && d.e > f.s) || (d.more ?? []).some((m) => m.at === f.at && m.s === f.s));
+  for (const g of doc.passages) {
+    if (g.table && g.text.length < 60) continue;
+    for (const m of g.text.matchAll(/[^.;؛\n]+(?:[.](?!\s|$)[^.;؛\n]*)*/g)) {
+      const t = low(m[0]);
+      const mine = money.filter((f) => f.at === g.id && f.s >= m.index && f.e <= m.index + m[0].length).sort((x, y) => x.s - y.s);
+      if (!mine.length || mine.some(taken) || /%/.test(t)) continue;
+      const rest = (l) => [...new Map(money.filter((f) => !l.includes(f) && f.value > Math.max(...l.map((x) => x.value)) && !['unit_price', 'deposit', 'prepayment', 'part'].includes(f.role) || (!l.includes(f) && f.per === 'year')).map((f) => [f.value, f])).values()];
+      const ks = [1, 1 + (rate ?? 5) / 100, 1 / (1 + (rate ?? 5) / 100)];
+      const p = PARTS.exec(t);
+      const n = p ? WORD[p[1] ?? p[2]] ?? Number(p[1]) : 0;
+      const list = mine.filter((f) => p && f.s - m.index > p.index);
+      if (n > 1 && list.length === n && new Set(list.map((f) => f.currency ?? doc.currency)).size === 1) {
+        const T = rest(list);
+        const want = round2(list.reduce((z, f) => z + f.value, 0));
+        const hit = T.find((f) => ks.some((k) => near(f.value * k, want, 0.51)));
+        if (hit || (T.length === 1 && T[0].value < want * 1.5 && T[0].value > want / 1.5)) {
+          const f = hit ?? T[0];
+          // Which of the parts is wrong is not known when another calculation gives the whole sum.
+          const known = !hit && done.some((d) => d.ok && d.at === f.at && d.s === f.s);
+          out.push({ ok: !!hit, ...(known ? { keep: true } : {}), sure: true, want, was: f.value, currency: f.currency, calc: `${list.map((x) => say(x.value)).join(' + ')} = ${say(want)}`, at: f.at, s: f.s, e: f.e, more: list.slice(0, 3).map(E) });
+        }
+        continue;
+      }
+      const q = EACH.exec(t);
+      const k0 = q ? WORD[q[1]] ?? Number(q[1]) : 0;
+      const one = q && mine.filter((f) => f.s - m.index > q.index);
+      if (k0 > 1 && one.length === 1 && (/^\s*(?:each|every one|لكل|كل)\b|^\s*(?:لكل|كل)(?!\p{L})/u.test(low(g.text.slice(one[0].e, one[0].e + 12))) || /(?:cheques|checks|instal?ments|payments) of (?:[a-z]{3}\s*)?$|(?:قيمه|مبلغ) كل(?: \S+)?\s*$|كل (?:منها|شيك|دفعه|قسط)[^\d]{0,12}$/.test(low(g.text.slice(m.index, one[0].s))))) {
+        const T = rest(one);
+        const want = round2(k0 * one[0].value);
+        const hit = T.find((f) => ks.some((k) => near(f.value * k, want, 0.51 * k0)));
+        if (hit || (T.length === 1 && T[0].value < want * 1.5 && T[0].value > want / 1.5)) {
+          const f = hit ?? T[0];
+          const x = one[0];
+          out.push({ ok: !!hit, sure: true, want: round2(f.value / k0), was: x.value, currency: x.currency, calc: `${sayNumber(k0)} x ${say(x.value)} = ${say(want)}${hit ? '' : `, not ${say(f.value)}`}`, at: x.at, s: x.s, e: x.e, more: [E(f)] });
+        }
+      }
+    }
+  }
+  return out;
+}
+
+// ---------- Places ----------
+
+const PLACE = /(?<!\p{L})(office|flat|apartment|villa|shop|showroom|warehouse|plot|unit|kiosk|hall|room|studio|(?:ال)?مكتب|(?:ال)?شقه|(?:ال)?فيلا|(?:ال)?محل|(?:ال)?مستودع|(?:ال)?قطعه|(?:ال)?وحده|(?:ال)?قاعه)\s*(?:no\.?|number|nr\.?|#|رقم)?\s*[:#]?\s*((?:[a-z]{1,2}-?)?\d{1,5}(?:-?[a-z]{1,2})?|[a-z]\d{0,4})(?![\p{L}\d]|[.,]\d|\s*%)/gu;
+const KIND = { مكتب: 'office', شقه: 'flat', apartment: 'flat', فيلا: 'villa', محل: 'shop', مستودع: 'warehouse', قطعه: 'plot', وحده: 'unit', قاعه: 'hall' };
+const NOT_AFTER = /^\s*(?:x\b|×|square|sq\b|m2|people|guests|persons|seats|days|months|years|aed|dirham|متر|شخص|درهم)/;
+export function placesOf(doc) {
+  const out = [];
+  for (const g of doc.passages) {
+    if (g.part && g.part !== 'body') continue;
+    const t = low(g.text);
+    if (t.length !== g.text.length) continue;
+    for (const m of t.matchAll(PLACE)) {
+      if (NOT_AFTER.test(t.slice(m.index + m[0].length)) || (/^[a-z]$/.test(m[2]) && !/[A-Z]$/.test(g.text.slice(m.index, m.index + m[0].length)))) continue;
+      const w = m[1].replace(/^ال/, '');
+      out.push({ at: g.id, s: m.index, e: m.index + m[0].length, kind: KIND[w] ?? w, no: m[2].replace(/-/g, ''), text: g.text.slice(m.index, m.index + m[0].length) });
+    }
+  }
+  return out;
+}
+const PAPERS = ['quote', 'letter', 'record', 'purchase_request', 'other', 'unknown', 'order', 'purchase_order', 'annex', 'invoice', 'amendment', 'delivery_note'];
+export const hasPlaces = (deal, docs) => docs.some((d) => d !== deal && PAPERS.includes(d.type) && ((placesOf(d).length > 0 && placesOf(deal).length > 0) || (areasOf(d).length > 0 && areasOf(deal).length > 0)));
+export function comparePlaces(deal, docs) {
+  const out = [];
+  const good = [];
+  const mine = { place: placesOf(deal), area: areasOf(deal) };
+  const E = (d, x) => evidence(d, x.at, x.s, x.e, { value: x.no ?? x.value });
+  for (const d of docs) {
+    if (d === deal || !PAPERS.includes(d.type)) continue;
+    const where = ['letter', 'unknown', 'other'].includes(d.type) ? `"${d.file}"` : `the ${titleOf(d)}`;
+    const yours = { place: placesOf(d), area: areasOf(d) };
+    for (const what of ['place', 'area']) for (const kind of new Set(mine[what].map((x) => x.kind))) {
+      const val = (x) => (what === 'place' ? x.no : x.value);
+      const A = mine[what].filter((x) => x.kind === kind);
+      const B = yours[what].filter((x) => x.kind === kind);
+      if (!B.length) continue;
+      const both = A.find((x) => B.some((y) => val(y) === val(x)));
+      if (both) { good.push(E(deal, both), E(d, B.find((y) => val(y) === val(both)))); continue; }
+      // One place on each side: then both papers speak of the same one
+      if (new Set(A.map(val)).size !== 1 || new Set(B.map(val)).size !== 1) continue;
+      if (what === 'area' && !(Math.max(A[0].value, B[0].value) <= 2 * Math.min(A[0].value, B[0].value))) continue;
+      out.push({ key: `place:${deal.file}|${d.file}:${what}:${kind}`, kind: 'place', status: S.disagrees, title: what === 'place' ? `The ${titleOf(deal)} is for ${A[0].text}, ${where} is about ${B[0].text}` : `The size is ${A[0].text} in the ${titleOf(deal)} and ${B[0].text} in ${where}`, detail: what === 'place' ? 'The two papers must name the same place.' : 'The two papers must give the same size.', evidence: [E(deal, A[0]), E(d, B[0])], data: { a: deal.file, b: d.file, what } });
+    }
+  }
+  if (good.length) out.push({ key: `place-ok:${deal.file}`, kind: 'place', status: S.agrees, title: `The place and its size are the same in the ${titleOf(deal)} and in the other papers`, detail: '', evidence: good.slice(0, 6), data: { a: deal.file } });
+  return out;
+}
+
+// ---------- Names ----------
+
+const TAIL = /^(?:llc|l\.l\.c\.?|ltd\.?|limited|fze|fzco|fzc|inc\.?|est\.?|gmbh|co\.?|company|plc|ذ\.?م\.?م\.?|ش\.?م\.?ك\.?)$/i;
+// "Between the Green Futures Fund (the "Fund") and Mangrove Watch Society (the "Society")": names with words of their own
+const SIDES = /(?:\b[Bb]etween|\band|(?<!\p{L})بين|\))\s*,?\s*(?:the\s+|و\s?)?((?:[\p{Lu}\u0621-\u064A][\p{L}&'’.-]*)(?:\s+(?:of|and|for|[\p{Lu}\u0621-\u064A][\p{L}&'’.-]*)){1,6})\s*,?\s*\((?:the\s+|hereinafter\s+)?["“”'«]?[\p{Lu}\u0621-\u064A][\p{L} ]{2,30}["“”'»]?\)/gu;
+function between(doc) {
+  const out = [];
+  for (const g of doc.passages.slice(0, 14)) for (const m of g.text.matchAll(SIDES)) { const s = m.index + m[0].indexOf(m[1]); out.push({ name: m[1], at: g.id, s, e: s + m[1].length, role: null }); }
+  return out;
+}
+// "Mangrove Watch Society" in the contract and "Mangrove Watch Association" in the decision: all words but one are the same,
+// and the paper does not have the right name anywhere.
+export function compareNames(deal, docs, { findings = [] } = {}) {
+  const out = [];
+  const names = [...new Map([...(deal.parties ?? []), ...between(deal)].map((p) => [p.name, p])).values()].map((p) => ({ p, w: p.name.split(/\s+/).filter((x) => x && !TAIL.test(x)) })).filter((x) => x.w.length >= 3 && x.w.length <= 7);
+  for (const d of docs) {
+    if (d === deal || !['letter', 'record', 'order', 'unknown', 'other', 'purchase_request', 'annex'].includes(d.type)) continue;
+    const all = ` ${d.passages.map((g) => fold(g.text)).join(' ')} `;
+    for (const { p, w } of names) {
+      if (all.includes(` ${fold(w.join(' '))} `) || findings.some((f) => !f.gone && f.kind === 'party' && (f.data?.docB === d.file || (f.evidence ?? []).some((e) => e.file === d.file)))) continue;
+      const hits = [];
+      for (const g of d.passages) {
+        const T = [...g.text.matchAll(/[\p{L}\p{N}][\p{L}\p{N}&'’.-]*/gu)].map((m) => ({ t: m[0].replace(/[.'’]+$/, ''), s: m.index, e: m.index + m[0].replace(/[.'’]+$/, '').length }));
+        for (let i = 0; i + w.length <= T.length; i++) {
+          const x = T.slice(i, i + w.length);
+          const off = x.map((y, k) => (fold(y.t) === fold(w[k]) ? -1 : k)).filter((k) => k >= 0);
+          if (off.length !== 1 || off[0] === 0 && w.length < 4) continue;
+          const y = x[off[0]].t;
+          const ar = /[\u0621-\u064A]/.test(y);
+          if (/^[a-z]/.test(y) || (ar && (y.length < 4 || /^(?:على|الى|إلى|التي|الذي|هذه|هذا|خلال|لمدة|بعد|قبل)$/.test(y) || (/^ال/.test(w[off[0]]) !== /^ال/.test(y)))) || y.length < 3 || TAIL.test(y) || /[\n.;:]/.test(g.text.slice(x[0].s, x.at(-1).s))) continue;
+          hits.push({ at: g.id, s: x[0].s, e: x.at(-1).e, text: g.text.slice(x[0].s, x.at(-1).e) });
+        }
+      }
+      if (new Set(hits.map((h) => fold(h.text))).size !== 1) continue;
+      const h = hits[0];
+      out.push({ key: `name:${deal.file}|${d.file}:${fold(p.name)}`, kind: 'party', status: S.look, title: `"${p.name}" in the ${titleOf(deal)} is "${h.text}" in ${['letter', 'unknown', 'other'].includes(d.type) ? `"${d.file}"` : `the ${titleOf(d)}`}`, detail: 'It may be one name with a mistake, or two different organisations.', evidence: [evidence(deal, p.at, p.s, p.e, { value: p.name }), evidence(d, h.at, h.s, h.e, { value: h.text })], data: { a: p.name, b: h.text, docA: deal.file, docB: d.file, role: p.role } });
+    }
+  }
+  return out;
+}

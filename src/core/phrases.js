@@ -83,6 +83,20 @@ function read(text, list) {
 }
 
 // { same: [[a, b]], differ: [{ kind, a, b, say }] }; a and b are { is, s, e } in the two texts
+// "two rounds of changes" and "ثلاث جولات", "جولتين": one small number in words on each side
+const SMALL_EN = { two: 2, three: 3, four: 4, five: 5, six: 6, seven: 7, eight: 8, nine: 9, ten: 10 };
+const SMALL_AR = { ثلاث: 3, ثلاثه: 3, اربع: 4, اربعه: 4, خمس: 5, خمسه: 5, ست: 6, سته: 6, سبع: 7, سبعه: 7, ثماني: 8, ثمانيه: 8, تسع: 9, تسعه: 9, عشر: 10, عشره: 10 };
+const TIME_EN = 'hundred|thousand|million|months?|weeks?|days?|years?|hours?|minutes?|quarters?|percent|per cent|calendar|working|business|languages|sides|parties|and|of|times';
+export function smallNumbers(en, ar) {
+  const [E, A] = [normal(en), normal(ar)];
+  const l = [...E.n.toLowerCase().matchAll(new RegExp(`(?<![\\p{L}-])(two|three|four|five|six|seven|eight|nine|ten)\\s+(?:\\(\\d+\\)\\s+)?(?!(?:${TIME_EN})\\b)([a-z]{3,})`, 'gu'))].map((m) => ({ v: SMALL_EN[m[1]], s: m.index, e: m.index + m[0].length }));
+  const r = [];
+  for (const m of A.n.matchAll(/(?<!\p{L})(?:و|ب|ل|في )?(ثلاثه?|اربعه?|خمسه?|سته?|سبعه?|ثمانيه?|تسعه?|عشره?)\s+(?!مي|ماي|مئ|الاف|مليون|ملايين|اشهر|شهور|سنوات|اعوام|ايام|اسابيع|ساعات|دقايق|ارباع|عشر|و)(\p{L}{3,})/gu)) r.push({ v: SMALL_AR[m[1]], s: m.index, e: m.index + m[0].length });
+  for (const m of A.n.matchAll(/(?<!\p{L})(?!(?:و|ب|ل)?(?:ال)?(?:سن|ساع|مر|لغ|دقيق|مي|ماي)تين)(\p{L}{3,}تين)(?!\p{L})/gu)) r.push({ v: 2, s: m.index, e: m.index + m[0].length });
+  if (l.length !== 1 || r.length !== 1 || l[0].v === r[0].v || /\d/.test(A.n.slice(Math.max(0, r[0].s - 8), r[0].e + 6).replace(/^\s*\d+[.)]/, ''))) return null;
+  const [a, b] = [E.span(l[0].s, l[0].e), A.span(r[0].s, r[0].e)];
+  return { kind: 'number', a: { s: a[0], e: a[1] }, b: { s: b[0], e: b[1] }, say: `English says "${en.slice(...a)}", Arabic says "${ar.slice(...b)}"` };
+}
 export function compareWording(en, ar) {
   const same = [];
   const differ = [];

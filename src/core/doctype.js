@@ -32,7 +32,7 @@ const OTHER = [
   ['authority to sign', /\bpower of attorney\b|\bauthori[sz]ation to sign\b|\bauthority to sign\b|\b(?:signing|signature) (?:authority|mandate)\b|\bletter of authori[sz]ation\b|^(?:ال)?(?:وكاله|توكيل|تفويض)(?!\p{L})/u],
   ['bill of lading', /\bbills? of lading\b|\b(?:sea|air) ?waybill\b|\b(?:awb|cmr)\b|بوليصه (?:ال)?شحن|سند (?:ال)?شحن/],
   ['insurance certificate', /\binsurance certificate\b|\bcertificate of insurance\b|شهاده (?:ال)?تامين/],
-  ['booking', /\b(?:booking|reservation) (?:confirmation|voucher|details)\b|\bconfirmation of (?:the )?(?:booking|reservation)\b|\b(?:hotel|flight|travel|ticket|venue) (?:booking|reservation|confirmation|voucher)s?\b|^(?:booking|reservation)\b|^(?:e-?)?tickets?$|(?:تاكيد|قسيمه) (?:ال)?حجز|^حجز(?!\p{L})/u],
+  ['booking', /\b(?:booking|reservation) (?:confirmation|voucher|details)\b|\bconfirmation of (?:the )?(?:booking|reservation)\b|\b(?:hotel|flight|travel|ticket|venue) (?:booking|reservation|confirmation|voucher)s?\b|^(?:(?:event|hall|room|group|table|venue|catering|conference|wedding|party|space|studio|car|van|bus|boat|restaurant|court|field|stage) )?(?:booking|reservation)\b|^(?:e-?)?tickets?$|(?:تاكيد|قسيمه) (?:ال)?حجز|^حجز(?!\p{L})/u],
   ['programme', /^(?:conference |event |training |course |workshop |draft |final )*(?:programme|program|agenda|itinerary|timetable)\b|\b(?:programme|program|agenda|itinerary|timetable)$|^(?:برنامج|جدول اعمال)(?!\p{L})/u],
   ['certificate', /^(?:[a-z-]+ ){0,3}certificate\b(?! (?:of|on) (?:work|perform|progress|complet|service))|^شهاده(?!\p{L})/u],
   ['licence', /^(?:trade |commercial |business |professional )*licen[cs]e(?! (?:agreement|contract|order|terms))\b|رخصه (?:تجاريه|مهنيه|عمل)/],
@@ -229,6 +229,8 @@ function typeOf(doc) {
   // "Booking confirmation", "Bill of lading", "برنامج المؤتمر": a paper that goes with the deal
   const titles = [...flat.filter((x) => x.i < 3 && (!hi || x.i < hi.i) && x.t.length < 100).map((x) => ({ t: x.t, at: x.g.id, line: x.g.text.split('\n').find((y) => low(y).trim() === x.t) ?? x.t })), { t: name, at: null }];
   const side = titles.map((x) => ({ ...x, label: otherOf(x.t) })).find((x) => x.label);
+  // "Event booking 7702" with a list of prices is the order itself
+  if (side?.label === 'booking' && side.at && !byName && goods?.at.price >= 0 && /\d/.test(side.line)) return { type: 'order', label: 'booking', sure: true, reason: `The title says "${side.line.trim().slice(0, 90)}", and it has a table of prices.`, at: side.at };
   if (side && !byName) return { type: 'other', label: side.label, sure: !!side.at, reason: side.at ? `The title says "${side.line.trim().slice(0, 90)}".` : `The file name says "${name}".`, at: side.at };
   if (byName && !message) return { type: byName, sure: false, reason: `The file name says "${name}". The text has no clear title.`, at: null };
   structure.sort((a, b) => b[1] - a[1]);

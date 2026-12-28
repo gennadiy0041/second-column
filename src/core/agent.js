@@ -276,7 +276,7 @@ export function openDesk({ files = [], left = [], memory = null, encoder = null,
       }
       case 'rates': return compareRowRates(d[0], d[1], d.slice(2), s.findings.filter((f) => !f.gone && f.key.startsWith(`price:${d[0].file}|${d[1].file}:rate:`)).flatMap((f) => f.evidence.filter((e) => e.file === d[1].file && typeof e.value === 'number').map((e) => e.value)));
       case 'priced': return comparePriced(d, live(s), s.findings);
-      case 'loose': return compareLoose(d[0], d.slice(1), { findings: s.findings, signed: t.args.signed });
+      case 'loose': return compareLoose(d[0], d.slice(1), { all: s.docs, findings: s.findings, signed: t.args.signed });
       case 'textqty': return C.compareTextQuantities(d[0], d[1]);
       case 'counts': return compareCounts(d[0], d[1], live(s).filter((x) => x.type === 'amendment' || x.type === 'letter'));
       case 'log': return compareLog(d[0], d[1]);

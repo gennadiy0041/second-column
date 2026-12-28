@@ -36,7 +36,7 @@ export function countsIn(doc) {
 // "48 air conditioning units", "8 bench drills", "48 وحدة تكييف": every number in the sentences with the thing it counts.
 const NP = /(?<![\d.,/:-])(\d{1,3}(?:,\d{3})+|\d{1,6})[ \t]+((?:[a-z][a-z-]{1,}[ \t]+){0,4}[a-z][a-z-]{2,}|[\u0621-\u064A]{3,})(?![a-z\u0621-\u064A])/giu;
 const PRINTED = /\bcop(?:y|ies)\b|catalogue|brochure|booklet|\bbook\b|magazine|manual|thesis|translat|\bprint/;
-const NP_END = /^(?:in|to|for|at|of|on|by|with|and|or|from|is|are|was|were|will|shall|must|can|may|per|each|as|the|that|which|who|a|an|this|these|those|until|before|after|within|has|have|had|go|goes|start|starts|cost|costs|instead|not|than|more|less|only|now|again|today|ready|new|there|here|if|when|we|you|it|they|our|your|his|her|their)$/;
+const NP_END = /^(?:in|to|for|at|of|on|by|with|and|or|from|is|are|was|were|will|shall|must|can|may|per|each|as|the|that|which|who|a|an|this|these|those|until|before|after|within|has|have|had|go|goes|start|starts|cost|costs|instead|not|than|more|less|only|now|again|today|ready|new|there|here|if|when|we|you|it|they|our|your|his|her|their|belong|come|stay|get|take|stand|hang|arrive|remain|begin|end|live|join|receive|include|make|bring|look|fit|lie)$/;
 export function countsAt(doc) {
   const out = [];
   for (const g of doc.passages) {
@@ -60,8 +60,8 @@ export function countsAt(doc) {
   for (const f of doc.facts) {
     if (f.type !== 'number' || f.form !== 'words' || !(f.value > 1 && f.value < 1000) || f.inGrid || f.limit) continue;
     const g = passageOf(doc, f.at);
-    if (g.table || (g.part && g.part !== 'body') || /(?:per|each|every|لكل|كل)\s*$/.test(low(g.text.slice(0, f.s)))) continue;
-    const m = /^\s*(?:\(\s*\d+\s*\)\s*)?((?:[a-z][a-z-]+[ \t]+){0,4}[a-z][a-z-]{2,}|[\u0621-\u064A]{3,})(?![a-z\u0621-\u064A])/i.exec(normal(g.text.slice(f.e)).n);
+    if (g.table || (g.part && g.part !== 'body') || /(?:per|each|every|لكل|كل)\s*$/.test(low(g.text.slice(Math.max(0, f.s - 24), f.s)))) continue;
+    const m = /^\s*(?:\(\s*\d+\s*\)\s*)?((?:[a-z][a-z-]+[ \t]+){0,4}[a-z][a-z-]{2,}|[\u0621-\u064A]{3,})(?![a-z\u0621-\u064A])/i.exec(normal(g.text.slice(f.e, f.e + 200)).n);
     if (!m) continue;
     const w = low(m[1]).split(/[ \t]+/);
     const stop = w.findIndex((x) => NP_END.test(x));

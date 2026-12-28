@@ -143,6 +143,7 @@ const REF_TYPES = [
   ['quote', 'quotation|quote|offer|عرض (?:ال)?(?:سعر|اسعار)|(?:ال)?عرض(?:ه|ها|هم|كم|نا)?(?=\\s+رقم)'],
   ['order', 'order(?: form| confirmation| acknowledge?ment)?|decision|decree|(?:ال)?قرار(?: (?!رقم)\\p{L}+){0,3}(?= رقم)|(?:ال)?قرار|(?:ال)?امر(?: (?:ال)?اداري)?'],
   ['policy', 'policy'],
+  ['booking', '(?:[a-z]+ )?(?:booking|reservation)|(?:ال)?حجز'],
 ];
 const REF_BEFORE = REF_TYPES.map(([t, r]) => [t, new RegExp(`(?:^|[^\\p{L}])(?:ل|ب|ال)?(?:${r})\\s*(?:\\/\\s*[^:/]{2,20})?(?:(?:ref(?:erence)?|no|nos|nr|number|رقم)\\s*[.:]?|#)?\\s*[:.(#-]*\\s*$`, 'iu')]);
 const REF_LABEL = REF_TYPES.map(([t, r]) => [t, new RegExp(`^(?:رقم )?(?:our |your |the )?(?:${r})(?: (?:ref(?:erence)?|no|nr|number|رقم))?$`, 'iu')]);
@@ -514,6 +515,8 @@ export function takeFacts(doc) {
           // "the accounts for the year that ends on 31 December": the end of a year, not of the contract
           if (f.role === 'end' && /\b(?:financial |fiscal |accounting |tax )?(?:year|quarter|month|period) (?:that |which )?(?:ends?|ended|ending)(?: on)?\s*(?:the\s+)?$|(?:ال)?سنه (?:ال)?(?:ماليه )?(?:ال)?منتهيه (?:في)?\s*$/.test(low(g.text.slice(a, v.s)))) { f.role = null; f.strong = false; }
           if (n?.role === 'issue' && /signed|وقع/.test(n.word)) f.role = 'signed';
+          // "for two years from 1 April 2027"
+          if (dur && ['month', 'year', 'week'].includes(dur.unit) && /(?:\bfor|\blasts?|\bterm of|لمده|مدته\S?|مده)\s*(?:a period of )?\s*$/.test(low(g.text.slice(a, dur.s))) && /^\s*,?\s*(?:(?:which )?(?:starting|beginning|commencing|starts?|begins?|counted) )?(?:from|on|من|(?:تبدا|يبدا|ابتداء|اعتبارا|بدءا) من)\s*(?:the |يوم |تاريخ )?$/.test(low(g.text.slice(dur.e, v.s)))) { f.role = 'start'; f.strong = true; }
           if (f.role === 'end' && /valid|offer|quot|صالح|صلاحي|العرض/.test(nb) && !/contract|agreement|عقد|اتفاقيه/.test(nb)) f.role = 'valid';
           if (n?.role === 'due' && /payment|الدفع/.test(n.word) && n.dist > 25) f.strong = false;
         }
@@ -537,6 +540,11 @@ export function takeFacts(doc) {
         const restOf = /(?:\bbalance|\brest|\bremaining|\bremainder|(?:ال)?باقي|(?:ال)?متبقي)(?:[^.;\d]*)$/.exec(near)?.[0];
         const payLine = restOf ? `payment ${restOf}` : `${low(label)} ${near}`;
         // "once a month", "every three months", "cancels one day before": how often, or another act, and not a time to pay
+        const words = low(g.text.slice(v.e, b));
+        // "The end needs a notice of 90 days", "keeps the papers for five years", "the rent of a year": not the time to pay
+        const noticeHere = /(?:\bnotice\b|اشعار|اخطار|مهله (?:ال)?(?:انهاء|فسخ))(?:(?!pay|invoice|دفع|سداد|فاتور)[^.;,،\d]){0,30}$/.test(near) || /^\s*\)?\s*(?:of |in )?(?:advance |written |prior |previous )?(?:notice\b|اشعار|اخطار)/.test(words);
+        const kept = /\b(?:keeps?|stores?|retains?|archives?|confidential\w*|secret)\b[^.;,،\d]{0,60}$|(?:ي|ت)حتفظ|حفظ|سريه/.test(near);
+        const ofYear = v.unit === 'year' && /^(?:a|an|one|the)\s/i.test(g.text.slice(v.s, v.e)) && /\b(?:of|for)\s*$/.test(near);
         const often = /\b(?:once|twice|times?|visits?|payments?)\s*$/.test(near) && /^(?:a|an|per|each|every)\s/i.test(g.text.slice(v.s, v.e)) || /^(?:each|every)\s/i.test(g.text.slice(v.s, v.e)) || /\b(?:every|each)\s*$|(?:^|\s)كل\s*$/.test(near);
         const otherAct = /\b(?:cancel\w*|tells?|told|informs?|orders?|asks?|calls?|notif\w*|chang\w*|books?|visits?)\b[^.;,،\d]{0,28}$|(?:يلغي|تلغي|الغاء|يخبر|تخبر|يبلغ|تبلغ|يطلب|تطلب)(?!\p{L})[^.;,،\d]{0,28}$/u.test(near) && !/\b(?:pay|invoice)\w*[^.;,،\d]{0,28}$/.test(near);
         if (often && !/^\s*\)?\s*(?:after|from|following|of the|once|بعد|من)(?!\p{L})/u.test(low(g.text.slice(v.e, b)))) { f.soft = true; add(f); return; }
@@ -554,7 +562,7 @@ export function takeFacts(doc) {
         const dueBefore = type.type === 'invoice' && values.slice(0, i).some((x) => x.type === 'date' && x.s >= a && /^\s*[(,;-]\s*(?:net\s*)?$/.test(low(g.text.slice(x.e, v.s)))) && /\bdue\b|pay|استحقاق|الدفع|السداد/.test(near);
         const trial = /(?:\bprobation(?:ary)?|\btrial period|فتره (?:ال)?(?:تجربه|اختبار))(?:(?!notice|اشعار|اخطار)[^.;,،\d]){0,40}$/.test(near) || /^\s*\)?\s*(?:of |as (?:a )?)?(?:probation|trial period)/.test(post);
         const off = v.unit === 'day' && !/sick|matern|patern|unpaid|marriage|bereave|hajj|مرضي|وضع|حج|زواج|دون (?:راتب|اجر)/.test(low(g.text.slice(a, b))) && (/^\s*\)?\s*(?:(?:calendar|working|days|of|paid|annual) ?){0,5}(?:annual |paid )?(?:leave|holiday|vacation)\b|^\s*(?:تقويمي\S*|عمل)?\s*(?:من |ك)?اجازه/.test(post) || /(?:(?:annual|paid|yearly) (?:leave|holiday|vacation)|اجازه)(?:(?!notice|اشعار)[^.;,،\d]){0,40}$/.test(near));
-        f.role = trial ? 'probation' : off ? 'leave' : dueBefore || (pays && !paidFor) || /(?:payment|credit|settlement) (?:terms?|period|days)\b|^\s*terms\s*:|شروط (?:ال)?(?:دفع|سداد)|مده (?:ال)?(?:دفع|سداد)/.test(all) && !/deliver|warrant|penalt/.test(near) || /(?:invoice|فاتوره)/.test(all) && /pay|due|دفع|تسدد|سداد|يستحق|credit|net\b/.test(all) ? 'payment_days'
+        f.role = kept || (ofYear && pays) ? null : noticeHere ? 'notice' : trial ? 'probation' : off ? 'leave' : dueBefore || (pays && !paidFor) || /(?:payment|credit|settlement) (?:terms?|period|days)\b|^\s*terms\s*:|شروط (?:ال)?(?:دفع|سداد)|مده (?:ال)?(?:دفع|سداد)/.test(all) && !/deliver|warrant|penalt/.test(near) || /(?:invoice|فاتوره)/.test(all) && /pay|due|دفع|تسدد|سداد|يستحق|credit|net\b/.test(all) ? 'payment_days'
           : guarantee ? 'warranty' : lateBy ? 'penalty' : comes ? 'delivery_days'
             : /valid|صالح|سار/.test(all) ? 'validity' : /notice|اشعار/.test(all) ? 'notice' : /(?:term|period|duration|valid for|for a|for)\b|مده/.test(near) ? 'term' : null;
         // "Term: 36 months", "The contract runs for two years": how long the whole contract lasts
@@ -636,6 +644,11 @@ export function takeFacts(doc) {
   }
 
   // "Customer: X Inc." and "Agency: Y LLC" at the top of a contract: the other side, whatever word it has
+  // "The Fund gives AED 180,000 for the project": the money of a grant is the sum of the contract
+  if (['contract', 'order'].includes(type.type) && !facts.some((f) => f.type === 'money' && ['total', 'contract_total', 'grand', 'new_total'].includes(f.role))) {
+    const l = facts.filter((f) => f.type === 'money' && !f.role && !f.limit && !f.inGrid && /\b(?:gives?|grants?|donates?|awards?|provides?|contributes?|lends?|sponsors? [^.;]{0,40} with|grant of|loan of|donation of|sponsorship of)\s*(?:the \S+\s+)?(?:up to )?(?:[a-z]{3}\s*)?$|(?:(?:ي|ت)منح|(?:ي|ت)قدم|منحه|قرض|تبرع|(?:ي|ت)قرض)[^.;،\d]{0,40}$/.test(low(passageOf(D, f.at).text.slice(Math.max(0, f.s - 90), f.s))));
+    if (new Set(l.map((f) => f.value)).size === 1 && !facts.some((f) => f.type === 'money' && f.value > l[0].value)) for (const f of l) { f.role = 'total'; f.strong = true; }
+  }
   if (type.type === 'contract' && !parties.some((x) => ['party1', 'party2'].includes(x.role)) && new Set(parties.map((x) => x.role)).size === 1) {
     const have = parties[0].role;
     for (const g of doc.passages.filter((x) => x.part === 'body' && !x.table && x.text.trim()).slice(0, 10)) {
@@ -864,7 +877,7 @@ function namesInText(doc) {
   return rows;
 }
 
-const OWN = { contract: ['contract'], purchase_request: ['purchase_request'], amendment: ['amendment'], invoice: ['invoice'], quote: ['quote'], purchase_order: ['purchase_order', 'order'], order: ['order'], delivery_note: ['delivery_note'], credit_note: ['credit_note'], policy: ['policy'] };
+const OWN = { contract: ['contract'], purchase_request: ['purchase_request'], amendment: ['amendment'], invoice: ['invoice'], quote: ['quote'], purchase_order: ['purchase_order', 'order'], order: ['order', 'booking'], delivery_note: ['delivery_note'], credit_note: ['credit_note'], policy: ['policy'] };
 const PLACE_BEFORE = /(?:\b(?:office|unit|flat|apartment|villa|shop|room|plot|warehouse|building|store)|(?:^|[^\p{L}])(?:ال)?(?:مكتب|شقه|فيلا|محل|وحده|قطعه|غرفه|مستودع|مبني|بنايه))\s*(?:no\.?|number|رقم)?\s*[:#]?\s*$/u;
 function ownNumber(doc) {
   const want = OWN[doc.type];

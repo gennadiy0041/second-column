@@ -11,6 +11,8 @@ import { sentences } from './changes.js';
 import { STATUS as S, titleOf, ratesIn } from './checks.js';
 import { stayOf } from './trips.js';
 import { spanSums } from './spans.js';
+import { unitSums, partSums } from './units.js';
+import { thingsIn, bone } from './loose.js';
 import { dayDiff } from './dates.js';
 import { sayMoney, sayNumber } from './say.js';
 
@@ -413,6 +415,20 @@ export function textSums(doc) {
   const quarterly = [...new Map(money.filter((f) => f.per === 'quarter' && !f.limit).map((f) => [f.value, f])).values()];
   if (quarterly.length === 1 && monthlyIn.length === 1) { const want = round2(3 * monthlyIn[0].value); const y = quarterly[0]; out.push({ ok: near(want, y.value, 0.51), sure: true, want, was: y.value, currency: y.currency, calc: `3 x ${say(monthlyIn[0].value)} = ${say(want)}`, at: y.at, s: y.s, e: y.e, more: [E(monthlyIn[0])] }); }
   if (doc.type !== 'invoice') out.push(...spanSums(doc, { rate, done: out, E }));
+  if (doc.type !== 'invoice') out.push(...unitSums(doc, { rates: ratesIn(doc), things: thingsIn(doc), one: bone, done: out, rate, E }));
+  if (['contract', 'purchase_order', 'order', 'quote'].includes(doc.type)) out.push(...partSums(doc, { done: out, rate, E }));
+  // "Of this 5% VAT: AED 1,285.52": the tax inside the sum of the bill
+  if (['invoice', 'contract', 'order', 'quote'].includes(doc.type) && rate) {
+    const T1 = [...new Map(totalsOf(doc).map((t) => [t.value, t])).values()];
+    for (const f of free.filter((x) => x.type === 'money' && x.role === 'vat' && !x.limit)) {
+      const g = passageOf(doc, f.at);
+      const t = low(g.text.slice(g.text.lastIndexOf('\n', f.s - 1) + 1, f.s));
+      if (g.table || T1.length !== 1 || !/\bof (?:this|which|it)\b|\binclud(?:es|ing|ed)\b|\bincl\b|\btherein\b|\binside\b|\bcontains?\b|منها|من ذلك|شامل|(?:ي|ت)شمل|متضمن|(?:ي|ت)تضمن/.test(t)) continue;
+      const want = round2((T1[0].value * rate) / (100 + rate));
+      if (f.value > want * 3 || f.value < want / 3) continue;
+      out.push({ ok: near(want, f.value, 0.05), sure: true, want, was: f.value, currency: f.currency, calc: `${say(T1[0].value)} x ${sayNumber(rate)} / ${sayNumber(100 + rate)} = ${say(want)}`, at: f.at, s: f.s, e: f.e, more: [evidence(doc, T1[0].at, T1[0].s ?? 0, T1[0].e ?? null, { value: T1[0].value })] });
+    }
+  }
   // A bill with one calculation and one total: the two must be the same.
   if (doc.type === 'invoice' && formulas.length === 1 && formulas[0].ok) {
     const T1 = totalsOf(doc).filter((t) => !t.table && !(t.at === formulas[0].at && t.s < formulas[0].e && t.e > formulas[0].s));
@@ -604,7 +620,7 @@ export function textSums(doc) {
   const two2 = money.filter((f) => /^\s*\)?\s*(?:per|for (?:an?|one|each|every)|an?|each|every|\/)\s*[a-z]+\s*(?:,|and)?\s*(?:per|for (?:one|each|every)|an?|each|every|\/)\s*[a-z]{3,}|^\s*(?:\S+\s+)?(?:لل|لكل |عن كل )\p{L}{3,}\s+(?:في ال|لكل |كل |بال|عن كل )\p{L}{3,}/u.test(low(textOf(doc, f).slice(f.e, f.e + 60))));
   const timed = (o) => PER.test(low(passageOf(doc, o.at).text.slice(o.e, o.e + 40))) || YEARLY.test(low(passageOf(doc, o.at).text.slice(o.e, o.e + 40)));
   const short1 = (o) => (o.calc.match(/ x /g) ?? []).length === 1 && !timed(o) && o.more.some((e) => two2.some((f) => e.at === f.at && e.s === f.s));
-  return out.filter((o) => o.ok || !(short1(o) || out.some((p) => p.ok && p !== o && p.at === o.at && p.s === o.s)));
+  return out.filter((o) => o.ok || o.keep || !(short1(o) || out.some((p) => p.ok && p !== o && p.at === o.at && p.s === o.s)));
 }
 
 // Lines below each other, each with one amount: a total, what is taken off, the tax, and what is left to pay.
@@ -668,7 +684,7 @@ export function compareTextSums(doc) {
   const all = textSums(doc);
   const findings = all.filter((x) => !x.ok).map((x) => ({
     key: `text-sum:${doc.file}:${x.at}:${x.s}`, kind: 'arithmetic', status: S.disagrees, title: `The calculation gives ${x.unit ? `${sayNumber(x.want)} ${x.unit}` : sayMoney(x.want, x.currency)}, and the ${titleOf(doc)} says ${x.unit ? `${sayNumber(x.was)} ${x.unit}` : sayMoney(x.was, x.currency)}`, detail: 'The numbers stand in one text and do not fit together.', calc: x.calc,
-    evidence: [evidence(doc, x.at, x.s, x.e, { value: x.was }), ...x.more], data: { doc: doc.file, at: x.at, s: x.s, e: x.e, was: x.was, right: x.want, currency: x.currency },
+    evidence: [evidence(doc, x.at, x.s, x.e, { value: x.was }), ...x.more], data: { doc: doc.file, at: x.at, s: x.s, e: x.e, was: x.was, right: x.keep ? undefined : x.want, currency: x.currency },
   }));
   const good = all.filter((x) => x.ok);
   if (good.length) findings.push({ key: `text-sum-ok:${doc.file}`, kind: 'arithmetic', status: S.agrees, title: `The calculation in the text of the ${titleOf(doc)} is right`, detail: '', calc: good[0].calc, evidence: good.slice(0, 3).map((x) => evidence(doc, x.at, x.s, x.e, { value: x.was })), data: { doc: doc.file } });
