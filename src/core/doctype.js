@@ -10,7 +10,7 @@ export const TYPES = {
 // Narrow types stand before wide ones: an amendment to a contract is an amendment.
 const TITLE = [
   ['amendment', /\b(?:amendment|addendum|variation order|change order|supplement(?:al|ary)? agreement|side letter)\b|(?:^|\s)(?:ملحق تعديل|ملحق (?:رقم|عقد|اتفاقيه)|تعديل (?:رقم|عقد|اتفاقيه|العقد)|اتفاقيه تعديل|ملحق للعقد)/],
-  ['delivery_note', /\bdelivery (?:note|order|receipt|docket|challan)\b|\bgoods (?:received|receipt|delivery) note\b|\bpacking (?:list|slip)\b|\bgrn\b|\bacceptance (?:report|certificate)\b|سند (?:تسليم|استلام|توريد)|اذن تسليم|مذكره تسليم|محضر (?:تسليم|استلام|قبول)|بيان تسليم/],
+  ['delivery_note', /^deliveries\b(?=.{0,40}\d)|\bdelivery (?:note|order|receipt|docket|challan)\b|\bgoods (?:received|receipt|delivery) note\b|\bpacking (?:list|slip)\b|\bgrn\b|\bacceptance (?:report|certificate)\b|سند (?:تسليم|استلام|توريد)|اذن تسليم|مذكره تسليم|محضر (?:تسليم|استلام|قبول)|بيان تسليم/],
   // What was done or said, written down after the deal: it names a contract, and it is not the contract.
   ['record', /\b(?:completion|hand-?\s?over|works?|progress|performance|commissioning|inspection|evaluation|site|service|meeting) (?:record|report|certificate|statement|minutes|protocol|sheet|act)\b|\b(?:certificate|records?|statement|minutes|protocol|act|report) (?:of|on) (?:the )?(?:\w+ )?(?:completion|works?|performance|services?|progress|meeting|hand-?\s?over|inspection)\b|^minutes\b|\btime-?\s?sheets?\b|(?:سجل|كشف) (?:ال)?ساعات|(?:^|\s)محضر(?!\p{L})|شهاده (?:ال)?(?:انجاز|اتمام|استكمال|اداء)|تقرير (?:ال)?(?:انجاز|اعمال|سير|تقدم|متابعه)|بيان (?:ال)?(?:اعمال|انجاز)/u],
   ['credit_note', /\b(?:credit|debit) (?:note|memo|memorandum)\b|اشعار (?:دائن|داين|مدين|خصم)/],
@@ -42,7 +42,10 @@ const CITED_AR = /^(.*?\p{L}{3}.*?)(?:[\s,،:(-]+(?:وفق|وفقا|بموجب|�
 export function beforeCitation(line) {
   const t = low(line).trim();
   const m = CITED_EN.exec(t) ?? CITED_AR.exec(t);
-  return m ? m[1].trim() : null;
+  if (m) return m[1].trim();
+  // "Deliveries in March 2027, contract WD-5"
+  const c = /^(\p{L}{4,}[^,;:]{4,60})[,;]\s*(?:the )?(?:contract|agreement|(?:purchase )?order|عقد|(?:ال)?اتفاقيه|(?:ال)?عقد)\s*(?:(?:no|number|رقم)\.?\s*)?\S*\d\S*$/u.exec(t);
+  return c && !/contract|agreement|order|invoice|عقد|اتفاقيه|امر|قرار|فاتوره/.test(c[1]) ? c[1].trim() : null;
 }
 // "العقد رقم 5" with the article is "the contract No. 5", said about another document. A title has no article.
 const THE_AR = /^(?:ال(?:عقد|قرار|امر|اتفاقيه|طلب|فاتوره|سند)|(?:طلب|امر|عرض|سند|عقد|فاتوره) ال\p{L}{3,})(?!\p{L})[^\d]{0,30}?(?:رقم|\d)/u;

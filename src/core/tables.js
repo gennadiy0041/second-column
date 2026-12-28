@@ -94,8 +94,8 @@ const SUM = {
   extra: /^(?:delivery|installation|packing|insurance|التوصيل|التركيب)$|shipping|freight|delivery (?:charge|fee|cost)|transport|handling|installation (?:charge|fee)|customs|rounding|^(?:رسوم |تكلفه |تكاليف |اجور |خدمه |مصاريف |قيمه )?(?:ال)?(?:شحن|نقل|توصيل)(?!\p{L})|تقريب/u,
   retention: /retention|retained|محتجز|استقطاع/,
   advance: /(?:less|minus|deduct\w*).{0,20}(?:advance|pre-?pay|paid|deposit)|(?:advance|deposit|pre-?payment)(?: payment)? (?:paid|received|deducted|invoiced|settled)|(?:already|previously) (?:paid|invoiced|received)|^(?:amount |total |sum )?(?:paid|received|settled)(?: (?:in advance|to date|on account|before|earlier|so far|by you))?\b(?! ?by\b)|^(?:advance|pre-?payment|deposit|down ?payment)$|payments? (?:received|to date|on account)|المدفوع|خصم الدفعه|(?:الدفعه|دفعه) المقدمه (?:المدفوعه|المستلمه|المخصومه)|مدفوع مقدما|سبق (?:دفعه|سداده)/,
-  total: /^(?:all|in all|altogether|all together|all (?:costs|expenses|items|amounts|goods|works|parts)|overall)$|^(?:amount |sum |balance |total )?(?:to pay|to be paid|for payment)$|(?:^| )للدفع$|(?:المطلوب|الواجب) (?:سداده?|دفعه?)|\btotals?\b|\bsum\b|amount (?:due|payable)|balance (?:due|payable|to pay)|^balance$|(?:^| )مجموع(?= |$)|^gross(?: (?:amount|total|value|price|sum))?$|\bpayable\b|المجموع|الاجمالي|اجمالي|المستحق|الكلي/,
-  grand: /grand|incl\w*|with (?:vat|tax)|\bdue\b|payable|invoice total|total (?:to pay|invoice)|gross|^balance$|to pay|شامل|الكلي|النهائي|المستحق|العام|مع الضريبه|للدفع/,
+  total: /^(?:the )?(?:rest|remaining|remainder)(?: (?:amount|sum|balance|payment))?(?: to pay)?$|^(?:ال)?(?:مبلغ (?:ال)?)?(?:متبقي|باقي)$|^(?:all|in all|altogether|all together|all (?:costs|expenses|items|amounts|goods|works|parts)|overall)$|^(?:amount |sum |balance |total )?(?:to pay|to be paid|for payment)$|(?:^| )للدفع$|(?:المطلوب|الواجب) (?:سداده?|دفعه?)|\btotals?\b|\bsum\b|amount (?:due|payable)|balance (?:due|payable|to pay)|^balance$|(?:^| )مجموع(?= |$)|^gross(?: (?:amount|total|value|price|sum))?$|\bpayable\b|المجموع|الاجمالي|اجمالي|المستحق|الكلي/,
+  grand: /^(?:the )?(?:rest|remaining|remainder)\b|(?:متبقي|باقي)$|grand|incl\w*|with (?:vat|tax)|\bdue\b|payable|invoice total|total (?:to pay|invoice)|gross|^balance$|to pay|شامل|الكلي|النهائي|المستحق|العام|مع الضريبه|للدفع/,
 };
 
 // Rows of a comparison or a form that say something about the offer or the table: "Rank", "Offer number", "Number of items". They are not goods.
@@ -208,11 +208,11 @@ export function analyseTable(doc, t) {
     const uniq = new Set(Object.values(kinds));
     if (known >= 2 && uniq.size >= 2 && !numbers && !long && known >= filled * 0.5) heads.push({ r, kinds });
     // "No | Name | Mon | Tue": a register of people
-    else if (known >= 1 && uniq.has('name') && [...uniq].every((k) => ['no', 'name', 'pid', 'code', 'info'].includes(k)) && !numbers && !long && R - r > 2 && (() => { const c = Number(Object.keys(kinds).find((k) => kinds[k] === 'name')); const v = t.rows.slice(r + 1).map((_, i) => text(r + 1 + i, c)).filter(Boolean); return v.length > 1 && v.filter((s) => looksLikeName(s)).length >= v.length * 0.8; })()) heads.push({ r, kinds });
+    else if (known >= 1 && uniq.has('name') && [...uniq].every((k) => ['no', 'name', 'pid', 'code', 'info'].includes(k)) && !numbers && !long && R - r > 2 && (() => { const c = Number(Object.keys(kinds).find((k) => kinds[k] === 'name')); const v = t.rows.slice(r + 1).map((_, i) => text(r + 1 + i, c)).filter(Boolean); return v.length > 1 && v.filter((s) => looksLikeName(s) || (/[,،\n]|\sand\s/.test(s) && s.split(/[,،\n]|\sand\s/).every((x) => looksLikeName(x.trim())))).length >= v.length * 0.8; })()) heads.push({ r, kinds });
     // "Club | Machine | Units": words, and one column of quantities
     else if ((r === 0 || (!heads.length && t.rows.slice(0, r).every((x, i) => x.filter((_, c) => text(i, c)).length <= 1))) && known >= 1 && (uniq.has('qty') || (uniq.has('qtyTime') && filled === 2)) && !numbers && !long && filled >= 2 && filled === t.rows[r].length && R > 2 && (() => { const c = Number(Object.keys(kinds).find((k) => ['qty', 'qtyTime'].includes(kinds[k]))); return t.rows.slice(r + 1).every((_, i) => cellNumber(cell(r + 1 + i, c)) || !text(r + 1 + i, c)); })()) heads.push({ r, kinds });
     // "Name | 1 March | 2 March": a list of people with other columns
-    else if (known === 1 && uniq.has('name') && !long && R - r > 2 && (() => { const c = Number(Object.keys(kinds)[0]); const v = t.rows.slice(r + 1).map((_, i) => text(r + 1 + i, c)).filter(Boolean); return v.length > 1 && v.filter((s) => looksLikeName(s)).length >= v.length * 0.8; })()) heads.push({ r, kinds });
+    else if (known === 1 && uniq.has('name') && !long && R - r > 2 && (() => { const c = Number(Object.keys(kinds)[0]); const v = t.rows.slice(r + 1).map((_, i) => text(r + 1 + i, c)).filter(Boolean); return v.length > 1 && v.filter((s) => looksLikeName(s) || (/[,،\n]|\sand\s/.test(s) && s.split(/[,،\n]|\sand\s/).every((x) => looksLikeName(x.trim())))).length >= v.length * 0.8; })()) heads.push({ r, kinds });
     else if (known === 1 && filled === 1 && uniq.has('name') && !numbers && !long && R - r > 2) heads.push({ r, kinds });
   }
   // "What | Sum, SAR", or an empty cell over the names: a table of two columns with names and amounts, and a total below.
@@ -267,6 +267,10 @@ export function analyseTable(doc, t) {
       const v = values(c);
       if (v.length > 1 && v.every((g) => cellNumber(g)?.percent) && /part|payment|portion|instal|due|دفع|جزء|حصه/.test(low(text(h.r, c)))) cols[c] = { kind: 'share', label: text(h.r, c), currency: null, scale: 1, vat: null };
     }
+    // "Pack: 5 l" next to "Number of packs: 12": the first column is a size of the goods.
+    const qAll = Object.keys(cols).map(Number).filter((c) => ['qty', 'qtyTime'].includes(cols[c].kind) && numeric(c));
+    const units = (c) => values(c).every((g) => /\p{L}/u.test(g.text));
+    if (qAll.length > 1) for (const c of qAll) if (cols[c].kind === 'qty' && units(c) && qAll.some((k) => k !== c && !values(k).some((g) => /\p{L}/u.test(g.text)))) cols[c].kind = 'unit';
     // "Days | Hours | Rate | Pay": the hours times the rate are the pay, the days are only told.
     const qs = Object.keys(cols).map(Number).filter((c) => ['qty', 'qtyTime'].includes(cols[c].kind) && numeric(c));
     const [pc, ac] = [Object.keys(cols).map(Number).find((c) => cols[c].kind === 'unitPrice'), Object.keys(cols).map(Number).filter((c) => cols[c].kind === 'amount').pop()];
@@ -420,7 +424,7 @@ export function analyseTable(doc, t) {
     const has = (k) => at[k] >= 0;
     const names = lines.filter((l) => l.name);
     // A list of people can have hours, a rate and an amount for each person. It stays a list of people.
-    const persons = has('name') && names.length > 0 && names.filter((l) => looksLikeName(l.name)).length >= names.length * 0.5;
+    const persons = has('name') && names.length > 0 && names.filter((l) => looksLikeName(l.name) || (/[,،\n]|\sand\s/.test(l.name) && l.name.split(/[,،\n]|\sand\s/).every((x) => looksLikeName(x.trim())))).length >= names.length * 0.5;
     const ofPeople = persons && (has('pid') || /student|employee|participant|full|first|family|surname|passport|staff|trainee|attendee|candidate|delegate|passenger|الطالب|الموظف|المشارك|المتدرب|الكامل|الثلاثي|الرباعي/.test(low(cols[at.name].label)) || (t.rows[h.r] ?? []).some((_, c) => /\bhours?\b|\bdays?\b|\bnights?\b|\bposition\b|job|\brole\b|nationality|\bgroup\b|ساعات|الايام|الوظيفه|الجنسيه/.test(low(text(h.r, c)))));
     if (has('approver') && (has('amount') || has('desc')) && !has('qty')) kind = 'rules';
     else if (ofPeople && !has('qtyDelivered') && !has('qtyOrdered')) kind = 'people';

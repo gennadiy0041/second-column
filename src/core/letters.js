@@ -10,7 +10,9 @@ import { CHANGE, agreed, explainRow } from './changes.js';
 
 const near = (a, b, tol = 0.011) => Math.abs(a - b) <= tol;
 
-export const isLetter = (d) => ['letter', 'unknown', 'annex', 'amendment', 'record'].includes(d.type) && CHANGE.test(low(d.passages.map((g) => g.text).join('\n')));
+export const isLetter = (d) => { const t = low(d.passages.map((g) => g.text).join('\n')); return ['letter', 'unknown', 'annex', 'amendment', 'record'].includes(d.type) && (CHANGE.test(t) || FINAL.test(t)); };
+// "The final number of guests is 270"
+const FINAL = /\bfinal (?:number|count|head-?count|list)\b|العدد النهائي/;
 
 // The two values of a finding about the whole deal, and what kind of value it is
 function sides(f) {
@@ -48,6 +50,7 @@ export function findLetter(findings, letters, main = []) {
       if (!v) continue;
       if (agreed(d)) hit = { d, g, v }; else asked ??= { d, g, v };
     }
+    if (!hit && f.kind === 'total') hit = heads(f, letters, main);
     if (!hit && !asked) continue;
     const h = hit ?? asked;
     const q = evidence(h.d, h.g.id, h.v.s, h.v.e, { value: x.vals[0] });
@@ -56,6 +59,21 @@ export function findLetter(findings, letters, main = []) {
     out.push({ ...f, status: STATUS.explained, detail: `Explained by "${hit.d.file}".`, explainedBy: [hit.d.file], evidence: [f.evidence[0], q, ...f.evidence.slice(1)] });
   }
   return { out, seen };
+}
+// 250 guests x 95 = 23,750 in the contract. The letter confirms 270 guests: 270 x 95 = 25,650 is the sum of the bill.
+function heads(f, letters, main) {
+  const k = 1 + (f.data.rate ?? 5) / 100;
+  for (const m of main) for (const p of m.facts) {
+    if (p.type !== 'money' || p.role !== 'unit_price' || p.limit || !(p.value > 0)) continue;
+    const n0 = [f.data.va, f.data.vb].map((v) => v / p.value).find((n) => Number.isInteger(round2(n)) && m.facts.some((x) => x.type === 'count' && x.value === round2(n)));
+    if (n0 === undefined) continue;
+    for (const d of letters) if (agreed(d)) for (const g of d.passages) for (const v of findValues(g.text)) {
+      if (!['number', 'count'].includes(v.type) || !(v.value > 1) || v.value === round2(n0)) continue;
+      const now = round2(v.value * p.value);
+      if ([1, k].some((x) => near(now * x, f.data.vb, 0.02) || near(now * x, f.data.va, 0.02))) return { d, g, v };
+    }
+  }
+  return null;
 }
 // The changed prices and quantities can make the difference of the totals.
 export function totalsAfter(explained, all) {

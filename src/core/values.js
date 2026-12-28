@@ -88,7 +88,7 @@ const MODEL = /(?<![\p{L}\p{N}])(?=[A-Z0-9]*\d)(?=[A-Z0-9]*[A-Z])[A-Z0-9]{2,14}(
 const STUCK = /^(?:AED|DHS?|USD|EUR|SAR|KZT|GBP|QAR|OMR)\d+$|^\d+(?:AED|DHS?|USD|EUR|SAR|KZT|KG|KM|M|K|MM|CM|PCS|GB|TB|W|KW)$/;
 const NUMBERED = /(?<![\p{L}])(?:(?:no|nos|number|ref(?:erence)?|رقم|الرقم|المرجع)\s*[.:#]*|#)\s*:?\s*\(?\s*(\d[\d\-/]*)/giu;
 // "Order: 4500123", "Invoice 2027-311", "DN 88120": a number after the name of a document.
-const NAMED = new RegExp(`(?<![\\p{L}])(?:contract|agreement|order|invoice|quotation|quote|delivery\\s+note|p\\.?o\\.?|l\\.?p\\.?o\\.?|d\\.?n\\.?|inv|عقد|العقد|فاتوره|الفاتوره|امر\\s+(?:ال)?شراء|سند\\s+(?:ال)?تسليم)\\s*(?:(?:no|number|ref|id|رقم)\\s*\\.?)?\\s*[:#-]?\\s*(\\d[\\d/-]{2,14}\\d)(?![\\d]|[.,]\\d|\\s*(?:%|days?|(?:${CUR_SRC})))`, 'giu');
+const NAMED = new RegExp(`(?<![\\p{L}])(?:contract|agreement|order|invoice|quotation|quote|delivery\\s+note|p\\.?o\\.?|l\\.?p\\.?o\\.?|d\\.?n\\.?|inv|عقد|العقد|فاتوره|الفاتوره|امر\\s+(?:ال)?شراء|سند\\s+(?:ال)?تسليم|(?:offer|tender|request)(?=[^\\d\\p{L}]*(?:no|number|ref)?[^\\d\\p{L}]*\\d+[-/]\\d))\\s*(?:(?:no|number|ref|id|رقم)\\s*\\.?)?\\s*[:#-]?\\s*(\\d[\\d/-]{2,14}\\d)(?![\\d]|[.,]\\d|\\s*(?:%|days?|(?:${CUR_SRC})))`, 'giu');
 // "Payment: net 90", "terms net 30"
 const NET = /(?<![\p{L}])(?:payments?|payable|terms|paid|due|invoices?)(?![\p{L}])[^.\n\d]{0,30}\bnet\s*-?\s*(\d{1,3})(?![\d.,]*\d|\s*(?:%|\p{L}))/giu;
 const TIME = /(?<!\d)\d{1,2}:\d{2}(?::\d{2})?(?:\s?[ap]\.?m\.?)?(?!\d)|(?<!\d)\d{1,2}\s?[ap]\.?m\.?(?![\p{L}])/giu;

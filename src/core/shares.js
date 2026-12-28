@@ -8,7 +8,7 @@ import { STATUS, titleOf } from './checks.js';
 import { sayMoney, sayNumber, sayPct } from './say.js';
 
 const REST = /remain|balance|\brest\b|outstanding|الباقي|باقي|المتبقي|متبقي|الرصيد/;
-const NOT_SHARE = /cancel|terminat|refund|penalt|delay|increase|interest|discount|الغاء|فسخ|غرام|تاخير|فايده|خصم/;
+const NOT_SHARE = /cancel|terminat|refund|penalt|delay|increase|interest|discount|الغاء|(?:^|\s)(?:و?الغي|يلغ|تلغ)|فسخ|غرام|تاخير|فايده|خصم/;
 const langOf = (g) => (g.lang === 'ar' ? 'ar' : g.lang === 'en' ? 'en' : 'other');
 const near = (a, b, tol = 0.011) => Math.abs(a - b) <= tol + 1e-9;
 
@@ -22,6 +22,11 @@ export function shareGroups(doc) {
       if (langOf(g) !== lang || !['body', undefined].includes(g.part)) continue;
       const mine = doc.facts.filter((f) => f.at === g.id && f.type === type && !f.limit && !f.soft && !f.inGrid && !NOT_SHARE.test(low(evidence(doc, f.at, f.s, f.e).quote)));
       const facts = mine.filter((f) => ['prepayment', 'stage'].includes(f.role));
+      // "The Sponsor pays USD 20,000 by 1 June and USD 20,000 by 1 September": each amount has its own day.
+      if (type === 'money' && !facts.length && /\bpa(?:y|ys|id|yable|yment)\b|(?:^|\s)(?:و?[يت]?دفع|تسدد|يسدد)/.test(low(g.text))) {
+        const dated = mine.filter((f) => [null, 'total', 'stage'].includes(f.role) && /^\s*\)?\s*(?:(?:is|are|will be) (?:paid|payable|due) )?(?:by|on|until|before|not later than|no later than|في|قبل|بتاريخ|حتي)\s+(?:the\s+)?\d/.test(low(g.text.slice(f.e, f.e + 60))));
+        if (dated.length > 1) facts.push(...dated);
+      }
       // "25% when the roof is closed": a part of the payment in words that the agent does not know
       if (type === 'percent' && (facts.length || block)) facts.push(...mine.filter((f) => f.role === null).map((f) => ({ ...f, unsure: true })));
       // "- AED 35,400 when the films are approved": a line that begins with an amount
@@ -69,7 +74,7 @@ export function compareShares(doc) {
     if (sum < 100 && REST.test(low(b.text)) && !l.some((f) => REST.test(low(near60(doc, f))))) continue; // "40% in advance and the rest on delivery"
     const roles = l.filter((f) => f.role === 'prepayment').length <= 1;
     findings.push({
-      key: `shares:${doc.file}:${b.at[0]}`, kind: 'shares', status: ((b.one || roles) && !l.some((f) => f.unsure)) || (b.one && sum > 100.01 && sum <= 200 && l.every((f) => /\bpa(?:y|id|yable|yment)|due|دفع|سداد|تسدد/.test(low(passageOf(doc, f.at).text)))) ? STATUS.disagrees : STATUS.look, title: `The parts of the payment add up to ${sayPct(sum)}, not 100%`, detail: `They stand in ${b.one ? 'one place' : `${b.at.length} places`} of the ${titleOf(doc)}. ${sum > 100 ? 'The buyer would pay more than the price.' : `${sayPct(round2(100 - sum))} of the price has no date.`}`,
+      key: `shares:${doc.file}:${b.at[0]}`, kind: 'shares', status: ((b.one || roles) && !l.some((f) => f.unsure)) || (b.one && sum >= 80 && sum < 100 && !retention.length && !REST.test(low(b.text)) && !/retain|retention|kept|withh|محتجز|يحتجز/.test(low(doc.passages.map((g) => g.text).join('\n'))) && /\bpa(?:y|ys|id|yable|yment|yments)\b|invoice|دفع|سداد|تسدد|فاتور/.test(low(b.text))) || (b.one && sum > 100.01 && sum <= 200 && l.every((f) => /\bpa(?:y|id|yable|yment)|due|دفع|سداد|تسدد/.test(low(passageOf(doc, f.at).text)))) ? STATUS.disagrees : STATUS.look, title: `The parts of the payment add up to ${sayPct(sum)}, not 100%`, detail: `They stand in ${b.one ? 'one place' : `${b.at.length} places`} of the ${titleOf(doc)}. ${sum > 100 ? 'The buyer would pay more than the price.' : `${sayPct(round2(100 - sum))} of the price has no date.`}`,
       calc: `${l.map((f) => sayPct(f.value)).join(' + ')} = ${sayPct(sum)}`, evidence: l.slice(0, 5).map(E), data: { doc: doc.file, sum, lang: b.lang },
     });
   }

@@ -155,7 +155,7 @@ const DATE_ROLES = [
   ['issue', /invoice date|date of (?:the )?(?:invoice|issue|contract|agreement|order)|\bdated?\b|issued?|signed|made on|entered into|تاريخ|بتاريخ|المورخ\S?|حرر|صدر|وقع|ابرم/g],
 ];
 
-const PEOPLE_LIMIT = /(?:at least|minimum(?: of)?|not? (?:less|fewer) than|up to|maximum(?: of)?|more than|fewer than|less than|at most|not exceed\w*|per|each|every|group of|groups of|for|لا يقل عن|لا يزيد عن|كحد ادني|كحد اقصي|اكثر من|اقل من|لكل|كل)\s*(?:of\s+)?$/;
+const PEOPLE_LIMIT = /(?:at least|minimum(?: of)?|not? (?:less|fewer) than|up to|maximum(?: of)?|more than|fewer than|less than|at most|not exceed\w*|per|each|every|group of|groups of|for|(?:لا|الا) (?:ي|ت)قل(?: \p{L}+){0,2} عن|(?:لا|الا) (?:ي|ت)زيد(?: \p{L}+){0,2} عن|كحد ادني|كحد اقصي|اكثر من|اقل من|لكل|كل)\s*(?:of\s+)?$/u;
 
 const PEOPLE_ROW = /^\s*(?:\(?\d{1,3}\)?[.)\-:\t]?\s*)?([^\d,;:(\t|]{5,60}?)\s*(?:[,;(\t|–-]\s*(.*))?$/u;
 
@@ -399,6 +399,8 @@ export function takeFacts(doc) {
           if (/^\s*\)?\s*(?:in total|in all|altogether|in sum|اجمالا|في المجموع|بالمجموع)(?![\p{L}])/u.test(after) && [null, 'unit_price', 'total'].includes(f.role)) { f.role = 'total'; f.strong = true; f.per = undefined; }
           else if (again && (['total', 'contract_total', 'unit_price', null].includes(f.role) || (f.role === 'prepayment' && PERIOD_AFTER.test(after)))) { f.role = 'unit_price'; f.per = again; f.strong = true; }
         }
+        // "The Sponsor takes the Gold package for USD 40,000", "We order according to your quotation for AED 6,160": the one amount of the sentence is the price.
+        if (!f.role && !f.limit && !inGrid && !label && ['contract', 'purchase_order', 'order'].includes(type.type) && values.filter((x) => x.type === 'money' && x.s >= a && x.s < b).length === 1 && /\b(?:takes?|buys?|purchases?|orders?|sells?|books?|hires?|acquires?)\b[^.;]{3,110}\bfor (?:the (?:price|sum|amount) of )?(?:[a-z]{3}\s*)?$/.test(before) && !PER.test(after)) { f.role = 'total'; f.strong = true; }
         // "from AED 127,000.00 to AED 146,050.00"
         if (/\bfrom\s*$|(?:^|\s)من\s*$|بدلا من\s*$|instead of\s*$/.test(before) && next && /^[^.]{0,80}?\b(?:to|becomes?)\b|^[^.]{0,80}?(?:الي|ليصبح|لتصبح)/.test(after)) { f.role = 'old_total'; f.strong = true; }
         else if (prev && prev.e > a && /\bto\s*(?:a (?:new )?total of\s*)?$|(?:الي|ليصبح|لتصبح)\s*$/.test(before) && /\bfrom\b|(?:^|\s)من(?:\s|$)|by|بمقدار|بمبلغ/.test(low(g.text.slice(a, prev.s)))) { f.role = 'new_total'; f.strong = true; }
@@ -419,7 +421,7 @@ export function takeFacts(doc) {
         return;
       }
       if (v.type === 'date') {
-        Object.assign(f, { iso: v.iso ?? null, alts: v.alts, ambiguous: !!v.ambiguous, partial: !!v.partial, hijri: !!v.hijri, invalid: !!v.invalid, value: v.iso ?? null, order: v.order ?? null });
+        Object.assign(f, { iso: v.iso ?? null, alts: v.alts, ambiguous: !!v.ambiguous, partial: !!v.partial, ...(v.partial ? { pd: v.d, pm: v.m } : {}), hijri: !!v.hijri, invalid: !!v.invalid, value: v.iso ?? null, order: v.order ?? null });
         const nb = low(g.text.slice(a, v.s)).replace(/\b(deliver\w*|due|start\w*|end|expiry|completion|effective|commencement|validity) dates?\b/g, '$1');
         const cited = values.slice(0, i).reverse().find((x) => x.type === 'code' || (x === values[i - 1] && x.type === 'number' && Number.isInteger(x.value) && refs.some((r) => r.at === g.id && r.s === x.s) && (x.code = g.text.slice(x.s, x.e))));
         const l = low(label);
@@ -482,7 +484,7 @@ export function takeFacts(doc) {
             : /valid|صالح|سار/.test(all) ? 'validity' : /notice|اشعار/.test(all) ? 'notice' : /(?:term|period|duration|valid for|for a|for)\b|مده/.test(near) ? 'term' : null;
         // "Term: 36 months", "The contract runs for two years": how long the whole contract lasts
         const line = low(`${label ? `${label}: ` : ''}${g.text.slice(g.text.lastIndexOf('\n', v.s - 1) + 1, v.s)}`);
-        if ((!f.role || ['term', 'validity'].includes(f.role)) && WHOLE_TERM.test(line)) { f.role = 'term'; f.whole = true; }
+        if ((!f.role || ['term', 'validity'].includes(f.role)) && (WHOLE_TERM.test(line) || (type.type === 'contract' && ['month', 'year'].includes(v.unit) && /^\s*(?:\(?[\da-z]{1,3}[.)]\s*)?$/.test(line) && /^\s*\)?,?\s*(?:from|starting|beginning|commencing|counted from|تبدا من|من تاريخ|من) (?:the )?(?:\d|date|signature|signing|تاريخ)/.test(low(g.text.slice(v.e, b)))))) { f.role = 'term'; f.whole = true; }
         f.from = /(?:from|after|of|following)\s+(?:the\s+)?(?:date\s+(?:of|on)\s+)?(?:the\s+|an?\s+|this\s+|each\s+)*(?:tax\s+)?invoice|invoice date|من (?:تاريخ )?(?:ال)?(?:فاتوره|اصدار)/.test(low(g.text.slice(v.e, b))) ? 'invoice'
           : /(?:from|after|of|following)\s+(?:the\s+)?(?:date\s+of\s+)?(?:the\s+)?(?:receipt|receiving|delivery|acceptance|signature|signing|completion)|من (?:تاريخ )?(?:ال)?(?:استلام|تسليم|توقيع|قبول|التوقيع|التسليم)/.test(low(g.text.slice(v.e, b))) ? 'other' : null;
         add(f);
@@ -675,7 +677,14 @@ function peopleList(doc) {
   for (const s of doc.sections) {
     if (s.kind !== 'people') continue;
     const rows = s.lines.filter((l) => l.name && !/^\d+$/.test(l.name)).map((l) => ({ name: l.name, id: l.pid, at: l.nameAt, idAt: l.pidAt, r: l.r, cancelled: l.cancelled, amount: l.amount, ...(ESCORT.test(low(`${l.group ?? ''} / ${l.about ?? ''}`)) ? { escort: true } : {}) }));
-    if (rows.length) lists.push({ table: s.table, rows, sums: s.sums });
+    // "Marko Petrov, Yara Salem" in one cell: two people
+    const split = rows.flatMap((r) => {
+      const t = r.at ? passageOf(doc, r.at).text : '';
+      if (!/[,،\n]|\sand\s/.test(t) || r.id) return [r];
+      const parts = [...t.matchAll(/[^,،\n]+/g)].flatMap((m) => { const i = m[0].search(/\sand\s/); return i < 0 ? [[m[0], m.index]] : [[m[0].slice(0, i), m.index], [m[0].slice(i + 5), m.index + i + 5]]; }).map(([x, i]) => ({ name: x.trim(), s: i + x.length - x.trimStart().length })).filter((x) => x.name);
+      return parts.length > 1 && parts.every((p) => looksLikeName(p.name)) ? parts.map((p) => ({ ...r, name: p.name, s: p.s, e: p.s + p.name.length })) : [r];
+    });
+    if (split.length) lists.push({ table: s.table, rows: split, sums: s.sums });
   }
   // Names in numbered paragraphs
   let run = [];
@@ -693,6 +702,22 @@ function peopleList(doc) {
     }
   }
   flush();
+  // "Aya Haddad - 10 May 2027", line by line: each person has a day
+  if (!lists.length) {
+    let days = [];
+    const done = () => { if (days.length >= 3) lists.push({ table: null, rows: days, sums: [], text: true }); days = []; };
+    for (const g of doc.passages) {
+      if (g.table || g.part !== 'body') { done(); continue; }
+      let at = 0;
+      for (const line of g.text.split('\n')) {
+        const m = /^\s*(?:[-•*]\s*)?([^\d,،;:(|–-]{5,50}?)\s*(?:[-–—:|,،\t]|\bon\b)\s*(?=\S*\d)/u.exec(line);
+        const name = m?.[1].trim();
+        if (name && looksLikeName(name) && findValues(line).some((v) => v.type === 'date')) { const s = at + line.indexOf(name); days.push({ name, id: '', at: g.id, s, e: s + name.length, cancelled: false }); } else if (line.trim()) done();
+        at += line.length + 1;
+      }
+    }
+    done();
+  }
   if (!lists.length) { const rows = namesInText(doc); if (rows.length >= 3) lists.push({ table: null, rows, sums: [], text: true }); }
   return lists;
 }

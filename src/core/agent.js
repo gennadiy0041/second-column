@@ -20,6 +20,7 @@ import { findLetter, totalsAfter } from './letters.js';
 import { comparePayments } from './payments.js';
 import { compareCounts } from './counts.js';
 import { agreed } from './changes.js';
+import { compareNamed } from './named.js';
 import { compareWorks } from './works.js';
 import { needsPerson } from './notes.js';
 import { questionFor, decidedByRule } from './decide.js';
@@ -263,6 +264,7 @@ export function openDesk({ files = [], left = [], memory = null, encoder = null,
       case 'counts': return compareCounts(d[0], d[1], live(s).filter((x) => x.type === 'amendment' || x.type === 'letter'));
       case 'headcount': return C.compareHeadcount(d);
       case 'names': return C.compareNameLists(d, rules);
+      case 'named': return compareNamed(d[0], d[1]);
       case 'parties': return C.compareParties(d, d[0], rules);
       case 'dates': return C.checkDates(d, { order: s.dateOrder });
       case 'references': return C.compareReferences(d);

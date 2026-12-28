@@ -79,7 +79,8 @@ export function textSums(doc) {
         }
         continue;
       }
-      const each = PERSON.test(after) && !before.length;
+      // "The price for one person is 95, in total 23,750" with 250 guests in another clause
+      const each = (PERSON.test(after) || /(?:price|cost|fee|rate) (?:of|for|per) (?:one |each |every |a )?(?:person|participant|employee|student|trainee|guest|attendee)\s*(?:is|:|=)?\s*(?:[a-z]{3}\s*)?$|(?:سعر|تكلفه|رسوم) (?:ال)?(?:شخص|ضيف|مشارك|طالب|موظف|متدرب)(?: (?:ال)?واحد)?\s*(?:هو|هي|:)?\s*$/.test(low(text.slice(0, p.s - x.s)))) && !before.length;
       const q = each ? (people.length ? people : []) : before.length === 1 && counts.length === 1 && p.s - (x.s + before[0].e) <= 60 ? [before[0].value] : [];
       const k = [1, 1 + (rate ?? 5) / 100];
       const twice = /\b(?:per|each|every)\b.*\b(?:per|each|every|for \d)\b|(?:لكل|عن كل).*(?:لكل|عن كل|في اليوم|يوميا)/.test(after.split(/[,;.،]\s/)[0]);
@@ -125,6 +126,8 @@ export function textSums(doc) {
   // "The monthly rent is AED 3,500 and the rent for the whole period is AED 21,000" with a term of 6 months
   const terms = [...new Set(free.filter((f) => f.type === 'duration' && f.role === 'term' && !f.limit && ['month', 'year'].includes(f.unit)).map((f) => f.value * (f.unit === 'year' ? 12 : 1)))];
   const monthly = [...new Map(money.filter((f) => f.per === 'month' && !f.limit).map((f) => [f.value, f])).values()];
+  // "Total per month | 9,300" in a table of the rent
+  if (!monthly.length) { const l = doc.sections.flatMap((s) => s.sums).filter((x) => x.kind === 'total' && x.value > 0 && /per month|monthly|a month|each month|شهري|في الشهر/.test(low(x.label))); if (l.length === 1) monthly.push({ value: l[0].value, at: l[0].at, s: 0, e: passageOf(doc, l[0].at).text.length, currency: l[0].currency }); }
   if (terms.length === 1 && monthly.length === 1) for (const x of sentences(doc)) {
     const p = monthly[0];
     const t = money.filter((f) => f.at === x.g.id && f.s >= x.s && f.e <= x.e && f !== p && f.value > p.value);
