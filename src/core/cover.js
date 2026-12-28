@@ -112,7 +112,7 @@ export function notCompared(docs, findings, main = null) {
     const values = `${list(alone.slice(0, 6).map((x) => x.say))}${alone.length > 6 ? ` and ${alone.length - 6} more` : ''}`;
     // A paper where nothing met another file
     if (!met.files.has(d.file) && !open.length && !said.some((f) => (f.evidence ?? []).some((e) => e.file === d.file) || [f.data?.a, f.data?.b, f.data?.doc].includes(d.file))) {
-      out.push({ title: `What stands in ${name}`, why: `${d.type === 'unknown' ? 'The agent does not know this kind of paper. ' : ''}Nothing in it was compared with another file.${alone.length ? ` It has values that stand in no other file: ${values}.` : ''} Read it yourself.` });
+      out.push({ paper: true, title: `What stands in ${name}`, why: `${d.type === 'unknown' ? 'The agent does not know this kind of paper. ' : ''}Nothing in it was compared with another file.${alone.length ? ` It has values that stand in no other file: ${values}.` : ''} Read it yourself.` });
       continue;
     }
     out.push(...lines);

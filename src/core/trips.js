@@ -6,6 +6,7 @@ import { low } from './normal.js';
 import { passageOf } from './read.js';
 import { addDays, dayDiff, sayDate } from './dates.js';
 import { cellNumber } from './tables.js';
+import { finalCount } from './named.js';
 import { STATUS as S, itemsOf, titleOf } from './checks.js';
 import { list, plural, sayNumber, short } from './say.js';
 
@@ -130,12 +131,19 @@ function groupOf(docs) {
   const lists = docs.filter((d) => ['people_list', 'other', 'unknown', 'annex', 'payment_table', 'order', 'contract', 'letter'].includes(d.type) && d.list.some((l) => l.table));
   const sizes = lists.map((d) => { const rows = d.list.filter((l) => l.table).flatMap((l) => l.rows).filter((r) => !r.cancelled); const all = rows.filter((r, i) => rows.findIndex((x) => low(x.name) === low(r.name)) === i); return { d, n: all.filter((r) => !r.escort && !r.spare).length, all: all.length, at: all[all.length - 1] }; }).filter((x) => x.all > 1);
   const said = docs.flatMap((d) => d.facts.filter((f) => f.role === 'headcount' && f.strong && f.value > 1 && !f.limit && !f.inGrid && !f.job).map((f) => ({ d, f })));
+  for (const d of docs) { const f = finalCount(d); if (f) said.push({ d, f }); }
   return { sizes, said };
 }
+// "AED 700 for each trainee": a row with this price is paid for each person, whatever it is called.
+const FOR_ONE = /^\s*\)?\s*(?:(?:درهم|ريال|دولار)(?: (?:ال)?(?:اماراتي|امريكي|سعودي))?)?\s*(?:per|for (?:each|every|one)|a|each|لكل|عن كل|للـ?)\s*(?:person|people|participant|trainee|student|employee|delegate|attendee|guest|traveller|traveler|visitor|member|candidate|head|pax|متدرب|مشارك|طالب|موظف|شخص|ضيف|مسافر|مرشح|عضو|فرد)(?!\p{L})/u;
+const pricesForOne = (docs) => new Set(docs.flatMap((d) => d.facts.filter((f) => f.type === 'money' && !f.limit && f.value > 0 && FOR_ONE.test(low(passageOf(d, f.at).text.slice(f.e, f.e + 50)))).map((f) => f.value)));
+const forOne = (docs) => { const p = pricesForOne(docs); return (doc) => itemsOf(doc).filter((x) => x.qty && !x.cancelled && !NOT_EACH.test(low(x.desc)) && !ROOMNIGHT.test(low(x.desc)) && ((x.price && p.has(x.price.value)) || EACH.test(low(`${x.line?.qtyLabel ?? ''} ${x.line?.unit ?? ''}`)))); };
+const rowsOf = (docs) => { const more = forOne(docs); return (doc) => { const l = personRows(doc); return [...l, ...more(doc).filter((x) => !l.some((y) => y.at === x.at))]; }; };
 export const personRows = (doc) => itemsOf(doc).filter((x) => x.qty && !x.cancelled && EACH.test(low(x.desc)) && !NOT_EACH.test(low(x.desc)) && !ROOMNIGHT.test(low(x.desc)));
 export function hasEach(docs) {
   const { sizes, said } = groupOf(docs);
-  return (sizes.length > 0 || said.length > 0) && docs.some((d) => ['invoice', 'quote', 'order', 'contract', 'purchase_order'].includes(d.type) && (personRows(d).length || itemsOf(d).some((x) => x.qty && ROOMNIGHT.test(low(x.desc)))));
+  const rows = rowsOf(docs);
+  return (sizes.length > 0 || said.length > 0) && docs.some((d) => ['invoice', 'quote', 'order', 'contract', 'purchase_order'].includes(d.type) && (rows(d).length || itemsOf(d).some((x) => x.qty && ROOMNIGHT.test(low(x.desc)))));
 }
 
 export function compareEach(docs) {
@@ -147,9 +155,10 @@ export function compareEach(docs) {
   const sums = new Set([...counts].flatMap((a) => [...counts].map((b) => a + b)));
   const from = sizes[0] ? { d: sizes[0].d, n: sizes[0].n, e: evidence(sizes[0].d, sizes[0].at.at, sizes[0].at.s ?? 0, sizes[0].at.e ?? null, { value: sizes[0].n }) } : said[0] ? { d: said[0].d, n: said[0].f.value, e: evidence(said[0].d, said[0].f.at, said[0].f.s, said[0].f.e, { value: said[0].f.value }) } : null;
   const { stays } = tripPapers(docs);
+  const rows = rowsOf(docs);
   for (const d of docs) {
     if (!from || !['invoice', 'quote', 'order', 'contract', 'purchase_order'].includes(d.type)) continue;
-    for (const x of personRows(d)) {
+    for (const x of rows(d)) {
       const q = x.qty.value;
       const e = [evidence(d, x.qty.at, 0, null, { value: q, item: short(x.desc, 80) }), from.e];
       if (counts.has(q) || sums.has(q) || [...counts].some((n) => q === 2 * n)) { good.push(...e); continue; }

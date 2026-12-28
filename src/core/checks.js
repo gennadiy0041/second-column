@@ -520,7 +520,9 @@ const STAGE = /advance|pre-?payment|down ?payment|deposit|instal?ment|milestone|
 
 // Finds comparable totals. { match, a, b, vat } or { a, b, diff }
 export function alignTotals(A, B, rate = 5) {
-  const main = (l) => l.filter((x) => ['contract', 'new', 'subtotal', 'total', 'grand'].includes(x.kind) && x.value > 0);
+  // A sum before the discount is not what a bill asks for. Between an offer and an order the sum before the discount can be the link.
+  const strict = [...A, ...B].some((x) => x.bill) || (A.some((x) => x.pre) && B.some((x) => x.pre));
+  const main = (l0) => { const l = l0.filter((x) => ['contract', 'new', 'subtotal', 'total', 'grand'].includes(x.kind) && x.value > 0); return strict && l.some((x) => x.pre) && l.some((x) => !x.pre) ? l.filter((x) => !x.pre) : l; };
   const a = main(A);
   const b = main(B);
   if (!a.length || !b.length) return null;
@@ -975,14 +977,14 @@ export function compareOwnTotals(doc) {
 // ---------- 4b. Terms: percents and periods with one role in both documents ----------
 
 export const TERMS = {
-  vat: 'VAT rate', prepayment: 'advance payment', retention: 'retention', payment_days: 'payment term', warranty: 'warranty', delivery_days: 'delivery period', contract_term: 'term of the contract', guarantee: 'guarantee', notice: 'notice period',
+  vat: 'VAT rate', prepayment: 'advance payment', retention: 'retention', payment_days: 'payment term', warranty: 'warranty', delivery_days: 'delivery period', contract_term: 'term of the contract', guarantee: 'guarantee', notice: 'notice period', completion: 'time for the work',
 };
 const length = (f) => (f.unit === 'year' ? ['month', f.value * 12] : f.unit === 'week' ? ['day', f.value * 7] : [f.unit, f.value]);
 export function termsOf(doc) {
   const out = {};
   for (const f of doc.facts) {
-    const role = f.whole && doc.type !== 'invoice' ? 'contract_term' : f.role;
-    if (!(role in TERMS) || f.limit || f.soft || f.inGrid || !['percent', 'duration'].includes(f.type) || (f.type === 'percent') === ['payment_days', 'warranty', 'delivery_days', 'contract_term', 'notice'].includes(role)) continue;
+    const role = f.whole && doc.type !== 'invoice' ? 'contract_term' : f.work ? 'completion' : f.role;
+    if (!(role in TERMS) || f.limit || f.soft || f.inGrid || !['percent', 'duration'].includes(f.type) || (f.type === 'percent') === ['payment_days', 'warranty', 'delivery_days', 'contract_term', 'notice', 'completion'].includes(role)) continue;
     (out[role] ||= []).push(f);
   }
   for (const s of doc.sections) for (const x of s.sums) if (x.kind === 'vat' && x.rate && !out.vat) out.vat = [{ type: 'percent', role: 'vat', value: Number(x.rate), at: x.labelAt, s: 0, e: null }];
@@ -1088,6 +1090,17 @@ export function checkAmendment(contract, a) {
     const hit = T.find((t) => eq(t, f.old));
     findings.push({ key: `amend-old:${a.file}`, kind: 'amendment', status: hit ? S.agrees : S.disagrees, title: hit ? 'The amendment starts from the price in the contract' : `The amendment starts from ${sayMoney(f.old.value, f.old.currency)}, the contract says ${sayMoney(T[0].value, T[0].currency)}`, detail: '', evidence: [ev(a, f.old, { value: f.old.value }), ev(contract, hit ?? T[0], { value: (hit ?? T[0]).value })], data: { a: contract.file, b: a.file } });
   }
+  // "Original sum 250,000. Additional works 12,500. Revised sum 262,500"
+  if (f.old && f.now && !f.change && f.now.role === 'new_total') {
+    const lead = (x) => low(passageOf(a, x.at).text.slice(Math.max(0, x.s - 90), x.s)).split(/\n|[.;]\s/).pop();
+    const sign = (x) => (/omission|omit|deduct|reduc|\bless\b|decreas|minus|credit|حذف|خصم|تخفيض|نقص/.test(lead(x)) ? -1 : /addition|\bextra|increas|\badd|\bplus\b|new work|variation|change order|اضافي|اضافه|زياده/.test(lead(x)) ? 1 : 0);
+    const rest = a.facts.filter((x) => x.type === 'money' && x !== f.old && x !== f.now && !x.inGrid && !x.limit && !x.twin && !same(x.value, f.old.value) && !same(x.value, f.now.value) && !['vat', 'unit_price', 'penalty', 'grand'].includes(x.role));
+    if (rest.length && rest.length < 6 && rest.every(sign) && !/vat|ضريبه/.test(rest.map(lead).join(' '))) {
+      const want = round2(rest.reduce((s, x) => s + sign(x) * x.value, f.old.value));
+      const ok = same(want, f.now.value);
+      findings.push({ key: `amend-sum:${a.file}`, kind: 'arithmetic', status: ok ? S.agrees : S.disagrees, title: ok ? 'The change and the new price in the amendment add up' : 'The old price and the change do not give the new price', detail: ok ? '' : `The calculation gives ${sayMoney(want, f.now.currency)}, the amendment says ${sayMoney(f.now.value, f.now.currency)}.`, calc: `${sayNumber(f.old.value, 2)}${rest.map((x) => ` ${sign(x) < 0 ? '-' : '+'} ${sayNumber(x.value, 2)}`).join('')} = ${sayNumber(want, 2)}`, evidence: [ev(a, f.old, { value: f.old.value }), ...rest.slice(0, 3).map((x) => ev(a, x, { value: x.value })), ev(a, f.now, { value: f.now.value })], data: { doc: a.file } });
+    }
+  }
   if (f.old && f.now && f.change && f.now.role === 'new_total') {
     const ok = same(f.old.value + f.change.value, f.now.value) || same(f.old.value - f.change.value, f.now.value);
     findings.push({ key: `amend-sum:${a.file}`, kind: 'arithmetic', status: ok ? S.agrees : S.disagrees, title: ok ? 'The change and the new price in the amendment add up' : 'The old price and the change do not give the new price', detail: '', calc: `${sayNumber(f.old.value, 2)} + ${sayNumber(f.change.value, 2)} = ${sayNumber(round2(f.old.value + f.change.value), 2)}`, evidence: [ev(a, f.change, { value: f.change.value }), ev(a, f.now, { value: f.now.value })], data: { doc: a.file } });
@@ -1153,7 +1166,7 @@ export function matchItems(A, B) {
 // Several delivery notes for one order: the units are added up.
 function delivered(notes) {
   const out = [];
-  for (const d of notes) for (const x of itemsOf(d, (l) => l.qtyDelivered ?? l.qty)) {
+  for (const d of notes) for (const x of itemsOf(d, (l) => l.kept ?? l.qtyDelivered ?? l.qty)) {
     if (x.cancelled) continue;
     const m = out.length ? matchItems([x], out).pairs[0]?.[1] : null;
     if (m && x.qty && m.qty) { m.parts.push({ d, at: x.qty.at, value: x.qty.value }); m.qty = { ...m.qty, value: round2(m.qty.value + x.qty.value) }; } else out.push({ ...x, parts: x.qty ? [{ d, at: x.qty.at, value: x.qty.value }] : [] });
@@ -1179,13 +1192,13 @@ function sameUnit(pairs) {
   }
 }
 
-export function compareQuantities(docA, docB, { amendments = [], mode = 'equal', more = [] } = {}) {
+export function compareQuantities(docA, docB, { amendments = [], mode = 'equal', more = [], credits = [] } = {}) {
   const notes = more.length ? [docB, ...more] : null;
   const delivery = docB.type === 'delivery_note' || docA.type === 'delivery_note';
   let [note, bill] = docB.type === 'delivery_note' ? [docB, docA] : docA.type === 'delivery_note' ? [docA, docB] : [null, null];
   const key = `qty:${docA.file}|${docB.file}`;
-  const A = itemsOf(docA, docA.type === 'delivery_note' ? (l) => l.qtyDelivered ?? l.qty : null);
-  const B = notes ? delivered(notes) : itemsOf(docB, docB.type === 'delivery_note' ? (l) => l.qtyDelivered ?? l.qty : null);
+  const A = itemsOf(docA, docA.type === 'delivery_note' ? (l) => l.kept ?? l.qtyDelivered ?? l.qty : null);
+  const B = notes ? delivered(notes) : itemsOf(docB, docB.type === 'delivery_note' ? (l) => l.kept ?? l.qtyDelivered ?? l.qty : null);
   // Two boxes with one kind of goods in a packing list are one quantity.
   for (const l of [docA.type === 'delivery_note' ? A : null, !notes && docB.type === 'delivery_note' ? B : null]) if (l) for (let i = 0; i < l.length; i++) {
     const same1 = l.filter((x, j) => j > i && !x.cancelled && x.qty && l[i].qty && fold(x.desc) === fold(l[i].desc) && (x.code ?? '') === (l[i].code ?? ''));
@@ -1273,6 +1286,9 @@ export function compareQuantities(docA, docB, { amendments = [], mode = 'equal',
       const p = i.price ?? null;
       const d = round2(billed - got);
       const money = p ? round2(d * p.value) : null;
+      // The units that went back stand in a credit note.
+      const paidBack = d > 0 ? credits.flatMap((c) => itemsOf(c).map((z) => ({ c, z }))).find(({ z }) => z.qty && same(z.qty.value, d) && (fold(z.code) && fold(z.code) === fold(i.code) || likeness(z.desc, i.desc) >= 0.5)) : null;
+      if (paidBack) { findings.push({ key: `${key}:${fold(x.desc)}`, kind: 'delivery', status: S.explained, title: `"${short(i.desc)}": ${sayNumber(billed)} in the ${titleOf(bill)}, ${sayNumber(got)} kept`, detail: `Explained by the ${titleOf(paidBack.c)}: ${plural(d, 'unit')} went back.`, calc: `${sayNumber(billed)} - ${sayNumber(got)} = ${sayNumber(d)}`, explainedBy: [paidBack.c.file], evidence: [E(bill, i, 'qty'), E(note, n, 'qty'), evidence(paidBack.c, paidBack.z.qty.at, 0, null, { value: d })], data: { a: bill.file, b: note.file, item: i.desc } }); continue; }
       findings.push({
         key: `${key}:${fold(x.desc)}`, kind: 'delivery', status: d > 0 ? S.disagrees : S.look, soft: bill.type === 'invoice', title: d > 0 ? `"${short(i.desc)}": ${sayNumber(billed)} in the ${titleOf(bill)}, ${sayNumber(got)} delivered. ${plural(d, 'unit')} fewer` : `"${short(i.desc)}": ${sayNumber(got)} delivered, ${sayNumber(billed)} in the ${titleOf(bill)}`,
         detail: d > 0 && money ? `The ${plural(d, 'unit')} not delivered cost ${sayMoney(money, p.currency ?? bill.currency)} without VAT.` : 'The delivery note and the other document give different quantities.',

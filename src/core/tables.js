@@ -40,6 +40,7 @@ const HEAD = [
   ['qtyOld', /(?:old|previous|original|current|before)\b.*(?:qty|quantity)|(?:qty|quantity) (?:before|in contract)|الكميه (?:السابقه|القديمه|الاصليه|الحاليه)/],
   ['qtyNew', /(?:new|revised|amended|updated|changed|after)\b.*(?:qty|quantity)|الكميه (?:الجديده|المعدله|بعد)/],
   ['qtyDelta', /(?:change|added|additional|extra|difference|increase)\b.*(?:qty|quantity|units)|(?:qty|quantity) (?:change|added)|^change$|الكميه (?:الاضافيه|المضافه)|^الزياده$/],
+  ['qtyRejected', /^(?:qty |quantity |units? |pcs )?(?:rejected|damaged|defective|broken|faulty|returned)(?: (?:qty|quantity|units?|pcs|items|goods))?$|^(?:ال)?(?:كميه |عدد )?(?:ال)?(?:مرفوض|مرفوضه|تالف|تالفه|معيب|معيبه|مرتجع|مرتجعه)$/],
   ['qtyBack', /balance|remaining|outstanding|back ?order|to follow|pending|short(?:age)?$|المتبقي|الباقي|النقص/],
   ['qtyOrdered', /^(?:qty |quantity )?order(?:ed)?(?: qty| quantity)?$|^(?:qty|quantity) (?:ordered|requested)|requested|الكميه المطلوبه|^المطلوب(?:ه)?$|الكميه المتعاقد عليها/],
   ['qtyDelivered', /deliver(?:ed|y)?(?: qty| quantity)?$|^(?:qty|quantity) (?:deliver|receiv|ship|suppl|accept)|^(?:received|shipped|supplied|accepted)(?: qty| quantity)?$|^(?!date|time|order|name|cash|money|amount|payment)[a-z]+ (?:received|shipped|supplied|accepted)$|الكميه (?:المسلمه|المستلمه|الموره|المورده|الموصله)|^(?:المسلم|المستلم|المسلمه|المستلمه)$/],
@@ -397,7 +398,11 @@ export function analyseTable(doc, t) {
     const of = (...k) => { for (const x of k) { const c = Object.keys(cols).find((i) => cols[i].kind === x); if (c !== undefined) return Number(c); } return -1; };
     // "Unit" next to "Quantity" is the unit of measure; "Total" can stand twice (before and with VAT).
     const amounts = Object.keys(cols).filter((c) => cols[c].kind === 'amount').map(Number);
-    const at = { no: of('no'), code: of('code'), desc: of('desc'), qty: of('qty', 'qtyTime'), qtyOld: of('qtyOld'), qtyNew: of('qtyNew'), qtyDelta: of('qtyDelta'), qtyOrdered: of('qtyOrdered'), qtyDelivered: of('qtyDelivered'), price: of('unitPrice'), factor: of('factor'), amount: amounts.length ? amounts[amounts.length > 1 && of('vatAmt') > amounts[0] ? 0 : amounts.length - 1] : -1, vat: of('vatAmt'), incl: of('amountIncl'), discount: of('discount'), share: of('share'), name: of('name'), pid: of('pid'), status: of('status'), approver: of('approver'), date: of('date') };
+    const at = { no: of('no'), code: of('code'), desc: of('desc'), qty: of('qty', 'qtyTime'), qtyOld: of('qtyOld'), qtyNew: of('qtyNew'), qtyDelta: of('qtyDelta'), qtyOrdered: of('qtyOrdered'), qtyDelivered: of('qtyDelivered'), qtyRejected: of('qtyRejected'), price: of('unitPrice'), factor: of('factor'), amount: amounts.length ? amounts[amounts.length > 1 && of('vatAmt') > amounts[0] ? 0 : amounts.length - 1] : -1, vat: of('vatAmt'), incl: of('amountIncl'), discount: of('discount'), share: of('share'), name: of('name'), pid: of('pid'), status: of('status'), approver: of('approver'), date: of('date') };
+    // "Serial number | SN-88213": the number of one piece. "Serial No | 1, 2, 3" counts the rows.
+    at.serial = (t.rows[h.r] ?? []).findIndex((_, c) => text(h.r, c) && /^(?:(?:serial|s n|imei|chassis|vin|asset|engine|plate|tag|inventory|batch|lot)(?: (?:no|nos|number|numbers|code|tag))?|(?:ال)?رقم (?:ال)?(?:تسلسلي|متسلسل|مسلسل|شاسيه|لوحه|تشغيله|جرد|اصل))$/.test(fold(text(h.r, c))) && (() => { const v = values(c); return v.length && v.every((g) => /\d/.test(g.text) && g.text.trim().length >= 4 && g.text.trim().length < 30) && !v.every((g, i) => Number(g.text) === i + 1); })());
+    // "Received | Rejected | Accepted": the accepted goods count.
+    { const c = Object.keys(cols).map(Number).find((k) => cols[k].kind === 'qtyDelivered' && /accepted|مقبول/.test(low(cols[k].label ?? ''))); if (c !== undefined) at.qtyDelivered = c; }
     // "Surname | First name": one name in two cells
     const [family, given] = [/^(?:sur ?name|last name|family name|اسم العائله|اللقب)$/, /^(?:first name|given names?|fore ?name|name|الاسم(?: الاول)?)$/].map((re) => Object.keys(cols).map(Number).find((c) => cols[c].kind === 'name' && re.test(fold(cols[c].label))) ?? -1);
     at.name2 = -1;
@@ -471,6 +476,12 @@ export function analyseTable(doc, t) {
         name, nameAt: at.name >= 0 ? cells[at.name]?.id : null, pid: at.pid >= 0 ? cells[at.pid]?.text.trim() ?? '' : '', pidAt: at.pid >= 0 ? cells[at.pid]?.id : null,
         cells: full.length,
       };
+      if (at.serial >= 0 && cells[at.serial]?.text.trim()) { line.serial = cells[at.serial].text.trim(); line.serialAt = cells[at.serial].id; }
+      // "Received 20 | Rejected 3": 17 units stay.
+      const back = val(at.qtyRejected);
+      const came = line.qtyDelivered ?? line.qty;
+      if (back?.value > 0 && came && back.value <= came.value && !/accepted|مقبول/.test(low(cols[at.qtyDelivered]?.label ?? ''))) line.kept = { ...came, value: came.value - back.value, back };
+      else if (back?.value > 0) line.backed = back;
       if (at.part >= 0) { line.part = val(at.part); line.rest = cells.map((g, c) => (c > at.price && c < at.amount && c !== at.part ? num(c) : null)).filter((n) => n && !n.percent).map((n) => n.value); }
       if (others.length && line.qty) line.qtys = [[at.qty, line.qty], ...others.map((c) => [c, val(c)])].filter(([, v]) => v).map(([c, v]) => ({ ...v, col: c, label: cols[c].label }));
       if (line.qty) { line.qtyLabel = cols[at.qty]?.label ?? ''; line.unit = cells[kindAt('unit')]?.text.trim() ?? ''; }

@@ -514,6 +514,7 @@ export function takeFacts(doc) {
         // "Term: 36 months", "The contract runs for two years": how long the whole contract lasts
         const line = low(`${label ? `${label}: ` : ''}${g.text.slice(g.text.lastIndexOf('\n', v.s - 1) + 1, v.s)}`);
         if ((!f.role || ['term', 'validity'].includes(f.role)) && (WHOLE_TERM.test(line) || (type.type === 'contract' && ['month', 'year'].includes(v.unit) && /^\s*(?:\(?[\da-z]{1,3}[.)]\s*)?$/.test(line) && /^\s*\)?,?\s*(?:from|starting|beginning|commencing|counted from|تبدا من|من تاريخ|من) (?:the )?(?:\d|date|signature|signing|تاريخ)/.test(low(g.text.slice(v.e, b)))))) { f.role = 'term'; f.whole = true; }
+        if ((!f.role || f.role === 'term') && !f.whole) { const t = low(`${label ? `${label}: ` : ''}${near.slice(-110)}`).split(/[.;؛]\s/).pop(); if (WORK_TIME.test(t) && !NOT_WORK.test(t)) f.work = true; }
         f.from = /(?:from|after|of|following)\s+(?:the\s+)?(?:date\s+(?:of|on)\s+)?(?:the\s+|an?\s+|this\s+|each\s+)*(?:tax\s+)?invoice|invoice date|من (?:تاريخ )?(?:ال)?(?:فاتوره|اصدار)/.test(low(g.text.slice(v.e, b))) ? 'invoice'
           : /(?:from|after|of|following)\s+(?:the\s+)?(?:date\s+of\s+)?(?:the\s+)?(?:receipt|receiving|delivery|acceptance|signature|signing|completion)|من (?:تاريخ )?(?:ال)?(?:استلام|تسليم|توقيع|قبول|التوقيع|التسليم)/.test(low(g.text.slice(v.e, b))) ? 'other' : null;
         add(f);
@@ -535,6 +536,9 @@ export function takeFacts(doc) {
         if (label && /number of (?:the )?(?:students?|participants?|employees?|people|persons|trainees?|attendees?|staff)|^(?:students?|participants?|headcount|total (?:students?|participants?|number))$|عدد (?:ال)?(?:طلاب|طلبه|مشاركين|موظفين|اشخاص|متدربين)/.test(lab)) { f.type = 'count'; f.role = 'headcount'; f.strong = true; }
         const inLine = /(?:number of (?:the )?(?:students?|participants?|employees?|people|persons|trainees?)|(?:total|headcount)(?: (?:students?|participants?|people))?)\s*(?:is|are|:|=)?\s*$|عدد (?:ال)?(?:طلاب|طلبه|مشاركين|موظفين|اشخاص|متدربين)\s*[:=]?\s*$/.test(before);
         if (inLine && !v.noun && Number.isInteger(v.value)) { f.type = 'count'; f.role = 'headcount'; f.strong = /number of|عدد|participants|students/.test(before); }
+        // "Expected guests: 54"
+        const who = !f.role && Number.isInteger(v.value) && v.value > 1 && /(?:^|[\n.;,(]\s*)(?:(?:expected|final|confirmed|planned|registered|invited|total|estimated|number of|no\.? of) )*(guests|visitors|delegates|travell?ers|pupils|children|workers|passengers|members|attendees|participants|students|trainees|employees|people|persons)(?: \((?:expected|final|confirmed)\))?\s*:\s*$|(?:عدد )?(?:ال)?(ضيوف|زوار|حضور|مسافرين|عمال|اعضاء|تلاميذ|مدعوين)(?: (?:ال)?(?:متوقع|موكد|نهايي))?\s*:\s*$/.exec(`${label ? `${lab}: ` : ''}${label ? '' : before}`);
+        if (who) { f.type = 'count'; f.role = 'headcount'; f.noun = who[1] ?? who[2]; f.strong = true; }
         if (label && !f.role && /^(?:qty|quantity|الكميه|عدد الوحدات)$/.test(lab)) { f.type = 'count'; f.role = 'quantity'; f.strong = true; }
         add(f);
       }
@@ -758,6 +762,9 @@ function peopleList(doc) {
   return lists;
 }
 // People who go with the group and are not a part of its number
+// "Time for completion: 120 days", "The works are finished within 6 weeks", "مدة التنفيذ 45 يوماً"
+const WORK_TIME = /(?:time (?:for|of|to) (?:completion|complete)|completion (?:period|time)|(?:execution|implementation|construction|installation|project|works?) (?:period|duration|time)|(?:period|duration) (?:of|for) (?:the )?(?:execution|implementation|construction|installation|works?|project)|\b(?:complet|finish|carr(?:y|ied) out|execut|implement)\w*\b[^.;]{0,60}\b(?:within|in)|مده (?:ال)?(?:تنفيذ|انجاز|اعمال|عمل|مشروع|تركيب|اتمام)|(?:تنفيذ|انجاز|اتمام|انهاء|(?:ي|ت|ن)نجز|(?:ي|ت|ن)نفذ)[^.;؛]{0,60}(?:خلال|في مده|في غضون|لمده|مده))\s*(?:is|are|will be|shall be|of|هي|:|=|a|period|max(?:imum)?|اقصاها|قدرها|لا تتجاوز|not (?:more than|exceeding))*\s*(?:\(?\s*)$/;
+const NOT_WORK = /\b(?:stage|phase|first|second|third|part|repair|fault|defect|snag|training|test|cancel|terminat|pay|invoice|probation|exam)|مرحله|الاولي|الثانيه|اصلاح|عطل|تجرب|دفع|فاتوره|فسخ|اختبار/;
 const EVENT_DAY = /\b(?:arrival|departure|return|travel|flight|event|birth|exam|check-?\s?(?:in|out))(?: date| day)?\s*:?\s*(?:on\s*)?$|\bdate of (?:the )?(?:arrival|departure|return|travel|flight|event|birth|exam)\w*\s*:?\s*$|تاريخ (?:ال)?(?:مغادره|عوده|وصول|سفر|اقلاع|دخول|خروج|ذهاب|اياب|رحله|فعاليه|حفل|اختبار|امتحان|مباشره|ميلاد)\s*:?\s*$/;
 // "of which", "made up of", "منه"
 const OF_WHICH = /\bof (?:this|that|which|these|it)\b|\bthereof\b|\bmade up of\b|\bconsist\w* of\b|\bcompris\w*\b|\b(?:split|divided|broken down) (?:in)?to\b|(?:^|[\s،,(])و?(?:منه|منها|موزع\S*|مقسم\S*|يتكون|تتكون|يتوزع|تتوزع)(?=\s|$)/;
@@ -839,12 +846,13 @@ export function totalsOf(doc) {
     if (s.kind !== 'items' && s.kind !== 'people') continue;
     const hasVat = s.sums.some((x) => x.kind === 'vat');
     const ends = s.sums.filter((x) => ['subtotal', 'total', 'grand'].includes(x.kind) && x.value !== null && !x.group);
+    const off = s.sums.filter((x) => x.kind === 'discount' && !x.cancelled && !/advance|pre-?pa(?:id|y)|\bpaid\b|deposit|retention|retained|previous|instal?ment|مقدم|مدفوع|سدد|محتجز|عربون|سابق|دفعه/.test(low(x.label ?? ''))).map((x) => x.r);
     ends.forEach((x, i) => {
       const g = passageOf(doc, x.at);
       let vat = x.vat;
       if (!vat && hasVat) vat = x.kind === 'subtotal' || (i === 0 && ends.length > 1) ? 'excl' : 'incl';
       if (!vat && x.kind === 'subtotal') vat = 'excl';
-      out.push({ value: x.value, alts: x.alts, currency: x.currency, vat, kind: x.kind === 'total' && vat === 'incl' ? 'grand' : x.kind, exact: true, table: s.table, at: x.at, s: 0, e: g.text.length, lang: g.lang, form: 'figures', strong: true, last: i === ends.length - 1 });
+      out.push({ value: x.value, alts: x.alts, currency: x.currency, vat, kind: x.kind === 'total' && vat === 'incl' ? 'grand' : x.kind, exact: true, table: s.table, at: x.at, s: 0, e: g.text.length, lang: g.lang, form: 'figures', strong: true, last: i === ends.length - 1, ...(off.some((r) => r > x.r) && ends.some((y) => off.some((r) => r > x.r && y.r > r)) ? { pre: true } : {}), ...(doc.type === 'invoice' ? { bill: true } : {}) });
       // The same row gives the sum with VAT in a column of its own.
       if (x.incl) out.push({ value: x.incl.value, alts: x.incl.alts, currency: x.incl.currency ?? x.currency, vat: 'incl', kind: 'grand', exact: true, table: s.table, at: x.incl.at, s: 0, e: passageOf(doc, x.incl.at).text.length, lang: g.lang, form: 'figures', strong: true, last: i === ends.length - 1 });
     });

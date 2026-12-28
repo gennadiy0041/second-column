@@ -22,6 +22,9 @@ const NAMES = [
   ['amount of one cheque', /\b(?:cheques|checks)$|(?:^|\s)(?:ال)?شيكات$|\b(?:each|every|one) (?:cheque|check)$|(?:^|\s)(?:قيمه )?كل شيك$/, false],
   ['security deposit', /\bsecurity deposit$|\bdeposit$|(?:مبلغ )?(?:ال)?تامين$|تامين مسترد$/, false],
 ];
+// "AED 144,000 per annum", "annual salary": the same pay, told for the whole year
+const YEAR_AFTER = /^\s*\)?\s*(?:gross |net )?(?:\(?(?:per|a|each|every)\s+(?:annum|year)|annually|yearly|p\.? ?a\b|\/\s?(?:year|yr)|(?:درهم\S*|ريال\S*)?\s*(?:سنويا|في السنه|بالسنه|كل سنه))/;
+const YEAR_BEFORE = /\b(?:annual|yearly)(?: (?:gross|total|basic|full))? (?:salary|pay|rent)$|\b(?:salary|rent) per (?:year|annum)$|(?:راتب|ايجار)(?: (?:ال)?اجمالي)? (?:ال)?سنوي$/;
 const JOIN = /\s*(?:\((?:aed|usd|eur|sar|kzt)\)|(?<!\p{L})(?:of the \p{L}+|is|are|of|will be|amounts to|equals|هو|هي|يبلغ|تبلغ|قدره|قدرها|بمبلغ|بقيمه|aed|usd|eur|sar|kzt)|[:=–-])\s*$/u;
 
 // name -> the one amount of this paper, or nothing when the paper gives two of them
@@ -42,6 +45,9 @@ export function namedAmounts(doc) {
     if (g.table && !t.trim()) { const row = doc.tables.find((x) => x.id === g.table)?.rows.find((r) => r.includes(g.id)); const before = row?.slice(0, row.indexOf(g.id)).filter(Boolean).pop(); t = before ? low(passageOf(doc, before).text).trim() : ''; }
     for (let i = 0; i < 4; i++) t = t.replace(JOIN, '').trimEnd();
     const n = NAMES.find(([, re, pay]) => re.test(t) && (!pay || SALARY.test(all)))?.[0];
+    const year = YEAR_AFTER.test(low(g.text.slice(f.e, f.e + 40))) || YEAR_BEFORE.test(t);
+    if (year && (YEAR_BEFORE.test(t) || /^monthly/.test(n ?? '')) && (n === 'monthly salary' || /salary|pay$|راتب/.test(t))) { if (SALARY.test(all)) out.set('salary for a year', [...(out.get('salary for a year') ?? []), f]); continue; }
+    if (year && /rent|ايجار/.test(t)) { out.set('rent for a year', [...(out.get('rent for a year') ?? []), f]); continue; }
     if (!n) continue;
     out.set(n, [...(out.get(n) ?? []), f]);
   }
@@ -72,7 +78,7 @@ function payDays(doc) {
 
 // "The final number of guests is 194" in the letter, and the bill for them
 const FINAL = /\bfinal (?:number|count|head-?count)\b[^.\d]{0,40}$|العدد النهائي[^.\d]{0,40}$/;
-const finalCount = (doc) => { const l = doc.facts.filter((f) => ['number', 'count'].includes(f.type) && f.value > 1 && Number.isInteger(f.value) && FINAL.test(low(passageOf(doc, f.at).text.slice(0, f.s)))); return new Set(l.map((f) => f.value)).size === 1 ? l[0] : null; };
+export const finalCount = (doc) => { const l = doc.facts.filter((f) => ['number', 'count'].includes(f.type) && f.value > 1 && Number.isInteger(f.value) && FINAL.test(low(passageOf(doc, f.at).text.slice(Math.max(0, f.s - 90), f.s)))); return new Set(l.map((f) => f.value)).size === 1 ? l[0] : null; };
 const billed = (doc) => doc.sections.filter((s) => s.kind === 'items').flatMap((s) => s.lines).filter((l) => l.qty && l.price && !l.cancelled);
 
 // "School discount 10%" in the table of the contract and "thank you for the 10% discount" in the letter
@@ -82,7 +88,10 @@ function discount(doc) {
 }
 
 export const hasFinal = (letter, bill) => bill.type === 'invoice' && !!finalCount(letter) && billed(bill).length > 0;
-export const hasNamed = (a, b) => { const B = namedAmounts(b); return [...namedAmounts(a).keys()].some((n) => B.has(n)) || (!!firstDay(a) && !!firstDay(b)) || (!!discount(a) && !!discount(b)) || (payDays(a).length > 0 && payDays(b).length > 0) || hasFinal(b, a); };
+// [name, the paper with the month, the paper with the year]
+const YEARS = [['monthly salary', 'salary for a year'], ['monthly rent', 'rent for a year']];
+const byYear = (A, B) => YEARS.filter(([m, y]) => (A.has(m) && !B.has(m) && B.has(y)) || (B.has(m) && !A.has(m) && A.has(y)));
+export const hasNamed = (a, b) => { const B = namedAmounts(b); return byYear(namedAmounts(a), B).length > 0 || [...namedAmounts(a).keys()].some((n) => B.has(n)) || (!!firstDay(a) && !!firstDay(b)) || (!!discount(a) && !!discount(b)) || (payDays(a).length > 0 && payDays(b).length > 0) || hasFinal(b, a); };
 
 export function compareNamed(a, b) {
   const [A, B] = [namedAmounts(a), namedAmounts(b)];
@@ -92,6 +101,7 @@ export function compareNamed(a, b) {
   // A message that asks for a change gives a new amount on purpose.
   const asksAt = (at) => b.type === 'letter' && CHANGE.test(low(passageOf(b, at).text).replace(/please confirm|to confirm|confirmation|\b(?:dis)?agreements?\b|as agreed|we (?:have )?agreed|additional/g, ' '));
   for (const [n, f] of A) {
+    if (n === 'rent for a year') continue; // the price of the lease: the totals are compared elsewhere
     const y = B.get(n);
     if (!y || (f.currency && y.currency && f.currency !== y.currency)) continue;
     // The letter also has the amount of the contract, in other words.
@@ -99,6 +109,15 @@ export function compareNamed(a, b) {
     if (Math.abs(f.value - y.value) < 0.011) { good.push(E(a, f), E(b, y)); continue; }
     const c = f.currency ?? y.currency;
     findings.push({ key: `named:${a.file}|${b.file}:${n}`, kind: 'price', status: asksAt(y.at) ? S.look : S.disagrees, title: `The ${n} is ${sayMoney(f.value, c)} in the ${titleOf(a)} and ${sayMoney(y.value, c)} in the ${titleOf(b)}`, detail: asksAt(y.at) ? 'The letter can speak of a change.' : 'Both papers speak of one amount.', calc: `${sayNumber(y.value, 2)} - ${sayNumber(f.value, 2)} = ${sayNumber(round2(y.value - f.value), 2)}`, evidence: [E(a, f), E(b, y)], data: { a: a.file, b: b.file } });
+  }
+  for (const [m, y] of byYear(A, B)) {
+    const [dm, M, dy, Y] = A.has(m) && B.has(y) && !B.has(m) ? [a, A.get(m), b, B.get(y)] : [b, B.get(m), a, A.get(y)];
+    if (M.currency && Y.currency && M.currency !== Y.currency) continue;
+    const c = M.currency ?? Y.currency;
+    const whole = round2(M.value * 12);
+    // A month can be rounded to one dirham.
+    if (Math.abs(whole - Y.value) <= (Number.isInteger(M.value) ? 6 : 0.07)) { good.push(E(dm, M), E(dy, Y)); continue; }
+    findings.push({ key: `named:${a.file}|${b.file}:${m}`, kind: 'price', status: asksAt(B.get(y)?.at ?? B.get(m)?.at) ? S.look : S.disagrees, title: `The ${m} is ${sayMoney(M.value, c)} in the ${titleOf(dm)}, and the ${titleOf(dy)} says ${sayMoney(Y.value, c)} for a year`, detail: `Twelve months make ${sayMoney(whole, c)}.`, calc: `${sayNumber(M.value, 2)} x 12 = ${sayNumber(whole, 2)}`, evidence: [E(dm, M), E(dy, Y)], data: { a: dm.file, b: dy.file } });
   }
   const day = (f) => sayDate(f.iso);
   const [p, q] = [firstDay(a), firstDay(b)];

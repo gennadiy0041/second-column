@@ -1,0 +1,125 @@
+// "Transit time: 26 days" in the order and "Transit time: 28 days" in the booking: two papers of one deal give one value the same
+// label. The agent does not have to know what the label means: the same words stand for the same thing.
+// Also the day of an event in its programme, and the serial numbers of goods in two lists.
+
+import { evidence } from './facts.js';
+import { fold, low } from './normal.js';
+import { passageOf } from './read.js';
+import { cellNumber } from './tables.js';
+import { STATUS as S, itemsOf, titleOf } from './checks.js';
+import { agreed } from './changes.js';
+import { sayDate } from './dates.js';
+import { plural, short } from './say.js';
+
+const LINE = /^[ \t]*(?:\d{1,2}(?:\.\d{1,2})*[.)]?[ \t]+|[-•*–][ \t]*)?(\p{L}[^:\n\d]{1,48}?)[ \t]*:[ \t]+(\S[^\n]*)$/gmu;
+const SMALL = new Set('the of for and a an in at by al is per our your their this each to من في علي الي و عن'.split(' '));
+// Labels that every paper has with a value of its own, and labels that other checks read
+const OWN = /^(?:dates?|day|no|nos|number|numbers|ref|reference|subject|re|from|to|attn|attention|tel|telephone|phone|mobile|fax|e?mail|web|website|page|pages|sheet|total|subtotal|sum|grand|net|gross|vat|tax|trn|amount|price|value|cost|qty|quantity|address|box|po|iban|swift|bank|account|branch|invoice|order|contract|agreement|quotation|quote|offer|note|notes|version|revision|rev|copy|id|code|signed|signature|name|position|title|prepared|checked|approved|item|items|line|month|year|period|week|balance|paid|payment|payments|due|payable|credit|debit|discount|weight|rate|fee|unit|licen[cs]e|registration|trade|passport|delivery|deliver|issue|issued|valid|validity|expiry|page|annex|appendix|attachment|enclosure|cc|time|hour|hours|start|end|تاريخ|رقم|رقمه|يوم|الموضوع|موضوع|السيد|هاتف|جوال|فاكس|بريد|صفحه|مجموع|اجمالي|صافي|ضريبه|قيمه|مضافه|مبلغ|سعر|كميه|عدد|عنوان|حساب|بنك|فاتوره|امر|شراء|عقد|اتفاقيه|عرض|ملاحظه|ملاحظات|اسم|توقيع|شهر|سنه|فتره|اسبوع|رصيد|دفع|دفعه|خصم|وزن|وحده|رخصه|جواز|تسليم|اصدار|صلاحيه|بند|بدايه|نهايه|وقت|ساعه)$/;
+const word = (w) => w.replace(/^ال(?=\p{L}{3})/u, '').replace(/(?<=[a-z]{3})(?<!s)s$/, '');
+export function labelKey(label) {
+  const w = low(label).replace(/\([^)]*\)/g, ' ').split(/[^\p{L}\p{M}]+/u).filter((x) => x && !SMALL.has(x)).map(word);
+  return !w.length || w.length > 6 || w.every((x) => OWN.test(x)) ? null : [...new Set(w)].sort().join(' ');
+}
+
+const BUSY = new Set(['issue', 'signed', 'ref_date', 'valid', 'due', 'vat', 'old_total', 'limit']);
+// -> Map(key -> { label, at, s, e, sig, say }). A label with two values in one paper says nothing.
+export function labelled(doc) {
+  const out = new Map();
+  const put = (label, at, s, e) => {
+    const key = labelKey(label);
+    if (!key) return;
+    const text = passageOf(doc, at).text.slice(s, e);
+    if (text.length > 90 || text.split(/\s+/).length > 14) return;
+    const facts = doc.facts.filter((f) => f.at === at && f.s >= s && (f.e ?? s) <= e && ['date', 'money', 'number', 'count', 'percent', 'duration'].includes(f.type)).sort((a, b) => a.s - b.s);
+    if (facts.some((f) => BUSY.has(f.role) || f.limit || f.refCode || f.partial || f.ambiguous || f.invalid || f.hijri || f.soft)) return;
+    let sig = facts.map((f) => (f.type === 'date' ? ['date', f.iso] : f.type === 'percent' ? ['%', f.value] : f.type === 'duration' ? [`${f.working ? 'working ' : ''}${f.unit}`, f.value] : ['n', f.value]));
+    if (!sig.length) { const g = passageOf(doc, at); const n = s === 0 && e === g.text.length && !g.date ? cellNumber(g) : null; if (n) sig = [[n.percent ? '%' : 'n', n.value]]; }
+    // A number that the facts do not know ("Flight EK 203", "Model X-20") is a name.
+    const rest = facts.reduceRight((t, f) => t.slice(0, f.s - s) + ' ' + t.slice(f.e - s), text);
+    if (!sig.length || sig.length > 4 || (facts.length && /\d/.test(rest))) return;
+    const x = { label: label.trim(), at, s, e, sig, facts, say: text.trim().replace(/[.;,]$/, ''), money: facts.some((f) => f.type === 'money') };
+    out.set(key, out.has(key) && String(out.get(key)?.sig) !== String(sig) ? null : out.get(key) ?? x);
+  };
+  for (const g of doc.passages) {
+    if (g.part && g.part !== 'body') continue;
+    if (!g.table) for (const m of g.text.matchAll(LINE)) { const s = m.index + m[0].length - m[2].length; put(m[1], g.id, s, s + m[2].trimEnd().length); }
+  }
+  for (const t of doc.tables) for (const row of t.rows) {
+    const c = row.filter((id) => id && passageOf(doc, id).text.trim());
+    if (c.length !== 2 || row.length > 3) continue;
+    const [a, b] = c.map((id) => passageOf(doc, id));
+    if (/\d/.test(a.text) || a.text.length > 50 || !/\d/.test(b.text) || b.text.includes('\n')) continue;
+    put(a.text.replace(/[:\s]+$/, ''), b.id, 0, b.text.length);
+  }
+  return new Map([...out].filter(([, x]) => x));
+}
+const shape = (x) => x.sig.map(([k]) => k).join('|');
+export const hasLabels = (a, b) => { const B = labelled(b); return B.size > 0 && [...labelled(a)].some(([k, x]) => B.has(k) && shape(B.get(k)) === shape(x)); };
+
+// ---------- The day of an event ----------
+const PROGRAMME = /\bagenda\b|\bprogram(?:me)?\b|\binvitation\b|\brun ?sheet\b|\brunning order\b|\bschedule of the (?:day|event)\b|(?:^|\s)(?:ال)?(?:برنامج|دعوه)(?!\p{L})|جدول (?:ال)?(?:اعمال|فعاليات)/u;
+const EVENT = /\b(?:event|conference|workshop|ceremony|wedding|dinner|lunch|gala|exhibition|seminar|training|course|meeting|concert|party|fair|forum|summit|session|celebration|festival|retreat)s?\b|takes? place|\bis held\b|(?:ال)?(?:حفل|حفله|فعاليه|ورشه|موتمر|ندوه|معرض|دوره|تدريب|ملتقي|لقاء|احتفال|مهرجان)(?!\p{L})|(?:ي|ت)قام|(?:ي|ت)عقد/u;
+const NOT_EVENT = /\bpay|\bpaid|deliver|invoice|cancel|confirm|deposit|at least|not later|no later|before|until|deadline|notice|\bsend|\bgive|دفع|تسليم|فاتوره|الغاء|تاكيد|قبل|حتي|موعد اقصاه|عربون|اشعار/;
+const daysOf = (doc, test) => doc.facts.filter((f) => f.type === 'date' && f.iso && !f.partial && !f.ambiguous && !f.invalid && !f.inGrid && f.part !== 'footer' && !BUSY.has(f.role) && test(f));
+const isProgramme = (d) => ['other', 'unknown', 'letter', 'annex', 'record'].includes(d.type) && PROGRAMME.test(low(`${d.file.replace(/[_.-]+/g, ' ')}\n${d.passages.slice(0, 4).map((g) => g.text.slice(0, 80)).join('\n')}`));
+const sentence = (doc, f) => { const t = passageOf(doc, f.at).text; const a = Math.max(t.lastIndexOf('. ', f.s) + 1, t.lastIndexOf('\n', f.s) + 1, 0); const m = /[.;؛]\s|\n/.exec(t.slice(f.e)); return low(t.slice(a, m ? f.e + m.index : t.length)); };
+function eventDays(deal, paper) {
+  const mine = daysOf(deal, (f) => { const t = sentence(deal, f); return EVENT.test(t) && !NOT_EVENT.test(t); });
+  const all = new Set(deal.facts.filter((f) => f.type === 'date' && f.iso).map((f) => f.iso));
+  const theirs = daysOf(paper, () => true);
+  return mine.length && theirs.length && new Set(theirs.map((f) => f.iso)).size <= 5 ? { mine, all, theirs } : null;
+}
+export const hasEventDay = (deal, d) => isProgramme(d) && !!eventDays(deal, d);
+
+// ---------- Serial numbers ----------
+const serials = (doc) => itemsOf(doc).filter((x) => x.line?.serial && !x.cancelled).map((x) => ({ x, no: x.line.serial, key: x.line.serial.toUpperCase().replace(/[^\p{L}\p{N}]/gu, ''), at: x.line.serialAt }));
+export const hasSerials = (a, b) => serials(a).length > 0 && serials(b).length > 0;
+
+export function compareLabels(deal, papers, { amendments = [], findings: seen = [] } = {}) {
+  const findings = [];
+  const good = [];
+  const E = (d, x) => evidence(d, x.at, x.s, x.e);
+  // Another check has put these two places side by side already.
+  const met = (a, x, b, y) => seen.some((f) => !f.gone && [[a, x], [b, y]].every(([d, z]) => (f.evidence ?? []).some((e) => e.file === d.file && e.at === z.at && e.s < z.e && z.s < (e.e ?? Infinity))));
+  const mine = labelled(deal);
+  const others = papers.map((d) => ({ d, l: labelled(d), when: d.issued?.iso ?? '' }));
+  for (const [key, x] of mine) {
+    if (amendments.some((d) => labelled(d).has(key))) continue;
+    const l = others.filter((o) => o.l.has(key) && shape(o.l.get(key)) === shape(x));
+    const ok = l.filter((o) => String(o.l.get(key).sig) === String(x.sig));
+    for (const o of ok) good.push(E(deal, x), E(o.d, o.l.get(key)));
+    // The newest paper has the last word.
+    const last = ok.reduce((m, o) => (o.when > m ? o.when : m), '');
+    for (const o of l.filter((y) => !ok.includes(y) && (!ok.length || y.when > last))) {
+      const y = o.l.get(key);
+      if (met(deal, x, o.d, y)) continue;
+      const [p, q] = [x.sig[0][1], y.sig[0][1]];
+      if ((x.money || y.money) && x.sig.length === 1 && [1.05, 1.15].some((k) => Math.abs(p * k - q) < 0.02 || Math.abs(q * k - p) < 0.02)) continue; // with and without tax
+      const sure = agreed(o.d);
+      findings.push({ key: `label:${deal.file}|${o.d.file}:${key}`, kind: 'term', status: sure ? S.disagrees : S.look, soft: !sure, title: `"${short(x.label, 50)}" is ${short(x.say, 50)} in the ${titleOf(deal)} and ${short(y.say, 50)} in "${o.d.file}"`, detail: sure ? 'Both papers use the same words for it.' : 'The other paper asks for this value. No paper in the folder accepts it.', evidence: [E(deal, x), E(o.d, y)], data: { a: deal.file, b: o.d.file, what: x.label, va: x.say, vb: y.say } });
+    }
+  }
+  for (const o of others) {
+    const ev = isProgramme(o.d) ? eventDays(deal, o.d) : null;
+    if (!ev) continue;
+    const iso = ev.mine.map((f) => f.iso).sort();
+    const bad = ev.theirs.filter((f) => !ev.all.has(f.iso) && !(iso.length > 1 && f.iso >= iso[0] && f.iso <= iso[iso.length - 1]));
+    const F = (d, f) => evidence(d, f.at, f.s, f.e, { value: f.iso });
+    if (!bad.length) good.push(F(deal, ev.mine[0]), F(o.d, ev.theirs[0]));
+    else findings.push({ key: `event:${deal.file}|${o.d.file}`, kind: 'date', status: S.disagrees, title: `The day is ${sayDate(iso[0])} in the ${titleOf(deal)} and ${sayDate(bad[0].iso)} in "${o.d.file}"`, detail: 'Both papers speak of one event.', evidence: [F(deal, ev.mine[0]), F(o.d, bad[0])], data: { a: deal.file, b: o.d.file, what: 'day of the event', va: iso[0], vb: bad[0].iso } });
+  }
+  const A = serials(deal);
+  if (A.length) for (const o of others) {
+    const B = serials(o.d);
+    if (!B.length) continue;
+    const F = (d, z) => evidence(d, z.at, 0, null);
+    for (const y of B) {
+      if (A.some((z) => z.key === y.key)) { good.push(F(deal, A.find((z) => z.key === y.key)), F(o.d, y)); continue; }
+      const same = A.filter((z) => fold(z.x.desc) === fold(y.x.desc) && !B.some((w) => w.key === z.key));
+      if (same.length) findings.push({ key: `serial:${deal.file}|${o.d.file}:${y.key}`, kind: 'term', status: S.disagrees, title: `"${short(y.x.desc)}" has the number ${same[0].no} in the ${titleOf(deal)} and ${y.no} in "${o.d.file}"`, detail: 'The number names one piece. The two papers speak of two different pieces, or one number is wrong.', evidence: [F(deal, same[0]), F(o.d, y)], data: { a: deal.file, b: o.d.file, what: 'serial number', va: same[0].no, vb: y.no } });
+    }
+  }
+  if (good.length) findings.push({ key: `label-ok:${deal.file}`, kind: 'term', status: S.agrees, title: `${plural(good.length / 2, 'value')} with the same name ${good.length === 2 ? 'is' : 'are'} the same in the ${titleOf(deal)} and in the other papers`, detail: '', evidence: good.slice(0, 12), data: { a: deal.file } });
+  const wrong = findings.filter((f) => f.status !== S.agrees);
+  return { result: wrong.length ? `${wrong.map((f) => f.title).join('; ')}.` : good.length ? 'The values with the same name agree.' : 'No value has the same name in two papers.', findings, none: !findings.length };
+}

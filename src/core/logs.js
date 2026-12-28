@@ -101,10 +101,57 @@ function monthsOfCell(g) {
   return g.text.length < 40 ? monthsIn(g.text) : [];
 }
 
+// A bill for hours and the sheet of the hours: the rows have other names, the unit is the same.
+const HOURS = [['hour', /\bhours?\b|\bhrs?\b|ساعه|ساعات/], ['day', /\b(?:man-?)?days?\b|يوم|ايام/], ['visit', /\bvisits?\b|زياره|زيارات/], ['session', /\bsessions?\b|جلسه|جلسات/], ['trip', /\btrips?\b|رحله|رحلات/], ['lesson', /\blessons?\b|\bclasses\b|حصه|حصص/], ['shift', /\bshifts?\b|ورديه|ورديات|مناوبه/]];
+const unitIn = (t) => HOURS.filter(([, re]) => re.test(low(t))).map(([n]) => n);
+const unitOfRow = (x) => { const u = unitIn(`${x.line?.qtyLabel ?? ''} ${x.line?.unit ?? ''}`); return u.length === 1 ? u[0] : u.length ? null : unitIn(x.desc).length === 1 && /\bper\b|\brate|hourly|daily|[,(-]\s*(?:hours?|days?|visits?|sessions?)\s*\)?$|بالساعه|لكل/.test(low(x.desc)) ? unitIn(x.desc)[0] : null; };
+const STOP_COL = /overtime|extra|unpaid|not billable|non-?billable|break|travel|اضافي|استراحه/;
+function hoursInLog(sheet, unit, month) {
+  const loose = sheet.passages.filter((g) => !g.table && g.text.length < 120);
+  if (MONEY.test(low(loose.map((g) => g.text).join('\n'))) || !LOG.test(low(`${loose.map((g) => g.text).join('\n')}\n${sheet.file}`))) return null;
+  for (const t of sheet.tables) {
+    const cell = (r, c) => { const id = t.rows[r]?.[c]; return id ? passageOf(sheet, id) : null; };
+    const text = (r, c) => cell(r, c)?.text?.trim() ?? '';
+    const wide = Math.max(...t.rows.map((x) => x.length));
+    if (currencyIn(t.rows.slice(0, 2).flatMap((_, r) => [...Array(wide).keys()].map((c) => text(r, c))).join('\n'))) continue;
+    const h = [0, 1, 2].find((r) => [...Array(wide).keys()].some((c) => !cellNumber(cell(r, c)) && text(r, c).length < 40 && unitIn(text(r, c)).includes(unit)));
+    if (h === undefined) continue;
+    const cols = [...Array(wide).keys()].filter((c) => unitIn(text(h, c)).includes(unit) && !STOP_COL.test(low(text(h, c))));
+    const num = (r, c) => { const n = cellNumber(cell(r, c)); return n && !n.percent && !n.currency && !cell(r, c).date && n.value >= 0 ? n.value : null; };
+    const rows = [...Array(t.rows.length - h - 1).keys()].map((i) => h + 1 + i).filter((r) => t.rows[r].some((id) => id));
+    const isSum = (r) => t.rows[r].some((_, k) => /^(?:grand |sub-?)?totals?\b|^sum\b|^(?:ال)?(?:مجموع|اجمالي)/.test(low(text(r, k)).trim()));
+    const own = rows.filter((r) => !isSum(r) && !CANCEL.test(low(t.rows[r].map((_, c) => text(r, c)).join(' '))));
+    // "Day | Hours": the day of the week is not a number of days.
+    const good = cols.filter((c) => own.filter((r) => num(r, c) !== null).length >= Math.max(1, own.length * 0.6) && !own.every((r, i) => num(r, c) === i + 1));
+    if (good.length !== 1 || !own.length) continue;
+    const c = good[0];
+    const mine = own.filter((r) => num(r, c) !== null && (!month || (() => { const m = [...new Set(t.rows[r].flatMap((_, k) => monthsOfCell(cell(r, k))))]; return !m.length || m.includes(month); })()));
+    if (!mine.length) continue;
+    const value = round2(mine.reduce((a, r) => a + num(r, c), 0));
+    const all = rows.find((r) => isSum(r) && t.rows[r].some((_, k) => num(r, k) === value));
+    const at = all !== undefined ? t.rows[all].find((id, k) => id && num(all, k) === value) : cell(mine[mine.length - 1], c).id;
+    return { value, at, calc: mine.length > 1 ? `${mine.slice(0, 8).map((r) => sayNumber(num(r, c))).join(' + ')}${mine.length > 8 ? ' + ...' : ''} = ${sayNumber(value)}` : null };
+  }
+  // "Total hours: 42" without a table
+  const p = (sheet.pairs ?? []).filter((x) => /total|اجمالي|مجموع/.test(low(x.label)) && unitIn(x.label).includes(unit)).map((x) => [x, cellNumber(passageOf(sheet, x.at))]).filter(([, n]) => n && !n.currency && !n.percent);
+  return p.length === 1 ? { value: p[0][1].value, at: p[0][0].at, calc: null } : null;
+}
+// -> { unit, rows, sum, log } when the bill has rows for hours and the sheet counts them
+function hoursOf(doc, sheet) {
+  const items = live(doc);
+  for (const unit of HOURS.map(([n]) => n)) {
+    const rows = items.filter((x) => unitOfRow(x) === unit);
+    if (!rows.length) continue;
+    const log = hoursInLog(sheet, unit, monthOf(doc) ?? (rows.length === 1 && monthsIn(rows[0].desc).length === 1 ? monthsIn(rows[0].desc)[0] : null));
+    if (log) return { unit, rows, sum: round2(rows.reduce((a, x) => a + x.qty.value, 0)), log };
+  }
+  return null;
+}
+
 const live = (doc) => itemsOf(doc).filter((x) => x.qty && !x.cancelled && Number.isFinite(x.qty.value));
 // The month of a bill: "Period: January 2027"
 const monthOf = (doc) => { const m = [...new Set(doc.passages.filter((g) => !g.table && g.text.length < 90 && /period|month|for |الفتره|شهر|عن /.test(low(g.text))).flatMap((g) => monthsIn(g.text)))]; return m.length === 1 ? m[0] : null; };
-export const hasLog = (doc, sheet) => live(doc).length > 0 && countsInLog(sheet, live(doc), monthOf(doc)).length > 0;
+export const hasLog = (doc, sheet) => live(doc).length > 0 && (countsInLog(sheet, live(doc), monthOf(doc)).length > 0 || !!hoursOf(doc, sheet));
 
 export function compareLog(doc, sheet) {
   const counts = countsInLog(sheet, live(doc), monthOf(doc));
@@ -121,6 +168,15 @@ export function compareLog(doc, sheet) {
       detail: less ? 'The bill has fewer units than the list. It may be for a part.' : 'The rows of the list were added up.', calc: `${calc ? `${calc}; ` : ''}${sayNumber(n)} - ${sayNumber(value)} = ${sayNumber(round2(n - value))}`, evidence: e,
       data: { a: sheet.file, b: doc.file, item: item.desc || item.code, qa: value, qb: n, effect: item.price ? round2((n - value) * item.price.value) : null },
     });
+  }
+  const h = counts.length ? null : hoursOf(doc, sheet);
+  if (h) {
+    const e = [...h.rows.slice(0, 3).map((x) => evidence(doc, x.qty.at, 0, null, { value: x.qty.value, item: short(x.desc, 80) })), evidence(sheet, h.log.at, 0, null, { value: h.log.value })];
+    if (same(h.sum, h.log.value)) findings.push({ key: `log-ok:${doc.file}|${sheet.file}`, kind: 'quantity', status: S.agrees, title: `The ${titleOf(doc)} and "${sheet.file}" have the same number of ${h.unit}s: ${sayNumber(h.sum)}`, detail: '', calc: h.log.calc, evidence: e, data: { a: doc.file, b: sheet.file } });
+    else {
+      const less = bill && h.sum < h.log.value;
+      findings.push({ key: `log:${doc.file}|${sheet.file}:${h.unit}`, kind: 'quantity', status: less ? S.look : S.disagrees, soft: less, title: `The ${titleOf(doc)} is for ${plural(h.sum, h.unit)}, "${sheet.file}" has ${sayNumber(h.log.value)}`, detail: less ? 'The bill has fewer units than the list. It may be for a part.' : `The ${h.unit}s in the list were added up.`, calc: `${h.log.calc ? `${h.log.calc}; ` : ''}${sayNumber(h.sum)} - ${sayNumber(h.log.value)} = ${sayNumber(round2(h.sum - h.log.value))}`, evidence: e, data: { a: sheet.file, b: doc.file, item: h.rows.length === 1 ? h.rows[0].desc : null, qa: h.log.value, qb: h.sum, effect: h.rows.length === 1 && h.rows[0].price ? round2((h.sum - h.log.value) * h.rows[0].price.value) : null } });
+    }
   }
   const ok = good.length / 2;
   if (ok) findings.push({ key: `log-ok:${doc.file}|${sheet.file}`, kind: 'quantity', status: S.agrees, title: `${plural(ok, 'item')} ${ok === 1 ? 'has' : 'have'} the same quantity in the ${titleOf(doc)} and in "${sheet.file}"`, detail: '', evidence: good.slice(0, 6), data: { a: doc.file, b: sheet.file } });

@@ -4,6 +4,7 @@ import { evidence, totalsOf, limitOf } from './facts.js';
 import { passageOf } from './read.js';
 import { fold, low, normal } from './normal.js';
 import { findValues, round2 } from './values.js';
+import { scaleIn } from './tables.js';
 import { STATUS, titleOf, ev, sayTerm, sameSupplier } from './checks.js';
 import { sayMoney, sayPct, plural, short } from './say.js';
 import { firmPrices } from './offers.js';
@@ -119,13 +120,15 @@ export function readPolicy(p) {
       const cells = t.rows[r].map((id) => (id ? passageOf(p, id) : null));
       for (const c of cells) if (c) used.add(`${c.id}:0`);
       const who = cells[s.at.approver]?.text.trim();
+      // "Limit, AED thousand"
+      const scale = (g) => { const c = cells.indexOf(g); const h = s.head >= 0 && t.rows[s.head]?.[c] ? passageOf(p, t.rows[s.head][c]).text : ''; return h && !/\d{4}|\d[,. ]\d{3}/.test(normal(g.text).n) ? scaleIn(h) : 1; };
       const asks = s.head < 0 ? -1 : t.rows[s.head].findIndex((id) => id && /quot|offer|\bbids?\b|عروض/.test(low(passageOf(p, id).text)));
       const range = cells.find((g, c) => g && c !== s.at.approver && c !== asks && /\d/.test(normal(g.text).n)) ?? cells.find((g, c) => g && c !== s.at.approver && c !== asks && NO_END.test(low(g.text)));
       if (!who || !range) continue;
       const q = low(range.text);
-      const nums = findValues(range.text, { cell: true }).filter((v) => ['money', 'number'].includes(v.type)).map((v) => v.value);
+      const nums = findValues(range.text, { cell: true }).filter((v) => ['money', 'number'].includes(v.type)).map((v) => v.value * (v.value < 10000 ? scale(range) : 1));
       // "From | To" in two columns
-      if (s.to >= 0) { const v = (c) => (cells[c] ? findValues(cells[c].text, { cell: true }).find((y) => ['money', 'number'].includes(y.type))?.value : undefined); nums.splice(0, nums.length, v(s.from) ?? floor, v(s.to) ?? Infinity); }
+      if (s.to >= 0) { const v = (c) => { const n = cells[c] ? findValues(cells[c].text, { cell: true }).find((y) => ['money', 'number'].includes(y.type))?.value : undefined; return n === undefined ? n : n * scale(cells[c]); }; nums.splice(0, nums.length, v(s.from) ?? floor, v(s.to) ?? Infinity); }
       if (!nums.length && !NO_END.test(q)) continue;
       // "Offers needed | 3" in the row of this person
       const want = asks >= 0 && cells[asks] ? findValues(cells[asks].text, { cell: true }).find((v) => v.type === 'number' && v.value >= 1 && v.value <= 10) : null;

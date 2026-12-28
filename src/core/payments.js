@@ -11,6 +11,10 @@ import { plural, sayMoney, sayNumber } from './say.js';
 
 const near = (a, b, tol = 0.02) => Math.abs(a - b) <= tol;
 const TOTAL = /\btotal\b|\bsum\b|اجمالي|المجموع/;
+// "4 post-dated cheques", "in four equal payments", "أربعة شيكات"
+const WORDS = [['two', 'اثنين', 'شيكان', 'دفعتين'], ['three', 'ثلاثه', 'ثلاث'], ['four', 'اربعه', 'اربع'], ['five', 'خمسه', 'خمس'], ['six', 'سته', 'ست'], ['seven', 'سبعه', 'سبع'], ['eight', 'ثمانيه', 'ثماني'], ['nine', 'تسعه', 'تسع'], ['ten', 'عشره', 'عشر'], ['eleven'], ['twelve']];
+const numberOf = (w) => (/^\d+$/.test(w) ? Number(w) : WORDS.findIndex((l) => l.includes(w)) + 2);
+const HOW_MANY = new RegExp(`(?<![\\p{L}\\d.,])(\\d{1,2}|${WORDS.flat().join('|')})(?:\\s*\\(\\s*[\\p{L}\\d]+\\s*\\))?\\s+(?:(?:equal|quarterly|monthly|post-? ?dated|bank|separate|dated) )*(?:cheques?|checks?|payments?|instal?lments?|شيكات|شيك|دفعات|اقساط)(?!\\p{L})`, 'u');
 const DEPOSIT = /\bdeposit\b|عربون|مبلغ (?:ال)?تامين|تامينا? قدره/;
 
 // The rows of the only table with a date in each row and one column of amounts
@@ -47,7 +51,7 @@ export function comparePayments(base, doc) {
     const key = `payments:${base.file}|${doc.file}`;
     const data = { a: base.file, b: doc.file, sum };
     // The contract says how many payments there are, and all of them stand in the list.
-    const all = base.facts.some((f) => ['number', 'count'].includes(f.type) && f.value === rows.length && /^\s*\)?\s*(?:equal |quarterly |monthly |post-?dated )?(?:cheques?|checks?|payments?|instal?lments?|parts)|^\s*\)?\s*(?:شيك|دفع|قسط|اقساط)/.test(low(passageOf(base, f.at).text.slice(f.core?.[1] ?? f.e))));
+    const all = base.passages.some((g) => HOW_MANY.test(low(g.text)) && [...low(g.text).matchAll(new RegExp(HOW_MANY, 'gu'))].some((m) => numberOf(m[1]) === rows.length)) || base.facts.some((f) => ['number', 'count'].includes(f.type) && f.value === rows.length && /^\s*\)?\s*(?:equal |quarterly |monthly |post-?dated )?(?:cheques?|checks?|payments?|instal?lments?|parts)|^\s*\)?\s*(?:شيك|دفع|قسط|اقساط)/.test(low(passageOf(base, f.at).text.slice(f.core?.[1] ?? f.e))));
     if (hit) findings.push({ key, kind: 'total', status: S.agrees, title: `The ${plural(rows.length, 'payment')} in "${doc.file}" make the price of the ${titleOf(base)}`, detail: '', calc, evidence: E, data });
     else findings.push({ key, kind: 'total', status: all || sum > Math.max(...T.map((x) => x.value)) * k ? S.disagrees : S.look, soft: true, title: `The ${plural(rows.length, 'payment')} in "${doc.file}" add up to ${sayMoney(sum, t.currency ?? doc.currency)}, the ${titleOf(base)} says ${sayMoney(t.value, t.currency ?? base.currency)}`, detail: all ? 'All payments of the contract stand in this list.' : 'The list can be a part of the payments.', calc, evidence: E, data });
   }

@@ -54,6 +54,15 @@ export function countsAt(doc) {
       out.push({ type: 'count', at: g.id, s, e, value, head, word, form: 'figures', lang: g.lang });
     }
   }
+  // A table with one row and the heading "Users": 35 users
+  const rows = doc.sections.filter((x) => x.kind === 'items').flatMap((x) => x.lines).filter((l) => !l.cancelled && l.qty && l.qtyLabel);
+  if (rows.length === 1) {
+    const w = low(rows[0].qtyLabel).replace(/\([^)]*\)/g, ' ').replace(/^\s*(?:number|no\.?) of |^\s*عدد /, '').trim().split(/\s+/);
+    const g = doc.passages.find((x) => x.id === rows[0].qty.at);
+    const m = g && /\d[\d,]*/.exec(normal(g.text).n);
+    const head = noun(w[w.length - 1]);
+    if (m && w.length < 3 && head.length > 2 && !NOT_GOODS.test(head) && !NOT_GOODS.test(w[w.length - 1]) && !/^(?:qty|quantity|quantitie|number|count|unit|amount|total|كميه|عدد|وحده|وحدات)$/.test(head) && rows[0].qty.value > 1) { const [s, e] = normal(g.text).span(m.index, m.index + m[0].length); out.push({ type: 'count', at: g.id, s, e, value: rows[0].qty.value, head, word: w[w.length - 1], form: 'figures', lang: g.lang, told: true }); }
+  }
   return out;
 }
 

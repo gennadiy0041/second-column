@@ -12,7 +12,7 @@ import { cap, list, plural, sayNumber } from './say.js';
 
 export const SAID = {
   delivery: 'delivery date', start: 'start date', end: 'end date', warranty: 'warranty', payment_days: 'payment term', notice: 'notice period', delivery_days: 'delivery period',
-  contract_term: 'term of the contract', guarantee: 'guarantee', prepayment: 'advance payment', retention: 'retention', penalty: 'penalty for a delay', units: 'number of units',
+  contract_term: 'term of the contract', guarantee: 'guarantee', prepayment: 'advance payment', retention: 'retention', penalty: 'penalty for a delay', completion: 'time for the work', units: 'number of units',
 };
 const COMES = /deliver|arriv|\bsuppl(?:y|ies)\b|warehouse|hand(?:ed)? ?over|\bship(?:ped|s)?\b|dispatch|تسليم|توريد|(?:ن|ي|ت)سلم|(?:ن|ي|ت)ورد|(?:ت|ي)صل|وصول/;
 const THE_DEAL = /contract|agreement|\blease|\bworks?\b|services?\b|\bproject\b|\brent\b|\bjob\b|\blicen[cs]es?\b|(?:ال)?(?:عقد|اتفاقيه|اعمال|عمل|خدمه|خدمات|ايجار|مشروع|تنفيذ)/;
@@ -57,6 +57,7 @@ function topic(f, t, pos) {
   if (f.type === 'duration') {
     if (/probation|\btrial\b|تجرب/.test(t)) return null; // "during the probation period the notice is 14 days"
     if (f.whole) return 'contract_term';
+    if (f.work) return 'completion';
     if (['warranty', 'payment_days', 'delivery_days', 'notice'].includes(f.role)) return f.role;
     if (f.role && f.role !== 'term') return null;
     if (/notice|اخطار|اشعار/.test(near.slice(-40)) || /^[^.,;]{0,25}(?:notice|اخطار|اشعار)/.test(t.slice(pos + (f.e - f.s)))) return 'notice';
@@ -67,6 +68,7 @@ function topic(f, t, pos) {
 
 const COMMERCE = /order|confirm|accept|agree|approv|\boffer|\bneed|deliver|suppl|\bbuy|\bprice|quot|contract|maintain|instal|provid|نوكد|نطلب|طلب|نوافق|موافق|اعتماد|توريد|شراء|قبول|عرض|سعر|عقد|تركيب|صيانه|تقديم/;
 
+const MONEY = /(?:aed|usd|eur|sar|kzt|dhs|\$|€)\s*\d|\d\s*(?:aed|usd|eur|sar|kzt|dhs|dirham|درهم|ريال|دولار)/;
 // [{ key, f, old, ask, date }] in the order of the text
 export function saidIn(doc) {
   const out = [];
@@ -76,13 +78,13 @@ export function saidIn(doc) {
   let when = doc.issued?.iso ?? null;
   const dateAt = new Map();
   for (const g of doc.passages) { const d = g.text.length < 90 && doc.facts.find((f) => f.type === 'date' && f.at === g.id && f.role === 'issue' && !f.partial); if (d) when = d.iso; dateAt.set(g.id, when); }
-  const all = [...doc.facts.filter((f) => ['date', 'percent', 'duration'].includes(f.type) && !f.inGrid && !f.limit && !f.soft), ...countsAt(doc)];
+  const all = [...doc.facts.filter((f) => ['date', 'percent', 'duration'].includes(f.type) && !f.inGrid && !f.limit && !f.soft), ...countsAt(doc), ...doc.facts.filter((f) => f.role === 'headcount' && f.noun && (!f.limit || f.group) && !f.inGrid && !f.job && !f.unsure && f.value > 1).map((f) => ({ ...f, people: true }))];
   for (const f of all) {
     const x = S1.find((y) => y.g.id === f.at && f.s >= y.s && f.e <= y.e + 1) ?? { s: 0, e: passageOf(doc, f.at)?.text.length ?? 0, text: passageOf(doc, f.at)?.text ?? '' };
     const t = low(x.text);
     const pos = f.s - x.s;
     if (IF.test(t) || (doc.type === 'letter' && ABOUT_ME.test(t))) continue;
-    let key = f.type === 'count' ? (COMMERCE.test(t) ? `units:${f.head}` : null) : topic(f, t, pos);
+    let key = f.people ? `people:${stemOf(f.noun)}` : f.type === 'count' ? (f.told || COMMERCE.test(t) || MONEY.test(t) ? `units:${f.head}` : null) : topic(f, t, pos);
     if (!key || (f.type === 'date' && PAST.test(t))) continue;
     // "The first delivery is on 1 March": a part has its own date.
     if (['delivery', 'delivery_days', 'payment_days'].includes(key) && (key === 'payment_days' ? PART_PAY : NOT_ALL).test(t.slice(Math.max(0, t.slice(0, pos).search(/[^,،;]*$/)), pos)) || (f.type === 'count' && NOT_ALL.test(t))) continue;
@@ -99,23 +101,28 @@ export function saidIn(doc) {
   return out;
 }
 
+// "The Client tells the final number of guests by 17 November": the number in the contract is not the last one.
+const LATER = /(?:final|exact|actual|definitive) (?:number|count|head-?count)|العدد (?:النهايي|الفعلي)/;
+const stemOf = (w) => low(w).replace(/^ال(?=\p{L}{3})/u, '').replace(/s$/, '').replace(/(?:ين|ون|ا)$/, '');
 const PAPERS = ['letter', 'record', 'purchase_request', 'other', 'unknown'];
 export const isPaper = (d) => PAPERS.includes(d.type);
-export const hasSaid = (deal, d) => { const mine = new Set(saidIn(deal).map((x) => x.key)); return saidIn(d).some((x) => mine.has(x.key)); };
+export const hasSaid = (deal, d, lists = false) => { const mine = new Set(saidIn(deal).map((x) => x.key)); return saidIn(d).some((x) => mine.has(x.key) && !(lists && x.key.startsWith('people:'))); };
 
-export function compareSaid(deal, papers, { amendments = [], signed = false } = {}) {
+export function compareSaid(deal, papers, { amendments = [], signed = false, lists = false } = {}) {
   const mine = saidIn(deal).filter((x) => !x.old);
   const changed = amendments.flatMap(saidIn).filter((x) => !x.old);
   const said = papers.flatMap((d) => saidIn(d));
   const findings = [];
   const good = [];
   const names = [];
-  const name = (key) => (key.startsWith('units:') ? SAID.units : SAID[key]);
+  const name = (key) => (key.startsWith('units:') ? SAID.units : key.startsWith('people:') ? 'number of people' : SAID[key]);
   for (const key of [...new Set(mine.map((x) => x.key))]) {
     const have = [...mine, ...changed].filter((x) => x.key === key);
     const theirs = said.filter((x) => x.key === key && !x.old);
     if (!theirs.length) continue;
-    if (key.startsWith('units:') && new Set(have.map((x) => x.f.value)).size !== 1) continue;
+    if (/^(?:units|people):/.test(key) && new Set(have.map((x) => x.f.value)).size !== 1) continue;
+    // The list of names has its own check. "about 40 guests" and a quarter of them are two different things.
+    if (key.startsWith('people:') && (lists || LATER.test(low(deal.passages.map((g) => g.text).join('\n'))) || ![...have, ...theirs].some((x) => x.f.strong) || new Set(theirs.map((x) => x.f.value)).size !== 1 || Math.max(have[0].f.value, theirs[0].f.value) > 2 * Math.min(have[0].f.value, theirs[0].f.value))) continue;
     const mineIs = (x) => have.some((h) => alike(h.f, x.f));
     const firm = theirs.filter((x) => !x.ask);
     const E = (x) => evidence(x.doc, x.f.at, x.f.s, x.f.e, { value: x.f.iso ?? x.f.value });
@@ -126,7 +133,7 @@ export function compareSaid(deal, papers, { amendments = [], signed = false } = 
     const other = firm.filter((x) => !mineIs(x));
     const late = other.filter((x) => at(x) === last || !last);
     const base = { evidence: [E(have[0])], data: { a: deal.file, said: key } };
-    const kind = key.startsWith('units:') ? 'quantity' : ['delivery', 'start', 'end'].includes(key) ? 'date' : 'term';
+    const kind = key.startsWith('people:') ? 'headcount' : key.startsWith('units:') ? 'quantity' : ['delivery', 'start', 'end'].includes(key) ? 'date' : 'term';
     if (!firm.length) {
       const x = theirs.find((y) => !mineIs(y));
       if (x) findings.push({ ...base, key: `said:${deal.file}|${x.doc.file}:${key}`, kind, status: S.look, soft: true, title: `"${x.doc.file}" asks for ${saySaid(x.f)} (${name(key)}), the ${titleOf(deal)} says ${saySaid(have[0].f)}`, detail: 'No paper in the folder accepts it.', evidence: [E(have[0]), E(x)], data: { ...base.data, b: x.doc.file } });

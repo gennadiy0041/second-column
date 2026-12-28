@@ -25,6 +25,7 @@ import { compareNamed } from './named.js';
 import { compareWorks } from './works.js';
 import { compareLog } from './logs.js';
 import { compareTrip, compareEach } from './trips.js';
+import { compareLabels } from './labels.js';
 import { compareLoads } from './loads.js';
 import { isInternal } from './doctype.js';
 import { needsPerson } from './notes.js';
@@ -258,12 +259,12 @@ export function openDesk({ files = [], left = [], memory = null, encoder = null,
       }
       case 'totals': return C.compareTotals(d[0], d[1], live(s).filter((x) => x.type === 'amendment' || (x.type === 'letter' && agreed(x))));
       case 'terms': return C.compareTerms(d[0], d[1], { amendments: live(s).filter((x) => x.type === 'amendment') });
-      case 'said': return compareSaid(d[0], d.slice(1), { amendments: live(s).filter((x) => x.type === 'amendment'), signed: t.args.signed });
+      case 'said': return compareSaid(d[0], d.slice(1), { amendments: live(s).filter((x) => x.type === 'amendment'), signed: t.args.signed, lists: t.args.lists });
       case 'invoice-sum': return t.args.alone ? C.compareInvoiceSum(null, d) : C.compareInvoiceSum(d[0], d.slice(1));
       case 'find-amendment': { const p = byKey(s, t.args.parent); return p ? C.findAmendment(d[0], d[1], d.slice(2).filter((x) => x.type === 'amendment'), p) : { result: 'The difference is gone.', findings: [] }; }
       case 'amendment': return C.checkAmendment(d[0], d[1]);
       case 'quantities': {
-        const r = C.compareQuantities(d[0], d[1], { mode: t.args.mode, more: t.args.notes ? d.slice(2) : [], amendments: t.args.amended ? d.slice(2) : [] });
+        const r = C.compareQuantities(d[0], d[1], { credits: live(s).filter((x) => x.type === 'credit_note'), mode: t.args.mode, more: t.args.notes ? d.slice(2) : [], amendments: t.args.amended ? d.slice(2) : [] });
         // The amendment changed some rows: these changes can make the difference of the totals.
         if (t.args.amended) r.findings.push(...totalsAfter(r.findings.filter((f) => f.status === S.explained), s.findings.filter((f) => !f.gone && !f.settled)).map((f) => ({ key: f.key, kind: f.kind, status: f.status, title: f.title, detail: f.detail, calc: f.calc, explainedBy: f.explainedBy, evidence: f.evidence, data: f.data })));
         return r;
@@ -274,6 +275,7 @@ export function openDesk({ files = [], left = [], memory = null, encoder = null,
       case 'trip': return compareTrip(d);
       case 'each': return compareEach(d);
       case 'loads': return compareLoads(d);
+      case 'labels': return compareLabels(d[0], d.slice(1), { amendments: live(s).filter((x) => x.type === 'amendment'), findings: s.findings.filter((f) => !f.key.startsWith('label')) });
       case 'headcount': return C.compareHeadcount(d);
       case 'names': return C.compareNameLists(d, rules);
       case 'named': return compareNamed(d[0], d[1]);
