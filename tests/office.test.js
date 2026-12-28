@@ -267,7 +267,7 @@ const FAULTS = [
 test('correct folders of an office are ready', async (t) => {
   for (const [name, files] of Object.entries(F)) await t.test(name, async () => {
     const r = await go(files(), 'sign');
-    assert.deepEqual(r.open.map((f) => f.title), []);
+    assert.deepEqual(r.open, []);
     assert.equal(r.verdict, 'ready');
   });
 });

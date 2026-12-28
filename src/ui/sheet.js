@@ -23,14 +23,14 @@ export function drawDock(state) {
   // A point that was corrected or that a person has closed does not "agree": it is counted apart.
   const settled = x.checked.filter((l) => STATUS(l) === 'settled').length;
   const agree = x.checked.length - settled;
-  const n = [[x.open.length, 'open', 'open'], [agree, agree === 1 ? 'agrees' : 'agree', 'agree'], ...(settled ? [[settled, 'settled', 'settled']] : []), [state.done || state.phase !== 'look' ? x.notChecked.filter((y) => !/stopped before this step/.test(y.why)).length : 0, 'not checked', 'unknown']];
+  const n = [[x.open.length, 'open', 'open'], [x.notes.length, x.notes.length === 1 ? 'note' : 'notes', 'note'], [agree, agree === 1 ? 'agrees' : 'agree', 'agree'], ...(settled ? [[settled, 'settled', 'settled']] : []), [state.done || state.phase !== 'look' ? x.notChecked.filter((y) => !/stopped before this step/.test(y.why)).length : 0, 'not checked', 'unknown']];
   counts.hidden = false;
   counts.replaceChildren(...n.map(([k, word, tone]) => h('div', { data: { tone: k ? tone : 'none' } }, h('dt', null, word), h('dd', null, k))));
   // A part of the check, or the values of two languages, is not the whole folder: the line stays grey.
   const part = state.done && x.verdict === 'ready' && (x.part || x.preset === 'languages');
   const ready = state.done && x.verdict === 'ready' && !part;
   line.dataset.ready = ready ? 'yes' : 'no';
-  $('sign-say').textContent = part ? 'Signature. Grey, because a part of the folder was checked and not all of it.' : ready ? `${x.notChecked.length ? 'No point is open. Read what was not checked.' : 'Everything is settled.'} The signature is yours.` : state.done ? 'Signature. Grey while a point is open.' : 'Signature. It stays grey until everything is settled.';
+  $('sign-say').textContent = part ? 'Signature. Grey, because a part of the folder was checked and not all of it.' : ready ? `${x.notes.length || x.notChecked.length ? `No point is open. Read ${[x.notes.length ? (x.notes.length === 1 ? 'the note' : 'the notes') : null, x.notChecked.length ? 'what was not checked' : null].filter(Boolean).join(' and ')}.` : 'Everything is settled.'} The signature is yours.` : state.done ? 'Signature. Grey while a point is open.' : 'Signature. It stays grey until everything is settled.';
   return x;
 }
 
@@ -52,6 +52,9 @@ export function drawSheet(body, state, { onSave, onShow, onDismiss, print }) {
     return h('li', { data: { tone: 'conflict' } }, h('p.line', null, icon('conflict'), h('b', null, say(l.title))), l.detail ? h('p', null, say(l.detail)) : null, l.calc ? h('p.calc', null, say(l.calc)) : null,
       l.evidence.length ? h('div.quotes', null, l.evidence.slice(0, 2).map((e) => quoteOf(e, () => onShow(l)))) : null, h('div.row', null, b), form);
   };
+  // A doubt that does not stop the signature: with its quotes, and without a button, because nothing has to be closed.
+  const noteLine = (l) => h('li', { data: { tone: 'note' } }, h('p.line', null, icon('note'), h('b', null, say(l.title))), l.detail ? h('p', null, say(l.detail)) : null, l.calc ? h('p.calc', null, say(l.calc)) : null,
+    l.evidence.length ? h('div.quotes', null, l.evidence.slice(0, 2).map((e) => quoteOf(e, () => onShow(l)))) : null);
   const checkedLine = (l) => h('li', { data: { tone: TONE(l) } }, h('details', null, h('summary', null, icon(TONE(l) === 'agree' ? 'agree' : 'unknown'), h('span', null, say(l.title)), h('span.status', null, WORD(l))),
     h('div.more', null, l.detail ? h('p', null, say(l.detail)) : null, l.calc ? h('p.calc', null, say(l.calc)) : null, l.settled ? h('p', null, say(l.settled)) : null, l.evidence.length ? h('div.quotes', null, l.evidence.slice(0, 4).map((e) => quoteOf(e, () => onShow(l, e)))) : h('p.small', null, 'There is no quote, because nothing was found.'))));
 
@@ -63,6 +66,7 @@ export function drawSheet(body, state, { onSave, onShow, onDismiss, print }) {
     h('div.cols', null,
       h('div', null,
         h('section', null, h('h3', null, 'Open points'), x.open.length ? h('ul.lines.open', null, x.open.map(openLine)) : h('p', null, 'There are no open points.')),
+        x.notes.length ? h('section', { id: 'notes' }, h('h3', null, `Worth a look (${x.notes.length})`), h('p.small', null, 'These are doubts, not mistakes. They do not stop the signature. Read them before you sign.'), h('ul.lines.open', null, x.notes.map(noteLine))) : null,
         h('section', { id: 'made-files' }, h('h3', null, 'Files prepared'), state.outputs.some((o) => o.kind !== 'sheet') ? h('ul.plain.files', null, state.outputs.filter((o) => o.kind !== 'sheet').map((o) => h('li', null, h('button.btn.small-btn', { type: 'button', data: { output: o.id }, onclick: () => onSave(o.id) }, icon('down'), h('span', null, o.name))))) : h('p', null, 'The agent did not have to prepare a file.')),
         h('section', { id: 'not-checked' }, h('h3', null, 'What was not checked'), x.notChecked.length ? h('ul.plain', null, x.notChecked.map((y) => h('li', null, h('b', null, say(y.title)), h('p.small', null, say(y.why))))) : h('p', null, 'Every step of the plan was made and every file was read.')),
         x.decisions.length ? h('section', null, h('h3', null, 'Your decisions'), h('ul.plain', null, x.decisions.map((t) => h('li', null, say(t))))) : null,

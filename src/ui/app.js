@@ -159,10 +159,10 @@ function look(list, { event = null, finding = null } = {}) {
   closeSheet();
   app.follow = false;
   const f = finding ?? (event && list.length > 1 ? state().findings.find((x) => event.findings.includes(x.id)) : null);
-  present(list, { finding: f, tone: list.length > 1 ? toneFor(f) : null, force: list.length === 1 ? 'look' : null });
+  present(list, { finding: f, tone: list.length > 1 ? toneFor(f) : null, force: list.length === 1 || f?.note ? 'look' : null });
 }
 const state = () => app.state;
-const toneFor = (f) => (!f ? null : f.status === 'explained' ? 'agree' : f.open || ['disagrees', 'to look at'].includes(f.status) ? 'conflict' : null);
+const toneFor = (f) => (!f ? null : f.status === 'explained' ? 'agree' : f.note ? null : f.open || ['disagrees', 'to look at'].includes(f.status) ? 'conflict' : null);
 
 const live = (e) => { const d = docOf(app.state, e); return d && d === docNow(e.file); };
 
@@ -230,6 +230,9 @@ function followEvent(event, quick = false) {
     present(pair, { ...opt, finding: why, tone: toneFor(why) });
     return;
   }
+  // A doubt: the two places side by side, without the red line of a conflict.
+  const doubt = found.find((f) => f.note && f.evidence.length);
+  if (doubt) { present(doubt.evidence.slice(0, 2), { ...opt, finding: doubt, force: 'look' }); return; }
   if (event.evidence.length) {
     // Agreement: two documents side by side, the places in green, without a line.
     const files = [...new Set(event.evidence.map((e) => e.file))].slice(0, 2);

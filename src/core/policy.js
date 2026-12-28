@@ -25,12 +25,14 @@ const WHO_AR = /^((?:ال)?(?:مدير|رييس|عميد|مجلس|لجنه|ام�
 const BY_AFTER = /^[^:]*:?[^:]*?(?:\b(?:approved|signed|authori[sz]ed|decided|confirmed|accepted) (?:only )?(?:by|from)|(?:approval|signature|consent|decision|authori[sz]ation) (?:of|from|by)|(?:يعتمد\S*|يوافق عليه\S*|يوقع\S*|تعتمد\S*|بموافقه|موافقه|بتوقيع|توقيع|باعتماد|اعتماد|من صلاحيه|من اختصاص)(?: من)?)\s+/;
 
 // The person who may approve, in a line with one or two amounts
+// The title ends before the verb: "Head of Purchasing signs", "المدير المالي يعتمد"
+const VERB = / (?:approves?|signs?|may|can|must|shall|will|decides?|authori[sz]es?|confirms?|agrees?|has|have|is|are|for|up|when|if)(?= |$)[^]*$| (?:يعتمد|تعتمد|يوافق|توافق|يوقع|توقع|يصدر|له|لها|حتي|علي|عن|في|اذا)(?= |$)[^]*$/i;
 function whoIn(text, a, b) {
   const N = normal(text);
   const pick = (from, to) => {
     const part = text.slice(from, to);
     const n = normal(part);
-    for (const re of [WHO_EN, WHO_AR]) { const m = re.exec(n.n); if (m) { const i = m.index + m[0].length - m[1].length; const [s, e] = n.span(i, i + m[1].length); return { who: part.slice(s, e).trim(), s: from + s, e: from + s + part.slice(s, e).trim().length }; } }
+    for (const re of [WHO_EN, WHO_AR]) { const m = re.exec(n.n); if (m) { const i = m.index + m[0].length - m[1].length; const t = m[1].replace(VERB, ''); if (t.length < 3) continue; const [s, e] = n.span(i, i + t.length); return { who: part.slice(s, e).trim(), s: from + s, e: from + s + part.slice(s, e).trim().length }; } }
     return null;
   };
   const after = normal(text.slice(b));
@@ -39,6 +41,21 @@ function whoIn(text, a, b) {
   const sep = /^[^:–—|-]{0,30}?[:–—|-]\s*/.exec(text.slice(b));
   if (sep) { const w = pick(b + sep[0].length, text.length); if (w) return w; }
   const lead = /^[\s\d.)•*-]*/.exec(text)[0].length;
+  // "يعتمد المدير المالي المشتريات حتى 20,000 درهم": the verb, the title, then what he approves
+  const verb = /^(?:و)?(?:يعتمد|تعتمد|يوافق|توافق|يوقع|توقع|يصادق|يقر)\s+/.exec(low(text.slice(lead, a)));
+  if (verb) {
+    const words = [...text.slice(lead + verb[0].length, a).matchAll(/\S+/g)];
+    const TITLED = /^(?:ال)?(?:مدير|رييس|عميد|مجلس|لجنه|امين|نايب|وكيل|مشرف)ه?$/;
+    const WHAT = /^(?:ال|لل)?(?:مشتريات|شراء|عقود|عقد|مبالغ|طلبات|طلب|اوامر|عمليات|نفقات|مصروفات|قيمه|صفقات|فواتير|عروض|كل|جميع|ما|اي|علي|حتي|من|في|التي|كافه)$/;
+    if (words.length && TITLED.test(low(words[0][0]))) {
+      let n = 1;
+      const own = /^ال/.test(low(words[0][0])); // "المدير المالي", but "مدير المشتريات"
+      while (n < Math.min(words.length, 5) && !/[،,]$/.test(words[n - 1][0]) && ((n === 1 && !own) || !WHAT.test(low(words[n][0])))) n++;
+      const s = lead + verb[0].length + words[0].index;
+      const end = lead + verb[0].length + words[n - 1].index + words[n - 1][0].length;
+      return { who: text.slice(s, end).replace(/[،,]$/, ''), s, e: end };
+    }
+  }
   const w = pick(lead, a);
   return w && /^\s*(?:[:–—|(-]|\b(?:approves?|signs?|may|can|decides?|authori[sz]es?|has|have)\b|يعتمد|يوافق|يوقع|له|حتي)/.test(low(text.slice(w.e, a))) && N ? w : null;
 }
@@ -302,7 +319,8 @@ export function checkPolicy(policy, docs, main, { rules = [] } = {}) {
   if (ap.length && total && !other) {
     // AED 75,000 is inside "up to AED 75,000" and not inside "below AED 75,000". The lowest line that holds the price counts.
     const r = ap.filter((x) => total.value >= x.min && (x.strict ? total.value < x.max : total.value <= x.max)).sort((a, b) => a.max - b.max || a.min - b.min)[0];
-    const P = (x) => [ev(policy, x.f), ev(policy, x.range), ev(at, total, { value: total.value })];
+    // The person and the limit often stand in one sentence: it is quoted once.
+    const P = (x) => [...(x.f.at === x.range.at ? [] : [ev(policy, x.f)]), ev(policy, x.range), ev(at, total, { value: total.value })];
     if (r) {
       const names = [...new Set(ap.filter((x) => x.min === r.min && x.max === r.max).map((x) => x.who))]; // the same line in two languages
       const say = sayMoney(total.value, total.currency);

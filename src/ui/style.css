@@ -254,6 +254,7 @@ button.quote:hover { border-color: var(--ink); }
 .cells i { width: 11px; height: 11px; border: 1.5px solid var(--edge); background: var(--paper); }
 .cells i[data-tone='agree'] { background: var(--settled); border-color: var(--settled); }
 .cells i[data-tone='conflict'] { background: var(--conflict); border-color: var(--conflict); }
+.cells i[data-tone='note'] { background: var(--settled-wash); border-color: var(--settled); }
 .cells i[data-tone='unknown'] { background: var(--edge); }
 .cells i[data-tone='again'] { border-color: var(--settled); }
 .cells i[data-now='yes'] { outline: 2px solid var(--ink); outline-offset: 1px; }
@@ -272,7 +273,8 @@ button.quote:hover { border-color: var(--ink); }
 .step .tag { font-weight: 600; color: var(--conflict-ink); }
 .step[data-tone='agree'] .icon, .step[data-tone='explained'] .icon { color: var(--settled); }
 .step[data-tone='explained'] .tag { color: var(--settled); }
-.step[data-tone='unknown'] .tag { color: var(--muted); }
+.step[data-tone='unknown'] .tag, .step[data-tone='note'] .tag { color: var(--muted); }
+.step[data-tone='note'] summary .icon { color: var(--ink); }
 .step[data-tone='conflict'] summary .icon { color: var(--conflict); }
 .step[data-type='ask'] summary .icon, .step[data-type='fix'] summary .icon, .step[data-type='remember'] summary .icon { color: var(--pen); }
 .why { padding: 0 0 11px 52px; font-size: 13.5px; }
@@ -293,6 +295,7 @@ button.quote:hover { border-color: var(--ink); }
 .plan li > .icon { margin-top: 3px; color: var(--settled); }
 .plan li[data-tone='conflict'] > .icon { color: var(--conflict); }
 .plan li[data-tone='unknown'] > .icon { color: var(--muted); }
+.plan li[data-tone='note'] > .icon { color: var(--ink); }
 .plan .dot { width: 12px; height: 12px; margin: 5px 2px 0; border: 1.5px solid var(--edge); background: var(--paper); flex: none; }
 .plan .tag { color: var(--pen); font-weight: 600; }
 .plan div { min-width: 0; overflow-wrap: anywhere; }
@@ -314,6 +317,7 @@ button.quote:hover { border-color: var(--ink); }
 .counts dt { font-size: 13px; color: var(--muted); }
 .counts [data-tone='open'] dd { color: var(--conflict); }
 .counts [data-tone='agree'] dd { color: var(--settled); }
+.counts [data-tone='note'] dd { color: var(--ink); }
 .counts [data-tone='settled'] dd { color: var(--pen); }
 .counts [data-tone='none'] dd { color: var(--muted); }
 .signline { flex: 0 1 330px; min-width: 200px; }
@@ -344,6 +348,7 @@ button.quote:hover { border-color: var(--ink); }
 .lines.open .line { margin-left: -24px; }
 .lines .line { display: flex; gap: 8px; }
 .lines .line .icon { color: var(--conflict); margin-top: 3px; }
+.lines [data-tone='note'] .line .icon { color: var(--ink); }
 .lines .calc { font-weight: 500; }
 .lines .row { margin-top: 9px; }
 .lines summary { display: flex; gap: 8px; padding: 7px 0; cursor: pointer; list-style: none; font-size: 14px; }

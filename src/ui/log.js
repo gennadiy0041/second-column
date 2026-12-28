@@ -3,14 +3,14 @@
 import { h, icon, say, plural } from './el.js';
 
 const ICON = { goal: 'goal', look: 'look', plan: 'plan', act: 'agree', replan: 'replan', ask: 'ask', fix: 'fix', check: 'check', remember: 'remember', stop: 'stop' };
-const WORD = { agree: 'agrees', conflict: 'does not agree', open: 'still open', explained: 'explained', unknown: 'could not check' };
+const WORD = { agree: 'agrees', conflict: 'does not agree', open: 'still open', note: 'worth a look', explained: 'explained', unknown: 'could not check' };
 export const NAME = { goal: 'goal', look: 'look', plan: 'plan', act: 'check', replan: 'new plan', ask: 'question', fix: 'fix', check: 'check again', remember: 'rule', stop: 'stop' };
 
-// How a step ended, by its findings: conflict > unknown > explained > agree.
+// How a step ended, by its findings: conflict > note > unknown > explained > agree. A note is a doubt that does not stop the signature.
 export function toneOf(event, state) {
   if (!['act', 'check'].includes(event.type)) return null;
   const f = event.findings.map((id) => state.findings.find((x) => x.id === id)).filter(Boolean);
-  if (f.some((x) => x.status === 'disagrees' || x.status === 'to look at')) return f.some((x) => x.open) ? 'conflict' : 'agree';
+  if (f.some((x) => x.status === 'disagrees' || x.status === 'to look at')) return f.some((x) => x.open) ? 'conflict' : f.some((x) => x.note) ? 'note' : 'agree';
   if (f.length && f.every((x) => x.status === 'could not check' || x.status === 'not found')) return 'unknown';
   if (f.some((x) => x.status === 'explained')) return 'explained';
   return f.length || /agree|same|fit|add up|No difference|No blank|one total/i.test(event.result) ? 'agree' : null;
@@ -46,7 +46,7 @@ export function createLog({ list, panel, onShow, onSave }) {
     const more = event.evidence.length - shown;
     const fix = event.type === 'fix' && !event.output ? state.fixes.find((x) => x.id === event.fix && x.type === 'copy' && x.status === 'proposed') : null;
     const details = h('details', { open: true },
-      h('summary', null, h('span.no', null, event.n), icon(tone === 'conflict' ? 'conflict' : tone === 'unknown' ? 'unknown' : ICON[event.type]),
+      h('summary', null, h('span.no', null, event.n), icon(['conflict', 'note', 'unknown'].includes(tone) ? tone : ICON[event.type]),
         h('span.title', null, say(event.title), tone && tone !== 'agree' ? h('span.tag', null, ` ${WORD[tone]}`) : null)),
       h('div.why', null,
         event.why ? h('p', null, h('span.k', null, 'Why '), say(event.why)) : null,
@@ -78,6 +78,7 @@ export function createLog({ list, panel, onShow, onSave }) {
 const doneTone = (t, state) => {
   const f = state.findings.filter((x) => x.task === t.id && !x.gone);
   if (f.some((x) => x.open)) return 'conflict';
+  if (f.some((x) => x.note)) return 'note';
   if (f.length && f.every((x) => ['could not check', 'not found'].includes(x.status))) return 'unknown';
   return 'agree';
 };
@@ -91,8 +92,8 @@ export function drawPlan(state, { cells, line, panel, current = null }) {
   line.textContent = `Plan: ${done} of ${plural(plan.length, 'check')} done${added ? `, ${added} added on the way` : ''}`;
   const tone = (t) => (t.state === 'waiting' ? (t.again ? 'again' : 'waiting') : doneTone(t, state));
   cells.replaceChildren(...plan.map((t) => h('i', { data: { tone: tone(t), now: t.id === current ? 'yes' : '' } })));
-  const word = { waiting: 'waiting', again: 'will be checked again', agree: 'agrees', conflict: 'open', unknown: 'could not check' };
-  const glyph = { agree: 'agree', conflict: 'conflict', unknown: 'unknown', again: 'check' };
+  const word = { waiting: 'waiting', again: 'will be checked again', agree: 'agrees', conflict: 'open', note: 'worth a look', unknown: 'could not check' };
+  const glyph = { agree: 'agree', conflict: 'conflict', note: 'note', unknown: 'unknown', again: 'check' };
   const row = (t) => h('li', { data: { tone: tone(t) } }, glyph[tone(t)] ? icon(glyph[tone(t)]) : h('span.dot'), h('div', null, h('p', null, say(t.title), t.from !== 'plan' ? h('span.tag', null, ' added') : null), h('p.small', null, t.state === 'done' && t.result ? say(t.result) : say(t.why)), h('span.only-read', null, word[tone(t)])));
   const dropped = state.plan.filter((t) => t.state === 'dropped' && !/#/.test(t.key));
   panel.replaceChildren(...[

@@ -3,6 +3,7 @@ answers, approves, downloads, and checks the final sheet.
 
     python -X utf8 tests/e2e.py            run the checks (under 90 seconds)
     python -X utf8 tests/e2e.py --shots    save the pictures for docs/shots as well
+    python -X utf8 tests/e2e.py --look DIR save pictures of the small screen into a folder
 
 Needs Python with Playwright and Microsoft Edge. It starts a local server and one browser and closes both.
 """
@@ -22,6 +23,7 @@ from playwright.sync_api import sync_playwright
 ROOT = Path(__file__).resolve().parent.parent
 SHOTS = ROOT / 'docs' / 'shots'
 TAKE = '--shots' in sys.argv
+LOOK = Path(sys.argv[sys.argv.index('--look') + 1]) if '--look' in sys.argv else None
 checks, failed = 0, []
 
 
@@ -151,7 +153,13 @@ class Desk:
     def wide_ok(self):
         return self.pg.evaluate('document.documentElement.scrollWidth <= innerWidth')
 
-    def shot(self, name):
+    def shot(self, name, keep=True):
+        """keep: a picture for docs/shots. The others go into the folder after --look, for a person who checks the page."""
+        if not keep:
+            if LOOK:
+                time.sleep(0.6)
+                self.pg.screenshot(path=str(LOOK / name))
+            return
         if TAKE:
             self.pg.mouse.move(4, 4)
             time.sleep(0.9)
@@ -310,6 +318,44 @@ def folder_d(d):
     d.shot('5-ready.png')
 
 
+# Own files: a correct order, and a doubt that must not stop it (the policy asks for three offers, one is in the folder).
+OWN = {
+    'Purchase rules.txt': 'PURCHASE RULES\n1. The Head of Purchasing signs purchases up to AED 20,000.\n2. The Finance Director signs purchases above AED 20,000.\n3. For a purchase above AED 10,000 the buyer needs 3 written quotations.\n',
+    'Purchase order.txt': 'PURCHASE ORDER No. 58\n4 March 2027\nBuyer: Willow School\nSupplier: Bright Desk LLC\n1. The Supplier delivers 12 desks and 24 chairs.\n2. The total price is AED 18,600 without VAT.\n3. We asked three suppliers for offers. The offer of Bright Desk LLC was the best.\n4. The Buyer pays 30 days after the invoice.\nApproved by: Sara Haddad, Head of Purchasing\n',
+    'Offer.txt': 'QUOTATION No. BD-204\n26 February 2027\nBright Desk LLC\nTo: Willow School\n12 desks and 24 chairs\nTotal price: AED 18,600 without VAT.\nPayment: 30 days after the invoice.\n',
+}
+
+
+def own_files(d):
+    pg = d.pg
+    print('Own files with a note')
+    pg.click('#home')
+    pg.set_input_files('#in-files', [{'name': n, 'mimeType': 'text/plain', 'buffer': t.encode('utf-8')} for n, t in OWN.items()])
+    pg.wait_for_selector('.thumb')
+    pg.click('#go')
+    check(d.rest() == 'done', 'a doubt asks nothing')
+    time.sleep(1.4)
+    body = d.text('#sheet-body')
+    check('Ready to sign. 1 note to read' in body and d.count('note') == 1 and d.count('open') == 0, 'the verdict says that there is a note', d.text('#counts'))
+    check('Worth a look' in body and pg.locator('#notes .quote').count() == 2 and pg.locator('#notes .dismiss').count() == 0, 'the note stands under its own heading with its quotes')
+    check(d.ready() == 'yes', 'a note does not stop the signature')
+    d.shot('6-note.png')
+    d.shot('wide-note.png', False)
+    name, data = d.save('#save-sheet')
+    check('Worth a look' in plain(docx(data)), f'"{name}" has the note too')
+    pg.set_viewport_size({'width': 380, 'height': 800})
+    time.sleep(0.4)
+    check(d.wide_ok(), 'the sheet with a note has no sideways scroll')
+    pg.locator('.verdict').scroll_into_view_if_needed()
+    d.shot('small-verdict.png', False)
+    pg.locator('#notes').scroll_into_view_if_needed()
+    d.shot('small-note.png', False)
+    pg.locator('#notes .quote').first.click()
+    time.sleep(0.5)
+    check(pg.locator('#front .m-look').count() >= 1 and pg.locator('#front .m-conflict').count() == 0, 'its places are shown without the red line')
+    pg.set_viewport_size({'width': 1440, 'height': 900})
+
+
 def small_screen(d):
     pg = d.pg
     print('At 380 px')
@@ -348,7 +394,7 @@ def main():
                 pg.goto(site)
                 pg.wait_for_selector('.folder')
                 d = Desk(pg)
-                for part in (folder_a, folder_b, folder_c, folder_d, small_screen):
+                for part in (folder_a, folder_b, folder_c, folder_d, own_files, small_screen):
                     try:
                         part(d)
                     except Exception as e:  # one broken folder must not hide the others
