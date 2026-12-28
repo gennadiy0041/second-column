@@ -12,6 +12,8 @@ import { TYPES } from './doctype.js';
 import { getEncoder } from './meaning.js';
 import { createMemory, signOf, placesOf } from './memory.js';
 import { GOALS, readGoal, goalLimits, makePlan, react, planText } from './plan.js';
+import { compareTextSums } from './sums.js';
+import { compareOffers } from './offers.js';
 import { compareShares } from './shares.js';
 import { compareVersions } from './versions.js';
 import { findLetter, totalsAfter } from './letters.js';
@@ -228,6 +230,8 @@ export function openDesk({ files = [], left = [], memory = null, encoder = null,
       case 'table': return C.recomputeTable(d[0]);
       case 'parts': return C.recomputeParts(d[0], s.docs.find((x) => x.file === t.args.base) ?? null);
       case 'own': return C.compareOwnTotals(d[0]);
+      case 'sums': return compareTextSums(d[0]);
+      case 'offers': return compareOffers(d[0], d.slice(1));
       case 'shares': return compareShares(d[0]);
       case 'versions': return compareVersions(d[0], d[1]);
       case 'find-letter': {
@@ -238,7 +242,7 @@ export function openDesk({ files = [], left = [], memory = null, encoder = null,
         const done = all.filter((f) => f.status === S.explained).length;
         return { result: done ? `${plural(done, 'difference is', 'differences are')} explained by ${list([...new Set(r.seen.map((x) => `"${x.file}"`))])}.` : all.length ? all[0].detail : 'The new value stands in none of these files.', findings: all };
       }
-      case 'totals': return C.compareTotals(d[0], d[1]);
+      case 'totals': return C.compareTotals(d[0], d[1], live(s).filter((x) => x.type === 'amendment'));
       case 'terms': return C.compareTerms(d[0], d[1], { amendments: live(s).filter((x) => x.type === 'amendment') });
       case 'invoice-sum': return t.args.alone ? C.compareInvoiceSum(null, d) : C.compareInvoiceSum(d[0], d.slice(1));
       case 'find-amendment': { const p = byKey(s, t.args.parent); return p ? C.findAmendment(d[0], d[1], d.slice(2).filter((x) => x.type === 'amendment'), p) : { result: 'The difference is gone.', findings: [] }; }

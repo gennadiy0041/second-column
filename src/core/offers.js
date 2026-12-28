@@ -1,0 +1,89 @@
+// A paper that lists the offers with their prices (a comparison table, a request, minutes) against the offers themselves.
+
+import { evidence, totalsOf, vatRate } from './facts.js';
+import { passageOf } from './read.js';
+import { fold, low } from './normal.js';
+import { findValues } from './values.js';
+import { cellNumber } from './tables.js';
+import { STATUS as S, codeKey, titleOf } from './checks.js';
+import { plural, sayMoney } from './say.js';
+
+const FIRM = /(?:\p{Lu}[\p{L}&'’.-]*\s+){1,5}(?:LLC|L\.L\.C\.?|FZE|FZCO|FZC|Ltd\.?|Limited|Inc\.?|Est\.?|GmbH|Company|Co\.?)(?![\p{L}])|(?:شركة|مؤسسة)(?:\s+\p{L}+){1,4}/gu;
+const LEGAL = /^(?:llc|l|c|fze|fzco|fzc|ltd|limited|inc|est|gmbh|company|co|the|شركه|موسسه|ذ|م|للتجاره|التجاريه)$/;
+const PRICE = /price|amount|total|\bcost\b|\bsum\b|\bvalue\b|offer(?:ed)?$|\bbid\b|aed|usd|سعر|اسعار|مبلغ|قيمه|اجمالي|تكلفه|درهم/;
+const OTHER = /\bno\b|number|ref|score|points?\b|rank|place|days|weeks|months|delivery|warranty|valid|رقم|نقاط|ترتيب|ايام|مده|ضمان|تسليم/;
+const near = (a, b) => Math.abs(a - b) <= 0.02;
+export const firmKey = (name) => fold(name).split(' ').filter((w) => !LEGAL.test(w)).slice(0, 2).join(' ');
+
+// "Quotations: Lab Line LLC, AED 14,800; Optic House LLC, AED 15,920": each firm with its price
+export function firmPrices(doc) {
+  const out = new Map();
+  for (const g of doc.passages) {
+    if (g.table) continue;
+    const M = [...g.text.matchAll(FIRM)];
+    M.forEach((m, i) => {
+      const from = m.index + m[0].length;
+      const v = findValues(g.text.slice(from, Math.min(M[i + 1]?.index ?? g.text.length, from + 60)).split(/\n|[.;؛](?=\s|$)/)[0]).find((x) => x.type === 'money' && x.value >= 10);
+      const key = firmKey(m[0]);
+      if (v && key && !out.has(key)) out.set(key, { key, name: m[0], value: v.value, at: g.id, s: from + v.s, e: from + v.e });
+    });
+  }
+  return [...out.values()];
+}
+
+const ownerOf = (q) => q.parties.find((p) => p.role === 'supplier')?.name ?? q.passages.filter((g) => g.part !== 'footer').slice(0, 5).map((g) => g.text.match(FIRM)?.[0]).find(Boolean) ?? null;
+
+// The prices that a paper gives for one offer: [{ value, at, s, e }]. Only cells that are surely a price.
+function pricesFor(doc, q) {
+  const key = ownerOf(q) ? firmKey(ownerOf(q)) : null;
+  const code = q.number ? codeKey(q.number.code) : null;
+  const is = (text) => (key && key.length >= 4 && ` ${fold(text)} `.includes(` ${key} `)) || (code && code.length >= 3 && codeKey(text) === code);
+  const out = [];
+  for (const t of doc.tables) {
+    const cell = (r, c) => (t.rows[r]?.[c] ? passageOf(doc, t.rows[r][c]) : null);
+    const text = (r, c) => cell(r, c)?.text ?? '';
+    const wide = Math.max(...t.rows.map((x) => x.length));
+    const hits = t.rows.flatMap((_, r) => [...Array(wide).keys()].filter((c) => text(r, c).length < 80 && is(text(r, c))).map((c) => [r, c]));
+    const rows = new Set(hits.map(([r]) => r));
+    if (rows.size !== 1) continue;
+    const [r, c] = hits[0];
+    const head = t.rows.findIndex((_, i) => i < r && [...Array(wide).keys()].filter((k) => PRICE.test(low(text(i, k))) && !cellNumber(cell(i, k))).length);
+    if (head >= 0) {
+      // One line for each offer
+      const cols = [...Array(wide).keys()].filter((k) => PRICE.test(low(text(head, k))) && !OTHER.test(low(text(head, k))) && cellNumber(cell(r, k)) && !cellNumber(cell(r, k)).percent);
+      out.push(...cols.map((k) => ({ value: cellNumber(cell(r, k)).value, at: cell(r, k).id, s: 0, e: null, cols: cols.length })));
+    } else {
+      // One column for each offer: the line with the total
+      const line = t.rows.findIndex((_, i) => i > r && /^(?:grand |sub)?total|^total|اجمالي|المجموع/.test(low(text(i, 0))) && cellNumber(cell(i, c)));
+      if (line >= 0) out.push({ value: cellNumber(cell(line, c)).value, at: cell(line, c).id, s: 0, e: null, cols: 1 });
+    }
+  }
+  if (key) out.push(...firmPrices(doc).filter((x) => x.key === key).map((x) => ({ ...x, cols: 1 })));
+  return out;
+}
+
+export const listsOffers = (doc, quotes) => !['quote', 'invoice', 'delivery_note', 'policy'].includes(doc.type) && quotes.some((q) => totalsOf(q).length && pricesFor(doc, q).length);
+
+export function compareOffers(doc, quotes) {
+  const findings = [];
+  const good = [];
+  for (const q of quotes) {
+    const T = totalsOf(q);
+    const P = T.length ? pricesFor(doc, q) : [];
+    if (!P.length) continue;
+    const k = 1 + (vatRate(q) ?? vatRate(doc) ?? 5) / 100;
+    const fits = (v) => T.find((t) => near(t.value, v) || near(t.value * k, v) || near(t.value, v * k) || (t.alts ?? []).some((a) => near(a, v)));
+    const hit = P.find((p) => fits(p.value));
+    if (hit) { good.push([hit, fits(hit.value), q]); continue; }
+    const p = P[0];
+    const t = T.find((x) => x.exact) ?? T[0];
+    const sure = P.every((x) => x.cols === 1);
+    findings.push({
+      key: `offer:${q.file}|${doc.file}`, kind: 'total', status: sure ? S.disagrees : S.look, title: `The ${titleOf(q)} says ${sayMoney(t.value, t.currency ?? q.currency)}, "${doc.file}" gives ${sayMoney(p.value, t.currency ?? q.currency)} for this offer`, detail: 'The price of an offer must be copied without a change.', calc: null,
+      evidence: [evidence(q, t.at, t.s, t.e, { value: t.value }), evidence(doc, p.at, p.s, p.e, { value: p.value })], data: { a: q.file, b: doc.file, va: t.value, vb: p.value, currency: t.currency ?? q.currency },
+    });
+  }
+  if (good.length) findings.push({ key: `offer-ok:${doc.file}`, kind: 'total', status: S.agrees, title: `The price of ${plural(good.length, 'offer')} is the same in "${doc.file}"`, detail: '', evidence: good.slice(0, 3).flatMap(([p, t, q]) => [evidence(q, t.at, t.s, t.e, { value: t.value }), evidence(doc, p.at, p.s, p.e, { value: p.value })]), data: { doc: doc.file } });
+  const bad = findings.filter((f) => f.status !== S.agrees);
+  return { result: bad.length ? bad.map((f) => f.title).join('; ') + '.' : 'The prices of the offers are the same.', findings, none: !findings.length };
+}

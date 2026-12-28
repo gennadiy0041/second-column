@@ -12,7 +12,7 @@ const TITLE = [
   ['amendment', /\b(?:amendment|addendum|variation order|change order|supplement(?:al|ary)? agreement|side letter)\b|(?:^|\s)(?:ملحق تعديل|ملحق (?:رقم|عقد|اتفاقيه)|تعديل (?:رقم|عقد|اتفاقيه|العقد)|اتفاقيه تعديل|ملحق للعقد)/],
   ['delivery_note', /\bdelivery (?:note|order|receipt|docket|challan)\b|\bgoods (?:received|receipt|delivery) note\b|\bpacking (?:list|slip)\b|\bgrn\b|\bacceptance (?:report|certificate)\b|سند (?:تسليم|استلام|توريد)|اذن تسليم|مذكره تسليم|محضر (?:تسليم|استلام|قبول)|بيان تسليم/],
   // What was done or said, written down after the deal: it names a contract, and it is not the contract.
-  ['record', /\b(?:completion|hand-?\s?over|works?|progress|performance|commissioning|inspection|site|service|meeting) (?:record|report|certificate|statement|minutes|protocol|sheet|act)\b|\b(?:certificate|records?|statement|minutes|protocol|act|report) (?:of|on) (?:the )?(?:\w+ )?(?:completion|works?|performance|services?|progress|meeting|hand-?\s?over|inspection)\b|^minutes\b|(?:^|\s)محضر(?!\p{L})|شهاده (?:ال)?(?:انجاز|اتمام|استكمال|اداء)|تقرير (?:ال)?(?:انجاز|اعمال|سير|تقدم|متابعه)|بيان (?:ال)?(?:اعمال|انجاز)/u],
+  ['record', /\b(?:completion|hand-?\s?over|works?|progress|performance|commissioning|inspection|evaluation|site|service|meeting) (?:record|report|certificate|statement|minutes|protocol|sheet|act)\b|\b(?:certificate|records?|statement|minutes|protocol|act|report) (?:of|on) (?:the )?(?:\w+ )?(?:completion|works?|performance|services?|progress|meeting|hand-?\s?over|inspection)\b|^minutes\b|\btime-?\s?sheets?\b|(?:سجل|كشف) (?:ال)?ساعات|(?:^|\s)محضر(?!\p{L})|شهاده (?:ال)?(?:انجاز|اتمام|استكمال|اداء)|تقرير (?:ال)?(?:انجاز|اعمال|سير|تقدم|متابعه)|بيان (?:ال)?(?:اعمال|انجاز)/u],
   ['invoice', /\b(?:tax |commercial |proforma |pro forma |sales |advance |final )*invoice\b|\bbill\b(?! to| of quantit)|فاتوره/],
   ['price_schedule', /\b(?:price|pricing|rate|cost|payment) (?:schedule|list|table|annex|breakdown)\b|\bschedule of (?:prices|rates)\b|\bbill of quantities\b|\bboq\b|\bcost breakdown\b|جدول (?:ال)?(?:اسعار|كميات)|قايمه (?:ال)?اسعار|ملحق (?:ال)?اسعار/],
   ['quote', /\b(?:quotation|quote|price offer|commercial offer|proposal|offer (?:no|ref|number)|estimate|bid)\b|^offer\b|عرض (?:ال)?(?:سعر|اسعار|مالي|فني)|(?:ال)?عرض السعر/],
@@ -20,7 +20,7 @@ const TITLE = [
   ['purchase_request', /\b(?:purchase|procurement|material|internal|supply) (?:request|requisition)\b|\brequest (?:for|to) purchase\b|\b(?:purchase |spending |expense )?approval (?:form|request)\b|^(?:request|requisition)(?: form)?(?: (?:no|number)\b.*)?$|طلب (?:ال)?(?:شراء|اعتماد|موافقه)|نموذج (?:ال)?(?:اعتماد|موافقه)/],
   ['policy', /\b(?:policy|policies|regulations?|rules|guidelines|manual|procedures?|delegation of authority|authority matrix|approval matrix|(?:approval|signing|signature|authority|purchas\w+|spending|financial) limits?|limits of (?:authority|approval))\b|حدود (?:ال)?(?:صلاحيات|اعتماد|موافقه|شراء|صرف)|(?:ال)?صلاحيات (?:ال)?(?:ماليه|شراء)|سياسه|لايحه|(?:ال)?ضوابط|قواعد|دليل (?:ال)?(?:مشتريات|اجراءات)|مصفوفه (?:ال)?صلاحيات/],
   ['payment_table', /\b(?:scholarship|stipend|payroll|salary|allowance|grant|payment)s? (?:table|list|schedule|sheet|register)\b|جدول (?:ال)?(?:منح|مكافات|رواتب|مخصصات|بدلات)|كشف (?:ال)?(?:رواتب|مكافات|منح)/],
-  ['people_list', /\b(?:list|register|roster) of (?:the )?(?:students?|participants?|employees?|names|trainees?|attendees?|staff|delegates?|candidates?|persons)\b|\b(?:students?|participants?|employees?|staff|names?|trainees?|attend(?:ees?|ance)|delegates?|candidates?|passengers?) (?:list|register|roster)\b|(?:قايمه|كشف|جدول|بيان) (?:ب?(?:ال)?)?(?:اسماء|طلاب|طلبه|طالبات|مشاركين|موظفين|متدربين)|قايمه باسماء/],
+  ['people_list', /\b(?:list|register|roster) of (?:the )?(?:students?|participants?|employees?|names|trainees?|attendees?|staff|delegates?|candidates?|persons)\b|\b(?:students?|participants?|employees?|staff|names?|trainees?|attend(?:ees?|ance)|delegates?|candidates?|passengers?) (?:list|register|roster|sheet)\b|(?:قايمه|كشف|جدول|بيان) (?:ب?(?:ال)?)?(?:اسماء|طلاب|طلبه|طالبات|مشاركين|موظفين|متدربين)|قايمه باسماء/],
   ['order', /^(?:university |rector'?s |dean'?s |internal |administrative )*(?:order|decision|decree|directive|resolution)\b|\b(?:order|decision) (?:no|number|#)|^(?:قرار|امر)(?: اداري| جامعي)?(?:$|\s)|قرار رقم|امر رقم|امر اداري/],
   ['letter', /^(?:dear\b|subject:|re:|(?:letter|invitation)\b|(?:cover|official|guarantee) letter)|^(?:الموضوع|تحيه طيبه|السيد)/],
   ['contract', /\b(?:contract|agreement|memorandum of understanding|terms and conditions|lease)\b|(?:^|\s)(?:ال)?(?:عقد|اتفاقيه|مذكره تفاهم)/],
@@ -74,7 +74,9 @@ export function documentType(doc) {
       // "DELIVERY NOTE No. DN-118" as the first line of a text file is its title.
       const shout = (i === 0 && !g.table) || /^[^\p{Ll}]*\p{Lu}{4}[^\p{Ll}]*(?:\s(?:No|Nr|Ref)\b|$)/u.test(line.trim());
       const own = beforeCitation(t);
-      const cited = (CITES.test(t) || UNDER.test(t) || (i > 0 && THE_AR.test(t)) || (CITES_PLAIN.test(t) && !loud && !shout)) && !(g.bold && i === 0);
+      // "Course on fire safety, 1 to 3 March, Order No. 41" under the title
+      const aside = i > 0 && !g.bold && !g.heading && /\p{L}{3}.*[,;(]\s*(?:contract|agreement|order|decision|purchase order|p\.?o\.?|(?:ال)?عقد|(?:ال)?قرار|(?:ال)?امر)\s*(?:(?:no|number|رقم)\b\.?|#)?\s*:?\s*\S*\d/u.test(t);
+      const cited = (aside || CITES.test(t) || UNDER.test(t) || (i > 0 && THE_AR.test(t)) || (CITES_PLAIN.test(t) && !loud && !shout)) && !(g.bold && i === 0);
       let named = false;
       for (const [type, re] of TITLE) {
         const m = re.exec(own ?? t);

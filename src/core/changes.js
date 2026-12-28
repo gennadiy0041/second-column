@@ -45,7 +45,7 @@ function mention(text, item) {
 const SERVICE = [/deliver|transport|freight|shipping|توصيل|نقل|شحن/, /install|assembl|mounting|تركيب/, /training|تدريب/, /maintenance|صيانه/, /packing|packag|تغليف/, /insurance|تامين/];
 const serviceOf = (t) => SERVICE.find((re) => re.test(low(t)));
 
-function sentences(doc) {
+export function sentences(doc) {
   const out = [];
   const skip = new Set(doc.sections.filter((s) => s.kind === 'items').map((s) => s.table));
   for (const g of doc.passages) {

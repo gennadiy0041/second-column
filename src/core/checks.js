@@ -9,7 +9,7 @@ import { passageOf } from './read.js';
 import { fold, low, normal } from './normal.js';
 import { findValues, round2 } from './values.js';
 import { sayDate, addDays, addMonths, dayDiff, compareDates, resolve, orderShown } from './dates.js';
-import { rowLabel, columnSums } from './tables.js';
+import { rowLabel, columnSums, cellNumber } from './tables.js';
 import { compareNames, compareOrgs, orgKey, editDistance } from './names.js';
 import { pairClauses, compareValues, GLOSSARY } from './clauses.js';
 import { compareWording } from './phrases.js';
@@ -241,6 +241,9 @@ export function recomputeTable(doc) {
       const ways = [want];
       if (l.vat && !l.vat.percent) ways.push(want + l.vat.value);
       for (const n of otherNumbers(doc, s, l)) ways.push(want * n, l.price.value * n);
+      // "Month total | Year total": the first is price x quantity, the second is a whole number of the first.
+      const cells = Object.keys(s.cols).map(Number).filter((c) => s.cols[c].kind === 'amount' && c !== s.at.amount).map((c) => { const id = doc.tables.find((x) => x.id === s.table).rows[l.r][c]; return id ? cellNumber(passageOf(doc, id)) : null; }).filter((x) => x && !x.percent);
+      if (cells.some((x) => near(x.value, want, tol) && x.value > 0 && Math.abs(l.amount.value / x.value - Math.round(l.amount.value / x.value)) < 1e-6)) ways.push(l.amount.value);
       if (ways.some((w) => near(w, l.amount.value, tol)) || eqAlts(l, want, tol)) { if (good.length < 3) good.push(evidence(doc, l.amount.at)); continue; }
       const more = otherNumbers(doc, s, l).length > 0;
       const small = Math.abs(want - l.amount.value) <= 1;
@@ -470,7 +473,11 @@ function compareRates(docA, docB) {
   if (docB.type !== 'invoice' || itemsOf(docA).some((x) => x.price)) return null;
   for (const s of docB.sections.filter((x) => x.kind === 'items' && x.at.price >= 0)) {
     const head = fold(s.cols[s.at.price].label).split(' ').map((w) => w.replace(/^ال(?=\p{L}{3})/u, '').replace(/s$/, ''));
-    const R = ratesIn(docA).filter((r) => head.includes(r.unit));
+    // "The price of one lunch" and a row "Lunches" under "Price per meal". An hour and a day are other units.
+    const goods = new Set(s.lines.filter((l) => l.price && !l.cancelled).flatMap((l) => fold(l.desc ?? '').split(' ').flatMap((w) => { const b = w.replace(/^ال(?=\p{L}{3})/u, ''); return [b, b.replace(/s$/, ''), b.replace(/es$/, '')]; })));
+    const timed = head.some((w) => /^(?:hour|day|week|month|year|night|km|kg|m2|hourly|daily|weekly|monthly|ساعه|يوم|شهر|اسبوع|سنه)$/.test(w));
+    const all = ratesIn(docA);
+    const R = all.some((r) => head.includes(r.unit)) ? all.filter((r) => head.includes(r.unit)) : timed ? [] : all.filter((r) => goods.has(r.unit));
     if (new Set(R.map((r) => r.f.value)).size !== 1) continue;
     const lines = s.lines.filter((l) => l.price && !l.cancelled);
     if (!lines.length) continue;
@@ -487,7 +494,41 @@ function compareRates(docA, docB) {
   return null;
 }
 
-export function compareTotals(docA, docB) {
+// "From 1 May the monthly fee is AED 8,100 instead of AED 7,500": the bill after this day must use the new price.
+function newMonthly(docA, docB, amendments) {
+  const old = docA.facts.find((f) => f.type === 'money' && f.per === 'month' && f.value > 0 && !f.limit);
+  const T = totalsOf(docB);
+  if (!old || !T.length || docB.type !== 'invoice') return null;
+  const k = 1 + (vatRate(docA) ?? vatRate(docB) ?? 5) / 100;
+  const times = (v) => { for (const t of T) for (const x of [t.value, t.value / k]) { const n = Math.round(x / v); if (n >= 1 && n <= 60 && Math.abs(x / v - n) * v < 0.02) return { t, n }; } return null; };
+  const steps = [];
+  for (const d of amendments) for (const f of d.facts) {
+    if (f.type !== 'money' || same(f.value, old.value) || !(f.per === 'month' || (['new_total', 'unit_price'].includes(f.role) && d.facts.some((x) => x.at === f.at && x.type === 'money' && same(x.value, old.value))))) continue;
+    const g = passageOf(d, f.at);
+    if (/\b(?:instead of|from|not|was)\s*$|بدلا من\s*$/.test(low(g.text.slice(0, f.s)))) continue;
+    const from = d.facts.find((x) => x.type === 'date' && x.role === 'start' && x.at === f.at)?.iso ?? d.issued?.iso ?? null;
+    steps.push({ d, f, from });
+  }
+  const day = docB.issued?.iso ?? null;
+  const valid = steps.filter((x) => !(day && x.from && x.from > day)).sort((x, y) => (x.from ?? '').localeCompare(y.from ?? '')).pop();
+  if (!valid) return null;
+  const { d, f } = valid;
+  const base = { key: `total:${docA.file}|${docB.file}`, kind: 'total' };
+  const c = cur(f, T[0]);
+  const hit = times(f.value);
+  const e = (t) => [ev(docA, old, { value: old.value }), ev(d, f, { value: f.value }), ev(docB, t, { value: t.value })];
+  if (hit) return { result: `The amendment changes the monthly price to ${sayMoney(f.value, c)}. The ${titleOf(docB)} uses it.`, agree: true, findings: [{ ...base, status: S.explained, title: `The ${titleOf(docB)} is for ${plural(hit.n, 'month')} of the new monthly price`, detail: `Explained by "${d.file}".`, calc: `${sayNumber(f.value, 2)} x ${hit.n}${near(f.value * hit.n, hit.t.value, 0.02) ? '' : ` + VAT`} = ${sayNumber(hit.t.value, 2)}`, explainedBy: [d.file], evidence: e(hit.t), data: { a: docA.file, b: docB.file, va: hit.t.value, vb: hit.t.value } }] };
+  const was = times(old.value);
+  // Surely the same price only when the amendment names the old one, or the contract has one monthly price of this size.
+  const named = d.facts.some((x) => x.type === 'money' && same(x.value, old.value));
+  const single = new Set(docA.facts.filter((x) => x.type === 'money' && x.per === 'month').map((x) => x.value)).size === 1 && f.value > old.value / 2 && f.value < old.value * 2;
+  if (!was || !valid.from || !day || !(named || single)) return null;
+  return { result: `The ${titleOf(docB)} uses the old monthly price.`, findings: [{ ...base, status: S.disagrees, title: `The ${titleOf(docB)} uses the old monthly price of ${sayMoney(old.value, c)}. The amendment says ${sayMoney(f.value, c)}`, detail: `The new price stands in "${d.file}".`, calc: null, evidence: e(was.t), data: { a: docA.file, b: docB.file, va: round2(f.value * was.n), vb: was.t.value, currency: c, month: true } }] };
+}
+
+export function compareTotals(docA, docB, amendments = []) {
+  const m = newMonthly(docA, docB, amendments);
+  if (m) return m;
   const r = wholeTotals(docA, docB);
   const x = compareRates(docA, docB);
   if (!x) return r;
@@ -626,7 +667,9 @@ export function compareInvoiceSum(contract, all) {
 
 // Two different totals inside one document
 export function compareOwnTotals(doc) {
-  const T = totalsOf(doc).filter((t) => t.exact || t.kind === 'contract');
+  // "The total amount is AED 11,400" in an order, over a table with a total
+  const said = (t) => ['order', 'purchase_order', 'purchase_request', 'contract'].includes(doc.type) && t.kind === 'total' && !t.table && t.strong && /\btotal\b|اجمالي|المجموع/.test(low(passageOf(doc, t.at).text.slice(0, t.s)).slice(-40)) && !/month|week|\bper\b|\beach\b|شهر|لكل/.test(low(passageOf(doc, t.at).text.slice(Math.max(0, t.s - 60), t.e + 30)));
+  const T = totalsOf(doc).filter((t) => t.exact || t.kind === 'contract' || said(t)).map((t) => (t.kind === 'total' && !t.table && !t.exact ? { ...t, kind: 'contract', said: true } : t));
   const rate = vatRate(doc) ?? 5;
   const findings = [];
   const seen = [];
@@ -640,10 +683,12 @@ export function compareOwnTotals(doc) {
     const rel = rest.some((x) => near(x.value * (1 + rate / 100), t.value, 0.02) || near(t.value * (1 + rate / 100), x.value, 0.02));
     const basis = (x) => (x.vat === 'incl' || x.kind === 'grand' ? 'incl' : x.vat === 'excl' || x.kind === 'subtotal' ? 'excl' : null);
     const other = rest.find((x) => (basis(x) === basis(t) || !basis(x) || !basis(t)) && ['contract', 'subtotal', 'total', 'grand'].includes(x.kind) && (x.kind === 'contract' || t.kind === 'contract'));
-    if (rel || !other || t.kind === 'new' || other.kind === 'new') continue;
+    // The sum for the whole time next to the sum for one month
+    const months = [other, t].some((x) => x?.said) && other && Number.isInteger(round2(Math.max(other.value, t.value) / Math.min(other.value, t.value))) && doc.facts.some((f) => f.per === 'month' || (f.type === 'duration' && f.unit === 'month'));
+    if (rel || months || !other || t.kind === 'new' || other.kind === 'new') continue;
     // Several tables in one document can have totals of their own.
     const sure = other.kind === 'contract' && t.kind === 'contract' && other.lang === t.lang;
-    const oneTable = (t.table || other.table) && doc.sections.filter((s) => s.kind === 'items' && s.sums.length).length === 1 && t.kind !== 'grand' && other.kind !== 'grand';
+    const oneTable = (t.table || other.table) && doc.sections.filter((s) => ['items', 'people'].includes(s.kind) && s.sums.length).length === 1 && t.kind !== 'grand' && other.kind !== 'grand';
     if (doc.bilingual && other.lang !== t.lang && !t.table && !other.table) continue;
     // The Arabic side of a bilingual contract is compared by the language check.
     if (doc.bilingual && (rest.concat(T).some((x) => x !== t && x !== other && (eq(x, t.table ? t : other))))) continue;
@@ -656,14 +701,15 @@ export function compareOwnTotals(doc) {
 // ---------- 4b. Terms: percents and periods with one role in both documents ----------
 
 export const TERMS = {
-  vat: 'VAT rate', prepayment: 'advance payment', retention: 'retention', payment_days: 'payment term', warranty: 'warranty', delivery_days: 'delivery period',
+  vat: 'VAT rate', prepayment: 'advance payment', retention: 'retention', payment_days: 'payment term', warranty: 'warranty', delivery_days: 'delivery period', contract_term: 'term of the contract',
 };
 const length = (f) => (f.unit === 'year' ? ['month', f.value * 12] : f.unit === 'week' ? ['day', f.value * 7] : [f.unit, f.value]);
 export function termsOf(doc) {
   const out = {};
   for (const f of doc.facts) {
-    if (!(f.role in TERMS) || f.limit || f.soft || f.inGrid || !['percent', 'duration'].includes(f.type) || (f.type === 'percent') === ['payment_days', 'warranty', 'delivery_days'].includes(f.role)) continue;
-    (out[f.role] ||= []).push(f);
+    const role = f.whole && doc.type !== 'invoice' ? 'contract_term' : f.role;
+    if (!(role in TERMS) || f.limit || f.soft || f.inGrid || !['percent', 'duration'].includes(f.type) || (f.type === 'percent') === ['payment_days', 'warranty', 'delivery_days', 'contract_term'].includes(role)) continue;
+    (out[role] ||= []).push(f);
   }
   for (const s of doc.sections) for (const x of s.sums) if (x.kind === 'vat' && x.rate && !out.vat) out.vat = [{ type: 'percent', role: 'vat', value: Number(x.rate), at: x.labelAt, s: 0, e: null }];
   return out;
@@ -684,8 +730,12 @@ export function compareTerms(docA, docB, { amendments = [] } = {}) {
     // Several values with one role in one document: it is not clear which one belongs to which.
     const one = (l) => new Set(l.map(termKey)).size === 1;
     const [x, y] = [A[role][0], B[role][0]];
-    const weak = !one(A[role]) || !one(B[role]) || docA.type === 'quote' || docB.type === 'quote' || amendments.length || (role === 'payment_days' && x.from !== y.from) || !!x.working !== !!y.working || role === 'delivery_days';
-    findings.push({ key: `term:${role}:${docA.file}|${docB.file}`, kind: 'term', status: weak ? S.look : S.disagrees, soft: !one(A[role]) || !one(B[role]) || !!amendments.length, title: `The ${TERMS[role]} is ${sayTerm(x)} in the ${titleOf(docA)} and ${sayTerm(y)} in the ${titleOf(docB)}`, detail: weak ? 'The two texts may speak of different things. Read them together.' : 'The two documents belong to one deal.', evidence: [ev(docA, x, { value: x.value }), ev(docB, y, { value: y.value })], data: { a: docA.file, b: docB.file, va: x.value, vb: y.value, rule: role } });
+    const cites = (p, q) => q.number && p.refs.some((r) => codeKey(r.code) === codeKey(q.number.code));
+    // A contract can differ from an offer. When it names the offer, the two must say the same.
+    const offered = (docA.type === 'quote' && !cites(docB, docA)) || (docB.type === 'quote' && !cites(docA, docB));
+    const changed = amendments.some((d) => termsOf(d)[role]);
+    const weak = !one(A[role]) || !one(B[role]) || offered || changed || (role === 'payment_days' && x.from !== y.from && !(docB.type === 'invoice' && [x.from, y.from].every((z) => !z || z === 'invoice'))) || !!x.working !== !!y.working || role === 'delivery_days';
+    findings.push({ key: `term:${role}:${docA.file}|${docB.file}`, kind: 'term', status: weak ? S.look : S.disagrees, soft: !one(A[role]) || !one(B[role]) || changed, title: `The ${TERMS[role]} is ${sayTerm(x)} in the ${titleOf(docA)} and ${sayTerm(y)} in the ${titleOf(docB)}`, detail: weak ? 'The two texts may speak of different things. Read them together.' : 'The two documents belong to one deal.', evidence: [ev(docA, x, { value: x.value }), ev(docB, y, { value: y.value })], data: { a: docA.file, b: docB.file, va: x.value, vb: y.value, rule: role } });
   }
   if (good.length) findings.push({ key: `term-ok:${docA.file}|${docB.file}`, kind: 'term', status: S.agrees, title: `The ${list(names)} ${names.length === 1 ? 'is' : 'are'} the same in the ${titleOf(docA)} and the ${titleOf(docB)}`, detail: '', evidence: good.slice(0, 6), data: { a: docA.file, b: docB.file } });
   const bad = findings.filter((f) => f.status !== S.agrees);
@@ -740,7 +790,11 @@ export function checkAmendment(contract, a) {
   const f = amendmentFacts(a);
   const findings = [];
   const T = totalsOf(contract);
-  if (f.old && T.length) {
+  // "The monthly fee is AED 8,100 instead of AED 7,900": the old monthly price must be the one in the contract.
+  const month = [...new Map(contract.facts.filter((x) => x.type === 'money' && x.per === 'month' && !x.limit).map((x) => [x.value, x])).values()];
+  const was = month.length !== 1 ? null : a.facts.find((x) => x.type === 'money' && a.facts.some((y) => y.at === x.at && y.per === 'month') && /\b(?:instead of|from)\s*$|(?:بدلا من|(?:^|\s)من)\s*$/.test(low(passageOf(a, x.at).text.slice(0, x.s))));
+  if (was) { const ok = same(was.value, month[0].value); findings.push({ key: `amend-old:${a.file}`, kind: 'amendment', status: ok ? S.agrees : S.disagrees, title: ok ? 'The amendment starts from the monthly price in the contract' : `The amendment starts from ${sayMoney(was.value, was.currency)} a month, the contract says ${sayMoney(month[0].value, month[0].currency)}`, detail: '', evidence: [ev(a, was, { value: was.value }), ev(contract, month[0], { value: month[0].value })], data: { a: contract.file, b: a.file } }); }
+  else if (f.old && T.length) {
     const hit = T.find((t) => eq(t, f.old));
     findings.push({ key: `amend-old:${a.file}`, kind: 'amendment', status: hit ? S.agrees : S.disagrees, title: hit ? 'The amendment starts from the price in the contract' : `The amendment starts from ${sayMoney(f.old.value, f.old.currency)}, the contract says ${sayMoney(T[0].value, T[0].currency)}`, detail: '', evidence: [ev(a, f.old, { value: f.old.value }), ev(contract, hit ?? T[0], { value: (hit ?? T[0]).value })], data: { a: contract.file, b: a.file } });
   }
@@ -797,7 +851,7 @@ export function matchItems(A, B) {
   take((x, y) => (x.alt && [y.desc, y.alt].some((d) => d && fold(d) === fold(x.alt))) || (y.alt && fold(y.alt) === fold(x.desc)));
   take((x, y) => Math.max(likeness(x.desc, y.desc), x.alt && y.alt ? likeness(x.alt, y.alt) : 0) >= 0.6);
   // One left on each side, with the same number and at least one word in common
-  const [la, lb] = [a.filter((x) => !pairs.some((p) => p[0] === x)), b.filter((y) => !used.has(y))];
+  const [la, lb] = [a.filter((x) => !x.optional && !pairs.some((p) => p[0] === x)), b.filter((y) => !y.optional && !used.has(y))];
   const alike = (x, y) => [x.qty && y.qty && same(x.qty.value, y.qty.value), x.price && y.price && same(x.price.value, y.price.value), x.amount && y.amount && same(x.amount.value, y.amount.value)].filter(Boolean).length;
   if (la.length === 1 && lb.length === 1 && likeness(la[0].desc, lb[0].desc) > 0 && alike(la[0], lb[0])) { used.add(lb[0]); pairs.push([la[0], lb[0]]); }
   // Two languages: the rows in the same order, when most of the numbers are equal

@@ -265,7 +265,9 @@ const PERIODS = [
 ];
 
 export function compareValues(en, ar, { order = null } = {}) {
-  const take = (all) => (all.parts ?? [all]).flatMap((p) => findValues(p.text).filter((v) => CLASS[v.type]).map((v) => ({ ...(v.type === 'date' ? resolve(v, order) : v), s: v.s + p.s, e: v.e + p.s, at: p.at, off: p.s })));
+  // "office 1204" and "المكتب رقم 1204": digits after "No." are a number too.
+  const plain = (v) => (v.type === 'code' && /^\d{1,9}$/.test(normal(v.code ?? '').n) ? { ...v, type: 'number', form: 'figures', value: Number(normal(v.code).n) } : v);
+  const take = (all) => (all.parts ?? [all]).flatMap((p) => findValues(p.text).filter((v) => CLASS[v.type]).map((v) => ({ ...(v.type === 'date' ? resolve(v, order) : plain(v)), s: v.s + p.s, e: v.e + p.s, at: p.at, off: p.s })));
   const E = take(en);
   const A = take(ar);
   const same = [];

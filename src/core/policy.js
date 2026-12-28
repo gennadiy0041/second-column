@@ -6,6 +6,7 @@ import { fold, low, normal } from './normal.js';
 import { findValues, round2 } from './values.js';
 import { STATUS, titleOf, ev, sayTerm, sameSupplier } from './checks.js';
 import { sayMoney, sayPct, plural, short } from './say.js';
+import { firmPrices } from './offers.js';
 import { sameTitle, titleKey, titledPeople } from './roles.js';
 
 const S = STATUS;
@@ -233,20 +234,25 @@ export function checkPolicy(policy, docs, main, { rules = [] } = {}) {
     }
     const word = r.limit === 'max' ? 'not more' : 'not less';
     if (r.what in PERIOD) {
-      if (!main) continue;
-      const fs = main.facts.filter((x) => x.type === 'duration' && x.role === r.what && x.unit in DAYS && !x.soft);
+      // A request for approval gives the terms before there is a contract.
+      const ask = docs.find((d) => d.type === 'purchase_request');
+      const has = (d) => d.facts.some((x) => x.type === 'duration' && x.role === r.what && x.unit in DAYS && !x.soft);
+      const host = main && main.type !== 'quote' ? main : ask && has(ask) ? ask : main ?? ask;
+      if (!host) continue;
+      const fs = host.facts.filter((x) => x.type === 'duration' && x.role === r.what && x.unit in DAYS && !x.soft);
       const want = `${r.value} ${r.unit}${r.value === 1 ? '' : 's'}`;
       const key = `policy:${r.what}`;
+      if (!fs.length && !main) continue;
       if (!fs.length) {
         const need = r.limit === 'min' && r.what === 'warranty';
-        findings.push({ key, kind: 'policy', status: S.missing, title: need ? `The policy asks for a ${PERIOD[r.what]} of at least ${want}. None was found in the ${titleOf(main)}` : `No ${PERIOD[r.what]} was found in the ${titleOf(main)}`, detail: need ? '' : `The policy allows ${word} than ${want}.`, evidence: [P], needed: need, data: { rule: r.what } });
+        findings.push({ key, kind: 'policy', status: S.missing, title: need ? `The policy asks for a ${PERIOD[r.what]} of at least ${want}. None was found in the ${titleOf(host)}` : `No ${PERIOD[r.what]} was found in the ${titleOf(host)}`, detail: need ? '' : `The policy allows ${word} than ${want}.`, evidence: [P], needed: need, data: { rule: r.what } });
         continue;
       }
       const bad = fs.find((f) => (r.limit === 'max' ? days(f) > r.value * DAYS[r.unit] : days(f) < r.value * DAYS[r.unit]));
       const f = bad ?? fs[0];
       const near = f.unit !== r.unit && Math.abs(days(f) / (r.value * DAYS[r.unit]) - 1) < 0.03; // 1 month and 30 days, 12 months and 1 year
-      if (bad && !near) findings.push({ key, kind: 'policy', status: S.disagrees, title: `The ${PERIOD[r.what]} is ${sayTerm(f)}, the policy allows ${word} than ${f.unit === r.unit ? r.value : want}`, detail: '', evidence: [ev(main, f, { value: f.value }), P], data: { rule: r.what, a: f.value, limit: r.value, period: true } });
-      else findings.push({ key, kind: 'policy', status: S.agrees, title: `The ${PERIOD[r.what]} of ${sayTerm(f)} fits the policy`, detail: '', evidence: [ev(main, f, { value: f.value }), P], data: { rule: r.what, a: f.value, limit: r.value } });
+      if (bad && !near) findings.push({ key, kind: 'policy', status: S.disagrees, title: `The ${PERIOD[r.what]} is ${sayTerm(f)}, the policy allows ${word} than ${f.unit === r.unit ? r.value : want}`, detail: '', evidence: [ev(host, f, { value: f.value }), P], data: { rule: r.what, a: f.value, limit: r.value, period: true } });
+      else findings.push({ key, kind: 'policy', status: S.agrees, title: `The ${PERIOD[r.what]} of ${sayTerm(f)} fits the policy`, detail: '', evidence: [ev(host, f, { value: f.value }), P], data: { rule: r.what, a: f.value, limit: r.value } });
       continue;
     }
     const name = NAME[r.what] ?? r.what;
@@ -354,6 +360,8 @@ const BIDDER = /^(?:supplier|bidder|vendor|company|offer(?: from)?|name of (?:th
 // A table with one line or one column for each offer: { count, at }
 function offersListed(doc) {
   if (['quote', 'invoice', 'delivery_note', 'contract'].includes(doc.type)) return null;
+  const firms = firmPrices(doc);
+  if (firms.length >= 2) return { count: firms.length, at: firms[0].at };
   for (const t of doc.tables) {
     const cell = (r, c) => (t.rows[r]?.[c] ? passageOf(doc, t.rows[r][c]) : null);
     const num = (r, c) => { const g = cell(r, c); return !!g && findValues(g.text, { cell: true }).some((v) => ['money', 'number'].includes(v.type) && v.value >= 10); };

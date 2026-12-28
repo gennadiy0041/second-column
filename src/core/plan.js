@@ -11,6 +11,8 @@ import { explainRow } from './changes.js';
 import { exceptionFits } from './policy.js';
 import { whereOf } from './memory.js';
 import { columnSums } from './tables.js';
+import { textSums } from './sums.js';
+import { listsOffers } from './offers.js';
 import { list, plural } from './say.js';
 
 // ---------- Goal ----------
@@ -29,7 +31,7 @@ const GOAL_WORDS = [
 // Parts of the check that a person can ask for or leave out in the text of the goal
 const PARTS = {
   languages: { say: 'both languages', re: /language|translat|arabic|english|لغ|ترجم/, tools: ['languages', 'meaning'] },
-  amounts: { say: 'the amounts', re: /amount|price|total|\bsums?\b|money|figures|مبلغ|مبالغ|سعر|اسعار/, tools: ['words', 'own', 'totals', 'table', 'parts', 'shares', 'amendment', 'invoice-sum'] },
+  amounts: { say: 'the amounts', re: /amount|price|total|\bsums?\b|money|figures|مبلغ|مبالغ|سعر|اسعار/, tools: ['words', 'own', 'totals', 'table', 'parts', 'shares', 'amendment', 'invoice-sum', 'sums', 'offers'] },
   dates: { say: 'the dates', re: /\bdates?\b|deadline|تاريخ|تواريخ/, tools: ['dates'] },
   goods: { say: 'the quantities', re: /quantit|goods|deliver|كمي|بضاع|تسليم/, tools: ['quantities', 'textqty'] },
   names: { say: 'the names', re: /\bnames?\b|people|list of|اسم|اسماء/, tools: ['names', 'parties', 'headcount'] },
@@ -101,8 +103,8 @@ export function mainDoc(docs, test = () => true, prefer = null) {
 // ---------- Tasks ----------
 
 const WEIGHT = {
-  sign: { versions: 110, shares: 79, 'invoice-sum': 89, words: 100, languages: 96, own: 92, totals: 88, policy: 84, table: 80, terms: 76, parts: 78, quantities: 74, textqty: 73, headcount: 72, names: 70, parties: 60, dates: 56, references: 52, amendment: 50, blanks: 46, meaning: 20 },
-  pay: { versions: 110, 'invoice-sum': 101, shares: 65, totals: 100, quantities: 96, table: 92, words: 88, references: 84, dates: 80, parties: 76, terms: 74, amendment: 72, own: 70, parts: 66, languages: 62, policy: 58, textqty: 54, headcount: 50, names: 46, blanks: 40, meaning: 10 },
+  sign: { versions: 110, shares: 79, 'invoice-sum': 89, words: 100, languages: 96, own: 92, totals: 88, policy: 84, table: 80, sums: 79, offers: 77, terms: 76, parts: 78, quantities: 74, textqty: 73, headcount: 72, names: 70, parties: 60, dates: 56, references: 52, amendment: 50, blanks: 46, meaning: 20 },
+  pay: { versions: 110, 'invoice-sum': 101, shares: 65, totals: 100, quantities: 96, table: 92, sums: 90, offers: 60, words: 88, references: 84, dates: 80, parties: 76, terms: 74, amendment: 72, own: 70, parts: 66, languages: 62, policy: 58, textqty: 54, headcount: 50, names: 46, blanks: 40, meaning: 10 },
   languages: { versions: 110, languages: 100, words: 90, meaning: 80 },
 };
 
@@ -136,6 +138,7 @@ export function makePlan(docs, preset, { encoder = false, rules = [], goal = {} 
     if (d.bilingual) add('languages', [d], `Compare both languages of the ${n}`, 'The document stands in English and in Arabic. Often one language is updated and the other is not.');
     if (d.sections.some((s) => ['items', 'people'].includes(s.kind) && (s.lines.some((l) => l.amount) || s.sums.some((x) => x.qtyAt))) || columnSums(d).length) add('table', [d], `Calculate the table of the ${n} again`, 'A total typed by hand can differ from its lines.', {}, d.type === 'quote' ? 2 : 0);
     if (d.facts.some((f) => f.type === 'money' && f.role === 'part' && f.pct && f.partOf !== 'penalty')) add('parts', [d], `Calculate the parts of the price in the ${n}`, 'A part of the price is given as a percent and as an amount.', { base: main && main !== d ? main.file : null });
+    if (textSums(d).length) add('sums', [d], `Calculate the sums in the text of the ${n}`, 'A sentence can hold a quantity, a price and a total.', {}, 1);
     if (totalsOf(d).length > 1 && ['contract', 'purchase_order', 'order', 'quote', 'invoice'].includes(d.type)) add('own', [d], `Compare the totals inside the ${n}`, 'The total stands in more than one place of this document.');
   }
   for (const d of of('contract', 'purchase_order', 'order', 'quote', 'amendment')) if (hasShares(d)) add('shares', [d], `Add up the payment parts in the ${titleOf(d)}`, 'The parts of the payment must make the whole price.', {}, d.type === 'quote' ? 1 : 0);
@@ -159,6 +162,8 @@ export function makePlan(docs, preset, { encoder = false, rules = [], goal = {} 
   } else if (docs.some((d) => totalsOf(d).length) && docs.length > 1 && preset !== 'languages') outside.push({ title: 'The total price', why: 'No contract, order or quotation with a total was found.' });
 
   if (deal) for (const d of of(...PAIRED)) if (d !== deal && !copies.includes(d) && d.type !== deal.type && !(d.type === 'quote' && !sameSupplier(deal, d)) && hasTerms(deal, d)) add('terms', [deal, d], `Compare the terms of the ${titleOf(d)} with the ${titleOf(deal)}`, 'The VAT rate, the payment term and the warranty must be the same.', {}, d.type === 'invoice' ? 0 : 1);
+
+  for (const d of docs) if (listsOffers(d, of('quote'))) add('offers', [d, ...of('quote')], `Compare the prices of the offers in "${d.file}" with the offers`, 'A price can be copied with a mistake.', {}, 1);
 
   const invoices = of('invoice');
   if (invoices.length > 1) add('invoice-sum', [...(base && base.type !== 'invoice' ? [base] : []), ...invoices], `Add up the ${invoices.length} invoices`, 'One bill can come twice, and all bills together must not be higher than the price.', { alone: !(base && base.type !== 'invoice') });
