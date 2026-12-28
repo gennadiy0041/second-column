@@ -116,3 +116,20 @@ for (const h of [['الواصل', 'التالف', 'السليم'], ['العدد 
   test(`goods that came back, ${h[0]}`, async () => { const r = await go(make(arrived(h)), 'pay'); assert.ok(r.has(/370/), r.open.join('\n')); });
   test(`all goods came, ${h[0]}`, async () => { const r = await go(make(arrived(h, ['400', '0', '400'])), 'pay'); assert.deepEqual(r.open, []); });
 }
+
+// ---------- 6. Days and hours: a log has one row for each day ----------
+
+const digger = (rows, total) => [
+  D('Digger hire.docx', { b: 'HIRE CONTRACT No. DH-6' }, 'Date: 1 February 2027', 'Owner: Rock & Sand LLC. Hirer: Green Valley LLC.', [['Item', 'Unit', 'Rate, AED'], ['Digger with driver', 'day', '1,400'], ['Overtime', 'hour', '180']], 'The Hirer pays for the days in the signed log. The rates do not include VAT.'),
+  D('Log.docx', { b: 'LOG OF WORK, digger' }, [['Date', 'From', 'To', 'Hours', 'Overtime', 'Signed'], ...rows, total]),
+  D('Invoice 77.docx', { b: 'INVOICE No. 77' }, 'Date: 12 February 2027', 'Contract No. DH-6', 'Rock & Sand LLC to Green Valley LLC', [['Item', 'Quantity', 'Unit', 'Rate, AED', 'Amount, AED'], ['Digger with driver', '4', 'day', '1,400', '5,600.00'], ['Overtime', '3', 'hour', '180', '540.00'], ['Total without VAT', '', '', '', '6,140.00'], ['VAT 5%', '', '', '', '307.00'], ['Total', '', '', '', '6,447.00']]),
+];
+const worked = [['02.02.2027', '08:00', '16:00', '8', '0', 'A. Rahimi'], ['03.02.2027', '08:00', '18:00', '10', '2', 'A. Rahimi'], ['04.02.2027', '08:00', '16:00', '8', '0', 'A. Rahimi'], ['05.02.2027', '08:00', '17:00', '9', '1', 'A. Rahimi']];
+folder('digger', 'pay', digger(worked, ['Total', '', '', '35', '3', '4 days']), [[1, '05.02.2027', '04.02.2027', /4 days.*3/]], { never: /35/ });
+test('digger: one day less in the log', async () => { const r = await go(make(digger(worked.slice(0, 3), ['Total', '', '', '26', '2', '3 days'])), 'pay'); assert.ok(r.has(/for 4 days, .* has 3/), r.open.join('\n')); assert.ok(r.has(/3 hours of overtime, .* has 2/), r.open.join('\n')); });
+test('digger: a day without work does not count', async () => { const r = await go(make(digger([...worked.slice(0, 3), ['05.02.2027', '', '', '0', '0', 'no work, rain']], ['Total', '', '', '26', '2', ''])), 'pay'); assert.ok(r.has(/for 4 days, .* has 3/), r.open.join('\n')); });
+folder('guards by the day', 'pay', [
+  D('عقد حراسة.docx', { b: 'عقد حراسة رقم ح-3' }, 'التاريخ: 1 فبراير 2027', 'العميل: معرض النخيل. المورد: شركة الدرع للحراسة.', 'سعر يوم الحراسة 900 درهم دون ضريبة القيمة المضافة. يدفع العميل عن الأيام المسجلة في كشف الحراسة.'),
+  D('كشف الحراسة.docx', { b: 'كشف الحراسة لشهر فبراير 2027' }, [['التاريخ', 'من', 'إلى', 'توقيع العميل'], ['10/02/2027', '20:00', '06:00', 'هدى'], ['11/02/2027', '20:00', '06:00', 'هدى'], ['12/02/2027', '20:00', '06:00', 'هدى']]),
+  D('فاتورة 40.docx', { b: 'فاتورة رقم 40' }, 'التاريخ: 15 فبراير 2027', 'عقد رقم ح-3', 'المورد: شركة الدرع للحراسة', [['البيان', 'الكمية', 'الوحدة', 'السعر', 'المبلغ'], ['حراسة ليلية', '3', 'يوم', '900', '2,700.00'], ['المجموع دون الضريبة', '', '', '', '2,700.00'], ['ضريبة 5%', '', '', '', '135.00'], ['الإجمالي', '', '', '', '2,835.00']]),
+]);

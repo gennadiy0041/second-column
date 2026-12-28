@@ -85,7 +85,7 @@ function inSentence(doc, x) {
   return { label: x.label, at: f.at, s: f.s, e: f.e, same: unitsOf(f)[1] === v, say: passageOf(doc, f.at).text.slice(f.s, f.e), money: k === 'money' };
 }
 const crossed = (a, b) => { const [A, B] = [labelled(a), labelled(b)]; const out = []; for (const [k, x] of A) if (!B.has(k)) { const y = inSentence(b, x); if (y) out.push([x, y]); } for (const [k, y] of B) if (!A.has(k)) { const x = inSentence(a, y); if (x) out.push([{ ...x, same: undefined }, { ...y, same: x.same }]); } return out; };
-export const hasLabels = (a, b) => { if (crossed(a, b).length || sameRows(a, b).length || textRows(a, b).length || listRows(a, b).length || takeCheques(a, b)) return true; const B = labelled(b); return B.size > 0 && [...labelled(a)].some(([k, x]) => B.has(k) && shape(B.get(k)) === shape(x)); };
+export const hasLabels = (a, b) => { if (crossed(a, b).length || sameRows(a, b).length || textRows(a, b).length || listRows(a, b).length || sameNames(a, b).length || takeCheques(a, b)) return true; const B = labelled(b); return B.size > 0 && [...labelled(a)].some(([k, x]) => B.has(k) && shape(B.get(k)) === shape(x)); };
 
 // ---------- Rows with a day ----------
 // "Draft report | 15 April 2027" in the contract and in the plan of the project
@@ -111,7 +111,29 @@ const sameRows = (a, b) => { const B = dayRows(b); return B.size ? [...dayRows(a
 
 // "The concept is ready by 15 October 2027, the detailed design by 20 December 2027", and a table with these rows
 const FILLER = new Set('the and for with from per all our your من الي علي مع في'.split(' '));
-const stemWord = (w) => w.replace(/^و?ال(?=\p{L}{3})/u, '').replace(/(?<=[a-z]{3})(?<!s)s$/, '');
+const stemWord = (w) => w.replace(/^و?(?:ال|لل)(?=\p{L}{3})/u, '').replace(/(?<=[\u0621-\u064A]{3})ه$/u, '').replace(/(?<=[a-z]{3})(?<!s)s$/, '');
+// "the final match on 20 February": the words between the name and the day
+const ON_DAY = new Set('on is was will be are takes take took place held planned set fixed for at the of a an in day date sunday monday tuesday wednesday thursday friday saturday يوم بتاريخ تاريخ في هو هي سيكون ستكون يكون يقام تقام اقيم اقيمت سيقام ستقام يعقد تعقد احد اثنين ثلاثاء ثلاثا اربعاء اربعا خميس جمعه جمع سبت موافق'.split(' '));
+const NO_NAME = /^(?:contract|agreement|order|invoice|offer|quotation|quote|letter|e?mail|meeting|call|visit|payment|deliver\w*|date|start\w*|end\w*|begin\w*|until|from|month|week|year|sign\w*|dated|later|than|by|before|after|not|report|request|decision|minutes|note|period|time|work|service|goods|عقد|اتفاقي|طلب|فاتور|عرض|سعر|خطاب|رسال|اجتماع|زيار|دفع|تسليم|بداي|نهاي|حتي|من|الي|قبل|بعد|توقيع|محضر|قرار|شهر|سن|مده|فتر|عمل|خدم|بضاع|يبدا|تبدا|ينتهي|تنتهي|موعد|اقصا|اقصاه|لا|يتجاوز)$/;
+const dayNames = (doc) => {
+  const out = new Map();
+  for (const f of daysOf(doc, (x) => !['issue', 'due', 'valid', 'signed'].includes(x.role))) {
+    const t = passageOf(doc, f.at).text;
+    if (passageOf(doc, f.at).table && t.length < 60) continue;
+    const a = Math.max(0, ...[...t.slice(0, f.s).matchAll(/[.;؛:،,](?=\s)|\n/g)].map((m) => m.index + 1), ...doc.facts.filter((y) => y.type === 'date' && y.at === f.at && y.e <= f.s).map((y) => y.e));
+    const seg = t.slice(a, f.s);
+    if (!/(?:\bon|\bis|(?:^|\s)(?:يوم|بتاريخ|في))\s*(?:\p{L}+(?:day|,)?,?\s*)?(?:the\s*)?$/iu.test(low(seg))) continue;
+    const words = seg.trim().split(/\s+/).filter((x) => fold(x));
+    while (words.length && ON_DAY.has(stemWord(fold(words[words.length - 1])))) words.pop();
+    const w = words.map((x) => stemWord(fold(x))).filter(Boolean);
+    const two = w.slice(-2).filter((x) => x.length > 2);
+    if (two.length < 2 || two.some((x) => NO_NAME.test(x) || FILLER.has(x) || ON_DAY.has(x) || /\d/.test(x))) continue;
+    const key = two.join(' ');
+    out.set(key, out.has(key) && out.get(key)?.f.iso !== f.iso ? null : { f, label: words.slice(-2).join(' ') });
+  }
+  return new Map([...out].filter(([, x]) => x));
+};
+const sameNames = (a, b) => { const B = dayNames(b); return B.size ? [...dayNames(a)].filter(([k]) => B.has(k)).map(([k, x]) => [x, B.get(k), k]) : []; };
 function textRows(deal, paper) {
   const B = dayRows(paper);
   if (!B.size) return [];
@@ -124,8 +146,11 @@ function textRows(deal, paper) {
     D.forEach((f, i) => {
       const cut = Math.max(0, ...[...g.text.slice(0, f.s).matchAll(/[.;؛](?=\s)|\n/g)].map((m) => m.index + 1), i ? D[i - 1].e : 0);
       const text = g.text.slice(cut, f.s);
-      if (/\bpay|\bpaid|invoice|after|before|\buntil\b|دفع|تسدد|فاتوره|بعد|قبل/.test(low(text))) return;
-      const seg = new Set(fold(text).split(' ').map(stemWord));
+      // "a bonus after the final match on 20 February": the day belongs to the words right before it.
+      const last = fold(text).split(' ').map(stemWord).filter((w) => w && !ON_DAY.has(w)).slice(-3);
+      const far = /\bpay|\bpaid|invoice|after|before|\buntil\b|دفع|تسدد|فاتوره|بعد|قبل/;
+      const seg = far.test(low(text)) ? (far.test(low(text).trim().split(/\s+/).slice(-3).join(' ')) ? null : new Set(last)) : new Set(fold(text).split(' ').map(stemWord));
+      if (!seg) return;
       const hit = names.filter((n) => n.w.every((w) => seg.has(w))).sort((x, y) => y.w.length - x.w.length);
       if (!hit.length || (hit[1] && hit[1].w.length === hit[0].w.length)) return;
       out.set(hit[0].k, out.has(hit[0].k) && out.get(hit[0].k)?.[0].f.iso !== f.iso ? null : [{ f, label: hit[0].y.label }, hit[0].y]);
@@ -163,8 +188,8 @@ function listRows(deal, d) {
 
 // ---------- The day of an event ----------
 const PROGRAMME = /\bagenda\b|\bprogram(?:me)?\b|\binvitation\b|\brun ?sheet\b|\brunning order\b|\bschedule of the (?:day|event)\b|(?:^|\s)(?:ال)?(?:برنامج|دعوه)(?!\p{L})|جدول (?:ال)?(?:اعمال|فعاليات)/u;
-const EVENT = /\b(?:event|conference|workshop|ceremony|wedding|dinner|lunch|gala|exhibition|seminar|training|course|meeting|concert|party|fair|forum|summit|session|celebration|festival|retreat)s?\b|takes? place|\bis held\b|(?:ال)?(?:حفل|حفله|فعاليه|ورشه|موتمر|ندوه|معرض|دوره|تدريب|ملتقي|لقاء|احتفال|مهرجان)(?!\p{L})|(?:ي|ت)قام|(?:ي|ت)عقد/u;
-const EVENT_ON = /\b(?:event|conference|workshop|ceremony|wedding|dinner|lunch|gala|exhibition|seminar|concert|party|fair|forum|summit|celebration|festival|retreat)\s+(?:(?:is|will be|takes place|held)\s+)*on\s*$|(?:ال)?(?:حفل|حفله|فعاليه|ورشه|موتمر|ندوه|معرض|ملتقي|احتفال|مهرجان)\s+(?:يوم|بتاريخ|في)\s*$/u;
+const EVENT = /\b(?:event|conference|workshop|ceremony|wedding|dinner|lunch|gala|exhibition|seminar|training|course|meeting|match|tournament|championship|competition|race|performance|premiere|recital|launch|opening|graduation|concert|party|fair|forum|summit|session|celebration|festival|retreat)s?\b|takes? place|\bis held\b|(?:ال)?(?:حفل|حفله|فعاليه|ورشه|موتمر|ندوه|معرض|دوره|تدريب|ملتقي|لقاء|احتفال|مهرجان|مباراه|بطوله|مسابقه|سباق|امسيه|افتتاح|تخرج)(?!\p{L})|(?:ي|ت)قام|(?:ي|ت)عقد/u;
+const EVENT_ON = /\b(?:event|conference|workshop|ceremony|wedding|dinner|lunch|gala|exhibition|seminar|match|tournament|championship|competition|race|premiere|recital|launch|opening|graduation|concert|party|fair|forum|summit|celebration|festival|retreat)\s+(?:(?:is|will be|takes place|held)\s+)*on\s*$|(?:ال)?(?:حفل|حفله|فعاليه|ورشه|موتمر|ندوه|معرض|ملتقي|احتفال|مهرجان|مباراه|بطوله|مسابقه|سباق|امسيه|افتتاح|تخرج)\s+(?:يوم|بتاريخ|في)\s*$/u;
 const NOT_EVENT = /\bpay|\bpaid|deliver|invoice|cancel|confirm|deposit|at least|not later|no later|before|until|deadline|notice|\bsend|\bgive|دفع|تسليم|فاتوره|الغاء|تاكيد|قبل|حتي|موعد اقصاه|عربون|اشعار/;
 const daysOf = (doc, test) => doc.facts.filter((f) => f.type === 'date' && f.iso && !f.partial && !f.ambiguous && !f.invalid && !f.inGrid && f.part !== 'footer' && !BUSY.has(f.role) && test(f));
 const isProgramme = (d) => ['other', 'unknown', 'letter', 'annex', 'record'].includes(d.type) && PROGRAMME.test(low(`${d.file.replace(/[_.-]+/g, ' ')}\n${d.passages.slice(0, 4).map((g) => g.text.slice(0, 80)).join('\n')}`));
@@ -249,7 +274,7 @@ export function compareLabels(deal, papers, { amendments = [], findings: seen = 
     if (!bad.length) good.push(F(deal, ev.mine[0]), F(o.d, ev.theirs[0]));
     else findings.push({ key: `event:${deal.file}|${o.d.file}`, kind: 'date', status: S.disagrees, title: `The day is ${sayDate(iso[0])} in the ${titleOf(deal)} and ${sayDate(bad[0].iso)} in "${o.d.file}"`, detail: 'Both papers speak of one event.', evidence: [F(deal, ev.mine[0]), F(o.d, bad[0])], data: { a: deal.file, b: o.d.file, what: 'day of the event', va: iso[0], vb: bad[0].iso } });
   }
-  for (const o of others) for (const [x, y] of [...sameRows(deal, o.d), ...textRows(deal, o.d)]) {
+  for (const o of others) for (const [x, y] of [...sameRows(deal, o.d), ...textRows(deal, o.d), ...sameNames(deal, o.d).filter(([p]) => !textRows(deal, o.d).some(([q]) => q.f.at === p.f.at && q.f.s === p.f.s))]) {
     const F = (d, z) => evidence(d, z.f.at, z.f.s, z.f.e, { value: z.f.iso });
     if (x.f.iso === y.f.iso) { good.push(F(deal, x), F(o.d, y)); continue; }
     if (amendments.some((d) => d.facts.some((f) => f.iso === y.f.iso))) continue;

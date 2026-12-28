@@ -91,6 +91,7 @@ const NUMBERED = /(?<![\p{L}])(?:(?:no|nos|nr|number|ref(?:erence)?|رقم|ال�
 const NAMED = new RegExp(`(?<![\\p{L}])(?:contract|agreement|order|invoice|quotation|quote|delivery\\s+note|p\\.?o\\.?|l\\.?p\\.?o\\.?|d\\.?n\\.?|inv|عقد|العقد|فاتوره|الفاتوره|امر\\s+(?:ال)?شراء|سند\\s+(?:ال)?تسليم|(?:offer|tender|request)(?=[^\\d\\p{L}]*(?:no|number|ref)?[^\\d\\p{L}]*\\d+[-/]\\d))\\s*(?:(?:no|number|ref|id|رقم)\\s*\\.?)?\\s*[:#-]?\\s*(\\d[\\d/-]{2,14}\\d)(?![\\d]|[.,]\\d|\\s*(?:%|days?|(?:${CUR_SRC})))`, 'giu');
 // "Payment: net 90", "terms net 30"
 const NET = /(?<![\p{L}])(?:payments?|payable|terms|paid|due|invoices?)(?![\p{L}])[^.\n\d]{0,30}\bnet\s*-?\s*(\d{1,3})(?![\d.,]*\d|\s*(?:%|\p{L}))/giu;
+const NUMBER_OF = /(?:\bno\.?|number|#|№|رقم|\b(?:contract|agreement|order|invoice|quotation|offer|ref\.?|reference))\s*:?\s*$/i;
 const TIME = /(?<!\d)\d{1,2}:\d{2}(?::\d{2})?(?:\s?[ap]\.?m\.?)?(?!\d)|(?<!\d)\d{1,2}\s?[ap]\.?m\.?(?![\p{L}])/giu;
 const LEAD = /^[ \t]*(?:\(?(\d{1,2}(?:[.\-]\d{1,2}){1,3})\)?[.):]?(?=\s+[^\d\s%]|\t)|\(?(\d{1,2})[.):](?=\s|\t|[\p{L}])|\((\d{1,2})\)(?=\s))/gmu;
 
@@ -134,7 +135,7 @@ export function findValues(text, opts = {}) {
   // "م د/118/2027": two single letters before the number. "و ن/204" is "and" and a number.
   for (const m of src.matchAll(/(?<![\p{L}\p{N}])(?![ولبفك] )[\u0621-\u064A] [\u0621-\u064A][-/]\d{1,6}(?:[-/]\d{2,6}){0,2}(?![\p{L}\p{N}])/gu)) mark(m.index, m.index + m[0].length, 'code', { code: text.slice(...N.span(m.index, m.index + m[0].length)) });
   for (const m of src.matchAll(CODE)) {
-    if (new RegExp(`^(?:${CUR_SRC})[-./]`, 'iu').test(m[0]) && /^[^\d]*[-./]?[\d.,]+$/.test(m[0])) continue; // AED-500
+    if (new RegExp(`^(?:${CUR_SRC})[-./]`, 'iu').test(m[0]) && /^[^\d]*[-./]?[\d.,]+$/.test(m[0]) && !(/^\p{L}+-\d/u.test(m[0]) && NUMBER_OF.test(src.slice(Math.max(0, m.index - 16), m.index)))) continue; // AED-500, but "Contract No. DH-6"
     if (/^[\u0621-\u064A.]+$/.test(m[0].replace(/[\d.,]+$/, '')) && !/[-/]/.test(m[0])) continue;
     mark(m.index, m.index + m[0].length, 'code', { code: text.slice(...N.span(m.index, m.index + m[0].length)) });
   }
@@ -146,6 +147,8 @@ export function findValues(text, opts = {}) {
   const cur = [];
   for (const m of src.matchAll(CUR_RE)) {
     const i = m.slice(1).findIndex((x) => x !== undefined);
+    // "Contract No. DH-6": letters of a number, not a currency
+    if (/^-\d/.test(src.slice(m.index + m[0].length)) && NUMBER_OF.test(src.slice(Math.max(0, m.index - 16), m.index + m[0].length - m[0].trimStart().length))) continue;
     if (free(m.index, m.index + m[0].length)) {
       const lead = m[0].length - m[0].trimStart().length;
       cur.push({ code: CUR[i][0], ns: m.index + lead, ne: m.index + m[0].length, used: false });

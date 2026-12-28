@@ -19,6 +19,7 @@ const OFF = /discount|rebate|reduc|\blower|خصم|تخفيض|حسم/;
 const NOT_OFF = /\b(?:cannot|can't|unable|refus\w*|reject\w*|declin\w*)\b[^.]{0,40}(?:discount|reduc)|رفض\S* [^.]{0,30}(?:خصم|تخفيض)|\b(?:no|without|asked for|instead of)\b[^.]{0,30}(?:discount|reduc)|(?:دون|بدون|بلا) (?:اي )?(?:خصم|تخفيض)/;
 // "مؤسسة المدى بمبلغ": the name ends before the words of the sentence
 const firmName = (m) => (m && /^(?:شركة|مؤسسة)/.test(m) ? m.split(/\s+(?=(?:ب(?:مبلغ|سعر|قيمة|قيمه|إجمالي|اجمالي)|في|على|علي|من|إلى|الى|هو|هي|رقم|قدمت|عرضت|وشركة|ومؤسسة|و|بتاريخ|لتوريد|لأن|لأنها|التي|عن)(?!\p{L}))/u)[0] : m);
+const A_TIME = /^\s*(?:\/\s*|(?:a|an|per|each|every|for (?:one|each|every)) )(?:\p{L}+ )?(?:hour|day|week|month|quarter|year|unit|piece|person|guest|head|visit|page|word|trip|night|km|kg|ton|m2)\b|^\s*(?:monthly|weekly|daily|hourly|yearly|annually|p\.?m\.?\b)|^\s*(?:شهري|سنوي|يومي|اسبوعي|(?:في|عن|لكل|كل) (?:كل )?(?:ال)?(?:ساعه|يوم|اسبوع|شهر|سنه|قطعه|شخص|زياره|صفحه))/u;
 export const firmKey = (name) => fold(name).split(' ').filter((w) => !LEGAL.test(w)).slice(0, 2).join(' ');
 
 // "Quotations: Lab Line LLC, AED 14,800; Optic House LLC, AED 15,920": each firm with its price
@@ -30,7 +31,9 @@ export function firmPrices(doc, every = null) {
     M.forEach((m, i) => {
       const name = firmName(m[0]);
       const from = m.index + name.length;
-      const v = findValues(g.text.slice(from, Math.min(M[i + 1]?.index ?? g.text.length, from + 60)).split(/\n|[.;؛](?=\s|$)/)[0]).find((x) => x.type === 'money' && x.value >= 10);
+      // "X LLC: AED 9,800 a month": the price of a month is not the price of the offer.
+      const said = g.text.slice(from, Math.min(M[i + 1]?.index ?? g.text.length, from + 60)).split(/\n|[.;؛](?=\s|$)/)[0];
+      const v = findValues(said).find((x) => x.type === 'money' && x.value >= 10 && !A_TIME.test(low(g.text.slice(from + x.e, from + x.e + 30))));
       const key = firmKey(name);
       if (!v || !key) return;
       const x = { key, name, value: v.value, at: g.id, s: from + v.s, e: from + v.e };

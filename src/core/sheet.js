@@ -14,12 +14,13 @@ const quote = (e) => [{ style: 'quote', dir: e.dir, text: e.quote }, { style: 's
 // ---------- Letter ----------
 
 // points: [{ finding, text, calc, evidence }]
-export function letterOf({ to, about, points, today, hidden = [] }) {
+export function letterOf({ to, about, points, today, hidden = [], goal = 'sign' }) {
   const n = points.length;
+  const when = goal === 'pay' ? 'the payment' : 'the signature';
   return {
-    to, today: today ?? null, subject: `${about ? `${cap(about)}: ` : ''}${plural(n, 'point')} to correct before the signature`.replace(/: (\d)/, ': $1'),
+    to, today: today ?? null, subject: `${about ? `${cap(about)}: ` : ''}${plural(n, 'point')} to correct before ${when}`.replace(/: (\d)/, ': $1'),
     greeting: 'Dear Sir or Madam,',
-    opening: `Before the signature, we compared the documents in the folder. ${n === 1 ? 'One point needs' : `${cap(plural(n, 'point'))} need`} your correction${n === 1 ? '' : 's'}.`,
+    opening: `Before ${when}, we compared the documents in the folder. ${n === 1 ? 'One point needs' : `${cap(plural(n, 'point'))} need`} your correction${n === 1 ? '' : 's'}.`,
     points: points.map((p, i) => ({ n: i + 1, finding: p.finding, text: p.text, calc: p.calc ?? null, evidence: p.evidence })),
     closing: 'Please send the corrected document, or tell us if we read something wrong.',
     sign: 'Kind regards,\n[your name]',

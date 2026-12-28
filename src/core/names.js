@@ -133,7 +133,7 @@ const SELLER = "supplier|seller|vendor|contractor|service\\s+provider|provider|c
 const FIRST = 'first\\s+party|الطرف الاول';
 const SECOND = 'second\\s+party|الطرف الثاني';
 // Other words for the two sides of a deal. They count only where a paper names its sides with them.
-const BUYS = /^(?:hirer|borrower|licensee|subscriber|principal|school|university|college|museum|hotel|hospital|clinic|restaurant|gallery|(?:main|general|prime|head) contractor|charterer|sponsor|organi[sz]er|end user|importer|beneficiary|member|guest|foundation|ministry|municipality|مالك|المالك|المدرسه|الجامعه|الكليه|المعهد|المتحف|العياده|المستشفي|الفندق|المطعم|المقاول (?:الرييسي|العام|الاصيل)|الجهه المستفيده|المستفيد|المستورد|البلديه|الوزاره|الهييه|المشترك|المقترض|المنظم|المركز)$/;
+const BUYS = /^(?:hirer|renter|borrower|licensee|subscriber|principal|school|university|college|museum|hotel|hospital|clinic|restaurant|gallery|(?:main|general|prime|head) contractor|charterer|sponsor|organi[sz]er|end user|importer|beneficiary|member|guest|foundation|ministry|municipality|مالك|المالك|المدرسه|الجامعه|الكليه|المعهد|المتحف|العياده|المستشفي|الفندق|المطعم|المقاول (?:الرييسي|العام|الاصيل)|الجهه المستفيده|المستفيد|المستورد|البلديه|الوزاره|الهييه|المشترك|المقترض|المنظم|المركز)$/;
 const SELLS = /^(?:reseller|printer|printing (?:house|press)|publisher|carrier|caterer|manufacturer|maker|distributor|dealer|installer|sub-?contractor|designer|architect|operator|transporter|haulier|agency|agent|broker|trainer|translator|photographer|developer|licensor|lender|laborator(?:y|ies)|lab|workshop|factory|specialist|expert|cleaner|service company|company|firm|exporter|producer|المطبعه|الناقل|المنفذ|المصمم|المكتب|الوكيل|المختبر|الناشر|المدرب|المترجم|الشركه|الموسسه|المقاول من الباطن|مقاول الباطن|المصنع|الموزع|المشغل|المطور|المقرض|المصدر|المتجر|الورشه|الاستشاري|الخبير|المركب|المجهز|الموفر)$/;
 const FIRMISH = /(?<!\p{L})(?:l\.?\s?l\.?\s?c|fze|fzco|fzc|fz-?llc|dmcc|ltd|limited|inc|est|establishment|gmbh|s\.?r\.?l|s\.?a\.?r?\.?l?|p\.?j\.?s\.?c|p\.?s\.?c|company|co|corp|group|trading|contracting|services|school|university|college|hospital|clinic|centre|center|museum|foundation|society|association|bank|press|hotel|ministry|municipality)\.?(?!\p{L})|(?<!\p{L})(?:شركه|موسسه|مكتب|مركز|مختبر|عياده|مطبعه|جامعه|مدرسه|جمعيه|بلديه|وزاره|هييه|مستشفي|فندق|مطعم|مطاعم|متحف|مصنع|معهد|كليه|مجمع|دار|نادي|متجر|اداره|مجموعه|بنك|ورشه)(?!\p{L})|(?<!\p{L})[ذش]\.?\s?م\.?\s?[محعخ](?!\p{L})/iu;
 const NO_SIDE = /^(?:from|to|cc|bcc|re|subject|date|ref|reference|order|contract|agreement|project|event|bank|address|place|location|site|vessel|vehicle|guarantor|insurer|insurance|contact|attention|attn|signature|signed|name|title|description|item|goods|services?|parties|between|payment|price|currency|delivery|e ?mail|phone|website|prepared by|approved by|issued by|department|branch|venue|work|works|scope|note|notes|period|من|الي|التاريخ|الموضوع|المرجع|المشروع|المكان|العنوان|البنك|الضامن|التامين|الطرفان|الاطراف|الاسم|التوقيع|الوصف|السعر|الدفع|التسليم|القسم|الفرع|البريد|الهاتف|ملاحظه|ملاحظات|بين|الموقع|العمل|الاعمال|المده|البيان|الحدث)$/;
@@ -143,7 +143,9 @@ export function sideWords(lines) {
   const found = new Set(); // words that stand for a name
   const known = new Set(); // roles that the usual words already give
   const put = (w) => { const k = fold(w).replace(/^the /, '').trim(); if (k.length < 3 || k.length > 26 || NO_SIDE.test(k)) return; if (new RegExp(`^(?:${ANY0})$`, 'iu').test(k)) known.add(usualRole(k)); else found.add(k); };
-  for (const line of lines) {
+  // "Owner: X LLC. Hirer: Y LLC." in one line
+  const parts = lines.flatMap((l) => l.split(/(?<=[.;؛]|\s{2})\s*(?=(?:the\s+)?\p{L}[\p{L} -]{2,24}:\s)/iu));
+  for (const line of parts) {
     const n = normal(line).n;
     const m = /^\s*(?:\d+[.)-]\s*)?(?:the\s+)?(\p{L}[\p{L} -]{2,24}?)\s*(?:\/\s*(?:the\s+)?([^:\n/]{2,25}?)\s*)?:\s*([^\n]{3,120})$/iu.exec(n);
     if (m && !/_{3,}|\.{5,}/.test(m[3]) && !/\b(?:shall|will|must|pays?|may|agrees?|sends?|is|are)\b/i.test(m[3])) {
@@ -155,9 +157,16 @@ export function sideWords(lines) {
   }
   const out = new Map();
   for (const w of found) out.set(w, BUYS.test(w) ? 'buyer' : SELLS.test(w) ? 'supplier' : null);
+  // The owner of a machine or a house gives it for hire: here he is not the buyer.
+  const labels = parts.map((l) => fold(/^\s*(?:\d+[.)-]\s*)?(?:the\s+)?(\p{L}[\p{L} -]{2,24}?)\s*:/iu.exec(l)?.[1] ?? ''));
+  if (labels.includes('owner') && labels.some((l) => /^(?:hirer|renter|tenant|lessee|charterer)$/.test(l))) { out.set('owner', 'supplier'); known.delete('buyer'); if (labels.some((l) => /^(?:tenant|lessee)$/.test(l))) known.add('buyer'); }
+  if (labels.includes('المالك') && labels.some((l) => /^(?:المستاجر)$/.test(l))) out.set('المالك', 'supplier');
   const all = new Set([...known, ...out.values()]);
+  // "X (the Theatre) and Y (the Costume House)": two sides with names of their own
+  if (out.size === 2 && !known.size && [...out.values()].every((r) => !r)) { const [a, b] = [...out.keys()]; out.set(a, 'party1'); out.set(b, 'party2'); }
   // One side has a word that the agent knows: the other word is the other side.
   for (const [w, r] of out) if (!r) { const other = all.has('buyer') && !all.has('supplier') ? 'supplier' : all.has('supplier') && !all.has('buyer') ? 'buyer' : null; if (other) out.set(w, other); else out.delete(w); }
+  for (const r of out.values()) all.add(r);
   // "The Company" is the seller only next to a buyer.
   for (const [w, r] of out) if (r === 'supplier' && /^(?:company|firm|agent|الشركه|الموسسه|المكتب|الوكيل)$/.test(w) && !all.has('buyer')) { if ([...all].some((x) => x === 'supplier') && [...out.values()].filter((x) => x === 'supplier').length + (known.has('supplier') ? 1 : 0) > 1) out.set(w, 'buyer'); else out.delete(w); }
   return out;

@@ -71,6 +71,20 @@ export function countsAt(doc) {
     if (head.length < 3 || words.some((x) => NOT_GOODS.test(noun(x)) || NOT_GOODS.test(x)) || /^(?:cop|offer|quotation|quote|original|signature|file|document|list|عرض|عروض|نسخ|نسخه)/.test(head)) continue;
     out.push({ type: 'count', at: g.id, s: f.s, e: f.e, value: f.value, head, word, form: 'words', lang: g.lang });
   }
+  // "Episode No. | Date | Topic" with the numbers 1 to 52: 52 episodes
+  for (const t of doc.tables) for (let c = 0; c < Math.max(0, ...t.rows.map((r) => r.length)); c++) {
+    const cell = (r) => (t.rows[r]?.[c] ? doc.passages.find((x) => x.id === t.rows[r][c]) : null);
+    const h = [0, 1, 2].find((r) => cell(r) && !/\d/.test(cell(r).text) && /^\s*1\s*$/.test(normal(cell(r + 1)?.text ?? '').n));
+    if (h === undefined) continue;
+    const part = low(cell(h).text).split(/\s*[/|\n]\s*/).map((x) => (/^(?:no\.?|nr\.?|number|#|رقم)\s*(?:of )?(?:the )?([a-z]{4,}|[\u0621-\u064A]{3,})$/.exec(x) ?? /^([a-z]{4,}|[\u0621-\u064A]{3,})\s*(?:no\.?|nr\.?|number|#)?$/.exec(x))?.[1]).filter(Boolean);
+    const heads = part.map(noun).filter((n) => n.length > 2 && !NOT_GOODS.test(n) && !/^(?:number|item|line|row|serial|order|invoice|contract|room|phone|cheque|check|passport|document|page|clause|annex|بند|صف|طلب|فاتوره|عقد|غرفه|هاتف|شيك|جواز|مستند|صفحه|ملحق|تسلسل|مسلسل)$/.test(n));
+    if (!heads.length) continue;
+    let n = 0;
+    let last = null;
+    for (let r = h + 1; r < t.rows.length; r++) { const g = cell(r); if (!g) continue; if (Number(normal(g.text).n.trim()) !== n + 1) { if (/\d/.test(g.text)) n = -1e9; break; } n++; last = g; }
+    if (n < 3) continue;
+    for (const head of heads) out.push({ type: 'count', at: last.id, s: 0, e: last.text.length, value: n, head, word: head, form: 'figures', lang: last.lang, told: true, rows: true });
+  }
   // A table with one row and the heading "Users": 35 users
   const rows = doc.sections.filter((x) => x.kind === 'items').flatMap((x) => x.lines).filter((l) => !l.cancelled && l.qty && l.qtyLabel);
   if (rows.length === 1) {

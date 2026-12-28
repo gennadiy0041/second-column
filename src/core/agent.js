@@ -4,6 +4,7 @@
 // goal -> look (3 steps for each file) -> plan -> act / replan ... -> ask -> fix -> check -> act ... -> stop
 
 import { readFile } from './read.js';
+import { findValues } from './values.js';
 import { takeFacts, evidence, totalsOf } from './facts.js';
 import { crc32 } from './zip.js';
 import * as C from './checks.js';
@@ -303,6 +304,14 @@ export function openDesk({ files = [], left = [], memory = null, encoder = null,
     }
   }
 
+  // Do two findings differ only by values that a written copy has changed?
+  function ownChange(s, a, b) {
+    const edits = s.fixes.filter((x) => x.status === 'written' && x.type === 'copy').flatMap((x) => x.edits);
+    const has = (text, v) => findValues(text, { cell: true }).some((x) => (typeof v === 'number' ? typeof x.value === 'number' && Math.abs(x.value - v) < 0.006 : x.iso === v));
+    const keys = [...new Set([...Object.keys(a), ...Object.keys(b)])].filter((k) => ['number', 'string'].includes(typeof a[k]) && typeof a[k] === typeof b[k] && a[k] !== b[k] && !['effect', 'diff', 'rate'].includes(k));
+    return keys.length > 0 && ['a', 'b', 'item', 'rule', 'what', 'said'].every((k) => a[k] === b[k]) && keys.every((k) => edits.some((e) => has(e.old, a[k]) && has(e.new, b[k])));
+  }
+
   // Puts a finding on the desk. A later result with the same key replaces the earlier one and keeps its number.
   function upsert(s, task, f) {
     const old = s.findings.find((x) => x.key === f.key);
@@ -315,12 +324,20 @@ export function openDesk({ files = [], left = [], memory = null, encoder = null,
     const seen = old || !['total', 'price'].includes(f.kind) || f.status !== S.disagrees || two.length < 2 || two.some((e) => typeof e.value !== 'number') || !/^(?:said-price|offer):/.test(f.key) ? null
       : s.findings.find((y) => !y.gone && y.status === S.disagrees && /^(?:said-price|offer):/.test(y.key) && y.key !== f.key && two.every((e) => (y.evidence ?? []).some((z) => z.file === e.file && z.at === e.at && z.value === e.value)));
     if (seen) return seen;
+    // "The contract ends on 31 January 2029": the order gives another day, and so does the term of 12 months. One wrong date is one point.
+    const ends = (k) => /^said:.*:(?:start|end)$/.test(k);
+    const term = (k) => /^date-(?:term|period|within):/.test(k);
+    const same3 = (y) => /^row-day:/.test(f.key) && /^row-day:/.test(y.key) && f.data?.vb === y.data?.vb;
+    const day = old || f.status !== S.disagrees || !(ends(f.key) || term(f.key) || /^row-day:/.test(f.key)) ? null : s.findings.find((y) => !y.gone && y.status === S.disagrees && y.key !== f.key && (same3(y) || (ends(f.key) && term(y.key)) || (term(f.key) && (ends(y.key) || term(y.key)))) && (f.evidence ?? []).some((e) => e.value && (y.evidence ?? []).some((z) => z.file === e.file && z.at === e.at && z.value === e.value)));
+    if (day) { day.evidence = [...day.evidence, ...f.evidence.filter((e) => !day.evidence.some((z) => z.file === e.file && z.at === e.at && z.value === e.value))].slice(0, 6); day.calc ??= f.calc ?? null; return day; }
     const wants = needsPerson(f);
     x.open = wants;
     x.note = f.status === S.look && !wants;
     x.where = placesOf(x, s.docs);
     const sign = signOf(x);
     if (old && signOf(old) === sign) { x.support = old.support; if (old.settled && old.settled.how !== 'fix' && wants) { x.settled = old.settled; x.open = false; } if (wants && (old.failedFix || old.pending)) x.failedFix = true; }
+    // "Both are right", and then the person's own correction changed one of the two values: the answer still holds.
+    if (old && wants && !x.settled && old.settled?.how === 'answer' && signOf(old) !== sign && ownChange(s, old.data ?? {}, x.data ?? {})) { x.settled = old.settled; x.open = false; }
     const rule = wants && !x.settled && mem.list().find((r) => r.kind === 'dismiss' && r.data.sign === sign && r.data.where === x.where);
     if (rule) { x.open = false; x.settled = { how: 'rule', rule: rule.id, text: `Not a problem, by your rule ${rule.id}: ${rule.text}` }; }
     if (old) {
@@ -430,7 +447,7 @@ export function openDesk({ files = [], left = [], memory = null, encoder = null,
         const mine = new Set(s.docs.filter((d) => isInternal(d) && !l.some((x) => x.o.effect.file === d.file)).map((d) => d.file));
         const kept = l.map((x) => x.f.evidence.filter((e) => !mine.has(e.file)).slice(0, 2));
         const hidden = [...new Set(l.flatMap((x) => x.f.evidence.slice(0, 2)).filter((e) => mine.has(e.file)).map((e) => e.file))];
-        fix.letter = letterOf({ to: fix.to, about: about.length === 1 ? about[0] : null, today: s.today, hidden, points: l.map((x, i) => ({ finding: x.f.id, text: x.o.effect.text, calc: x.f.calc, evidence: kept[i] })) });
+        fix.letter = letterOf({ goal: s.goal.preset, to: fix.to, about: about.length === 1 ? about[0] : null, today: s.today, hidden, points: l.map((x, i) => ({ finding: x.f.id, text: x.o.effect.text, calc: x.f.calc, evidence: kept[i] })) });
         fix.text = letterText(fix.letter);
         fix.name = `Letter to the ${fix.to}${s.fixes.filter((x) => x.type === 'letter' && x.to === fix.to).length ? ` ${s.fixes.length + 1}` : ''}.docx`;
       }

@@ -408,7 +408,7 @@ function equivalent(docs, total, currency) {
 const SINGLE = /single[- ]source|sole[- ](?:source|supplier)|(?:only|just) one supplier|one supplier only|only supplier|المورد الوحيد|مورد وحيد|مصدر وحيد|مورد واحد فقط/;
 const WHY = /because|reason|\bonly\b|exclusive|cannot|would have to|لان|بسبب|السبب|حصري|الوحيد|وحده/;
 const ORG = /(?<![\p{L}])(?:llc|fze|fzco|fzc|ltd|limited|inc|company|est|gmbh|شركه|موسسه)(?![\p{L}])|l\.l\.c|ذ\.\s?م\.\s?م|م\.\s?م\.\s?ح/u;
-const BIDDER = /^(?:supplier|bidder|vendor|company|offer(?: from)?|name of (?:the )?(?:supplier|bidder|company)|المورد|الشركه|مقدم العرض|اسم (?:المورد|الشركه))s?$/;
+const BIDDER = /^(?:supplier|bidder|vendor|company|contractor|consultant|firm|agency|provider|seller|offer(?: from)?|name of (?:the )?(?:supplier|bidder|company|contractor|firm)|المورد|الشركه|المقاول|المكتب|مقدم العرض|مقدم الخدمه|اسم (?:المورد|الشركه|المقاول))s?$/;
 // A table with one line or one column for each offer: { count, at }
 function offersListed(doc) {
   if (['quote', 'invoice', 'delivery_note', 'contract'].includes(doc.type)) return null;

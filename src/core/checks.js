@@ -647,7 +647,11 @@ export function ratesIn(doc) {
     // "insured up to AED 250,000 for each trip", "a fine of AED 50 for each day": not a price
     if (/up to|at most|maximum|not more than|insur|damage|penalt|\bfine\b|\bdelay|تامين|غرامه|كحد اقصي/.test(low(g.text.slice(Math.max(0, f.s - 70), f.s)).split(/[.;](?=\s)/).pop())) continue;
     const m = ONE_OF.exec(after) ?? ONE_OF.exec(before) ?? ONE_AR.exec(before) ?? ONE_COSTS.exec(before);
-    if (m && !NOT_UNIT.test(m[1])) out.push({ f, unit: m[1].replace(/(?<![siu])s$/, '') });
+    if (!m) continue;
+    // "for each teaching hour", "per printed page": the second word is the thing that is counted.
+    const next = /[a-z]/.test(m[1]) ? /^(?:teaching|working|training|lecture|flight|machine|labou?r|office|school|standard|printed|written|translated|calendar|business|full|single|metric|square|cubic|cleaning|site)$/.test(m[1]) && /^\s+([a-z]{3,})/.exec(m.input.slice(m.index + m[0].length))?.[1] : null;
+    const unit = next || m[1];
+    if (!NOT_UNIT.test(unit)) out.push({ f, unit: unit.replace(/(?<![siu])s$/, '') });
   }
   return out;
 }
@@ -1248,6 +1252,10 @@ export function matchItems(A, B) {
   take((x, y) => x.desc && fold(x.desc) === fold(y.desc));
   take((x, y) => (x.alt && [y.desc, y.alt].some((d) => d && fold(d) === fold(x.alt))) || (y.alt && fold(y.alt) === fold(x.desc)));
   take((x, y) => Math.max(likeness(x.desc, y.desc), x.alt && y.alt ? likeness(x.alt, y.alt) : 0) >= 0.6);
+  // "Overtime" in the bill and "Overtime after 10 hours on site" in the contract: the short name is the beginning of the long one, and no other row has it.
+  const starts = (x, y) => { const [p, q] = [words(x), words(y)]; return p.length > 0 && p.length < q.length && p.every((w) => q.includes(w)) && p.some((w) => w.length > 3 && /\p{L}{4}/u.test(w)) && headWords(x).some((h) => headWords(y).includes(h)); };
+  const lone = (l, d) => l.filter((z) => words(d).every((w) => words(z.desc ?? '').includes(w))).length === 1;
+  take((x, y) => x.desc && y.desc && ((starts(x.desc, y.desc) && lone(b, x.desc) && lone(a, x.desc)) || (starts(y.desc, x.desc) && lone(a, y.desc) && lone(b, y.desc))));
   // One left on each side, with the same number and at least one word in common
   const [la, lb] = [a.filter((x) => !x.optional && !pairs.some((p) => p[0] === x)), b.filter((y) => !y.optional && !used.has(y))];
   const alike = (x, y) => [x.qty && y.qty && same(x.qty.value, y.qty.value), x.price && y.price && same(x.price.value, y.price.value), x.amount && y.amount && same(x.amount.value, y.amount.value)].filter(Boolean).length;
@@ -1321,6 +1329,13 @@ export function compareQuantities(docA, docB, { amendments = [], mode = 'equal',
     if (l[i].cancelled || !same1.length) continue;
     l[i] = { ...l[i], qty: { ...l[i].qty, value: round2(same1.reduce((s, x) => s + x.qty.value, l[i].qty.value)) } };
     for (const x of same1) l.splice(l.indexOf(x), 1);
+  }
+  // A plan with three deliveries of one thing: the rows are added up.
+  if (!notes && !delivery && !['invoice', 'delivery_note'].includes(docB.type)) for (let i = 0; i < B.length; i++) {
+    const more = B.filter((x, j) => j > i && !x.cancelled && x.qty && B[i].qty && !x.price && !B[i].price && fold(x.desc) === fold(B[i].desc) && (x.code ?? '') === (B[i].code ?? ''));
+    if (B[i].cancelled || !more.length || A.filter((x) => !x.cancelled && likeness(x.desc, B[i].desc) >= 0.6).length !== 1) continue;
+    B[i] = { ...B[i], summed: more.length + 1, qty: { ...B[i].qty, value: round2(more.reduce((s, x) => s + x.qty.value, B[i].qty.value)) } };
+    for (const x of more) B.splice(B.indexOf(x), 1);
   }
   const nameB = notes ? `${notes.length} delivery notes` : titleOf(docB);
   const none = (why) => ({ result: why, findings: [{ key, kind: 'quantity', status: S.unchecked, title: `The quantities of the ${titleOf(docA)} and the ${titleOf(docB)} were not compared`, detail: why, evidence: [], data: { a: docA.file, b: docB.file } }] });
@@ -1435,18 +1450,39 @@ export function compareQuantities(docA, docB, { amendments = [], mode = 'equal',
     } else {
       if (mode === 'credit' && y.qty.value < want) { back.push(E(docA, x, 'qty'), E(docB, y, 'qty')); continue; }
       const lower = mode === 'within' && y.qty.value < want;
-      findings.push({ key: `${key}:${fold(x.desc)}`, kind: 'quantity', status: lower ? S.look : S.disagrees, soft: lower, title: `"${short(x.desc)}": ${sayNumber(want)} in the ${titleOf(docA)}${by ? ' with the amendment' : ''}, ${sayNumber(y.qty.value)} in the ${titleOf(docB)}`, detail: lower ? 'The invoice has fewer units. It may be for a part of the goods.' : 'The two quantities must be the same.', calc: `${sayNumber(y.qty.value)} - ${sayNumber(want)} = ${sayNumber(round2(y.qty.value - want))}`, evidence: [E(docA, x, 'qty'), E(docB, y, 'qty')], data: { a: docA.file, b: docB.file, item: x.desc, qa: want, qb: y.qty.value, effect: x.price ? round2((y.qty.value - want) * x.price.value) : null } });
+      findings.push({ key: `${key}:${fold(x.desc)}`, kind: 'quantity', status: lower ? S.look : S.disagrees, soft: lower, title: `"${short(x.desc)}": ${sayNumber(want)} in the ${titleOf(docA)}${by ? ' with the amendment' : ''}, ${sayNumber(y.qty.value)} in the ${titleOf(docB)}`, detail: lower ? 'The invoice has fewer units. It may be for a part of the goods.' : y.summed ? `${y.summed} rows with this name were added up. The two quantities must be the same.` : 'The two quantities must be the same.', calc: `${sayNumber(y.qty.value)} - ${sayNumber(want)} = ${sayNumber(round2(y.qty.value - want))}`, evidence: [E(docA, x, 'qty'), E(docB, y, 'qty')], data: { a: docA.file, b: docB.file, item: x.desc, qa: want, qb: y.qty.value, effect: x.price ? round2((y.qty.value - want) * x.price.value) : null } });
     }
   }
   // Goods that stand in one list only
   const own = (x, d) => (notes && d === docB ? notes.find((n) => n.file === x.doc) ?? d : d);
   const service = (x) => /commission|\btest(?:s|ing)?\b|start-?up|set-?\s?up|configur|\bsupport\b|supervis|project management|consult|\bdesign|\bservice\b|deliver|install|transport|shipping|freight|warrant|maintenance|training|assembl|advance|instal?ment|payment|توصيل|تركيب|نقل|صيانه|تدريب|دفعه/.test(low(x.desc));
+  // "50 t mobile crane with operator" and "60 t mobile crane with operator": the same name with another number is another thing.
+  if (!delivery) for (const x of [...m.onlyA]) {
+    const plain = (d) => words(d).filter((w) => !/\d/.test(w)).join(' ');
+    const size = (d) => [...low(d ?? '').matchAll(/(\d+(?:[.,]\d+)?)\s*(\p{L}{0,8}|%)/gu)].map((k) => [k[1], k[2]]);
+    const y = m.onlyB.filter((z) => z.desc && x.desc && plain(z.desc) === plain(x.desc) && plain(x.desc).split(' ').length > 1);
+    if (y.length !== 1 || x.optional || y[0].optional || m.onlyA.filter((z) => plain(z.desc ?? '') === plain(x.desc)).length > 1) continue;
+    const [p, q] = [size(x.desc), size(y[0].desc)];
+    const at = p.map((k, i) => i).filter((i) => q[i] && p[i][1] === q[i][1] && p[i][0] !== q[i][0]);
+    if (p.length !== q.length || at.length !== 1) continue;
+    m.onlyA.splice(m.onlyA.indexOf(x), 1); m.onlyB.splice(m.onlyB.indexOf(y[0]), 1);
+    const [d1, d2] = [own(x, docA), own(y[0], docB)];
+    findings.push({ key: `${key}:other:${fold(x.desc)}`, kind: 'quantity', status: S.disagrees, title: `"${short(x.desc)}" in the ${titleOf(d1)} is "${short(y[0].desc)}" in the ${titleOf(d2)}`, detail: 'The names differ in one number, so these can be two different things.', evidence: [evidence(d1, x.at), evidence(d2, y[0].at)], data: { a: docA.file, b: docB.file, item: x.desc, alt: y[0].desc, other: true, sizeA: p[at[0]].join(' '), sizeB: q[at[0]].join(' '), va: x.desc, vb: y[0].desc } });
+  }
   for (const [x, inDoc, notIn] of [...m.onlyA.map((x) => [x, docA, docB]), ...m.onlyB.map((x) => [x, docB, docA])]) {
     if (delivery && service(x)) continue;
     if (['within', 'credit'].includes(mode) && inDoc === docA) continue;
     if (x.optional) continue;
     // A price list has more goods than one order takes from it.
     if ((inDoc === docA ? A : B).every((y) => !y.qty && !y.amount) && (inDoc === docA ? B : A).some((y) => y.qty)) continue;
+    // "Delivery" is a row with a price in one paper and a charge under the rows in the other one.
+    const charge = notIn.sections.flatMap((z) => z.sums).find((z) => z.kind === 'extra' && typeof z.value === 'number' && z.label && fold(z.label) === fold(x.desc ?? ''));
+    const sum = x.amount?.value ?? (x.price ? round2(x.price.value * (x.qty?.value ?? 1)) : null);
+    if (charge && sum !== null) {
+      if (near(sum, charge.value, 0.011)) { prices.push(evidence(inDoc, x.at, 0, null, { value: sum }), evidence(notIn, charge.at, 0, null, { value: charge.value })); continue; }
+      findings.push({ key: `price:${docA.file}|${docB.file}:${fold(x.desc)}`, kind: 'price', status: S.disagrees, title: `"${short(x.desc)}": ${sayMoney(sum, inDoc.currency)} in the ${titleOf(own(x, inDoc))} and ${sayMoney(charge.value, notIn.currency)} in the ${titleOf(notIn)}`, detail: 'The charge must be the same in the two papers.', evidence: [evidence(own(x, inDoc), (x.amount ?? x.price).at, 0, null, { value: sum }), evidence(notIn, charge.at, 0, null, { value: charge.value })], data: { a: inDoc.file, b: notIn.file, item: x.desc, pa: sum, pb: charge.value } });
+      continue;
+    }
     // Rows without a pair on both sides can be one thing with two names. When only one side has such a row, nobody ordered it or it was forgotten.
     const twin = (notIn === docB ? m.onlyB : m.onlyA).some((y) => !y.optional);
     findings.push({ key: `${key}:only:${fold(x.desc)}`, kind: 'quantity', status: S.look, soft: twin, title: `"${short(x.desc)}" is in the ${titleOf(own(x, inDoc))} and was not found in the ${notIn === docB ? nameB : titleOf(notIn)}`, detail: twin ? 'It may have another name there.' : 'Every other row has its pair, so this row stands in one of the two lists only.', evidence: [evidence(own(x, inDoc), x.at)], data: { a: docA.file, b: docB.file, item: x.desc, alt: x.alt, only: true, qty: x.qty?.value ?? null, price: x.price?.value ?? null, amount: x.amount?.value ?? (x.qty && x.price ? round2(x.qty.value * x.price.value) : null), effect: x.amount || (x.qty && x.price) ? (inDoc === docB ? 1 : -1) * (x.amount?.value ?? round2(x.qty.value * x.price.value)) : null } });
@@ -1516,7 +1552,9 @@ export function compareTextQuantities(doc, tableDoc) {
   const findings = [];
   const good = [];
   // "The first delivery has 30 desks", "5 desks for each room" next to the document's own table: a part of the quantity
-  const PART = /\b(?:first|second|third|fourth|each|every|per|rest|remaining|spare|batch|delivery|phase|floor|room|instalment|half)\b|الاولي|الثانيه|الثالثه|لكل|كل |دفعه|الباقي|المتبقي|احتياط/;
+  const PART = /\b(?:first|second|third|fourth|each|every|per|rest|remaining|spare|batch|delivery|phase|floor|room|instalment|half|parts?(?= (?:\d|one|two|three|[a-d]\b))|(?:section|lot|stage|package|chapter|volume)(?= \d))\b|(?:ال)?(?:جزء|مرحله|مجلد|قسم)|الاولي|الثانيه|الثالثه|لكل|كل |دفعه|الباقي|المتبقي|احتياط/;
+  // The numbers of one noun in one sentence
+  const partsOf = (f, nounAt, noun) => { const g = passageOf(doc, f.at); const line = lineAt1(g.text, f.s); return doc.facts.filter((x) => x.at === f.at && !x.inGrid && ['number', 'count'].includes(x.type) && Number.isInteger(x.value) && x.value > 1 && lineAt1(g.text, x.s) === line && nounAt(x).includes(noun)); };
   for (const f of doc.facts) {
     if (doc === tableDoc && ['number', 'count'].includes(f.type) && !f.inGrid && PART.test(low((passageOf(doc, f.at)?.text ?? '').slice(0, f.s).split(/[.;:\n](?=\s|$)/).pop() + ' ' + (passageOf(doc, f.at)?.text ?? '').slice(f.e).split(/[.;:\n](?=\s|$)/)[0]))) continue;
     if (f.inGrid || !['number', 'count'].includes(f.type) || f.role === 'headcount' || f.limit || !Number.isInteger(f.value) || f.value < 2) continue;
@@ -1536,14 +1574,26 @@ export function compareTextQuantities(doc, tableDoc) {
     if (!hit.length) {
       // "45 machines" in the text, a list of machines with 45 units in all
       const all = items.reduce((s, x) => s + x.qty.value, 0);
-      const noun = stem((/^\s*([\p{L}]{4,})/u.exec(g.text.slice(f.core?.[1] ?? f.e)) ?? [])[1] ?? '');
       const heads = tableDoc.sections.filter((s) => s.kind === 'items' && s.at.qty >= 0);
+      const named = heads.length === 1 ? new Set(Object.values(heads[0].cols).map((c) => c.label ?? '').concat((tableDoc.tables.find((t) => t.id === heads[0].table)?.rows[heads[0].head] ?? []).map((id) => (id ? passageOf(tableDoc, id).text : ''))).flatMap((x) => x.split(/\s+/).map(stem)).filter(Boolean)) : new Set();
+      // "240 standard pages": the word of the heading can be the second one.
+      const nounAt = (x) => (g.text.slice(x.core?.[1] ?? x.e).split(/[.,;:،؛()\n]|\s(?:in|for|to|at|on|by|with|from|of|and|في|من|على|إلى|مع)\s/)[0].match(/[\p{L}]{4,}/gu) ?? []).slice(0, 3).map(stem);
+      const noun = nounAt(f).find((w) => named.has(w)) ?? nounAt(f)[0] ?? '';
       if (!noun || items.length < 2 || heads.length !== 1 || !Object.values(heads[0].cols).map((c) => c.label ?? '').concat((tableDoc.tables.find((t) => t.id === heads[0].table)?.rows[heads[0].head] ?? []).map((id) => (id ? passageOf(tableDoc, id).text : ''))).some((x) => x.split(/\s+/).some((w) => stem(w) === noun))) continue;
       // Two rows of one product, "70 seats" and "15 new seats": the text can speak of one of them.
       const one = items.find((x) => same(x.qty.value, f.value));
       const alike = items.every((x) => bareWords(x.desc).slice(0, 2).join(' ') === bareWords(items[0].desc).slice(0, 2).join(' '));
       if (one && alike && !same(all, f.value)) good.push(q, evidence(tableDoc, one.qty.at, 0, null, { value: f.value }));
       else if (same(all, f.value)) good.push(q, evidence(tableDoc, items[items.length - 1].qty.at, 0, null, { value: all }));
+      else if (partsOf(f, nounAt, noun).length > 1) {
+        // "part 1, 100 pages, and part 2, 140 pages": the parts together are the number of the list.
+        const l = partsOf(f, nounAt, noun);
+        const sum = l.reduce((s, x) => s + x.value, 0);
+        if (f !== l[0]) continue;
+        if (same(sum, all)) good.push(q, evidence(tableDoc, items[items.length - 1].qty.at, 0, null, { value: all }));
+        else if (sum > all * 0.5 && sum < all * 2) findings.push({ key: `textqty-all:${doc.file}:${f.at}:${f.s}|${tableDoc.file}`, kind: 'quantity', status: S.disagrees, title: `The parts in the text add up to ${sayNumber(sum)}, the list "${tableDoc.file}" has ${sayNumber(all)}`, detail: 'All rows of the list were added up.', calc: `${l.map((x) => sayNumber(x.value)).join(' + ')} = ${sayNumber(sum)}`, evidence: [q, ...l.slice(1, 3).map((x) => evidence(doc, x.at, x.s, x.e)), evidence(tableDoc, items[items.length - 1].qty.at, 0, null, { value: all })], data: { a: doc.file, b: tableDoc.file } });
+      }
+      else if (f.value < all && PART.test(low(lineAt1(g.text, f.s)))) continue;
       else if (f.value > all * 0.5 && f.value < all * 2) findings.push({ key: `textqty-all:${doc.file}:${f.at}:${f.s}|${tableDoc.file}`, kind: 'quantity', status: S.disagrees, title: `The text says ${sayNumber(f.value)} ${low(g.text.slice(f.core?.[1] ?? f.e).trim().split(/[\s.,;]/)[0])}, the list "${tableDoc.file}" has ${sayNumber(all)}`, detail: 'All rows of the list were added up.', calc: `${items.slice(0, 8).map((x) => sayNumber(x.qty.value)).join(' + ')}${items.length > 8 ? ' + ...' : ''} = ${sayNumber(all)}`, evidence: [q, evidence(tableDoc, items[0].qty.at, 0, null, { value: items[0].qty.value, item: short(items[0].desc, 80) })], data: { doc: doc.file, b: tableDoc.file } });
       continue;
     }
@@ -1918,6 +1968,25 @@ const ROLE_NAME = { start: 'start date', end: 'end date', delivery: 'delivery da
 const BACKWARDS = /\b(?:from|between)\s+(?:the\s+)?(\d{1,2})(?:st|nd|rd|th)?\s*(?:to|until|till|and|[-–])\s*(?:the\s+)?(\d{1,2})(?:st|nd|rd|th)?\s+(?:of\s+)?(?:january|february|march|april|may|june|july|august|september|october|november|december)\b|(?:^|\s)(?:من|بين)\s+(\d{1,2})\s*(?:الي|حتي|و|[-–])\s*(\d{1,2})\s+(?:يناير|فبراير|مارس|ابريل|مايو|يونيو|يوليو|اغسطس|سبتمبر|اكتوبر|نوفمبر|ديسمبر)/g;
 export const datesOk = (n) => `${plural(n, 'date or period', 'dates and periods')} compared, no conflict`;
 const UNTIL_THEN = /^\s*\)?\s*[,،(–-]?\s*(?:and\s+)?(?:(?:that is|which is|i\.?e\.?|so|meaning|اي)[,:]?\s*)?(?:(?:but\s+)?(?:not|no) later than|by|until|till|ending(?: on)?|ends? on|to|at the latest(?: on| by)?|اي(?: (?:حتي|في))?|(?:و)?(?:في |ب)?(?:موعد|تاريخ) اقصاه|حتي|الي|(?:و)?(?:ي|ت)نتهي)\s*(?:on |the |في |يوم )?$/;
+// A first day and a last day in two places: do they belong to one thing? "The contract with Old Town ends on 31 March. Brightstep starts on 1 April."
+// "Until 31 January the surcharge stays at 4%. From 1 February it is 6%." Labels ("Start date", "End date") and sentences about the deal do.
+const AWAY = /\b(?:old|current|previous|existing|former|last|earlier|other)\s+(?:\p{L}+\s+)?(?:contract|agreement|lease|supplier|provider|company|firm|tenant|price|rate|offer|order)\b|\b(?:contract|agreement|lease|work|order)\s+(?:with|of)\s+\p{L}|(?:عقد|العقد|الاتفاقيه|المورد|الشركه|السعر|عقدنا)\s+(?:ال)?(?:قديم|حالي|سابق)|عقد\S*(?: \S+){0,3} مع /iu;
+const lineAt1 = (text, i) => { const a = Math.max(0, ...[...text.slice(0, i).matchAll(/[.;؛]\s|\n/g)].map((m) => m.index + 1)); const b = text.slice(i).search(/[.;؛](?:\s|$)|\n/); return text.slice(a, b < 0 ? text.length : i + b); };
+function oneThing(d, s, e) {
+  const [x, y] = [s, e].map((f) => lineAt1(passageOf(d, f.at).text, f.s));
+  if (s.at === e.at && x === y) return true;
+  const n = (t) => findValues(t).filter((v) => ['money', 'percent'].includes(v.type)).length;
+  if (n(x) && n(y)) return false; // two rates, one after the other
+  const label = (t, f) => low(t).replace(/\d.*$/, '').trim().split(/\s+/).length <= 4 && t.length < 60;
+  if (label(x, s) && label(y, e)) return true;
+  if (AWAY.test(low(x)) !== AWAY.test(low(y))) return false;
+  if (['contract', 'order', 'purchase_order', 'amendment', 'annex'].includes(d.type)) return true;
+  // In a letter or in minutes both sentences must have a word in common before the verb, or the second one says "it".
+  const words = (t, f) => new Set(fold(t.slice(0, Math.max(0, t.indexOf(passageOf(d, f.at).text.slice(f.s, f.e))))).split(' ').filter((w) => w.length > 3 && !/^(?:start|starts|begin|begins|end|ends|from|until|will|shall|this|that|with|and|the|يبدا|ينتهي|تبدا|تنتهي|حتي|اعتبارا|ابتداء)$/.test(w)));
+  const [p, q] = [words(x, s), words(y, e)];
+  return [...p].some((w) => q.has(w)) || /^\s*(?:and\s+)?(?:it|they|both)\b|^\s*و?(?:ينتهي|تنتهي|يبدا|تبدا)/.test(low(e.s > s.s ? y : x));
+}
+
 export function checkDates(docs, { order = null } = {}) {
   const findings = [];
   const good = [];
@@ -2004,6 +2073,7 @@ export function checkDates(docs, { order = null } = {}) {
       const s = S1.find((x) => ok.some((y) => y.role === 'end' && y.strong && y.at === x.at && y.lang === lang) && d.facts.some((y) => y.type === 'duration' && y.role === 'term' && y.at === x.at)) ?? S1[0];
       const e = s && ok.find((x) => x.role === 'end' && x.strong && x.lang === lang && (x.at === s.at || ok.filter((y) => y.role === 'end' && y.lang === lang).length === 1));
       if (!s || !e) continue;
+      if (hi(e) < lo(s) && !oneThing(d, s, e)) continue;
       if (hi(e) < lo(s)) broken = true;
       if (hi(e) < lo(s)) push({ key: `date-order:${d.file}:${e.at}`, kind: 'date', status: S.disagrees, title: `The end ${say(e)} is before the start ${say(s)}`, detail: `Both dates stand in the ${titleOf(d)}.`, calc: s.iso && e.iso ? `${dayDiff(s.iso, e.iso)} days` : null, evidence: [E(d, s), E(d, e)], data: { doc: d.file } }, []);
       else if (lo(e) < hi(s)) push({ key: `date-order:${d.file}:${e.at}`, kind: 'date', status: S.look, title: `The end can be before the start: ${say(s)} and ${say(e)}`, detail: '', evidence: [E(d, s), E(d, e)], data: { doc: d.file } }, [s, e]);

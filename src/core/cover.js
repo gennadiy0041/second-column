@@ -41,11 +41,13 @@ function valuesOf(doc) {
     else if (f.type === 'date' && f.iso) out.push({ f, rank: 1, key: `d${f.iso}`, say: sayDate(f.iso) });
     else if (f.type === 'percent') out.push({ f, rank: 2, key: `p${f.value}`, say: `${sayNumber(f.value)}%` });
     else if (f.type === 'duration' && Number.isFinite(f.value) && unitDays[f.unit]) out.push({ f, rank: 3, key: `t${f.value}${f.unit}`, say: plural(f.value, f.working ? `working ${f.unit}` : f.unit) });
-    else if (f.type === 'count' && f.value > 1 && Number.isFinite(f.value) && !passageOf(doc, f.at).table && !(f.value > 1900 && f.value < 2100)) out.push({ f, rank: 4, key: `c${f.value}`, say: `${sayNumber(f.value)}${f.noun ? ` ${low1(f.noun)}` : ''}` });
+    else if (f.type === 'count' && f.value > 1 && Number.isFinite(f.value) && !passageOf(doc, f.at).table && !(f.value > 1900 && f.value < 2100)) out.push({ f, rank: 4, key: `c${f.value}`, say: `${sayNumber(f.value)}${f.noun ? ` ${asWritten(doc, f)}` : ''}` });
   }
   return out.filter((x, i) => out.findIndex((y) => y.key === x.key) === i);
 }
 const low1 = (t) => String(t).trim().slice(0, 24);
+// The noun with the letters of the paper, not in the plain form that the agent compares
+const asWritten = (doc, f) => { const t = passageOf(doc, f.at).text; const w = (t.slice(f.s, f.e + 40).match(/[\p{L}\u064B-\u0652]+(?:[ '’-][\p{L}\u064B-\u0652]+)*/gu) ?? []).join(' ').split(' '); const n = String(f.noun).trim().split(/\s+/); const i = w.findIndex((_, k) => low(w.slice(k, k + n.length).join(' ')) === low(n.join(' '))); return low1(i >= 0 ? w.slice(i, i + n.length).join(' ') : f.noun); };
 // Every number, date and period of a paper, in its text and in its tables
 function everything(doc) {
   const nums = [];
@@ -105,10 +107,18 @@ export function notCompared(docs, findings, main = null) {
       if (names.length) lines.push({ title: `${names.length === 1 ? 'The column' : 'The columns'} ${list(names.slice(0, 4))}${names.length > 4 ? ` and ${names.length - 4} more` : ''} in ${name}`, why: strange.length === names.length ? 'The agent does not know what these numbers mean, so it compared them with nothing.' : 'These numbers were compared with nothing.' });
     }
     // 3. Values that only this paper has. In the paper to sign the person reads them anyway.
-    if (d === main) { out.push(...lines); continue; }
+    if (d === main) {
+      out.push(...lines);
+      // A day without a known meaning, in no other paper: "the final match on 20 February"
+      const days = d.facts.filter((f) => f.type === 'date' && f.iso && !f.role && !f.inGrid && !f.partial && !f.invalid && !f.hijri && f.part !== 'footer' && !met.at.has(`${d.file}|${f.at}`) && ![...all].some(([o, y]) => o !== d && y.dates.has(f.iso)));
+      const said1 = [...new Set(days.map((f) => sayDate(f.iso)))];
+      if (said1.length) out.push({ title: `${said1.length === 1 ? 'One date' : `${cap(plural(said1.length, 'date'))}`} in ${name}`, why: `The agent does not know what ${said1.length === 1 ? 'it belongs' : 'they belong'} to, and no other file has ${said1.length === 1 ? 'it' : 'them'}, so ${said1.length === 1 ? 'it was' : 'they were'} compared with nothing: ${list(said1.slice(0, 5))}.` });
+      continue;
+    }
     // The total under a table was calculated with its rows.
     const sums = d.sections.flatMap((s) => s.sums).map((x) => x.amount?.value ?? x.value).filter(Number.isFinite);
-    const alone = valuesOf(d).filter((x) => !findings.some((f) => done(f) && f.evidence?.some((e) => e.file === d.file && e.at === x.f.at && e.s < x.f.e && x.f.s < e.e))).filter((x) => !(x.f.type === 'money' && sums.some((n) => near(n, x.f.value)))).filter((x) => ![...all].some(([o, y]) => o !== d && standsIn(x, y))).sort((a, b) => a.rank - b.rank);
+    const counted = (id) => { const t = passageOf(d, id)?.table; return t && findings.some((f) => done(f) && /^log/.test(f.key) && f.evidence.some((e) => e.file === d.file && passageOf(d, e.at)?.table === t)); };
+    const alone = valuesOf(d).filter((x) => !counted(x.f.at)).filter((x) => !findings.some((f) => done(f) && f.evidence?.some((e) => e.file === d.file && e.at === x.f.at && e.s < x.f.e && x.f.s < e.e))).filter((x) => !(x.f.type === 'money' && sums.some((n) => near(n, x.f.value)))).filter((x) => ![...all].some(([o, y]) => o !== d && standsIn(x, y))).sort((a, b) => a.rank - b.rank);
     const values = `${list(alone.slice(0, 6).map((x) => x.say))}${alone.length > 6 ? ` and ${alone.length - 6} more` : ''}`;
     // A paper where nothing met another file
     if (!met.files.has(d.file) && !open.length && !said.some((f) => (f.evidence ?? []).some((e) => e.file === d.file) || [f.data?.a, f.data?.b, f.data?.doc].includes(d.file))) {

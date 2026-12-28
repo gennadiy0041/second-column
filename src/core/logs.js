@@ -106,7 +106,36 @@ const HOURS = [['hour', /\bhours?\b|\bhrs?\b|ساعه|ساعات/], ['day', /\b(
 const unitIn = (t) => HOURS.filter(([, re]) => re.test(low(t))).map(([n]) => n);
 const unitOfRow = (x) => { const u = unitIn(`${x.line?.qtyLabel ?? ''} ${x.line?.unit ?? ''}`); return u.length === 1 ? u[0] : u.length ? null : unitIn(x.desc).length === 1 && /\bper\b|\brate|hourly|daily|[,(-]\s*(?:hours?|days?|visits?|sessions?)\s*\)?$|بالساعه|لكل/.test(low(x.desc)) ? unitIn(x.desc)[0] : null; };
 const STOP_COL = /overtime|extra|unpaid|not billable|non-?billable|break|travel|اضافي|استراحه/;
-function hoursInLog(sheet, unit, month) {
+const OVERTIME = /\bovertime\b|\bextra (?:hours?|time)\b|\bot\b|(?:ساعات|ساعه|وقت|عمل) (?:ال)?اضافي/;
+// A log with one row for each day (each visit, each trip): the rows are counted. "TOTAL | 11 days" is the place to show.
+function rowsInLog(sheet, unit, month) {
+  const loose = sheet.passages.filter((g) => !g.table && g.text.length < 120);
+  const out = [];
+  for (const t of sheet.tables) {
+    const cell = (r, c) => { const id = t.rows[r]?.[c]; return id ? passageOf(sheet, id) : null; };
+    const text = (r, c) => cell(r, c)?.text?.trim() ?? '';
+    const wide = Math.max(...t.rows.map((x) => x.length));
+    const cols = [...Array(wide).keys()];
+    const top = t.rows.slice(0, 2).flatMap((_, r) => cols.map((c) => text(r, c))).join('\n');
+    if (currencyIn(top) || t.rows.length < 3) continue;
+    // Other things than days are counted only when the paper names them: "Log of visits".
+    if (unit !== 'day' && !unitIn(`${loose.map((g) => g.text).join('\n')}\n${sheet.file}\n${top}`).includes(unit)) continue;
+    const isSum = (r) => cols.some((k) => /^(?:grand |sub-?)?totals?\b|^sum\b|^(?:ال)?(?:مجموع|اجمالي)/.test(low(text(r, k)).trim()));
+    const dayOf = (r) => cols.map((c) => { const g = cell(r, c); if (!g) return null; if (g.date) return String(g.date).slice(0, 10); const f = sheet.facts.find((x) => x.type === 'date' && x.at === g.id && !x.partial); return f && g.text.trim().length < 30 ? f.iso ?? g.text.trim() : null; }).find(Boolean) ?? null;
+    const rows = t.rows.map((_, r) => r).filter((r) => t.rows[r].some((id) => id) && !isSum(r));
+    const dated = rows.filter(dayOf);
+    if (dated.length < 2 || dated.length < (rows.length - 2) * 0.7) continue;
+    // "off", "no work", a row with no hours: the day does not count.
+    const zero = (r) => { const h = t.rows[0].length && [0, 1, 2].find((k) => cols.some((c) => unitIn(text(k, c)).includes('hour'))); if (h === undefined) return false; const c = cols.find((k) => unitIn(text(h, k)).includes('hour') && !STOP_COL.test(low(text(h, k)))); return c !== undefined && cellNumber(cell(r, c))?.value === 0; };
+    const live1 = dated.filter((r) => !CANCEL.test(low(cols.map((c) => text(r, c)).join(' '))) && !/\b(?:no work|day off|idle|not used|standby|rain day)\b|لم يعمل|اجازه|توقف/.test(low(cols.map((c) => text(r, c)).join(' '))) && !zero(r) && (!month || (() => { const m = [...new Set(cols.flatMap((c) => monthsOfCell(cell(r, c))))]; return !m.length || m.includes(month); })()));
+    if (!live1.length) continue;
+    const value = unit === 'day' ? new Set(live1.map(dayOf)).size : live1.length;
+    const said = t.rows.map((_, r) => r).filter(isSum).flatMap((r) => t.rows[r].filter((id) => id && unitIn(passageOf(sheet, id).text).includes(unit))).find((id) => Number(/\d+(?:\.\d+)?/.exec(low(passageOf(sheet, id).text))?.[0]) === value);
+    out.push({ value, at: said ?? t.rows[live1[live1.length - 1]].find((id) => id && (passageOf(sheet, id).date || dayOf(live1[live1.length - 1]))), calc: `${plural(live1.length, 'row')} with a date in the list` });
+  }
+  return out.length === 1 ? out[0] : null;
+}
+function hoursInLog(sheet, unit, month, over = false) {
   const loose = sheet.passages.filter((g) => !g.table && g.text.length < 120);
   if (MONEY.test(low(loose.map((g) => g.text).join('\n'))) || !LOG.test(low(`${loose.map((g) => g.text).join('\n')}\n${sheet.file}`))) return null;
   for (const t of sheet.tables) {
@@ -114,9 +143,9 @@ function hoursInLog(sheet, unit, month) {
     const text = (r, c) => cell(r, c)?.text?.trim() ?? '';
     const wide = Math.max(...t.rows.map((x) => x.length));
     if (currencyIn(t.rows.slice(0, 2).flatMap((_, r) => [...Array(wide).keys()].map((c) => text(r, c))).join('\n'))) continue;
-    const h = [0, 1, 2].find((r) => [...Array(wide).keys()].some((c) => !cellNumber(cell(r, c)) && text(r, c).length < 40 && unitIn(text(r, c)).includes(unit)));
+    const h = [0, 1, 2].find((r) => [...Array(wide).keys()].some((c) => !cellNumber(cell(r, c)) && text(r, c).length < 40 && (over ? OVERTIME.test(low(text(r, c))) : unitIn(text(r, c)).includes(unit))));
     if (h === undefined) continue;
-    const cols = [...Array(wide).keys()].filter((c) => unitIn(text(h, c)).includes(unit) && !STOP_COL.test(low(text(h, c))));
+    const cols = [...Array(wide).keys()].filter((c) => (over ? OVERTIME.test(low(text(h, c))) : unitIn(text(h, c)).includes(unit) && !STOP_COL.test(low(text(h, c)))));
     const num = (r, c) => { const n = cellNumber(cell(r, c)); return n && !n.percent && !n.currency && !cell(r, c).date && n.value >= 0 ? n.value : null; };
     const rows = [...Array(t.rows.length - h - 1).keys()].map((i) => h + 1 + i).filter((r) => t.rows[r].some((id) => id));
     const isSum = (r) => t.rows[r].some((_, k) => /^(?:grand |sub-?)?totals?\b|^sum\b|^(?:ال)?(?:مجموع|اجمالي)/.test(low(text(r, k)).trim()));
@@ -130,28 +159,34 @@ function hoursInLog(sheet, unit, month) {
     const value = round2(mine.reduce((a, r) => a + num(r, c), 0));
     const all = rows.find((r) => isSum(r) && t.rows[r].some((_, k) => num(r, k) === value));
     const at = all !== undefined ? t.rows[all].find((id, k) => id && num(all, k) === value) : cell(mine[mine.length - 1], c).id;
-    return { value, at, calc: mine.length > 1 ? `${mine.slice(0, 8).map((r) => sayNumber(num(r, c))).join(' + ')}${mine.length > 8 ? ' + ...' : ''} = ${sayNumber(value)}` : null };
+    return { value, at, rows: all === undefined ? mine.length : 0, calc: mine.length > 1 ? `${mine.slice(0, 8).map((r) => sayNumber(num(r, c))).join(' + ')}${mine.length > 8 ? ' + ...' : ''} = ${sayNumber(value)}` : null };
   }
+  if (over) return null;
   // "Total hours: 42" without a table
   const p = (sheet.pairs ?? []).filter((x) => /total|اجمالي|مجموع/.test(low(x.label)) && unitIn(x.label).includes(unit)).map((x) => [x, cellNumber(passageOf(sheet, x.at))]).filter(([, n]) => n && !n.currency && !n.percent);
   return p.length === 1 ? { value: p[0][1].value, at: p[0][0].at, calc: null } : null;
 }
-// -> { unit, rows, sum, log } when the bill has rows for hours and the sheet counts them
+// -> [{ unit, over, rows, sum, log }]: the bill has rows for days or hours and the sheet counts them. Overtime is a thing of its own.
 function hoursOf(doc, sheet) {
   const items = live(doc);
+  const out = [];
   for (const unit of HOURS.map(([n]) => n)) {
-    const rows = items.filter((x) => unitOfRow(x) === unit);
-    if (!rows.length) continue;
-    const log = hoursInLog(sheet, unit, monthOf(doc) ?? (rows.length === 1 && monthsIn(rows[0].desc).length === 1 ? monthsIn(rows[0].desc)[0] : null));
-    if (log) return { unit, rows, sum: round2(rows.reduce((a, x) => a + x.qty.value, 0)), log };
+    const all = items.filter((x) => unitOfRow(x) === unit);
+    for (const over of [false, true]) {
+      const rows = all.filter((x) => OVERTIME.test(low(x.desc)) === over);
+      if (!rows.length || (over && unit !== 'hour')) continue;
+      const month = monthOf(doc) ?? (rows.length === 1 && monthsIn(rows[0].desc).length === 1 ? monthsIn(rows[0].desc)[0] : null);
+      const log = hoursInLog(sheet, unit, month, over) ?? (rows.length === 1 && !over && unit !== 'hour' && unit !== 'kilogram' ? rowsInLog(sheet, unit, month) : null);
+      if (log) out.push({ unit, over, rows, sum: round2(rows.reduce((a, x) => a + x.qty.value, 0)), log });
+    }
   }
-  return null;
+  return out;
 }
 
 const live = (doc) => itemsOf(doc).filter((x) => x.qty && !x.cancelled && Number.isFinite(x.qty.value));
 // The month of a bill: "Period: January 2027"
 const monthOf = (doc) => { const m = [...new Set(doc.passages.filter((g) => !g.table && g.text.length < 90 && /period|month|for |الفتره|شهر|عن /.test(low(g.text))).flatMap((g) => monthsIn(g.text)))]; return m.length === 1 ? m[0] : null; };
-export const hasLog = (doc, sheet) => live(doc).length > 0 && (countsInLog(sheet, live(doc), monthOf(doc)).length > 0 || !!hoursOf(doc, sheet));
+export const hasLog = (doc, sheet) => live(doc).length > 0 && (countsInLog(sheet, live(doc), monthOf(doc)).length > 0 || hoursOf(doc, sheet).length > 0);
 
 export function compareLog(doc, sheet) {
   const counts = countsInLog(sheet, live(doc), monthOf(doc));
@@ -169,13 +204,15 @@ export function compareLog(doc, sheet) {
       data: { a: sheet.file, b: doc.file, item: item.desc || item.code, qa: value, qb: n, effect: item.price ? round2((n - value) * item.price.value) : null },
     });
   }
-  const h = counts.length ? null : hoursOf(doc, sheet);
-  if (h) {
+  for (const h of counts.length ? [] : hoursOf(doc, sheet)) {
+    const things = `${h.unit}s${h.over ? ' of overtime' : ''}`;
     const e = [...h.rows.slice(0, 3).map((x) => evidence(doc, x.qty.at, 0, null, { value: x.qty.value, item: short(x.desc, 80) })), evidence(sheet, h.log.at, 0, null, { value: h.log.value })];
-    if (same(h.sum, h.log.value)) findings.push({ key: `log-ok:${doc.file}|${sheet.file}`, kind: 'quantity', status: S.agrees, title: `The ${titleOf(doc)} and "${sheet.file}" have the same number of ${h.unit}s: ${sayNumber(h.sum)}`, detail: '', calc: h.log.calc, evidence: e, data: { a: doc.file, b: sheet.file } });
+    // The cell of the last row does not show the sum: the label says so.
+    if (h.log.rows > 1) { const z = e[e.length - 1]; z.label = `${z.label} (the last of ${h.log.rows} rows that were added up)`; }
+    if (same(h.sum, h.log.value)) findings.push({ key: `log-ok:${doc.file}|${sheet.file}:${h.unit}${h.over ? ':over' : ''}`, kind: 'quantity', status: S.agrees, title: `The ${titleOf(doc)} and "${sheet.file}" have the same number of ${things}: ${sayNumber(h.sum)}`, detail: '', calc: h.log.calc, evidence: e, data: { a: doc.file, b: sheet.file } });
     else {
       const less = bill && h.sum < h.log.value;
-      findings.push({ key: `log:${doc.file}|${sheet.file}:${h.unit}`, kind: 'quantity', status: less ? S.look : S.disagrees, soft: less, title: `The ${titleOf(doc)} is for ${sayNumber(h.sum)} ${h.unit}${h.sum === 1 ? '' : 's'}, "${sheet.file}" has ${sayNumber(h.log.value)}`, detail: less ? 'The bill has fewer units than the list. It may be for a part.' : `The ${h.unit}s in the list were added up.`, calc: `${h.log.calc ? `${h.log.calc}; ` : ''}${sayNumber(h.sum)} - ${sayNumber(h.log.value)} = ${sayNumber(round2(h.sum - h.log.value))}`, evidence: e, data: { a: sheet.file, b: doc.file, item: h.rows.length === 1 ? h.rows[0].desc : null, qa: h.log.value, qb: h.sum, effect: h.rows.length === 1 && h.rows[0].price ? round2((h.sum - h.log.value) * h.rows[0].price.value) : null } });
+      findings.push({ key: `log:${doc.file}|${sheet.file}:${h.unit}${h.over ? ':over' : ''}`, kind: 'quantity', status: less ? S.look : S.disagrees, soft: less, title: `The ${titleOf(doc)} is for ${sayNumber(h.sum)} ${h.sum === 1 ? `${h.unit}${h.over ? " of overtime" : ""}` : things}, "${sheet.file}" has ${sayNumber(h.log.value)}`, detail: less ? 'The bill has fewer units than the list. It may be for a part.' : `The ${h.unit}s in the list were added up.`, calc: `${h.log.calc ? `${h.log.calc}; ` : ''}${sayNumber(h.sum)} - ${sayNumber(h.log.value)} = ${sayNumber(round2(h.sum - h.log.value))}`, evidence: e, data: { a: sheet.file, b: doc.file, item: h.rows.length === 1 ? h.rows[0].desc : null, qa: h.log.value, qb: h.sum, effect: h.rows.length === 1 && h.rows[0].price ? round2((h.sum - h.log.value) * h.rows[0].price.value) : null } });
     }
   }
   const ok = good.length / 2;

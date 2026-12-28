@@ -30,6 +30,16 @@ export function findLetter(findings, letters, main = []) {
   const seen = [];
   const others = main.flatMap((d) => itemsOf(d));
   for (const f of findings) {
+    // "We can send the 60 t crane": the letter names the other thing, and the other side agreed.
+    if (f.data?.other) {
+      const now = turned(f, main) ? f.data.sizeA : f.data.sizeB;
+      const names = low(f.data.item).split(/[^\p{L}]+/u).filter((w) => w.length > 3);
+      const [n, u] = now.split(' ');
+      const re = new RegExp(`(?<![\\d.,])${n.replace(/[.]/g, '\\.')}\\s*${(u ?? '').replace(/[^\p{L}%]/gu, '')}(?![\\p{L}\\d])`, 'u');
+      const hit = letters.filter((d) => agreed(d)).flatMap((d) => d.passages.map((g) => ({ d, g, t: low(g.text) }))).map((h) => ({ ...h, m: re.exec(h.t) })).find((h) => h.m && names.some((w) => h.t.includes(w)));
+      if (hit) { out.push({ ...f, status: STATUS.explained, detail: `Explained by "${hit.d.file}".`, explainedBy: [hit.d.file], evidence: [f.evidence[0], evidence(hit.d, hit.g.id, hit.m.index, hit.m.index + hit.m[0].length), ...f.evidence.slice(1)] }); seen.push(hit.d); }
+      continue;
+    }
     if (f.kind === 'price' || f.kind === 'quantity') {
       const r = explainRow(f, [...letters, ...main.filter((d) => d.type !== 'invoice')], others, turned(f, main));
       if (r) { out.push(r); if (r.status === STATUS.explained) seen.push(...r.explainedBy.map((n) => ({ file: n }))); }
@@ -60,7 +70,7 @@ export function findLetter(findings, letters, main = []) {
       if (!v) continue;
       if (agreed(d)) hit = { d, g, v }; else asked ??= { d, g, v };
     }
-    if (!hit && f.kind === 'total') hit = heads(f, letters, main, x.vals[0]);
+    if (!hit && f.kind === 'total') hit = heads(f, letters, main, x.vals[0]) ?? newPrice(f, letters, main, x.vals[0]);
     if (!hit && !asked) continue;
     const h = hit ?? asked;
     const q = evidence(h.d, h.g.id, h.v.s, h.v.e, { value: x.vals[0] });
@@ -69,6 +79,23 @@ export function findLetter(findings, letters, main = []) {
     out.push({ ...f, status: STATUS.explained, detail: `Explained by "${hit.d.file}".`, explainedBy: [hit.d.file], evidence: [f.evidence[0], q, ...f.evidence.slice(1)] });
   }
   return { out, seen };
+}
+// "We lower the price of the vaccine from AED 215 to AED 210", "the 60 t crane at AED 2,800 a day": the offer is added up again
+// with the new price of one or two rows. It counts only when the sum is then the other total to the fil.
+function newPrice(f, letters, main, target) {
+  const k = 1 + (f.data.rate ?? 5) / 100;
+  for (const m of main) {
+    const rows = itemsOf(m).filter((i) => !i.cancelled && i.qty?.value > 0 && i.price?.value > 0);
+    const sum = round2(rows.reduce((a, i) => a + i.qty.value * i.price.value, 0));
+    if (!rows.length || ![f.data.va, f.data.vb].some((v) => !near(v, target) && [1, k, 1 / k].some((z) => near(sum * z, v, 0.03)))) continue;
+    const L = letters.filter((d) => d !== m && agreed(d)).flatMap((d) => d.facts.filter((v) => v.type === 'money' && !v.inGrid && !v.limit && !rows.some((i) => near(i.price.value, v.value))).map((v) => ({ d, g: { id: v.at }, v })));
+    const ways = L.flatMap((h) => rows.map((i) => ({ h, i, by: round2(i.qty.value * (h.v.value - i.price.value)) })));
+    const fits = (by) => [1, k, 1 / k].some((z) => near((sum + by) * z, target, 0.02));
+    const one = ways.find((w) => fits(w.by));
+    if (one) return one.h;
+    if (ways.length <= 60) for (const a of ways) for (const b of ways) if (a.i !== b.i && a.h !== b.h && fits(a.by + b.by)) return b.h;
+  }
+  return null;
 }
 // 250 guests x 95 = 23,750 in the contract. The letter confirms 270 guests: 270 x 95 = 25,650 is the sum of the bill.
 function heads(f, letters, main, target) {

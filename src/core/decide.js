@@ -74,7 +74,32 @@ export function editsFor(doc, place, value, why) {
   const period = typeof value === 'object' && value !== null;
   let out = place.type === 'duration' ? periodEdits(doc, g, place, period ? value : { value, unit: place.unit, working: place.working }, why) : valueEdits(doc, g, place, value, why);
   if (out?.length && ['count', 'number'].includes(place.type) && typeof value === 'number') out = withNoun(g.text, place, out, value);
+  if (out?.length && place.type === 'money' && typeof value === 'number') out = withCurrency(g.text, place, out, value);
   return out?.length && proves(g.text, out, place, value) ? out : [];
+}
+// "104 دراهم" -> "140 درهماً": the word for the currency changes its form with the number, when it had the right form before.
+const AR_MONEY = [['درهم', 'درهماً', 'دراهم'], ['ريال', 'ريالاً', 'ريالات'], ['دولار', 'دولاراً', 'دولارات'], ['دينار', 'ديناراً', 'دنانير']];
+const AR_LAND = [['إماراتي', 'إماراتياً', 'إماراتية'], ['سعودي', 'سعودياً', 'سعودية'], ['أمريكي', 'أمريكياً', 'أمريكية'], ['كويتي', 'كويتياً', 'كويتية']];
+function withCurrency(text, place, edits, value) {
+  const old = place.form === 'both' ? place.fig?.value : place.value;
+  if (!Number.isInteger(value) || !Number.isInteger(old) || value < 3 || old < 3 || group(old) === group(value)) return edits;
+  const fig = edits.find((e) => /\d/.test(normal(e.new).n) && !/\p{L}/u.test(e.new));
+  if (!fig) return edits;
+  const more = [];
+  const bare = (w) => normal(w).n.replace(/\u064B/g, '');
+  const change = (list, at) => {
+    const m = /^([\s)\u00A0]*)([\p{L}\u064B-\u0652]+)/u.exec(text.slice(at));
+    const forms = m && list.find((f) => bare(nounFor(old, f)) === bare(m[2]));
+    if (!forms) return null;
+    const s = at + m[1].length;
+    const tanwin = /ًا?$|اً$/.test(m[2]) || /(?:درهم|شهر|يوم|ريال|دولار)(?:اً|ًا)/.test(text);
+    const neu = tanwin ? nounFor(value, forms) : nounFor(value, forms).replace(/\u064B/g, '');
+    if (bare(neu) !== bare(m[2])) more.push({ file: fig.file, at: fig.at, s, e: s + m[2].length, old: m[2], new: neu, shown: [m[2], neu], why: fig.why });
+    return s + m[2].length;
+  };
+  const end = change(AR_MONEY, fig.e);
+  if (end !== null) change(AR_LAND, end);
+  return [...edits, ...more];
 }
 
 function proves(text, edits, place, value) {
