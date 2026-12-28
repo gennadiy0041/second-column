@@ -1,0 +1,144 @@
+// Sentences that change or add one row of goods: "the price of the lamp goes down from AED 66 to AED 62 each",
+// "The Buyer also orders: Centrifuge, 20 pcs, at AED 5,709 each", "delivery is charged once, AED 1,200".
+
+import { evidence } from './facts.js';
+import { fold, low } from './normal.js';
+import { findValues, round2 } from './values.js';
+
+export const CHANGE = /confirm|agree|accept|chang|\bnew\b|instead|increas|reduc|revis|amend|updat|from now|postpon|extend|replac|\brais(?:e|ed|es|ing)\b|\blower(?:s|ed)?\b|\bgoes? (?:up|down)\b|\bdrop(?:s|ped)?\b|\badd(?:s|ed|itional|ing)?\b|\balso (?:order|buy|need|take|want)|\bfurther\b|\bextra\b|\bdiscount|\bcharged?\b|\bbecomes?\b|\bis now\b|نوكد|موافق|نوافق|تعديل|يعدل|جديد|بدلا|زياد|يزاد|تزاد|يرفع|ترفع|رفع|تخفيض|يخفض|تخفض|خصم|تمديد|تاجيل|اتفق|اضاف|يضاف|تضاف|ايضا|يصبح|تصبح|ليصبح/;
+
+// One side only asks: "we propose", "please confirm". Without an answer nothing is agreed.
+const ASKS = /\b(?:please|kindly|could you|can you|do you|if you)\b[^.\n]{0,40}\b(?:confirm|agree|accept|approve)|\bwe (?:propose|suggest|would like to|ask you to|ask for|request)\b|\bour proposal\b|\bpropos(?:e|al)\b|نقترح|نرجو (?:ال)?(?:موافق|تاكيد|قبول)|يرجي (?:ال)?(?:موافق|تاكيد)|نطلب (?:ال)?موافق|هل توافق/g;
+const FIRM = /\bconfirm(?:ed)?\b|\bagreed?\b|\baccept(?:ed)?\b|\bapproved?\b|\bgo ahead\b|\bdone\b|نوكد|موافق|نوافق|تمت الموافقه|اتفق|معتمد/;
+export function agreed(doc) {
+  if (['amendment', 'annex', 'contract', 'purchase_order', 'order'].includes(doc.type)) return true;
+  const t = low(doc.passages.map((g) => g.text).join('\n'));
+  if (!t.match(ASKS)) return true; // a plain message: "from 1 May the price is ..."
+  return FIRM.test(t.replace(ASKS, ' ').replace(/\b(?:not|never|cannot|can't|do not) (?:confirm|agree|accept|approve)\w*|لا (?:نوافق|نقبل)/g, ' ').replace(/^.*(?:subject|re|الموضوع)\s*:.*$/gm, ' '));
+}
+
+const SMALL = new Set(['the', 'and', 'for', 'with', 'of', 'to', 'in', 'on', 'من', 'مع', 'في', 'علي', 'او']);
+const stem = (w) => w.replace(/^(?:وال|بال|لل|ال)(?=\p{L}{3})/u, '').replace(/^([a-z]{3,}?)(?:e?s)$/, '$1').replace(/^([a-z]{3,})e$/, '$1');
+const tokens = (t) => [...t.matchAll(/[\p{L}\p{M}\p{N}]+/gu)].map((m) => ({ w: stem(fold(m[0]).replace(/ /g, '')), s: m.index, e: m.index + m[0].length })).filter((x) => x.w && !SMALL.has(x.w));
+const names = (x) => [...new Set([x.desc, x.alt, ...(x.desc ?? '').split(/\n|\s\/\s|(?<=[A-Za-z0-9)])\s+(?=[\u0621-\u064A])|(?<=[\u0621-\u064A])\s+(?=[A-Za-z])/)].filter((n) => n && /\p{L}{2}/u.test(n)))];
+
+// Where a sentence names the goods, and how much of the name stands there.
+function mention(text, item) {
+  const T = tokens(text);
+  let best = null;
+  for (const n of names(item)) {
+    const want = new Set(tokens(n).map((x) => x.w));
+    if (!want.size) continue;
+    for (let i = 0; i < T.length; i++) {
+      if (!want.has(T[i].w)) continue;
+      const got = new Set();
+      let last = i;
+      for (let j = i; j < T.length && j - last <= 2; j++) if (want.has(T[j].w)) { got.add(T[j].w); last = j; }
+      const part = got.size / want.size;
+      const word = [...got].some((w) => /\p{L}{3}/u.test(w));
+      if (word && (!best || part > best.part)) best = { s: T[i].s, e: T[last].e, part, got };
+    }
+  }
+  return best;
+}
+
+const SERVICE = [/deliver|transport|freight|shipping|توصيل|نقل|شحن/, /install|assembl|mounting|تركيب/, /training|تدريب/, /maintenance|صيانه/, /packing|packag|تغليف/, /insurance|تامين/];
+const serviceOf = (t) => SERVICE.find((re) => re.test(low(t)));
+
+function sentences(doc) {
+  const out = [];
+  const skip = new Set(doc.sections.filter((s) => s.kind === 'items').map((s) => s.table));
+  for (const g of doc.passages) {
+    if (g.table && skip.has(g.table)) continue;
+    let from = 0;
+    for (const m of [...g.text.matchAll(/\n|(?<!\b(?:No|Nos|Art|Mr|Ms|Dr|pcs|approx)|\s\p{L}|^\d{1,2}|\n\d{1,2})[.;؛]\s+/gu), { index: g.text.length, 0: '' }]) {
+      const s = from;
+      const e = m.index;
+      from = e + m[0].length;
+      if (g.text.slice(s, e).trim()) out.push({ g, s, e, text: g.text.slice(s, e) });
+    }
+  }
+  return out;
+}
+
+// What a paper says about one row. others: the other rows of the lists.
+// { d, at, s, e, nums, money, pct, sure, change }
+export function changesOf(doc, item, others = []) {
+  const out = [];
+  const service = item.desc ? serviceOf(item.desc) : null;
+  for (const x of sentences(doc)) {
+    const t = low(x.text);
+    let m = mention(x.text, item);
+    const named = m && (m.part >= 0.6 || ![...others].some((o) => o !== item && tokens(names(o).join(' ')).some((y) => m.got.has(y.w) && /\p{L}/u.test(y.w))));
+    if (!named) m = null;
+    if (!m && !(service && service.test(t))) continue;
+    const vals = findValues(x.text).filter((v) => !m || v.e <= m.s || v.s >= m.e);
+    if (!vals.length) continue;
+    // Two goods in one sentence: the values after the name, and the number just before it.
+    const next = m ? others.filter((o) => o !== item && fold(o.desc ?? '') !== fold(item.desc ?? '')).map((o) => mention(x.text, o)).filter((y) => y && y.part >= 0.6 && (y.s >= m.e || y.e <= m.s)) : [];
+    const end = Math.min(x.text.length, ...next.filter((y) => y.s >= m.e).map((y) => y.s));
+    const mine = !next.length ? vals : vals.filter((v) => (v.s >= m.e && v.e <= end) || (v.e <= m.s && m.s - v.e <= 12));
+    const label = (v) => /(?:^|[^\p{L}])(?:item|row|line|position|clause|article|no\.?|number|الصنف|البند|بند|رقم)\s*(?:no\.?|رقم)?\s*[(]?$/iu.test(low(x.text.slice(0, v.s))) || (v.s <= 2 && /^\s*[).]/.test(x.text.slice(v.e)));
+    out.push({
+      d: doc, at: x.g.id, s: x.s, e: x.e, text: x.text,
+      nums: mine.filter((v) => ['number', 'count'].includes(v.type) && !label(v)), money: mine.filter((v) => v.type === 'money'), pct: mine.filter((v) => v.type === 'percent'),
+      sure: m ? m.part >= 0.6 && !next.length : false, service: !m, change: CHANGE.test(t),
+    });
+  }
+  return out;
+}
+
+const near = (a, b, tol = 0.011) => typeof a === 'number' && typeof b === 'number' && Math.abs(a - b) <= tol;
+const MORE = /\bby\b|\bmore\b|additional|further|extra|بمقدار|اضافي|اخر/;
+const OFF = /discount|\bless\b|\boff\b|reduc|lower|down|خصم|تخفيض|يخفض/;
+const EACH = /\beach\b|\bper\b|unit|a piece|apiece|for one|للواحد|للوحده|للقطعه|عن كل|لكل/;
+
+// x: { kind: 'price' | 'quantity' | 'only', from, to, qty, price, amount }. Does the sentence give the new value?
+export function gives(c, x) {
+  if (x.kind === 'price') return c.money.find((v) => near(v.value, x.to)) ?? (OFF.test(low(c.text)) ? c.pct.find((p) => near(round2(x.from * (1 - p.value / 100)), x.to, 0.02)) : null) ?? null;
+  if (x.kind === 'quantity') return c.nums.find((v) => near(v.value, x.to)) ?? (MORE.test(low(c.text)) ? c.nums.find((v) => near(x.from + v.value, x.to)) : null) ?? null;
+  // A row that stands only in the second paper
+  const sum = c.money.find((v) => near(v.value, x.amount) || near(v.value, x.price));
+  if (c.service) return sum ?? null;
+  const n = c.nums.find((v) => near(v.value, x.qty));
+  if (x.qty !== null && c.nums.length) return n && (!c.money.length || sum) ? n : null;
+  return sum ?? null;
+}
+// The sentence surely speaks of this row and gives another value.
+export function against(c, x) {
+  if (!c.sure || !c.change) return null;
+  if (x.kind === 'price') { const v = c.money.filter((y) => !near(y.value, x.from)); return v.length === 1 && (EACH.test(low(c.text)) || c.money.length > 1) ? v[0] : null; }
+  if (x.kind === 'quantity') { const v = c.nums.filter((y) => !near(y.value, x.from)); return v.length === 1 && c.nums.length > 1 ? v[0] : null; }
+  if (x.qty !== null && c.nums.length === 1 && !near(c.nums[0].value, x.qty)) return c.nums[0];
+  return x.price !== null && c.money.length === 1 && EACH.test(low(c.text)) && !near(c.money[0].value, x.price) && !near(c.money[0].value, x.amount) ? c.money[0] : null;
+}
+export const quote = (c, v) => evidence(c.d, c.at, c.s + v.s, c.s + v.e, { value: v.value });
+
+// The two values of a finding about a row
+function rowOf(f) {
+  const d = f.data ?? {};
+  if (f.kind === 'price' && typeof d.pa === 'number') return { kind: 'price', from: d.pa, to: d.pb };
+  if (f.kind === 'quantity' && d.only) return { kind: 'only', qty: d.qty ?? null, price: d.price ?? null, amount: d.amount ?? null };
+  if (f.kind === 'quantity' && typeof d.qa === 'number') return { kind: 'quantity', from: d.qa, to: d.qb };
+  return null;
+}
+// A finding about a row after reading the sentences of other papers: explained, not explained and why, or null.
+export function explainRow(f, docs, others = []) {
+  const x = rowOf(f);
+  if (!x || !f.data.item) return null;
+  const item = { desc: f.data.item, alt: f.data.alt };
+  const mine = others.find((o) => o.desc === item.desc) ?? item;
+  let asked = null;
+  let other = null;
+  for (const d of docs) for (const c of changesOf(d, mine, others)) {
+    if (d.type !== 'amendment' && !c.change) continue;
+    const v = gives(c, x);
+    if (v && agreed(d)) return { ...f, status: 'explained', soft: false, detail: `Explained by "${d.file}".`, explainedBy: [d.file], evidence: [f.evidence[0], quote(c, v), ...f.evidence.slice(1)] };
+    if (v) asked ??= { d, q: quote(c, v) };
+    const w = !v && agreed(d) ? against(c, x) : null;
+    if (w) other ??= { d, w, q: quote(c, w) };
+  }
+  if (asked) return { ...f, detail: `"${asked.d.file}" asks for this change. No paper in the folder accepts it.`, evidence: [...f.evidence, asked.q] };
+  if (other) return { ...f, status: 'disagrees', soft: false, detail: `"${other.d.file}" gives another value for this row: ${other.q.quote.trim()}.`, evidence: [...f.evidence, other.q] };
+  return null;
+}

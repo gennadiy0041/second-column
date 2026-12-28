@@ -7,6 +7,7 @@ import { titleOf, itemsOf, sameSupplier, hasTerms, findText, STATUS } from './ch
 import { hasShares } from './shares.js';
 import { sameDocument } from './versions.js';
 import { isLetter } from './letters.js';
+import { explainRow } from './changes.js';
 import { exceptionFits } from './policy.js';
 import { whereOf } from './memory.js';
 import { list, plural } from './say.js';
@@ -254,16 +255,21 @@ export function react(task, res, docs, plan) {
   // A letter or a note in the folder can explain a difference.
   const letters = docs.filter((d) => !task.files.includes(d.file) && isLetter(d));
   const open = bad.filter((f) => ['price', 'quantity', 'total', 'date', 'term'].includes(f.kind));
-  if (['totals', 'quantities', 'dates', 'terms', 'find-amendment'].includes(task.tool) && letters.length && open.length && !add.some((t) => t.tool === 'find-amendment')) {
-    why.push(`${open.length === 1 ? 'One difference is' : `${open.length} differences are`} not explained yet. ${letters.length === 1 ? `"${letters[0].file}" speaks` : `${letters.length} other files speak`} of a change.`);
-    push({ tool: 'find-letter', key: `find-letter:${task.key}`, title: `Look in ${letters.length === 1 ? `"${letters[0].file}"` : `${letters.length} letters and notes`} for the new value`, why: 'A price, a quantity or a date can be changed by a letter.', files: [...task.files.slice(0, 2), ...letters.map((d) => d.file)], args: { parents: open.map((f) => f.key), letters: letters.map((d) => d.file) }, weight: 201 });
+  const rows = bad.filter((f) => ['price', 'quantity'].includes(f.kind));
+  // The amendment is read first, the letters answer what is left.
+  const child = task.tool === 'quantities' && rows.length && amendments.length && !task.args.amended && !task.files.some((f) => get(f)?.type === 'delivery_note');
+  // "Delivery is charged at AED 500": the text of the order itself can explain a row.
+  const own = task.tool === 'quantities' && rows.length ? task.files.map(get).filter((d) => d && !['invoice', 'delivery_note', 'amendment'].includes(d.type) && rows.some((f) => explainRow(f, [d])?.explainedBy)) : [];
+  if (['totals', 'quantities', 'dates', 'terms', 'find-amendment'].includes(task.tool) && (letters.length || own.length) && open.length && !child && !add.some((t) => t.tool === 'find-amendment')) {
+    why.push(`${open.length === 1 ? 'One difference is' : `${open.length} differences are`} not explained yet. ${!letters.length ? `The text of "${own[0].file}" speaks` : letters.length === 1 ? `"${letters[0].file}" speaks` : `${letters.length} other files speak`} of a change.`);
+    push({ tool: 'find-letter', key: `find-letter:${task.key}`, title: `Look in ${!letters.length ? `the text of "${own[0].file}"` : letters.length === 1 ? `"${letters[0].file}"` : `${letters.length} letters and notes`} for the new value`, why: 'A price, a quantity or a date can be changed by a letter.', files: [...task.files.slice(0, 2), ...letters.map((d) => d.file)], args: { parents: open.map((f) => f.key), letters: letters.map((d) => d.file) }, weight: 201 });
   }
   if (task.tool === 'headcount' && bad.length) for (const f of bad) {
     if (typeof f.data.count !== 'number' || docs.length < 3) continue;
     why.push('The text and the list give two numbers of people. Another document can show which one was meant.');
     push({ tool: 'support', key: `support:${f.key}`, title: 'Look for the number of people in a third place', why: 'If one of the two numbers stands in other documents too, it is easier to decide.', files: docs.filter((d) => d.type !== 'policy').map((d) => d.file), args: { parent: f.key, values: [f.data.names, f.data.count] }, weight: 197 });
   }
-  if (task.tool === 'quantities' && (res.higher || bad.some((f) => f.key.includes(':only:'))) && amendments.length && !task.args.amended && !task.files.some((f) => get(f)?.type === 'delivery_note')) {
+  if (child) {
     why.push('The goods are not the ones of the contract. An amendment can explain this.');
     push({ tool: 'quantities', key: `${task.key}+amendment`, title: `${task.title}, with the amendment`, why: 'The amendment can change the quantities.', files: [...task.files, ...amendments.map((d) => d.file)], args: { ...task.args, amended: true, child: true }, weight: 198 });
   }

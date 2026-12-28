@@ -232,10 +232,11 @@ export function openDesk({ files = [], left = [], memory = null, encoder = null,
       case 'versions': return compareVersions(d[0], d[1]);
       case 'find-letter': {
         const open = t.args.parents.map((k) => byKey(s, k)).filter((f) => f && [S.disagrees, S.look].includes(f.status) && !f.settled);
-        const r = findLetter(open, d.filter((x) => t.args.letters.includes(x.file)));
+        const r = findLetter(open, d.filter((x) => t.args.letters.includes(x.file)), d.filter((x) => !t.args.letters.includes(x.file)));
         const more = totalsAfter(r.out, s.findings.filter((f) => !f.gone && !f.settled));
-        const all = [...r.out, ...more].map((f) => ({ key: f.key, kind: f.kind, status: f.status, title: f.title, detail: f.detail, calc: f.calc, explainedBy: f.explainedBy, evidence: f.evidence, data: f.data }));
-        return { result: all.length ? `${plural(all.length, 'difference is', 'differences are')} explained by ${list([...new Set(r.seen.map((x) => `"${x.file}"`))])}.` : 'The new value stands in none of these files.', findings: all };
+        const all = [...r.out, ...more].map((f) => ({ key: f.key, kind: f.kind, status: f.status, title: f.title, detail: f.detail, calc: f.calc, soft: f.soft, explainedBy: f.explainedBy, evidence: f.evidence, data: f.data }));
+        const done = all.filter((f) => f.status === S.explained).length;
+        return { result: done ? `${plural(done, 'difference is', 'differences are')} explained by ${list([...new Set(r.seen.map((x) => `"${x.file}"`))])}.` : all.length ? all[0].detail : 'The new value stands in none of these files.', findings: all };
       }
       case 'totals': return C.compareTotals(d[0], d[1]);
       case 'terms': return C.compareTerms(d[0], d[1], { amendments: live(s).filter((x) => x.type === 'amendment') });

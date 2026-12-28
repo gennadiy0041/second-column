@@ -44,7 +44,7 @@ export const GLOSSARY = [
   [/penalt|liquidated|late deliver|delay/, /غرام|جزاء|تاخير|تاخر/], [/confidential/, /سري/], [/warrant|guarantee|\bbond\b/, /ضمان|كفال/], [/terminat|end the contract/, /انهاء|فسخ/], [/force majeure/, /قوه القاهره|القوه القاهره/],
   [/governing law|applicable law|jurisdiction|court/, /القانون|قانون|المحاكم|محاكم/], [/insur/, /تامين/], [/dispute|arbitrat/, /نزاع|خلاف|تحكيم/], [/intellectual property|copyright/, /ملكيه فكريه|الملكيه الفكريه/], [/subcontract/, /الباطن/], [/retention/, /محتجز|يحتجز/], [/inspect|accept/, /فحص|يفحص|قبول/], [/training/, /تدريب/], [/notice/, /اشعار|اخطار/], [/assign/, /تنازل/],
 ];
-const TOPICS = [...GLOSSARY, [/\bpay|\bpaid\b|invoice/, /دفع|سداد|يسدد|فاتور/], [/deliver/, /تسليم|يسلم|تسلم|توريد|يورد/], [/install/, /تركيب|يركب/], [/price|\bfee\b/, /سعر|ثمن|قيمه/], [/\bterm\b|commence|valid from|in force/, /مده (?:ال)?(?:عقد|اتفاقيه)|يسري|ساري/], [/maintenance|repair/, /صيانه|اصلاح/], [/amend|change of/, /تعديل/], [/language/, /لغه|باللغ/]];
+const TOPICS = [...GLOSSARY, [/\bpay|\bpaid\b|invoice/, /دفع|سداد|يسدد|فاتور/], [/deliver/, /تسليم|يسلم|تسلم|توريد|يورد/], [/install/, /تركيب|يركب/], [/price|\bfee\b/, /سعر|ثمن|قيمه/], [/\bterm\b|commence|valid from|in force/, /مده (?:ال)?(?:عقد|اتفاقيه)|يسري|ساري/], [/maintenance|repair/, /صيانه|اصلاح/], [/amend|change of/, /تعديل/], [/language|\b(?:arabic|english)\b|\bprevails?\b/, /لغه|باللغ|العربيه|النصين/]];
 
 const longEnough = (p) => normal(p.text).n.replace(/[^\p{L}]/gu, '').length >= 20;
 const flip = (n) => n.split('.').reverse().join('.');
@@ -70,7 +70,10 @@ function shifted(E, A, got) {
   if (e.length === a.length || Math.abs(e.length - a.length) > 3 || Math.min(e.length, a.length) < 3 || e.length > 150 || a.length > 150) return null;
   const fe = e.map(features);
   const fa = a.map(features);
-  const score = (i, j) => alike(fe[i], fa[j]);
+  // A heading (11) stands next to a heading (10), a part (11.1) next to a part (10.1).
+  const deep = (p) => p.num.split('.').length;
+  const levels = [e, a].every((L) => new Set(L.map(deep)).size > 1);
+  const score = (i, j) => alike(fe[i], fa[j]) - (levels && deep(e[i]) !== deep(a[j]) ? 1.5 : 0);
   const now = got.pairs.reduce((s, x) => s + score(e.indexOf(x.en), a.indexOf(x.ar)), 0);
   const T = Array.from({ length: e.length + 1 }, () => new Array(a.length + 1).fill(0));
   const B = Array.from({ length: e.length + 1 }, () => new Array(a.length + 1).fill(0));
@@ -85,6 +88,12 @@ function shifted(E, A, got) {
   const pairs = [];
   let real = 0;
   for (let i = e.length, j = a.length; i || j;) { if (B[i][j] === 0 && i && j) { real += score(i - 1, j - 1); pairs.unshift({ en: e[--i], ar: a[--j], how: 'content' }); } else if (B[i][j] === 1) i--; else j--; }
+  // One clause on each side is left between two pairs: they stand in the same place.
+  for (let k = pairs.length; k >= 1; k--) {
+    const [p, q] = [pairs[k - 1], pairs[k]];
+    const [i, j] = [e.indexOf(p.en) + 1, a.indexOf(p.ar) + 1];
+    if ((q ? e.indexOf(q.en) : e.length) - i === 1 && (q ? a.indexOf(q.ar) : a.length) - j === 1 && deep(e[i]) === deep(a[j])) pairs.splice(k, 0, { en: e[i], ar: a[j], how: 'order' });
+  }
   if (real < now + 2 || pairs.length < Math.min(e.length, a.length) - 1) return null;
   return { pairs, enAlone: E.filter((p) => !pairs.some((x) => x.en === p)), arAlone: A.filter((p) => !pairs.some((x) => x.ar === p)), shifted: true };
 }
@@ -134,8 +143,9 @@ export function pairClauses(doc, other = null) {
       const tag = (p) => ({ ...p, file: doc.file, row: r + 1 });
       if (!pe.length && !pa.length) return;
       if (!pa.length || !pe.length) {
-        for (const p of pe) if (longEnough(p) || p.num) out.enAlone.push(tag(p));
-        for (const p of pa) if (longEnough(p) || p.num) out.arAlone.push(tag(p));
+        // The cell next to it is empty.
+        for (const p of pe) if (longEnough(p) || p.num) out.enAlone.push({ ...tag(p), empty: true });
+        for (const p of pa) if (longEnough(p) || p.num) out.arAlone.push({ ...tag(p), empty: true });
         return;
       }
       const ne = pe.filter((p) => p.num).length;

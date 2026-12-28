@@ -4,6 +4,7 @@
 // "agrees" is given only when both sides were found. Weak evidence gives "to look at".
 
 import { evidence, totalsOf, vatRate, bilingualColumns, VALUE_WORD } from './facts.js';
+import { explainRow } from './changes.js';
 import { passageOf } from './read.js';
 import { fold, low, normal } from './normal.js';
 import { findValues, round2 } from './values.js';
@@ -150,8 +151,8 @@ export async function compareLanguages(doc, other, { model, order = null } = {})
     const num = p.num ? `Clause ${p.num}` : 'One paragraph';
     const e = [E(p)];
     let status = S.disagrees;
-    let detail = `The ${from} text has this clause. No ${to} text with this number stands next to it.`;
-    if (moved || same2) { status = S.look; detail = `No ${to} clause has this number, but ${to} text elsewhere speaks of the same thing. It may be a part of another clause.`; e.push(E(moved || same2)); } else {
+    let detail = `The ${from} text has this clause. ${p.empty ? `The cell for the ${to} text is empty.` : `No ${to} text with this number stands next to it.`}`;
+    if (moved || (same2 && !p.empty)) { status = S.look; detail = `No ${to} clause has this number, but ${to} text elsewhere speaks of the same thing. It may be a part of another clause.`; e.push(E(moved || same2)); } else {
       const n = near.filter((q) => q.num).pop();
       if (n) e.push(E(n, { s: n.s, e: n.e }));
     }
@@ -816,16 +817,22 @@ export function compareQuantities(docA, docB, { amendments = [], mode = 'equal',
   }
   // Goods that stand in one list only
   const own = (x, d) => (notes && d === docB ? notes.find((n) => n.file === x.doc) ?? d : d);
-  const added = (y) => amendments.some((am) => matchItems([y], itemsOf(am)).pairs.length);
   const service = (x) => /deliver|install|transport|shipping|freight|warrant|maintenance|training|assembl|advance|instal?ment|payment|توصيل|تركيب|نقل|صيانه|تدريب|دفعه/.test(low(x.desc));
   for (const [x, inDoc, notIn] of [...m.onlyA.map((x) => [x, docA, docB]), ...m.onlyB.map((x) => [x, docB, docA])]) {
     if (delivery && service(x)) continue;
     if (mode === 'within' && inDoc === docA) continue;
-    if (x.optional || added(x)) continue;
+    if (x.optional) continue;
     // Rows without a pair on both sides can be one thing with two names. When only one side has such a row, nobody ordered it or it was forgotten.
     const twin = (notIn === docB ? m.onlyB : m.onlyA).some((y) => !y.optional);
-    findings.push({ key: `${key}:only:${fold(x.desc)}`, kind: 'quantity', status: S.look, soft: twin, title: `"${short(x.desc)}" is in the ${titleOf(own(x, inDoc))} and was not found in the ${notIn === docB ? nameB : titleOf(notIn)}`, detail: twin ? 'It may have another name there.' : 'Every other row has its pair, so this row stands in one of the two lists only.', evidence: [evidence(own(x, inDoc), x.at)], data: { a: docA.file, b: docB.file, item: x.desc } });
+    findings.push({ key: `${key}:only:${fold(x.desc)}`, kind: 'quantity', status: S.look, soft: twin, title: `"${short(x.desc)}" is in the ${titleOf(own(x, inDoc))} and was not found in the ${notIn === docB ? nameB : titleOf(notIn)}`, detail: twin ? 'It may have another name there.' : 'Every other row has its pair, so this row stands in one of the two lists only.', evidence: [evidence(own(x, inDoc), x.at)], data: { a: docA.file, b: docB.file, item: x.desc, alt: x.alt, only: true, qty: x.qty?.value ?? null, price: x.price?.value ?? null, amount: x.amount?.value ?? (x.qty && x.price ? round2(x.qty.value * x.price.value) : null), effect: x.amount || (x.qty && x.price) ? (inDoc === docB ? 1 : -1) * (x.amount?.value ?? round2(x.qty.value * x.price.value)) : null } });
   }
+  // The amendment has a table with this row, or a sentence about it.
+  if (amendments.length) findings.forEach((f, i) => {
+    if (f.status === S.explained || !['price', 'quantity'].includes(f.kind)) return;
+    const am = f.data.only && amendments.find((d) => { const it = matchItems([{ desc: f.data.item, alt: f.data.alt }], itemsOf(d)).pairs[0]?.[1]; return it && (!it.qty || f.data.qty === null || same(it.qty.value, f.data.qty)); });
+    if (am) { const it = matchItems([{ desc: f.data.item, alt: f.data.alt }], itemsOf(am)).pairs[0][1]; findings[i] = { ...f, status: S.explained, detail: `Explained by the ${titleOf(am)} ("${am.file}").`, explainedBy: [am.file], evidence: [...f.evidence, evidence(am, it.at)] }; return; }
+    findings[i] = explainRow(f, amendments, [...A, ...B]) ?? f;
+  });
   const bad = findings.length;
   if (prices.length) findings.push({ key: `${key}:price-ok`, kind: 'price', status: S.agrees, title: `${plural(prices.length / 2, 'unit price')} ${prices.length === 2 ? 'is' : 'are'} the same in the ${titleOf(docA)} and the ${titleOf(docB)}`, detail: '', evidence: prices.slice(0, 6), data: { a: docA.file, b: docB.file } });
   if (good.length) findings.push({ key: `${key}:ok`, kind: delivery ? 'delivery' : 'quantity', status: S.agrees, title: `${plural(pairsOk, 'item')} ${pairsOk === 1 ? 'has' : 'have'} the same quantity in the ${titleOf(docA)} and the ${nameB}`, detail: '', evidence: good.slice(0, 8), data: { a: docA.file, b: docB.file } });

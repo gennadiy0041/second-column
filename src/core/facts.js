@@ -519,7 +519,8 @@ export function bilingualColumns(doc, t) {
   return { en, ar };
 }
 function analyseKinds(doc, t) {
-  return new Set(analyseTable(doc, t).sections.flatMap((s) => Object.values(s.cols).map((c) => c.kind)));
+  // A long sentence is not the heading of a column.
+  return new Set(analyseTable(doc, t).sections.flatMap((s) => Object.values(s.cols).filter((c) => !(s.kind === 'other' && (c.label ?? '').length > 40)).map((c) => c.kind)));
 }
 function twoLanguages(doc) {
   let en = 0;
