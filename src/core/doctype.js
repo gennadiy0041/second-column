@@ -46,6 +46,13 @@ const LABELS = {
   delivery_note: [['packing list', /\bpacking (?:list|slip)/]],
   purchase_request: [['approval', /^(?:budget )?approvals?\b(?! (?:request|form))|\bapproval (?:note|sheet|slip|memo|record)\b|^(?:ال)?(?:موافقه|اعتماد)(?!\p{L})/u]],
 };
+// Papers of the house: the minutes of its own committee, its orders, requests and rules. The other side does not get them.
+export function isInternal(doc) {
+  if (['policy', 'purchase_request'].includes(doc.type)) return true;
+  const top = low(doc.passages.filter((g) => g.text.trim()).slice(0, 5).map((g) => g.text).join('\n'));
+  if (doc.type === 'record') return /committee|\bboard\b|\binternal\b|head office|management meeting|staff meeting|لجنه|مجلس|داخلي/.test(`${top} ${low(doc.file)}`);
+  return doc.type === 'order' && !doc.parties.some((p) => ['supplier', 'party2'].includes(p.role));
+}
 export const nameOf = (doc) => doc.label ?? TYPES[doc.type] ?? 'document';
 function labelFor(type, ...texts) {
   for (const t of texts) for (const [label, re] of LABELS[type] ?? []) if (t && re.test(t)) return label;

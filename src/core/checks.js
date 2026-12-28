@@ -23,8 +23,13 @@ const S = STATUS;
 
 export const titleOf = (doc) => {
   if (!doc) return '';
-  return doc.type === 'unknown' ? `file "${doc.file}"` : `${nameOf(doc)}${doc.number ? ' ' + doc.number.code : ''}`;
+  return doc.type === 'unknown' ? `file "${doc.file}"` : `${nameOf(doc)}${doc.number ? ' ' + doc.number.code : doc.twin ? ` "${doc.file}"` : ''}`;
 };
+// Two payment certificates without a number: the name alone does not say which one is meant.
+export const markTwins = (docs) => docs.map((d) => {
+  const twin = !d.number && d.type !== 'unknown' && docs.some((x) => x !== d && !x.number && nameOf(x) === nameOf(d));
+  return !!d.twin === twin ? d : { ...d, twin };
+});
 const the = (doc) => `the ${titleOf(doc)}`;
 export const same = (a, b) => Math.abs(a - b) < 0.005;
 const readings = (x) => (x.alts ? [x.value, ...x.alts] : [x.value]);
@@ -56,7 +61,7 @@ export function compareFiguresWords(doc) {
     }
     const word = f.twin.value;
     const nums = readings({ value: f.fig.value, alts: f.alts });
-    const e = ev(doc, f);
+    const e = ev(doc, f, { value: f.fig.value });
     const unit = f.type === 'money' ? (x) => sayMoney(x, f.currency) : f.type === 'percent' ? sayPct : (x) => sayNumber(x);
     if (f.oneCurrency === false && f.fig.currency && f.twin.currency) {
       findings.push({ key: `words:${doc.file}:${f.at}:${f.s}`, kind: 'words', status: S.disagrees, title: `The figures are in ${f.fig.currency}, the words are in ${f.twin.currency}`, detail: 'The amount in figures and the amount in words name different currencies.', evidence: [evidence(doc, f.at, f.fig.s, f.fig.e), evidence(doc, f.at, f.twin.s, f.twin.e)], data: { doc: doc.file, fact: f } });
@@ -82,14 +87,16 @@ export function compareFiguresWords(doc) {
     const mine = totals.filter((t) => !(t.at === f.at && t.s === f.s) && t.form !== 'words');
     if (!mine.length) continue;
     const hit = mine.find((t) => eq(t, f)) ?? mine.find((t) => withVat(t.value, f.value));
-    if (hit) { good.push(ev(doc, f), ev(doc, hit)); continue; }
+    if (hit) { good.push(ev(doc, f, { value: f.value }), ev(doc, hit, { value: f.value })); continue; }
     if (doc.bilingual && doc.type === 'contract') continue; // the comparison of the two languages shows this
     const t = mine.filter((x) => x.kind === 'grand').pop() ?? mine[mine.length - 1];
     findings.push({ key: `words:${doc.file}:${f.at}:${f.s}`, kind: 'words', status: S.disagrees, title: `Figures say ${sayMoney(t.value, cur(t, f))}, words say ${sayMoney(f.value, cur(f, t))}`, detail: `The total of ${the(doc)} in figures does not match the amount in words.`, calc: `${sayNumber(t.value)} - ${sayNumber(f.value)} = ${sayNumber(round2(t.value - f.value))}`, evidence: [ev(doc, t, { value: t.value }), ev(doc, f, { value: f.value })], data: { doc: doc.file, at: f.at, type: 'money', currency: cur(f, t), a: t.value, b: f.value, twin: { value: f.value, s: f.s, e: f.e, core: f.core }, lang: f.lang } });
   }
-  if (good.length) findings.push({ key: `words-ok:${doc.file}`, kind: 'words', status: S.agrees, title: `${plural(good.length, 'value')} in figures and in words ${good.length === 1 ? 'agrees' : 'agree'} in the ${titleOf(doc)}`, detail: '', evidence: good.slice(0, 6), data: { doc: doc.file, count: good.length } });
+  // One amount in two languages, or in two places, is one amount.
+  const once = new Set(good.map((e) => e.value ?? e.mark)).size;
+  if (good.length) findings.push({ key: `words-ok:${doc.file}`, kind: 'words', status: S.agrees, title: `${plural(once, 'amount')} in figures and in words ${once === 1 ? 'agrees' : 'agree'} in the ${titleOf(doc)}`, detail: '', evidence: good.slice(0, 6), data: { doc: doc.file, count: good.length } });
   const bad = findings.filter((f) => f.status !== S.agrees);
-  return { result: bad.length ? bad.map((f) => f.title).join('; ') + '.' : good.length ? `${plural(good.length, 'value is', 'values are')} written both ways. The figures and the words agree.` : 'No amount is written both in figures and in words.', findings, none: !findings.length };
+  return { result: bad.length ? bad.map((f) => f.title).join('; ') + '.' : good.length ? `${plural(once, 'amount is', 'amounts are')} written both ways. The figures and the words agree.` : 'No amount is written both in figures and in words.', findings, none: !findings.length };
 }
 
 // ---------- 2. Two languages ----------
@@ -140,7 +147,7 @@ async function compareTwoLanguages(doc, other, { model, order = null } = {}) {
   const findings = [];
   const E = (p, v = null) => evidence(docOf(p), v?.at ?? p.at, v ? v.s : p.s, v ? v.e : p.e, v ? { value: v.value ?? v.iso ?? null } : {});
   if (P.how === 'none') {
-    findings.push({ key: `lang-pairs:${doc.file}`, kind: 'clauses', status: S.unchecked, title: 'The clauses of the two languages could not be paired', detail: 'There is no two-column table, and the clause numbers do not match. ' + (model ? '' : NOT_LOADED), evidence: [], data: { doc: doc.file } });
+    findings.push({ key: `lang-pairs:${doc.file}`, kind: 'clauses', status: S.unchecked, title: `The two languages in "${doc.file}" could not be put side by side`, detail: `This file has no table with one language next to the other and no clause numbers that match. ${model ? '' : NOT_LOADED}`.trim(), evidence: [], data: { doc: doc.file } });
     return { result: 'The clauses could not be paired by table row or by number.', findings };
   }
   const good = [];
@@ -197,14 +204,14 @@ async function compareTwoLanguages(doc, other, { model, order = null } = {}) {
     }
     findings.push({ key: `lang-alone:${doc.file}:${p.at}:${p.num ?? p.s}`, kind: 'clause-alone', status, soft: true, title: `${num} is in ${from} and not in ${to}: "${short(p.text.replace(/^\s*[\d٠-٩.\-)( ]+/, ''), 70)}"`, detail, evidence: e, data: { doc: docOf(p).file, clause: p.num, from, to, at: p.at, s: p.s, e: p.e } });
   }
-  for (const x of P.uneven) findings.push({ key: `lang-uneven:${doc.file}:${x.en.at}`, kind: 'clauses', status: S.unchecked, title: `Row ${x.row}: the two languages have a different number of paragraphs`, detail: 'There are no clause numbers in this row, so a missing sentence could not be excluded.', evidence: [E(x.en), E(x.ar)], data: { doc: doc.file } });
+  for (const x of P.uneven) findings.push({ key: `lang-uneven:${doc.file}:${x.en.at}`, kind: 'clauses', status: S.unchecked, title: `Row ${x.row} in "${doc.file}": the two languages have a different number of paragraphs`, detail: 'There are no clause numbers in this row, so a missing sentence could not be excluded.', evidence: [E(x.en), E(x.ar)], data: { doc: doc.file } });
 
   const clauses = P.pairs.filter((x) => x.en.text.length > 30).length;
   const how = { table: 'by table row and clause number', number: 'by clause number', order: 'by order of paragraphs' }[P.how];
   const bad = findings.filter((f) => [S.disagrees, S.look].includes(f.status));
   const points = [values && plural(values, 'value'), wording && plural(wording, 'key word')].filter(Boolean).join(' and ');
   if (good.length) findings.push({ key: `lang-ok:${doc.file}`, kind: 'language-value', status: S.agrees, title: `${points} ${values + wording === 1 ? 'is' : 'are'} the same in both languages`, detail: `${plural(clauses, 'clause was', 'clauses were')} paired ${how}.${wording ? ' Key words: who pays, must or may, before or after, for each day or week.' : ''}`, evidence: good.slice(0, 8), data: { doc: doc.file, count: values, wording, clauses } });
-  else if (!bad.length) findings.push({ key: `lang-ok:${doc.file}`, kind: 'clauses', status: S.unchecked, title: `The two languages of the ${titleOf(doc)} have nothing that code can compare`, detail: `${plural(clauses, 'clause was', 'clauses were')} paired ${how}. They have no amount, date, period or key word in both languages. Read them side by side.`, evidence: P.pairs.slice(0, 1).flatMap((x) => [E(x.en), E(x.ar)]), data: { doc: doc.file, count: 0 } });
+  else if (!bad.length) findings.push({ key: `lang-ok:${doc.file}`, kind: 'clauses', status: S.unchecked, title: `The two languages in "${doc.file}" have nothing that code can compare`, detail: `${plural(clauses, 'clause was', 'clauses were')} paired ${how}. They have no amount, date, period or key word in both languages. Read them side by side.`, evidence: P.pairs.slice(0, 1).flatMap((x) => [E(x.en), E(x.ar)]), data: { doc: doc.file, count: 0 } });
   return { result: bad.length ? bad.map((f) => f.title).join('; ') + '.' : `${plural(clauses, 'clause')} paired ${how}. ${points ? `${points} agree.` : 'There was nothing to compare by code.'}`, findings, data: { pairs: P, clauses } };
 }
 const side = (v, p, docOf) => { const off = v.off ?? p.s; return { file: docOf(p).file, at: v.at ?? p.at, s: v.core?.[0] !== undefined && v.type !== 'date' ? off + v.core[0] : v.s, e: v.core?.[1] !== undefined && v.type !== 'date' ? off + v.core[1] : v.e, whole: [v.s, v.e], form: v.form, lang: p.lang, value: v.value ?? v.iso, unit: v.unit, working: !!v.working, type: v.type, ...(v.dual || v.single ? { single: true } : {}), ...(v.fraction ? { fraction: true } : {}), fig: shift(v.fig, off), twin: shift(v.twin, off) }; };
@@ -217,13 +224,15 @@ export async function compareMeaning(doc, other, { model } = {}) {
   const P = pairClauses(doc, other);
   const key = `meaning:${doc.file}`;
   if (!model) {
-    return { result: NOT_LOADED, findings: [{ key, kind: 'meaning', status: S.unchecked, title: 'The meaning of the clauses was not compared', detail: `${NOT_LOADED} Amounts, dates, percents and clause numbers were compared by code.`, evidence: [], data: { doc: doc.file } }] };
+    // The step before this one said already that the two languages of this file could not be compared.
+    if (P.how === 'none') return { result: NOT_LOADED, findings: [] };
+    return { result: NOT_LOADED, findings: [{ key, kind: 'meaning', status: S.unchecked, title: `The meaning of the clauses in "${doc.file}" was not compared`, detail: `${NOT_LOADED} Amounts, dates, percents and clause numbers were compared by code.`, evidence: [], data: { doc: doc.file } }] };
   }
   const all = (l) => l.filter((p) => p.text.length > 25);
   const en = all([...P.pairs.map((x) => x.en), ...P.enAlone]);
   const ar = all([...P.pairs.map((x) => x.ar), ...P.arAlone]);
   const r = await pairByMeaning(en.map((p) => p.text), ar.map((p) => p.text), { model });
-  if (!r.ok) return { result: r.reason, findings: [{ key, kind: 'meaning', status: S.unchecked, title: 'The meaning of the clauses was not compared', detail: r.reason, evidence: [], data: { doc: doc.file } }] };
+  if (!r.ok) return { result: r.reason, findings: [{ key, kind: 'meaning', status: S.unchecked, title: `The meaning of the clauses in "${doc.file}" was not compared`, detail: r.reason, evidence: [], data: { doc: doc.file } }] };
   const docOf = (p) => (other && p.file === other.file ? other : doc);
   const E = (p) => evidence(docOf(p), p.at, p.s, p.e);
   const findings = [];
@@ -397,6 +406,14 @@ export function recomputeTable(doc) {
     // The percent does not fit any sum of the table. It can be a part of the whole contract, so alone it is a doubt; with a total that is wrong too it is a mistake.
     const wrong = findings.some((f) => f.key.startsWith('sum:') && f.status !== S.agrees && s.sums.some((y) => f.key.endsWith(`:${y.at}`)));
     for (const { x, want, base } of whole2) findings.push({ key: `share:${doc.file}:${x.at}`, kind: 'arithmetic', status: wrong ? S.disagrees : S.look, soft: true, title: `${cap(where(x.r))}: ${sayPct(Number(x.rate))} of ${sayMoney(base, x.currency)} is ${sayNumber(want, 2)}, not ${sayNumber(Math.abs(x.value), 2)}`, detail: wrong ? `"${short(x.label)}" in ${the(doc)}.` : 'It can be a part of another sum, for example of the whole price.', calc: `${sayNumber(base, 2)} x ${sayNumber(Number(x.rate))}% = ${sayNumber(want, 2)}`, evidence: [evidence(doc, x.at), evidence(doc, x.labelAt)], data: { doc: doc.file, at: x.at, was: Math.abs(x.value), right: want, currency: x.currency } });
+  }
+  // One wrong row makes the calculated total wrong too. When the total fits the corrected rows, the total is right and there is one mistake, not two.
+  const lineBad = findings.filter((f) => f.status === S.disagrees && f.key.startsWith('line:') && Number.isFinite(f.data.right));
+  const shift1 = round2(lineBad.reduce((a, f) => a + f.data.right - f.data.was, 0));
+  if (lineBad.length) for (const f of findings.filter((x) => x.kind === 'arithmetic' && x.key.startsWith('sum:') && Number.isFinite(x.data.right) && Math.abs(shift1) > 0.02 && near(x.data.right + shift1, x.data.was, 0.02))) {
+    findings.splice(findings.indexOf(f), 1);
+    lineBad[0].detail += ` With ${lineBad.length === 1 ? 'this row' : 'these rows'} corrected, the total ${sayNumber(f.data.was, 2)} is right.`;
+    lineBad[0].evidence.push(f.evidence[0]);
   }
   // A comparison of offers has one column for each supplier. When the other columns add up, the odd one has a mistake.
   for (const x of columnSums(doc)) {
@@ -1518,20 +1535,14 @@ export function namesInProse(doc, rows) {
   return out;
 }
 
+const BIRTH = /birth|\bborn\b|\bdob\b|expir|valid|issue|الميلاد|الانتهاء|الاصدار|صلاحيه/;
 export function compareNameLists(docs, rules = []) {
   const lists = docs.flatMap((d) => d.list.map((l) => ({ d, l, rows: l.rows.filter((r) => !r.cancelled) })));
   const findings = [];
   const one = (a, b) => rules.some((r) => r.kind === 'same-name' && ((r.data.a === a && r.data.b === b) || (r.data.a === b && r.data.b === a)));
   const E = (d, r) => evidence(d, r.at, r.s ?? 0, r.e ?? null);
-  // The same name twice in one list
-  for (const { d, l, rows } of lists) {
-    rows.forEach((r, i) => {
-      const t = rows.slice(0, i).find((x) => compareNames(x.name, r.name) === 'same' || (r.id && x.id === r.id));
-      if (t) findings.push({ key: `twice:${d.file}:${l.table}:${r.at}`, kind: 'name-twice', status: S.look, title: compareNames(t.name, r.name) === 'same' ? `"${r.name}" stands twice in "${d.file}"` : `"${t.name}" and "${r.name}" have the same ID in "${d.file}"`, detail: r.id && t.id ? (r.id === t.id ? `Both rows have the ID ${r.id}.` : `The IDs are ${t.id} and ${r.id}, so they can be two people.`) : 'Check that this is one person.', evidence: [E(d, t), E(d, r)], data: { doc: d.file, a: t.name, b: r.name } });
-    });
-  }
-  let same2 = 0;
-  const good = [];
+  const doc1 = (d, id) => d.tables.find((t) => t.id === id);
+  const headText = (d, l) => { const s = d.sections.find((x) => x.table === l.table); return low((doc1(d, l.table)?.rows[s?.head ?? 0] ?? []).map((id) => (id ? passageOf(d, id).text : '')).join(' ')); };
   // The one day that stands next to a person: "Aya Haddad - 10 May 2027", or a column "Date of the exam"
   const dayOf = (d, l, r) => {
     const cells = l.table ? doc1(d, l.table)?.rows[r.r] ?? [] : null;
@@ -1540,7 +1551,17 @@ export function compareNameLists(docs, rules = []) {
     const f = d.facts.filter((x) => x.type === 'date' && x.iso && !x.invalid && (cells ? cells.includes(x.at) : x.at === r.at && x.s >= (r.e ?? 0) && x.e <= end));
     return f.length === 1 ? f[0] : null;
   };
-  const doc1 = (d, id) => d.tables.find((t) => t.id === id);
+  // The same name twice in one list
+  for (const { d, l, rows } of lists) {
+    rows.forEach((r, i) => {
+      const t = rows.slice(0, i).find((x) => compareNames(x.name, r.name) === 'same' || (r.id && x.id === r.id));
+      // Two rows with two days: a duty plan, not a mistake
+      if (t && l.table && !BIRTH.test(headText(d, l)) && [t, r].every((x) => dayOf(d, l, x)) && dayOf(d, l, t).iso !== dayOf(d, l, r).iso && !(r.id && t.id && r.id !== t.id)) return;
+      if (t) findings.push({ key: `twice:${d.file}:${l.table}:${r.at}`, kind: 'name-twice', status: S.look, title: compareNames(t.name, r.name) === 'same' ? `"${r.name}" stands twice in "${d.file}"` : `"${t.name}" and "${r.name}" have the same ID in "${d.file}"`, detail: r.id && t.id ? (r.id === t.id ? `Both rows have the ID ${r.id}.` : `The IDs are ${t.id} and ${r.id}, so they can be two people.`) : 'Check that this is one person.', evidence: [E(d, t), E(d, r)], data: { doc: d.file, a: t.name, b: r.name } });
+    });
+  }
+  const same2 = new Set(); // one person in three lists is one name
+  const good = [];
   for (let i = 0; i < lists.length; i++) for (let j = i + 1; j < lists.length; j++) {
     const A = lists[i];
     const B = lists[j];
@@ -1564,7 +1585,7 @@ export function compareNameLists(docs, rules = []) {
       const key = `name:${[a.name, b.name].sort().join('|')}`;
       const base = { key, evidence: [E(A.d, a), E(B.d, b)], data: { a: a.name, b: b.name, docA: A.d.file, docB: B.d.file, id: sameId ? a.id : null } };
       if (oneKind && a.id && b.id && a.id !== b.id) findings.push({ ...base, key: `id:${key}`, kind: 'name-id', status: S.look, title: `"${a.name}" has the ID ${a.id} in one list and ${b.id} in the other`, detail: 'One of the two IDs may be a typing mistake, or these are two people.', evidence: a.idAt && b.idAt ? [evidence(A.d, a.idAt), evidence(B.d, b.idAt)] : base.evidence });
-      if (c === 'same' || c === 'order' || one(a.name, b.name)) { same2++; if (good.length < 4) good.push(E(A.d, a), E(B.d, b)); continue; }
+      if (c === 'same' || c === 'order' || one(a.name, b.name)) { same2.add(fold(a.name)); if (good.length < 4) good.push(E(A.d, a), E(B.d, b)); continue; }
       // Two lists of the same people, every other name is the same, and one letter differs: surely one person and a typing mistake.
       const [ta, tb] = [a, b].map((x) => fold(x.name).split(' '));
       const typo = c === 'spelling' && ta.length === tb.length && A.rows.length === B.rows.length && pairs.length === A.rows.length && pairs.length > 2 && ta.filter((w, i2) => w !== tb[i2]).length === 1 && ta.every((w, i2) => w === tb[i2] || editDistance(w, tb[i2]) === 1) && pairs.every(([p, q]) => (p === a && q === b) || ['same', 'order'].includes(compareNames(p.name, q.name)));
@@ -1578,15 +1599,15 @@ export function compareNameLists(docs, rules = []) {
   const listed = lists.flatMap(({ d, rows }) => rows.map((r) => ({ d, r })));
   for (const d of docs) for (const x of namesInProse(d, listed.map((y) => y.r))) {
     const from = listed.find((y) => y.r === x.row);
-    if (x.c === 'same' || one(x.name, x.row.name) || listed.some((y) => compareNames(y.r.name, x.name) === 'same')) { if (x.c === 'same') { same2++; if (good.length < 4) good.push(E(from.d, x.row), evidence(d, x.at, x.s, x.e)); } continue; }
+    if (x.c === 'same' || one(x.name, x.row.name) || listed.some((y) => compareNames(y.r.name, x.name) === 'same')) { if (x.c === 'same') { same2.add(fold(x.row.name)); if (good.length < 4) good.push(E(from.d, x.row), evidence(d, x.at, x.s, x.e)); } continue; }
     const key = `name:${[x.row.name, x.name].sort().join('|')}`;
     // "Dr. Omar Salem leads the group" next to the student Omar Saleh: probably two people
     const titled = /(?:^|[^\p{L}])(?:dr|prof|professor|eng|mr|mrs|ms|captain|coach|الدكتوره?|الاستاذه?|المهندسه?|السيده?|د|م)\.?\s*$/iu.test(low(passageOf(d, x.at).text.slice(0, x.s))) && !/\b(?:dr|prof|eng|mr|mrs|ms)\b\.?|الدكتور|الاستاذ|المهندس|السيد/i.test(x.row.name);
     if (!findings.some((f) => f.key === key)) findings.push({ key, kind: 'name-spelling', status: S.look, title: `One name is spelled in two ways: "${x.row.name}" and "${x.name}"`, detail: titled ? 'These can be two people.' : 'This is probably one person.', ...(titled ? { soft: true } : {}), evidence: [E(from.d, x.row), evidence(d, x.at, x.s, x.e)], data: { a: x.row.name, b: x.name, docA: from.d.file, docB: d.file, id: null } });
   }
-  if (same2) findings.push({ key: 'names-ok', kind: 'names', status: S.agrees, title: `${plural(same2, 'name')} ${same2 === 1 ? 'is' : 'are'} the same in the lists`, detail: '', evidence: good, data: {} });
+  if (same2.size) findings.push({ key: 'names-ok', kind: 'names', status: S.agrees, title: `${plural(same2.size, 'name')} ${same2.size === 1 ? 'is' : 'are'} the same in the lists`, detail: '', evidence: good, data: {} });
   const bad = findings.filter((f) => f.status !== S.agrees);
-  return { result: bad.length ? bad.map((f) => f.title).join('; ') + '.' : same2 ? `${plural(same2, 'name')} compared. All are the same.` : 'There are no two lists with the same people.', findings, none: !findings.length };
+  return { result: bad.length ? bad.map((f) => f.title).join('; ') + '.' : same2.size ? `${plural(same2.size, 'name')} compared. All are the same.` : 'There are no two lists with the same people.', findings, none: !findings.length };
 }
 
 // ---------- 8. Parties ----------
@@ -1706,6 +1727,7 @@ const PAST = /\b(?:was|were|had been|has been|have been|already)\b|\bdelivered o
 const ROLE_NAME = { start: 'start date', end: 'end date', delivery: 'delivery date', due: 'due date', issue: 'date', valid: 'date of validity', signed: 'date of signature' };
 
 const BACKWARDS = /\b(?:from|between)\s+(?:the\s+)?(\d{1,2})(?:st|nd|rd|th)?\s*(?:to|until|till|and|[-–])\s*(?:the\s+)?(\d{1,2})(?:st|nd|rd|th)?\s+(?:of\s+)?(?:january|february|march|april|may|june|july|august|september|october|november|december)\b|(?:^|\s)(?:من|بين)\s+(\d{1,2})\s*(?:الي|حتي|و|[-–])\s*(\d{1,2})\s+(?:يناير|فبراير|مارس|ابريل|مايو|يونيو|يوليو|اغسطس|سبتمبر|اكتوبر|نوفمبر|ديسمبر)/g;
+export const datesOk = (n) => `${plural(n, 'date or period', 'dates and periods')} compared, no conflict`;
 export function checkDates(docs, { order = null } = {}) {
   const findings = [];
   const good = [];
@@ -1783,7 +1805,7 @@ export function checkDates(docs, { order = null } = {}) {
           const end = addMonths(s.iso, m);
           const gap = Math.abs(dayDiff(end, e.iso));
           if (gap <= 1) good.push(ev(d, term));
-          else push({ key: `date-term:${d.file}:${term.at}`, kind: 'date', status: gap > 5 ? S.disagrees : S.look, title: `${plural(m, 'month')} from ${sayDate(s.iso)} end on ${sayDate(addDays(end, -1))}, the text says ${sayDate(e.iso)}`, detail: `Both stand in the ${titleOf(d)}.`, calc: `${sayDate(s.iso)} + ${plural(m, 'month')} = ${sayDate(addDays(end, -1))}`, evidence: [ev(d, term), E(d, e)], data: { doc: d.file } }, []);
+          else push({ key: `date-term:${d.file}:${term.at}`, kind: 'date', status: gap > 5 ? S.disagrees : S.look, title: `${plural(m, 'month')} from ${sayDate(s.iso)} end on ${sayDate(addDays(end, -1))}, the text says ${sayDate(e.iso)}`, detail: `Both stand in the ${titleOf(d)}.`, calc: `${sayDate(s.iso)} + ${plural(m, 'month')} = ${sayDate(addDays(end, -1))}`, evidence: [ev(d, term), E(d, e)], data: { doc: d.file, was: e.iso, right: [end, addDays(end, -1)] } }, []);
         }
       }
     }
@@ -1856,6 +1878,9 @@ export function checkDates(docs, { order = null } = {}) {
         findings.push({ key, kind: 'date', status: S.explained, title: `The ${ROLE_NAME[role]} is ${say(x)} in the ${titleOf(a.d)} and ${say(y)} in the ${titleOf(b.d)}`, detail: `Explained by the ${titleOf(am.d)} ("${am.d.file}").`, explainedBy: [am.d.file], evidence: [E(a.d, x), E(am.d, am.z), E(b.d, y)], data: { a: a.d.file, b: b.d.file, role, va: x.iso, vb: y.iso } });
         continue;
       }
+      // The end that was calculated from the term stands in the other paper: one wrong date, one point.
+      const known = !un && role === 'end' && findings.find((f) => f.key.startsWith('date-term:') && ((f.data.doc === a.d.file && f.data.was === x.iso && f.data.right.includes(y.iso)) || (f.data.doc === b.d.file && f.data.was === y.iso && f.data.right.includes(x.iso))));
+      if (known) { const [d2, z] = known.data.doc === a.d.file ? [b.d, y] : [a.d, x]; known.status = S.disagrees; known.detail += ` The ${titleOf(d2)} says ${say(z)} too.`; known.evidence.splice(1, 0, E(d2, z)); continue; }
       push({ key, kind: 'date', status: un || amended || !single ? S.look : S.disagrees, title: `The ${ROLE_NAME[role]} is ${say(x)} in the ${titleOf(a.d)} and ${say(y)} in the ${titleOf(b.d)}`, detail: amended ? 'There is an amendment that changes dates. Read the three together.' : '', evidence: [E(a.d, x), E(b.d, y)], data: { a: a.d.file, b: b.d.file, role, va: x.iso, vb: y.iso } }, un ? [x, y] : []);
     }
   }
@@ -1918,7 +1943,7 @@ export function checkDates(docs, { order = null } = {}) {
   if (hijri.length) findings.push({ key: 'date-hijri', kind: 'date', status: S.unchecked, title: `${plural(hijri.length, 'date')} in the Hijri calendar ${hijri.length === 1 ? 'was' : 'were'} not compared`, detail: 'The agent compares dates of the Gregorian calendar.', evidence: hijri.slice(0, 4).map((e) => ev(e.d, e.x)), data: {} });
   const bad = findings.filter((f) => f.status !== S.agrees && f.status !== S.unchecked);
   const uniq = good.filter((e, i) => good.findIndex((x) => x.file === e.file && x.at === e.at && x.s === e.s) === i);
-  if (uniq.length) findings.push({ key: 'date-ok', kind: 'date', status: S.agrees, title: `${plural(uniq.length, 'date or period', 'dates and periods')} compared, no conflict`, detail: '', evidence: uniq.slice(0, 8), data: {} });
+  if (uniq.length) findings.push({ key: 'date-ok', kind: 'date', status: S.agrees, title: datesOk(uniq.length), detail: '', evidence: uniq.slice(0, 8), data: { all: uniq.map((e) => ({ file: e.file, at: e.at, s: e.s, e: e.e })) } });
   return { result: bad.length ? bad.map((f) => f.title).join('; ') + '.' : uniq.length ? 'The dates fit together.' : 'There are no dates to compare.', findings, none: !findings.length };
 }
 export const codeKey = (c) => normal(c).n.toUpperCase().replace(/[^A-Z0-9\u0621-\u064A]/g, '');

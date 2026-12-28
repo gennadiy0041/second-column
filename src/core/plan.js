@@ -18,6 +18,10 @@ import { chosenBy, listsOffers } from './offers.js';
 import { hasPayments } from './payments.js';
 import { hasCounts } from './counts.js';
 import { worksPair } from './works.js';
+import { hasLog } from './logs.js';
+import { hasTrip, hasEach } from './trips.js';
+import { hasLoads } from './loads.js';
+import { nameOf } from './doctype.js';
 import { list, plural } from './say.js';
 
 // ---------- Goal ----------
@@ -30,15 +34,17 @@ export const GOALS = {
 // [goal, words that name it, points]
 const GOAL_WORDS = [
   ['languages', /say the same|(?:both|two|the) languages|both texts|translat\w*|bilingual|english and arabic|arabic and english|اللغتين|لغتين|ترجم\S*/g, 3], ['languages', /\blanguages?\b|\barabic\b|لغ[هت]\S*/g, 2],
-  ['pay', /ready to pay|\bpay\b(?! (?:term|day))|\bbill\b|ادفع|ندفع|جاهز\S* للدفع/g, 3], ['pay', /\binvoices?\b|فاتور\S*|فواتير/g, 2], ['pay', /\bpayments?\b|\bpaid\b|دفع|سداد/g, 1],
-  ['sign', /ready to sign|\bsign(?:ed|ing|ature)?\b|\bapprove\b|توقيع|(?:ا|ن)وقع/g, 3], ['sign', /\bcontracts?\b|\bagreements?\b|\border\b|عقد|اتفاقيه/g, 1],
+  ['pay', /ready to pay|\bpay\b(?! (?:term|day))|\bbill\b(?! of (?:lading|quantit|material|entry|sale))|ادفع|ندفع|جاهز\S* للدفع/g, 3], ['pay', /\binvoices?\b|فاتور\S*|فواتير/g, 2], ['pay', /\bpayments?\b|\bpaid\b|دفع|سداد/g, 1],
+  // To approve an invoice means to pay it.
+  ['pay', /\bapprov\w*\s+(?:\w+\s+){0,4}?(?:invoices?|payments?|bills?)\b(?! of (?:lading|quantit|material|entry|sale))|\b(?:invoice|bill|payment)s? (?:\w+ ){0,3}?(?:be |for )?approv\w*|(?:نعتمد|اعتماد|اعتمد|الموافقه علي)\s+(?:\S+\s+){0,2}?(?:ال)?(?:فاتوره|فواتير|دفعه|مستخلص)/g, 4],
+  ['sign', /ready to sign|\bsign(?:ed|s|ing|ature)?\b|\bapprov(?:e|al|ed|ing)\b|توقيع|(?:ا|ن)وقع|(?:ن|ا)عتمد|اعتماد/g, 3], ['sign', /\bcontracts?\b|\bagreements?\b|\border\b|عقد|اتفاقيه/g, 1],
 ];
 // Parts of the check that a person can ask for or leave out in the text of the goal
 const PARTS = {
   languages: { say: 'both languages', re: /language|translat|arabic|english|لغ|ترجم/, tools: ['languages', 'meaning'] },
   amounts: { say: 'the amounts', re: /amount|price|total|\bsums?\b|money|figures|مبلغ|مبالغ|سعر|اسعار/, tools: ['payments', 'words', 'own', 'totals', 'table', 'parts', 'shares', 'amendment', 'invoice-sum', 'sums', 'offers', 'works', 'named'] },
-  dates: { say: 'the dates', re: /\bdates?\b|deadline|تاريخ|تواريخ/, tools: ['dates', 'said'] },
-  goods: { say: 'the quantities', re: /quantit|goods|deliver|كمي|بضاع|تسليم/, tools: ['quantities', 'textqty', 'counts'] },
+  dates: { say: 'the dates', re: /\bdates?\b|deadline|تاريخ|تواريخ/, tools: ['dates', 'said', 'trip'] },
+  goods: { say: 'the quantities', re: /quantit|goods|deliver|كمي|بضاع|تسليم/, tools: ['quantities', 'textqty', 'counts', 'log', 'each', 'loads'] },
   names: { say: 'the names', re: /\bnames?\b|people|list of|اسم|اسماء/, tools: ['names', 'parties', 'headcount'] },
   policy: { say: 'the policy', re: /policy|policies|سياسه|لايحه/, tools: ['policy'] },
   blanks: { say: 'the blank places', re: /blank|empty|فراغ/, tools: ['blanks'] },
@@ -63,8 +69,12 @@ export function readGoal(goal) {
     if (/\b(?:only|just)\b|فقط/.test(p)) only.push(...topics);
     for (const [k, re, n] of GOAL_WORDS) for (const m of p.matchAll(re)) { points[k] += n; if (!word[k] || n > word[k].n) word[k] = { n, text: m[0] }; }
   }
+  // "Compare both languages and tell me if I can sign": two wishes. The whole folder is checked, and the languages are a must.
+  const both = points.languages >= 2 && Math.max(points.sign, points.pay) >= 3 && !only.length;
+  if (both) points.languages = 0;
   const best = ['sign', 'pay', 'languages'].sort((a, b) => points[b] - points[a])[0];
   const out = points[best] ? { preset: best, text, how: 'words', word: word[best].text } : { preset: 'sign', text, how: 'default' };
+  if (both) out.also = 'languages';
   if (out.preset !== 'languages') {
     const o = [...new Set(only)].filter((k) => !avoid.includes(k));
     if (o.length) out.only = o;
@@ -72,7 +82,18 @@ export function readGoal(goal) {
   }
   return out;
 }
-export const goalLimits = (g) => [g.only && `Only ${list(g.only.map((k) => PARTS[k].say))} will be checked.`, g.avoid && `Left out, as you asked: ${list(g.avoid.map((k) => PARTS[k].say))}.`].filter(Boolean).join(' ');
+export const goalLimits = (g) => [g.also && 'Both languages must say the same too.', g.only && `Only ${list(g.only.map((k) => PARTS[k].say))} will be checked.`, g.avoid && `Left out, as you asked: ${list(g.avoid.map((k) => PARTS[k].say))}.`].filter(Boolean).join(' ');
+
+// The paper that the text of the goal names, by its kind or by the words of its file name
+export function paperOf(docs, text) {
+  const t = ` ${low(text ?? '').replace(/[^\p{L}\p{N}]+/gu, ' ')} `;
+  const has = (w) => t.includes(` ${w} `) || t.includes(` ال${w} `);
+  const kind = docs.filter((d) => d.type !== 'policy' && !['unknown'].includes(d.type) && nameOf(d) !== 'paper' && has(low(nameOf(d))));
+  if (kind.length === 1) return kind[0];
+  const words = (d) => low(d.file.replace(/\.[^.]+$/, '')).split(/[^\p{L}]+/u).filter((w) => w.length > 3 && !/^(?:draft|copy|final|signed|version|with|from|the|corrected|مسوده|نسخه|نهايي)$/.test(w));
+  const hit = docs.map((d) => ({ d, w: words(d) })).filter((x) => x.w.length && x.w.every(has)).sort((a, b) => b.w.length - a.w.length);
+  return hit.length && (hit.length === 1 || hit[0].w.length > hit[1].w.length) ? hit[0].d : null;
+}
 
 // ---------- Which document is the base ----------
 
@@ -109,8 +130,8 @@ export function mainDoc(docs, test = () => true, prefer = null) {
 // ---------- Tasks ----------
 
 const WEIGHT = {
-  sign: { versions: 110, shares: 79, 'invoice-sum': 89, words: 100, languages: 96, own: 92, totals: 88, policy: 84, table: 80, sums: 79, offers: 77, named: 74, payments: 75, works: 75, terms: 76, said: 75.5, parts: 78, quantities: 74, textqty: 73, counts: 73, headcount: 72, names: 70, parties: 60, dates: 56, references: 52, amendment: 50, blanks: 46, meaning: 20 },
-  pay: { versions: 110, 'invoice-sum': 101, shares: 65, totals: 100, quantities: 96, table: 92, sums: 90, offers: 60, named: 62, payments: 93, works: 94, words: 88, references: 84, dates: 80, parties: 76, terms: 74, said: 73, amendment: 72, own: 70, parts: 66, languages: 62, policy: 58, textqty: 54, counts: 91, headcount: 50, names: 46, blanks: 40, meaning: 10 },
+  sign: { versions: 110, shares: 79, 'invoice-sum': 89, words: 100, languages: 96, own: 92, totals: 88, policy: 84, table: 80, sums: 79, offers: 77, named: 74, payments: 75, works: 75, terms: 76, said: 75.5, parts: 78, quantities: 74, textqty: 73, counts: 73, log: 73.5, loads: 72.5, each: 71, trip: 57, headcount: 72, names: 70, parties: 60, dates: 56, references: 52, amendment: 50, blanks: 46, meaning: 20 },
+  pay: { versions: 110, 'invoice-sum': 101, shares: 65, totals: 100, quantities: 96, table: 92, sums: 90, offers: 60, named: 62, payments: 93, works: 94, words: 88, references: 84, dates: 80, parties: 76, terms: 74, said: 73, amendment: 72, own: 70, parts: 66, languages: 62, policy: 58, textqty: 54, counts: 91, log: 95, loads: 91.5, each: 92.5, trip: 82, headcount: 50, names: 46, blanks: 40, meaning: 10 },
   languages: { versions: 110, languages: 100, words: 90, meaning: 80 },
 };
 
@@ -213,7 +234,9 @@ export function makePlan(docs, preset, { encoder = false, rules = [], goal = {} 
     for (const d of other) add('quantities', [d, n], `Compare the ${titleOf(d)} with what was delivered`, d.type === 'invoice' ? 'Pay for the units that came.' : 'The delivery must match the deal.');
     if (!other.length) outside.push({ title: `The quantities in the ${titleOf(n)}`, why: 'No list of goods was read in the other documents, so there was nothing to compare with.' });
   }
-  if (preset === 'pay' && bills.length && !notes.length) outside.push({ title: 'What was delivered', why: 'There is no delivery note in the folder.' });
+  // A log that counts the things of the bill: tests for each week, visits for each building
+  for (const l of docs) if (!copies.includes(l) && ['unknown', 'other', 'record', 'annex', 'delivery_note', 'people_list', 'letter', 'purchase_request', 'order'].includes(l.type)) for (const d of bills.length ? bills : gBase ? [gBase] : []) if (d !== l && hasLog(d, l)) add('log', [d, l], `Compare the quantities in the ${titleOf(d)} with "${l.file}"`, 'The list counts the same things, so the numbers must be the same.');
+  if (preset === 'pay' && bills.length && !notes.length && !tasks.some((t) => ['log', 'works'].includes(t.tool))) outside.push({ title: 'What was delivered', why: 'No delivery note was found in the folder.' });
   // "1,500 copies" in the text of the contract, of the bill and of the one delivery note
   if (notes.length === 1 && !copies.includes(notes[0])) for (const d of of('contract', 'purchase_order', 'order', 'invoice')) if (!copies.includes(d) && !(hasQty(d) && hasQty(notes[0])) && hasCounts(d, notes[0])) add('counts', [d, notes[0]], `Compare the number of units in the ${titleOf(d)} with the ${titleOf(notes[0])}`, 'The delivery must match the deal.', {}, 1);
   // "Received: 1 telescope, 6 microscopes" in a record: against the list of goods
@@ -229,6 +252,11 @@ export function makePlan(docs, preset, { encoder = false, rules = [], goal = {} 
   else if (counted.length && preset !== 'languages') outside.push({ title: 'The number of people', why: 'There is no list of names in the folder.' });
   else if (lists.length && docs.some((d) => d.facts.some((f) => f.role === 'maybe_people'))) add('headcount', docs.filter((d) => d.list.length || d.facts.some((f) => f.role === 'maybe_people')), 'Compare the number of people with the list', 'The text gives a number that can mean people, and the folder has a list of names.');
   else if (lists.length && of('order', 'contract', 'purchase_order').length && preset !== 'languages') outside.push({ title: 'The number of people in the list', why: 'The other documents give no number of people that the agent could read.' });
+  // Tickets, visas and rooms are paid for each person and each night.
+  const own = docs.filter((d) => d.type !== 'policy' && !copies.includes(d));
+  if (hasEach(own)) add('each', own.filter((d) => d.list.length || itemsOf(d).some((x) => x.qty) || d.facts.some((f) => f.role === 'headcount') || /hotel|فندق/i.test(d.passages.map((g) => g.text).join(' '))), 'Compare the rows for each person with the number of people', 'A ticket, a visa or a place in a course is paid for each person.');
+  if (hasLoads(own)) add('loads', own, 'Compare the cartons, pallets and weights', 'All papers of one shipment must speak of one load.');
+  if (hasTrip(own)) add('trip', own.filter((d) => d.facts.some((f) => f.type === 'date')), 'Compare the days of the trip with the nights of the hotel', 'The hotel, the tickets and the order speak of one trip.');
   const prose = lists.length ? docs.filter((d) => !lists.includes(d) && !copies.includes(d) && namesInProse(d, lists.flatMap((l) => l.list.flatMap((x) => x.rows))).length) : [];
   if (lists.length) add('names', [...lists, ...prose], lists.length > 1 || prose.length ? 'Compare the names in the lists' : 'Look for a name that stands twice', lists.length > 1 ? 'The same people must stand in every list, with one spelling.' : 'One person must stand in the list one time.');
 
@@ -242,10 +270,12 @@ export function makePlan(docs, preset, { encoder = false, rules = [], goal = {} 
   const two = [...docs.filter((d) => d.bilingual).map((d) => [d]), ...pairs];
   for (const p of two) add('meaning', p, `Compare the meaning of the clauses in the ${titleOf(p[0])}`, encoder ? 'Numbers can agree while the sentences say different things.' : 'There is no sentence model in this version, so this will be noted as not checked.');
 
-  if (preset === 'languages' && !two.length) missing.push({ key: 'need:languages', title: 'No document in two languages was found', detail: 'The goal needs a document in English and Arabic, or two files of one document.' });
+  // "Check the draft bill of lading. I want to approve it.": the goal says which paper it is about.
+  const paper = preset === 'sign' && !of('contract', 'purchase_order', 'order').length ? paperOf(docs, goal.text) : null;
+  if ((preset === 'languages' || goal.also === 'languages') && !two.length) missing.push({ key: 'need:languages', title: 'No document in two languages was found', detail: 'The goal needs a document in English and Arabic, or two files of one document.' });
   if (preset === 'pay' && !of('invoice').length) missing.push({ key: 'need:invoice', title: 'No invoice was found in the folder', detail: 'The goal needs an invoice.' });
   if (preset === 'pay' && of('invoice').length && !of('contract', 'purchase_order', 'order', 'quote').length) missing.push({ key: 'need:deal', title: 'No contract or order was found in the folder', detail: 'The invoice could not be compared with the deal.' });
-  if (preset === 'sign' && docs.length && !of('contract', 'purchase_order', 'order', 'amendment', 'quote', 'letter', 'purchase_request').length) missing.push({ key: 'need:contract', title: 'No contract or order was found in the folder', detail: 'The agent did not find the document to sign.' });
+  if (preset === 'sign' && docs.length && !of('contract', 'purchase_order', 'order', 'amendment', 'quote', 'letter', 'purchase_request').length && !paper) missing.push({ key: 'need:contract', title: 'No contract or order was found in the folder', detail: 'The agent did not find the document to sign.' });
   for (const d of of('unknown')) outside.push({ title: `What "${d.file}" is`, why: d.typeReason || 'Its title and its structure do not say what it is.' });
   if (preset === 'languages') outside.push({ title: 'Totals, dates and names between the documents', why: 'The goal is about the two languages. Choose "Ready to sign?" to check the whole folder.' });
   for (const d of docs) if (d.unread?.length) outside.push({ title: `${plural(d.unread.length, 'number')} in "${d.file}"`, why: 'A number with more than 15 digits is not compared.' });
@@ -275,7 +305,7 @@ export function makePlan(docs, preset, { encoder = false, rules = [], goal = {} 
     else if (r.kind === 'policy-exception' && deal && exceptionFits(r, { rule: d.rule, a: d.value, supplier: deal.parties.find((p) => p.role === 'supplier' && p.lang !== 'ar')?.name ?? deal.parties.find((p) => p.role === 'supplier')?.name ?? null, where: deal.number?.code ?? deal.file })) use(r, ['policy'], 'the exception is known');
     else if (r.kind === 'dismiss' && d.where && docs.some((x) => d.where.split('|').includes(whereOf(x)))) used.push({ id: r.id, text: r.text, how: 'this point is not asked again' });
   }
-  return { tasks: kept.filter((t, i) => kept.findIndex((x) => x.key === t.key) === i).sort((a, b) => b.weight - a.weight), outside, missing, used };
+  return { paper: paper?.file ?? null, tasks: kept.filter((t, i) => kept.findIndex((x) => x.key === t.key) === i).sort((a, b) => b.weight - a.weight), outside, missing, used };
 }
 
 // ---------- Re-plan ----------

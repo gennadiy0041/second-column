@@ -23,6 +23,10 @@ import { compareCounts } from './counts.js';
 import { agreed } from './changes.js';
 import { compareNamed } from './named.js';
 import { compareWorks } from './works.js';
+import { compareLog } from './logs.js';
+import { compareTrip, compareEach } from './trips.js';
+import { compareLoads } from './loads.js';
+import { isInternal } from './doctype.js';
 import { needsPerson } from './notes.js';
 import { questionFor, decidedByRule } from './decide.js';
 import { correctedCopy } from './writer.js';
@@ -61,7 +65,7 @@ export function openDesk({ files = [], left = [], memory = null, encoder = null,
     return {
       v: 1, goal: { ...readGoal(goal), asked: typeof goal === 'string' ? goal : goal?.text ?? '' }, today: time().slice(0, 10), phase: 'goal', step: 0, limit, done: false, stopped: null, waiting: null,
       files: names.map((name) => ({ name, status: 'waiting', stage: 0, rev: 0, current: null, kind: null, size: null, print: null, reason: null })),
-      docs: [], past: [], plan: [], outside: [], findings: [], questions: [], fixes: [], outputs: [], rules: [], inbox: [], seen: [], asked: [], log: [], dateOrder: null, sheet: null, left: left.map((x) => (typeof x === 'string' ? x : x.name)), aside: [], used: [],
+      docs: [], past: [], plan: [], outside: [], findings: [], questions: [], fixes: [], outputs: [], rules: [], inbox: [], seen: [], asked: [], log: [], dateOrder: null, sheet: null, left: left.map((x) => (typeof x === 'string' ? x : x.name)), aside: [], used: [], paper: null,
     };
   }
 
@@ -155,8 +159,10 @@ export function openDesk({ files = [], left = [], memory = null, encoder = null,
 
   function planStep(s) {
     s.phase = 'act';
+    s.docs = C.markTwins(s.docs);
     const p = planOf(s);
     s.outside = p.outside;
+    s.paper = p.paper;
     s.used = p.used;
     s.rules = mem.list();
     const order = s.rules.find((r) => r.kind === 'date-order');
@@ -264,6 +270,10 @@ export function openDesk({ files = [], left = [], memory = null, encoder = null,
       }
       case 'textqty': return C.compareTextQuantities(d[0], d[1]);
       case 'counts': return compareCounts(d[0], d[1], live(s).filter((x) => x.type === 'amendment' || x.type === 'letter'));
+      case 'log': return compareLog(d[0], d[1]);
+      case 'trip': return compareTrip(d);
+      case 'each': return compareEach(d);
+      case 'loads': return compareLoads(d);
       case 'headcount': return C.compareHeadcount(d);
       case 'names': return C.compareNameLists(d, rules);
       case 'named': return compareNamed(d[0], d[1]);
@@ -319,7 +329,7 @@ export function openDesk({ files = [], left = [], memory = null, encoder = null,
     if (fix) {
       s.waiting = { type: 'fix', id: fix.id };
       const about = fix.type === 'copy' ? `${plural(fix.edits.length, 'change')} in "${fix.file}"` : `a letter to the ${fix.to} with ${plural(fix.letter.points.length, 'point')}`;
-      return { type: 'fix', tool: fix.type === 'copy' ? 'write a corrected copy' : 'draft a letter', title: `Proposal: ${about}`, why: 'This follows from your answers. Nothing is written before you approve it.', input: fix.findings.map((id) => s.findings.find((f) => f.id === id)?.title).join('; '), result: fix.type === 'copy' ? fix.edits.map((e) => `${e.label}: "${e.shown[0]}" becomes "${e.shown[1]}"`).join('; ') + '.' : fix.letter.points.map((p) => `${p.n}. ${p.text}`).join(' '), evidence: fix.type === 'copy' ? fix.edits.map((e) => e.evidence) : fix.letter.points.flatMap((p) => p.evidence), findings: fix.findings, fix: fix.id };
+      return { type: 'fix', tool: fix.type === 'copy' ? 'write a corrected copy' : 'draft a letter', title: `Proposal: ${about}`, why: `This follows from your answers. Nothing is written before you approve it.${fix.letter?.hidden?.length ? ` Quotes from your own papers are not in the letter: ${list(fix.letter.hidden.map((n) => `"${n}"`))}.` : ''}`, input: fix.findings.map((id) => s.findings.find((f) => f.id === id)?.title).join('; '), result: fix.type === 'copy' ? fix.edits.map((e) => `${e.label}: "${e.shown[0]}" becomes "${e.shown[1]}"`).join('; ') + '.' : fix.letter.points.map((p) => `${p.n}. ${p.text}`).join(' '), evidence: fix.type === 'copy' ? fix.edits.map((e) => e.evidence) : fix.letter.points.flatMap((p) => p.evidence), findings: fix.findings, fix: fix.id };
     }
     s.phase = 'stop';
     return null;
@@ -369,6 +379,7 @@ export function openDesk({ files = [], left = [], memory = null, encoder = null,
     for (const f of s.findings) if (!f.settled && out.some((t) => t.id === f.task)) { f.gone = true; f.open = false; f.pending = null; }
     const p = planOf(s);
     s.outside = p.outside;
+    s.paper = p.paper;
     const have = new Set(s.plan.filter((t) => t.state !== 'dropped' && !out.includes(t)).map((t) => t.key));
     s.next = plain({ why: `"${keep}" is the right file, so the checks with "${name}" are made again without it.`, add: p.tasks.filter((t) => !have.has(t.key)), drop: out.map((t) => ({ key: t.key, why: `"${name}" was put aside.` })), task });
     s.phase = 'act';
@@ -397,7 +408,11 @@ export function openDesk({ files = [], left = [], memory = null, encoder = null,
       } else {
         fix.to = l[0].o.effect.to;
         const about = [...new Set(l.map((x) => x.o.effect.file).filter(Boolean))].map((n) => C.titleOf(s.docs.find((d) => d.file === n))).filter(Boolean);
-        fix.letter = letterOf({ to: fix.to, about: about.length === 1 ? about[0] : null, today: s.today, points: l.map((x) => ({ finding: x.f.id, text: x.o.effect.text, calc: x.f.calc, evidence: x.f.evidence.slice(0, 2) })) });
+        // The other side must not read the minutes, the orders and the rules of the house.
+        const mine = new Set(s.docs.filter((d) => isInternal(d) && !l.some((x) => x.o.effect.file === d.file)).map((d) => d.file));
+        const kept = l.map((x) => x.f.evidence.filter((e) => !mine.has(e.file)).slice(0, 2));
+        const hidden = [...new Set(l.flatMap((x) => x.f.evidence.slice(0, 2)).filter((e) => mine.has(e.file)).map((e) => e.file))];
+        fix.letter = letterOf({ to: fix.to, about: about.length === 1 ? about[0] : null, today: s.today, hidden, points: l.map((x, i) => ({ finding: x.f.id, text: x.o.effect.text, calc: x.f.calc, evidence: kept[i] })) });
         fix.text = letterText(fix.letter);
         fix.name = `Letter to the ${fix.to}${s.fixes.filter((x) => x.type === 'letter' && x.to === fix.to).length ? ` ${s.fixes.length + 1}` : ''}.docx`;
       }
@@ -447,6 +462,7 @@ export function openDesk({ files = [], left = [], memory = null, encoder = null,
     f.rev++;
     f.print = printOf(bytes.get(f.name));
     s.docs[i] = plain({ ...takeFacts(d), rev: f.rev, notes: d.notes.filter((n) => !/^Tracked changes/.test(n)) });
+    s.docs = C.markTwins(s.docs);
     const again = s.plan.filter((t) => t.state === 'done' && t.files.includes(f.name));
     for (const t of again) {
       // Steps that another step had called are called again when they are needed.
@@ -569,6 +585,6 @@ export function docOf(state, e) {
 const TOOL = {
   words: 'compare figures and words', languages: 'compare both languages', meaning: 'compare the meaning', table: 'recompute a table', parts: 'recompute parts of the price', own: 'compare totals inside a document', totals: 'compare totals between documents', terms: 'compare the terms', 'invoice-sum': 'add up the invoices',
   shares: 'add up the payment parts', versions: 'compare two versions', 'find-letter': 'look for a letter', said: 'compare letters with the contract',
-  'find-amendment': 'look for an amendment', amendment: 'check the amendment', quantities: 'compare quantities', textqty: 'compare text with a table', counts: 'compare counted things', headcount: 'compare headcount with the list', names: 'compare names', parties: 'compare names of the parties', dates: 'check dates', references: 'compare references', policy: 'check against the policy', blanks: 'find blanks', support: 'look for a third place',
+  'find-amendment': 'look for an amendment', amendment: 'check the amendment', quantities: 'compare quantities', textqty: 'compare text with a table', counts: 'compare counted things', log: 'add up a log', trip: 'compare the days of a trip', each: 'compare rows with the number of people', loads: 'compare a load', headcount: 'compare headcount with the list', names: 'compare names', parties: 'compare names of the parties', dates: 'check dates', references: 'compare references', policy: 'check against the policy', blanks: 'find blanks', support: 'look for a third place',
 };
 export { TOOL as TOOLS };

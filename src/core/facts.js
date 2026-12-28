@@ -480,6 +480,8 @@ export function takeFacts(doc) {
           if (f.role === 'end' && /valid|offer|quot|صالح|صلاحي|العرض/.test(nb) && !/contract|agreement|عقد|اتفاقيه/.test(nb)) f.role = 'valid';
           if (n?.role === 'due' && /payment|الدفع/.test(n.word) && n.dist > 25) f.strong = false;
         }
+        // "Date of arrival", "تاريخ العودة": the day of an event, not of the paper
+        if (f.role === 'issue' && EVENT_DAY.test(label ? l : nb)) { f.role = null; f.strong = false; }
         f.sentence = [a, b];
         add(f);
         return;
@@ -715,7 +717,10 @@ function peopleList(doc) {
       const parts = [...t.matchAll(/[^,،\n]+/g)].flatMap((m) => { const i = m[0].search(/\sand\s/); return i < 0 ? [[m[0], m.index]] : [[m[0].slice(0, i), m.index], [m[0].slice(i + 5), m.index + i + 5]]; }).map(([x, i]) => ({ name: x.trim(), s: i + x.length - x.trimStart().length })).filter((x) => x.name);
       return parts.length > 1 && parts.every((p) => looksLikeName(p.name)) ? parts.map((p) => ({ ...r, name: p.name, s: p.s, e: p.s + p.name.length })) : [r];
     });
-    if (split.length) lists.push({ table: s.table, rows: split, sums: s.sums });
+    // A register has a row for each day, each trip or each visit, and one person stands in many rows. The list of its people has each of them once.
+    const once = split.filter((r, i) => split.findIndex((x) => fold(x.name) === fold(r.name) && (x.id || '') === (r.id || '')) === i);
+    const register = split.length >= 4 && once.length <= split.length * 0.6;
+    if (split.length) lists.push({ table: s.table, rows: register ? once : split, sums: s.sums, ...(register ? { register: split.length } : {}) });
   }
   // Names in numbered paragraphs
   let run = [];
@@ -753,6 +758,7 @@ function peopleList(doc) {
   return lists;
 }
 // People who go with the group and are not a part of its number
+const EVENT_DAY = /\b(?:arrival|departure|return|travel|flight|event|birth|exam|check-?\s?(?:in|out))(?: date| day)?\s*:?\s*(?:on\s*)?$|\bdate of (?:the )?(?:arrival|departure|return|travel|flight|event|birth|exam)\w*\s*:?\s*$|تاريخ (?:ال)?(?:مغادره|عوده|وصول|سفر|اقلاع|دخول|خروج|ذهاب|اياب|رحله|فعاليه|حفل|اختبار|امتحان|مباشره|ميلاد)\s*:?\s*$/;
 // "of which", "made up of", "منه"
 const OF_WHICH = /\bof (?:this|that|which|these|it)\b|\bthereof\b|\bmade up of\b|\bconsist\w* of\b|\bcompris\w*\b|\b(?:split|divided|broken down) (?:in)?to\b|(?:^|[\s،,(])و?(?:منه|منها|موزع\S*|مقسم\S*|يتكون|تتكون|يتوزع|تتوزع)(?=\s|$)/;
 // "reserve", "replaces the others on leave": this person comes only when another one does not.

@@ -426,7 +426,7 @@ export function questionFor(finding, docs, support = null) {
         { id: 'a', label: OUTSIDE.has(doc.type) ? 'Ask the author to correct it' : `Correct it to ${sayNumber(d.right, 2)}`, effect: OUTSIDE.has(doc.type) ? letter(doc, `${finding.title}. Please correct it.`) : correct(doc, edits, `${finding.title}. Please correct it.`) }, accept('It is right as it is'), SELF], suggest: 'a' };
     }
     case 'document':
-      return { text: `${finding.title}. What should happen?`, options: [accept('Go on without it'), SELF], suggest: null };
+      return { text: `${finding.title}. What should happen?`, options: [accept(finding.key === 'need:deal' ? 'Go on without it' : 'Go on without it. The result stays "not ready"'), SELF], suggest: null };
     case 'date-order':
       return { text: `${finding.title}. How are the dates written in these documents?`, options: [
         { id: 'dmy', label: 'Day first: 03/04 is 3 April', effect: { type: 'date-order', order: 'dmy' }, rule: { kind: 'date-order', text: 'Dates like 03/04/2027 are day/month/year.', data: { order: 'dmy' } } },

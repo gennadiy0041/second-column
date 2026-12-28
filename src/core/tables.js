@@ -84,7 +84,7 @@ export function headKind(text) {
   return bare ?? (MONEY_HEAD.test(low(text)) ? 'amount' : null);
 }
 
-const CANCEL = /\b(?:cancel(?:l?ed|lation)?|void(?:ed)?|withdrawn|withdrew|deleted|removed|excluded|(?:left|quit)\s+(?:the\s+)?(?:company|firm|job|school|university|team|group|course)|resigned|dismissed|not\s+(?:paid|entitled|eligible|going|participating|attending|required|coming|counted|included(?:\s+in\s+the\s+(?:total|number|count))?|part\s+of\s+the\s+(?:total|group)|in\s+the\s+(?:total|count))|outside\s+the\s+total)\b|ملغي|ملغاه|الغي(?:ت)?(?![\p{L}])|لاغي|منسحب|انسحب|محذوف|شطب|(?:غير|لا|لم|ليس)\s+(?:محسوب|محتسب|مشمول|مشارك|مسافر|داخل|يحتسب|تحتسب|يحسب|تحسب|يدخل|تدخل|يشارك|تشارك|يسافر|تسافر|يشمل|تشمل)|(?:خارج|مستثن[يى])\S*\s+(?:من\s+)?(?:ال)?(?:عدد|مجموع|اجمالي)|اعتذر|مستقيل|استقال\S*|ترك(?:ت)?\s+العمل|(?:لا|لم|لن)\s+(?:يصرف|تصرف|يستحق|تستحق)|لن\s+(?:يشارك|تشارك|يسافر|تسافر)/iu;
+export const CANCEL = /\b(?:cancel(?:l?ed|lation)?|void(?:ed)?|withdrawn|withdrew|deleted|removed|excluded|(?:left|quit)\s+(?:the\s+)?(?:company|firm|job|school|university|team|group|course)|resigned|dismissed|not\s+(?:paid|entitled|eligible|going|participating|attending|required|coming|counted|included(?:\s+in\s+the\s+(?:total|number|count))?|part\s+of\s+the\s+(?:total|group)|in\s+the\s+(?:total|count))|outside\s+the\s+total)\b|ملغي|ملغاه|الغي(?:ت)?(?![\p{L}])|لاغي|منسحب|انسحب|محذوف|شطب|(?:غير|لا|لم|ليس)\s+(?:محسوب|محتسب|مشمول|مشارك|مسافر|داخل|يحتسب|تحتسب|يحسب|تحسب|يدخل|تدخل|يشارك|تشارك|يسافر|تسافر|يشمل|تشمل)|(?:خارج|مستثن[يى])\S*\s+(?:من\s+)?(?:ال)?(?:عدد|مجموع|اجمالي)|اعتذر|مستقيل|استقال\S*|ترك(?:ت)?\s+العمل|(?:لا|لم|لن)\s+(?:يصرف|تصرف|يستحق|تستحق)|لن\s+(?:يشارك|تشارك|يسافر|تسافر)/iu;
 // "Optional", "Alternative", "Option B": a row with a price that the total can leave out.
 const OPTIONAL = /\boption(?:al)?\b|\balternative\b|\bprovisional\b|\bif\s+(?:required|ordered|requested)\b|\bon\s+request\b|اختياري|بديل|عند الطلب/iu;
 const SURE_TOTAL = /^(?:(?:grand |sub-?)?totals?|sum|in all|al?l ?together|overall|(?:ال)?(?:مجموع|اجمالي)(?: (?:الكلي|العام))?)\s*:?$/;
@@ -237,6 +237,12 @@ export function analyseTable(doc, t) {
         kinds[0] = people.length > 1 && people.every((g) => looksLikeName(g.text.trim())) && !/item|work|service|البند|الخدمه/.test(fold(text(r, 0))) ? 'name' : 'desc';
         known = filled;
       }
+    }
+    // "Test | Price of one test": two columns, words and prices for one unit
+    if (!heads.length && !numbers && !long && known === 1 && filled <= 2 && Object.values(kinds)[0] === 'unitPrice' && !kinds[0] && R - r > 2 && t.rows.slice(0, r).every((x, i) => x.filter((_, c) => text(i, c)).length <= 1)) {
+      const c = Number(Object.keys(kinds)[0]);
+      const v = under(0);
+      if (c > 0 && !v.some((g) => /^(?:grand |sub-?)?total(?![a-z])|^(?:ال)?(?:مجموع|اجمالي)/.test(low(g.text).trim())) && v.length > 1 && v.every((g) => !cellNumber(g) && !g.date && g.text.length < 90 && /\p{L}{2}/u.test(g.text)) && under(c).length >= v.length * 0.7 && under(c).every((g) => cellNumber(g) && !g.date)) { kinds[0] = 'desc'; known = 2; }
     }
     const uniq = new Set(Object.values(kinds));
     if (known >= 2 && uniq.size >= 2 && !numbers && !long && known >= filled * 0.5) heads.push({ r, kinds });
