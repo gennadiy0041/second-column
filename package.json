@@ -7,7 +7,9 @@
   "license": "MIT",
   "engines": { "node": ">=22" },
   "scripts": {
+    "start": "node serve.js",
     "test": "node --test",
+    "test:page": "python -X utf8 tests/e2e.py",
     "demo": "python -X utf8 demo/make.py"
   }
 }
