@@ -1,0 +1,94 @@
+// The letter and the sign sheet, as plain objects and as blocks for a .docx file.
+
+import { makeDocx } from './writer.js';
+import { STATUS } from './checks.js';
+import { TYPES } from './doctype.js';
+import { sayDate } from './dates.js';
+import { cap, plural } from './say.js';
+
+const place = (e) => `${e.file}, ${e.label}`;
+const quote = (e) => [{ style: 'quote', dir: e.dir, text: e.quote }, { style: 'small', text: place(e) }];
+
+// ---------- Letter ----------
+
+// points: [{ finding, text, calc, evidence }]
+export function letterOf({ to, about, points, today }) {
+  const n = points.length;
+  return {
+    to, today: today ?? null, subject: `${about ? `${cap(about)}: ` : ''}${plural(n, 'point')} to correct before the signature`.replace(/: (\d)/, ': $1'),
+    greeting: 'Dear Sir or Madam,',
+    opening: `Before the signature, we compared the documents in the folder. ${n === 1 ? 'One point needs' : `${cap(plural(n, 'point'))} need`} your correction${n === 1 ? '' : 's'}.`,
+    points: points.map((p, i) => ({ n: i + 1, finding: p.finding, text: p.text, calc: p.calc ?? null, evidence: p.evidence })),
+    closing: 'Please send the corrected document, or tell us if we read something wrong.',
+    sign: 'Kind regards,\n[your name]',
+    note: 'Draft prepared by Before You Sign. It was not sent.',
+  };
+}
+export function letterText(l) {
+  return [l.today ? sayDate(l.today) : null, `Subject: ${l.subject}`, l.greeting, l.opening, ...l.points.flatMap((p) => [`${p.n}. ${p.text}`, ...(p.calc ? [`   ${p.calc}`] : []), ...p.evidence.map((e) => `   "${e.quote}" (${place(e)})`)]), l.closing, l.sign].filter(Boolean).join('\n\n');
+}
+export function letterDocx(l, { now } = {}) {
+  return makeDocx([
+    ...(l.today ? [{ text: sayDate(l.today) }] : []),
+    { bold: true, text: `Subject: ${l.subject}` }, { text: l.greeting }, { text: l.opening },
+    ...l.points.flatMap((p) => [{ keep: true, space: 160, runs: [{ text: `${p.n}. `, bold: true }, { text: p.text }] }, ...(p.calc ? [{ text: p.calc, color: 'muted' }] : []), ...p.evidence.flatMap(quote)]),
+    { text: l.closing, space: 200 }, { text: l.sign }, { style: 'small', text: l.note, space: 300 },
+  ], { title: l.subject, now });
+}
+
+// ---------- Sign sheet ----------
+
+const SAY = { ready: { sign: 'Ready to sign', pay: 'Ready to pay', languages: 'Both languages say the same in everything that was compared' }, 'not ready': { sign: 'Not ready to sign', pay: 'Not ready to pay', languages: 'The two languages do not say the same yet' } };
+
+export function sheetDocx(s, { now } = {}) {
+  const row = (x) => [[{ text: x.title }, ...(x.detail ? [{ style: 'small', text: x.detail }] : []), ...(x.calc ? [{ style: 'small', text: x.calc }] : []), ...(x.settled ? [{ style: 'small', text: x.settled }] : [])],
+    [{ text: cap(x.status), color: x.status === STATUS.agrees || x.status === STATUS.explained || x.done ? 'good' : x.status === STATUS.disagrees ? 'bad' : 'muted' }],
+    x.evidence.length ? x.evidence.slice(0, 3).flatMap((e) => [{ text: e.quote.length > 220 ? e.mark : e.quote, dir: e.dir }, { style: 'small', text: place(e) }]) : [{ text: '' }]];
+  const table = (title, rows, empty) => [{ style: 'heading', text: title }, ...(rows.length ? [{ table: true, widths: [42, 14, 44], rows: [['Point', 'Result', 'Where it stands'], ...rows.map(row)] }] : [{ text: empty }])];
+  return makeDocx([
+    { style: 'title', text: 'Sign sheet' },
+    { bold: true, color: s.verdict === 'ready' ? 'good' : 'bad', text: `${s.verdictText}.` },
+    { text: s.summary },
+    { style: 'small', text: `Goal: ${s.goal}${s.today ? `. Date: ${sayDate(s.today)}` : ''}` },
+    { style: 'heading', text: 'Documents' },
+    { table: true, widths: [46, 24, 30], rows: [['File', 'What it is', 'Read'], ...s.files.map((f) => [f.file, f.what, f.read ? `Yes, ${f.print}` : `No. ${f.reason}`])] },
+    ...table('Open points', s.open, 'There are no open points.'),
+    ...table('What was checked', s.checked, 'Nothing was compared.'),
+    { style: 'heading', text: 'What was not checked' }, ...s.notChecked.map((x) => ({ runs: [{ text: `${x.title}. ` }, { text: x.why, color: 'muted' }] })),
+    ...(s.decisions.length ? [{ style: 'heading', text: 'Your decisions' }, ...s.decisions.map((t) => ({ text: t }))] : []),
+    ...(s.outputs.length ? [{ style: 'heading', text: 'Files prepared' }, ...s.outputs.map((t) => ({ text: t }))] : []),
+    { space: 500, text: 'Name: ______________________     Signature: ______________________     Date: ______________' },
+    { style: 'small', text: 'Prepared by Before You Sign. The agent compares facts between documents. It does not give legal advice, does not sign and does not send.' },
+  ], { title: 'Sign sheet', now });
+}
+
+const what = (d) => (d ? cap(TYPES[d.type] ?? 'document') + (d.number ? ` ${d.number.code}` : '') : 'Unknown');
+
+export function signSheet(state) {
+  const live = state.findings.filter((f) => !f.gone);
+  const line = (f) => ({ id: f.id, kind: f.kind, title: f.title, detail: f.detail || null, calc: f.calc ?? null, status: f.status, evidence: f.evidence, done: !f.open, settled: f.settled ? f.settled.text : null, explainedBy: f.explainedBy ?? null });
+  const open = live.filter((f) => f.open).map(line);
+  const unchecked = live.filter((f) => !f.open && [STATUS.unchecked, STATUS.missing].includes(f.status) && !f.settled);
+  const checked = live.filter((f) => !f.open && !unchecked.includes(f)).map(line);
+  const fixed = state.findings.filter((f) => f.gone && f.settled?.how === 'fix').map(line);
+  const verdict = open.length || state.stopped === 'limit' || !state.docs.length ? 'not ready' : 'ready';
+  const preset = state.goal.preset;
+  const letters = state.fixes.filter((x) => x.type === 'letter' && x.status === 'written').length;
+  const notChecked = [
+    ...state.files.filter((f) => f.status === 'unreadable').map((f) => ({ title: `The file "${f.name}"`, why: f.reason })),
+    ...unchecked.filter((f) => f.kind !== 'file').map((f) => ({ id: f.id, title: f.title, why: f.detail ?? '' })),
+    ...state.plan.filter((t) => t.state === 'waiting').map((t) => ({ title: t.title, why: 'The agent stopped before this step.' })),
+    ...state.docs.flatMap((d) => d.notes.filter((n) => /picture|hidden|not read|left out/i.test(n)).map((n) => ({ title: `A part of "${d.file}"`, why: n }))),
+    ...state.outside.map((x) => ({ title: x.title, why: x.why })),
+  ];
+  return {
+    verdict, verdictText: SAY[verdict][preset] ?? cap(verdict), goal: state.goal.text, preset, today: state.today,
+    summary: verdict === 'ready' ? `${plural(checked.length + fixed.length, 'point was', 'points were')} checked in ${plural(state.docs.length, 'document')}. There are no open points.`
+      : !state.docs.length ? 'No document was read.' : state.stopped === 'limit' ? 'The agent reached the limit of steps before the end.' : `${plural(open.length, 'point is', 'points are')} open.${letters ? ` ${plural(letters, 'letter is', 'letters are')} ready for you to send.` : ''}`,
+    files: state.files.map((f) => ({ file: f.current ?? f.name, original: f.name, what: what(state.docs.find((d) => d.file === f.name)), read: f.status === 'read', reason: f.reason ?? null, print: f.print ?? null, corrected: !!f.current })),
+    open, checked: [...fixed, ...checked], notChecked,
+    decisions: state.questions.filter((q) => q.status === 'answered').map((q) => `${q.text} ${q.options.find((o) => o.id === q.answer)?.label ?? q.answer}.${q.rule ? ` Decided by your rule ${q.rule}.` : ''}`)
+      .concat(state.findings.filter((f) => f.settled?.how === 'dismiss').map((f) => `${f.title}. Marked as not a problem${f.settled.reason ? `: ${f.settled.reason}` : ''}.`)),
+    outputs: state.outputs.filter((o) => o.kind !== 'sheet').map((o) => o.name),
+  };
+}

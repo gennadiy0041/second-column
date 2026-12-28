@@ -64,9 +64,9 @@ export function compareFiguresWords(doc) {
     const t = mine.filter((x) => x.kind === 'grand').pop() ?? mine[mine.length - 1];
     findings.push({ key: `words:${doc.file}:${f.at}:${f.s}`, kind: 'words', status: S.disagrees, title: `Figures say ${sayMoney(t.value, cur(t, f))}, words say ${sayMoney(f.value, cur(f, t))}`, detail: `The total of ${the(doc)} in figures does not match the amount in words.`, calc: `${sayNumber(t.value)} - ${sayNumber(f.value)} = ${sayNumber(round2(t.value - f.value))}`, evidence: [ev(doc, t, { value: t.value }), ev(doc, f, { value: f.value })], data: { doc: doc.file, at: f.at, type: 'money', currency: cur(f, t), a: t.value, b: f.value, twin: { value: f.value, s: f.s, e: f.e }, lang: f.lang } });
   }
-  if (good.length) findings.push({ key: `words-ok:${doc.file}`, kind: 'words', status: S.agrees, title: `${plural(good.length, 'value')} in figures and in words agree`, detail: `Checked in ${the(doc)}.`, evidence: good.slice(0, 6), data: { doc: doc.file, count: good.length } });
+  if (good.length) findings.push({ key: `words-ok:${doc.file}`, kind: 'words', status: S.agrees, title: `${plural(good.length, 'value')} in figures and in words ${good.length === 1 ? 'agrees' : 'agree'} in the ${titleOf(doc)}`, detail: '', evidence: good.slice(0, 6), data: { doc: doc.file, count: good.length } });
   const bad = findings.filter((f) => f.status !== S.agrees);
-  return { result: bad.length ? bad.map((f) => f.title).join('; ') + '.' : good.length ? `${plural(good.length, 'value is', 'values are')} written both ways and agree.` : 'No amount is written both in figures and in words.', findings, none: !findings.length };
+  return { result: bad.length ? bad.map((f) => f.title).join('; ') + '.' : good.length ? `${plural(good.length, 'value is', 'values are')} written both ways. The figures and the words agree.` : 'No amount is written both in figures and in words.', findings, none: !findings.length };
 }
 
 // ---------- 2. Two languages ----------
@@ -135,7 +135,7 @@ export async function compareLanguages(doc, other, { model } = {}) {
   const clauses = P.pairs.filter((x) => x.en.text.length > 30).length;
   const how = { table: 'by table row and clause number', number: 'by clause number', order: 'by order of paragraphs' }[P.how];
   const bad = findings.filter((f) => [S.disagrees, S.look].includes(f.status));
-  if (good.length) findings.push({ key: `lang-ok:${doc.file}`, kind: 'language-value', status: S.agrees, title: `${plural(values, 'value')} are the same in both languages`, detail: `${plural(clauses, 'clause')} were paired ${how}.`, evidence: good.slice(0, 8), data: { doc: doc.file, count: values, clauses } });
+  if (good.length) findings.push({ key: `lang-ok:${doc.file}`, kind: 'language-value', status: S.agrees, title: `${plural(values, 'value is', 'values are')} the same in both languages`, detail: `${plural(clauses, 'clause')} were paired ${how}.`, evidence: good.slice(0, 8), data: { doc: doc.file, count: values, clauses } });
   return { result: bad.length ? bad.map((f) => f.title).join('; ') + '.' : `${plural(clauses, 'clause')} paired ${how}. ${plural(values, 'value')} agree.`, findings, data: { pairs: P, clauses } };
 }
 const side = (v, p, docOf) => ({ file: docOf(p).file, at: p.at, s: v.core?.[0] !== undefined && v.type !== 'date' ? p.s + v.core[0] : v.s, e: v.core?.[1] !== undefined && v.type !== 'date' ? p.s + v.core[1] : v.e, form: v.form, lang: p.lang, value: v.value ?? v.iso, type: v.type, fig: shift(v.fig, p.s), twin: shift(v.twin, p.s) });
@@ -260,9 +260,10 @@ export function recomputeTable(doc) {
   }
   const bad = findings.length;
   const all = lines + sums;
-  if (all && good.length) findings.push({ key: `table-ok:${doc.file}`, kind: 'arithmetic', status: S.agrees, title: bad ? `${plural(all - bad, 'other calculation')} in the table are right` : `${plural(lines, 'line')} and ${plural(sums, 'total')} add up`, detail: `Calculated again from ${the(doc)}.`, evidence: good.slice(-5), data: { doc: doc.file, lines, sums } });
-  return { result: bad ? findings.filter((f) => f.status !== S.agrees).map((f) => f.title).join('; ') + '.' : all ? `${plural(lines, 'line')} and ${plural(sums, 'total')} were calculated again and add up.` : 'There is no table with amounts to calculate.', findings, none: !findings.length };
+  if (all && good.length) findings.push({ key: `table-ok:${doc.file}`, kind: 'arithmetic', status: S.agrees, title: bad ? `${plural(all - bad, 'other calculation')} in the ${titleOf(doc)} ${all - bad === 1 ? 'is' : 'are'} right` : `${linesSums(lines, sums)} in the ${titleOf(doc)} add${lines + sums === 1 ? 's' : ''} up`, detail: `Calculated again from ${the(doc)}.`, evidence: good.slice(-5), data: { doc: doc.file, lines, sums } });
+  return { result: bad ? findings.filter((f) => f.status !== S.agrees).map((f) => f.title).join('; ') + '.' : all ? `${linesSums(lines, sums)} ${lines + sums === 1 ? 'was' : 'were'} calculated again. No difference was found.` : 'There is no table with amounts to calculate.', findings, none: !findings.length };
 }
+const linesSums = (l, s) => [l && plural(l, 'line'), s && plural(s, 'total')].filter(Boolean).join(' and ');
 const eqAlts = (l, want, tol) => (l.amount.alts || []).some((x) => near(x, want, tol)) || (l.price.alts || []).some((p) => near(p * (l.qty?.value ?? 1), l.amount.value, tol));
 function otherNumbers(doc, s, l) {
   const t = doc.tables.find((x) => x.id === s.table);
@@ -290,9 +291,9 @@ export function recomputeParts(doc, base = null) {
     const certain = f.lang === t.lang && ['contract', 'total', 'subtotal', 'new'].includes(t.kind);
     findings.push({ key: `part:${doc.file}:${f.at}:${f.s}`, kind: 'part', status: certain ? S.disagrees : S.look, title: `${sayPct(f.pct)} of ${sayMoney(t.value, cur(t, f))} is ${sayNumber(right, 2)}, not ${sayNumber(f.value, 2)}`, detail: `A part of the price in ${the(doc)} does not match its percent.`, calc: `${sayNumber(t.value)} x ${sayPct(f.pct)} = ${sayNumber(right, 2)}`, evidence: [ev(doc, f, { value: f.value }), ev(t.from ?? doc, t, { value: t.value })], data: { doc: doc.file, at: f.at, s: f.core?.[0] ?? f.s, e: f.core?.[1] ?? f.e, was: f.value, right } });
   }
-  if (good.length) findings.push({ key: `part-ok:${doc.file}`, kind: 'part', status: S.agrees, title: `${plural(good.length, 'part')} of the price match their percent`, detail: `Calculated from the contract price in ${the(doc)}.`, evidence: good.slice(0, 4), data: { doc: doc.file } });
+  if (good.length) findings.push({ key: `part-ok:${doc.file}`, kind: 'part', status: S.agrees, title: `${plural(good.length, 'part')} of the price ${good.length === 1 ? 'matches its' : 'match their'} percent in the ${titleOf(doc)}`, detail: `Calculated from the contract price in ${the(doc)}.`, evidence: good.slice(0, 4), data: { doc: doc.file } });
   const bad = findings.filter((f) => f.status !== S.agrees);
-  return { result: bad.length ? bad.map((f) => f.title).join('; ') + '.' : good.length ? `${plural(good.length, 'part')} of the price match the percent.` : 'No part of the price is given with its percent.', findings, none: !findings.length };
+  return { result: bad.length ? bad.map((f) => f.title).join('; ') + '.' : good.length ? `${plural(good.length, 'part')} of the price ${good.length === 1 ? 'matches' : 'match'} the percent.` : 'No part of the price is given with its percent.', findings, none: !findings.length };
 }
 
 // ---------- 4. Totals of two documents ----------
@@ -370,6 +371,34 @@ export function compareTotals(docA, docB) {
     result: `The ${titleOf(docB)} is ${diff > 0 ? 'higher' : 'lower'} than the ${titleOf(docA)} by ${sayMoney(Math.abs(diff), c)}.`, higher: diff > 0, data: { ...data, diff },
     findings: [{ key, kind: 'total', status: r.clear ? S.disagrees : S.look, title: `The ${titleOf(docA)} says ${sayMoney(r.a.value, c)}, the ${titleOf(docB)} says ${sayMoney(r.b.value, c)}`, detail: r.clear ? 'The two totals must be the same.' : 'The two totals differ. It is not certain that both mean the whole amount.', calc, evidence: both, data: { ...data, diff } }],
   };
+}
+
+// Several invoices for one contract: together they must not be higher than the contract.
+export function compareInvoiceSum(contract, invoices) {
+  const T = totalsOf(contract);
+  const findings = [];
+  const seen = {};
+  for (const d of invoices) {
+    const k = d.number ? codeKey(d.number.code) : null;
+    if (k && seen[k]) findings.push({ key: `invoice-twice:${k}`, kind: 'invoice-twice', status: S.disagrees, title: `Two invoices have the same number ${d.number.code}`, detail: 'One bill can be paid twice.', evidence: [ev(seen[k], seen[k].number), ev(d, d.number)], data: { a: seen[k].file, b: d.file, code: d.number.code } });
+    else if (k) seen[k] = d;
+  }
+  const rate = vatRate(contract) ?? invoices.map(vatRate).find((x) => x !== null) ?? 5;
+  const net = (d) => { const L = totalsOf(d); return L.find((t) => t.vat === 'excl') ?? L.find((t) => t.kind === 'total' || t.kind === 'contract') ?? null; };
+  const gross = (d) => totalsOf(d).filter((t) => t.kind === 'grand').pop() ?? null;
+  const add = (pick) => (invoices.every(pick) ? round2(invoices.reduce((x, d) => x + pick(d).value, 0)) : null);
+  const [n, g] = [add(net), add(gross)];
+  if (!T.length || (n === null && g === null)) return { result: 'The invoices could not be added up: a total was not found.', findings: [...findings, { key: `invoice-sum:${contract.file}`, kind: 'total', status: S.unchecked, title: 'The sum of the invoices was not compared', detail: 'A total was not found.', evidence: [], data: {} }] };
+  const k = 1 + rate / 100;
+  const cand = [n, g].filter((x) => x !== null);
+  const hit = T.find((t) => cand.some((x) => same(x, t.value) || near(x, t.value * k, 0.02) || near(x * k, t.value, 0.02)));
+  const t = hit ?? T[0];
+  const total = t.vat === 'incl' && g !== null ? g : n ?? g;
+  const e = [ev(contract, t, { value: t.value }), ...invoices.map((d) => { const x = (total === g ? gross(d) : net(d)) ?? gross(d); return ev(d, x, { value: x.value }); })];
+  const calc = `${invoices.map((d) => sayNumber(((total === g ? gross(d) : net(d)) ?? gross(d)).value, 2)).join(' + ')} = ${sayNumber(total, 2)}`;
+  const over = total > t.value * (t.vat ? 1 : k) + 0.02;
+  findings.push({ key: `invoice-sum:${contract.file}`, kind: 'total', status: hit ? S.agrees : over ? S.disagrees : S.look, title: hit ? `${invoices.length} invoices together are the price of the ${titleOf(contract)}` : `${invoices.length} invoices together are ${sayMoney(total, t.currency)}, the ${titleOf(contract)} is ${sayMoney(t.value, t.currency)}`, detail: hit ? '' : over ? 'The invoices are higher than the contract.' : 'The rest may come in a later invoice.', calc, evidence: e, data: {} });
+  return { result: findings.map((f) => f.title).join('; ') + '.', agree: !!hit, findings };
 }
 
 // Two different totals inside one document
@@ -506,14 +535,20 @@ export function compareQuantities(docA, docB, { amendments = [], mode = 'equal' 
   const A = itemsOf(docA, docA.type === 'delivery_note' ? (l) => l.qtyDelivered ?? l.qty : null);
   const B = itemsOf(docB, docB.type === 'delivery_note' ? (l) => l.qtyDelivered ?? l.qty : null);
   const none = (why) => ({ result: why, findings: [{ key, kind: 'quantity', status: S.unchecked, title: `The quantities of the ${titleOf(docA)} and the ${titleOf(docB)} were not compared`, detail: why, evidence: [], data: { a: docA.file, b: docB.file } }] });
-  if (!A.some((x) => x.qty)) return none(`No list of quantities was found in the ${titleOf(docA)}.`);
-  if (!B.some((x) => x.qty)) return none(`No list of quantities was found in the ${titleOf(docB)}.`);
+  const what = delivery ? 'quantities' : 'quantities or prices';
+  const has = (x) => x.qty || (x.price && !delivery);
+  if (!A.some(has)) return none(`No list of ${what} was found in the ${titleOf(docA)}.`);
+  if (!B.some(has)) return none(`No list of ${what} was found in the ${titleOf(docB)}.`);
   const m = matchItems(A, B);
   if (!m.pairs.length) return none('The two lists have no goods with the same name.');
   const findings = [];
   const good = [];
+  const prices = [];
   const E = (doc, x, what) => evidence(doc, (x[what] ?? {}).at ?? x.at, 0, null, { value: x[what]?.value ?? null, item: short(x.desc || x.code, 80) });
   for (const [x, y] of m.pairs) {
+    if (x.price && y.price && !eq(x.price, y.price)) {
+      findings.push({ key: `price:${docA.file}|${docB.file}:${fold(x.desc)}`, kind: 'price', status: S.disagrees, title: `"${short(x.desc)}": the unit price is ${sayMoney(x.price.value, x.price.currency ?? docA.currency)} in the ${titleOf(docA)} and ${sayMoney(y.price.value, y.price.currency ?? docB.currency)} in the ${titleOf(docB)}`, detail: 'The two unit prices must be the same.', calc: `${sayNumber(y.price.value, 2)} - ${sayNumber(x.price.value, 2)} = ${sayNumber(round2(y.price.value - x.price.value), 2)}`, evidence: [E(docA, x, 'price'), E(docB, y, 'price')], data: { a: docA.file, b: docB.file, item: x.desc, pa: x.price.value, pb: y.price.value } });
+    } else if (x.price && y.price) prices.push(E(docA, x, 'price'), E(docB, y, 'price'));
     if (!x.qty || !y.qty) continue;
     let want = x.qty.value;
     let by = null;
@@ -546,9 +581,6 @@ export function compareQuantities(docA, docB, { amendments = [], mode = 'equal' 
       const lower = mode === 'within' && y.qty.value < want;
       findings.push({ key: `${key}:${fold(x.desc)}`, kind: 'quantity', status: lower ? S.look : S.disagrees, title: `"${short(x.desc)}": ${sayNumber(want)} in the ${titleOf(docA)}${by ? ' with the amendment' : ''}, ${sayNumber(y.qty.value)} in the ${titleOf(docB)}`, detail: lower ? 'The invoice has fewer units. It may be for a part of the goods.' : 'The two quantities must be the same.', calc: `${sayNumber(y.qty.value)} - ${sayNumber(want)} = ${sayNumber(round2(y.qty.value - want))}`, evidence: [E(docA, x, 'qty'), E(docB, y, 'qty')], data: { a: docA.file, b: docB.file, item: x.desc, qa: want, qb: y.qty.value } });
     }
-    if (x.price && y.price && !eq(x.price, y.price)) {
-      findings.push({ key: `price:${docA.file}|${docB.file}:${fold(x.desc)}`, kind: 'price', status: S.disagrees, title: `"${short(x.desc)}": the unit price is ${sayMoney(x.price.value, x.price.currency ?? docA.currency)} in the ${titleOf(docA)} and ${sayMoney(y.price.value, y.price.currency ?? docB.currency)} in the ${titleOf(docB)}`, detail: 'The two unit prices must be the same.', calc: `${sayNumber(y.price.value, 2)} - ${sayNumber(x.price.value, 2)} = ${sayNumber(round2(y.price.value - x.price.value), 2)}`, evidence: [E(docA, x, 'price'), E(docB, y, 'price')], data: { a: docA.file, b: docB.file, item: x.desc, pa: x.price.value, pb: y.price.value } });
-    }
   }
   // Goods that stand in one list only
   const added = (y) => amendments.some((am) => matchItems([y], itemsOf(am)).pairs.length);
@@ -560,8 +592,9 @@ export function compareQuantities(docA, docB, { amendments = [], mode = 'equal' 
     findings.push({ key: `${key}:only:${fold(x.desc)}`, kind: 'quantity', status: S.look, title: `"${short(x.desc)}" is in the ${titleOf(inDoc)} and was not found in the ${titleOf(notIn)}`, detail: 'It may have another name there.', evidence: [evidence(inDoc, x.at)], data: { a: docA.file, b: docB.file, item: x.desc } });
   }
   const bad = findings.length;
+  if (prices.length) findings.push({ key: `${key}:price-ok`, kind: 'price', status: S.agrees, title: `${plural(prices.length / 2, 'unit price')} ${prices.length === 2 ? 'is' : 'are'} the same in the ${titleOf(docA)} and the ${titleOf(docB)}`, detail: '', evidence: prices.slice(0, 6), data: { a: docA.file, b: docB.file } });
   if (good.length) findings.push({ key: `${key}:ok`, kind: delivery ? 'delivery' : 'quantity', status: S.agrees, title: `${plural(good.length / 2, 'item')} ${good.length === 2 ? 'has' : 'have'} the same quantity in the ${titleOf(docA)} and the ${titleOf(docB)}`, detail: '', evidence: good.slice(0, 8), data: { a: docA.file, b: docB.file } });
-  return { result: bad ? findings.filter((f) => f.status !== S.agrees).map((f) => f.title).join('; ') + '.' : `${plural(good.length / 2, 'item')} compared. The quantities agree.`, findings, higher: findings.some((f) => f.kind === 'quantity' && f.status === S.disagrees && f.data.qb > f.data.qa) };
+  return { result: bad ? findings.filter((f) => f.status !== S.agrees).map((f) => f.title).join('; ') + '.' : `${plural(m.pairs.length, 'item')} compared. ${[good.length && 'quantities', prices.length && 'unit prices'].filter(Boolean).map((x, i) => (i ? x : cap(x))).join(' and ') || 'Nothing to compare'} agree.`, findings, higher: findings.some((f) => f.kind === 'quantity' && f.status === S.disagrees && f.data.qb > f.data.qa) };
 }
 
 // A quantity in a sentence against the table: "20 laptops" and a row "Laptop, 14 inch | 25"
@@ -583,7 +616,7 @@ export function compareTextQuantities(doc, tableDoc) {
     if (ok) { good.push(q, evidence(tableDoc, ok.qty.at, 0, null, { value: ok.qty.value, item: short(ok.desc, 80) })); continue; }
     findings.push({ key: `textqty:${doc.file}:${f.at}:${f.s}|${tableDoc.file}`, kind: 'quantity', status: hit.length === 1 ? S.disagrees : S.look, title: `The text says ${sayNumber(f.value)}, the table says ${sayNumber(hit[0].qty.value)}: "${short(hit[0].desc)}"`, detail: `The text is in the ${titleOf(doc)}, the table is in the ${titleOf(tableDoc)}.`, calc: `${sayNumber(f.value)} - ${sayNumber(hit[0].qty.value)} = ${sayNumber(f.value - hit[0].qty.value)}`, evidence: [{ ...q, value: f.value }, evidence(tableDoc, hit[0].qty.at, 0, null, { value: hit[0].qty.value, item: short(hit[0].desc, 80) })], data: { a: doc.file, b: tableDoc.file, qa: f.value, qb: hit[0].qty.value, item: hit[0].desc } });
   }
-  if (good.length) findings.push({ key: `textqty-ok:${doc.file}|${tableDoc.file}`, kind: 'quantity', status: S.agrees, title: `${plural(good.length / 2, 'quantity', 'quantities')} in the text of the ${titleOf(doc)} agree with the table`, detail: '', evidence: good.slice(0, 6), data: { a: doc.file, b: tableDoc.file } });
+  if (good.length) findings.push({ key: `textqty-ok:${doc.file}|${tableDoc.file}`, kind: 'quantity', status: S.agrees, title: `${plural(good.length / 2, 'quantity', 'quantities')} in the text of the ${titleOf(doc)} ${good.length === 2 ? 'agrees' : 'agree'} with the table`, detail: '', evidence: good.slice(0, 6), data: { a: doc.file, b: tableDoc.file } });
   return { result: findings.length ? findings.map((f) => f.title).join('; ') + '.' : 'No quantity in the text matches a row of the table.', findings, none: !findings.length };
 }
 
@@ -1004,7 +1037,7 @@ export function findBlanks(docs) {
       findings.push({ key: `blank:${d.file}:${b.at}:${b.s}`, kind: 'blank', status: S.look, title: `A blank was left in the ${titleOf(d)}: "${short(evidence(d, b.at, b.s, b.e).quote, 80)}"`, detail: 'Fill it in or remove it before the signature.', evidence: [evidence(d, b.at, b.s, b.e)], data: { doc: d.file, at: b.at, s: b.s, e: b.e } });
     }
   }
-  if (!findings.length) findings.push({ key: 'blank-ok', kind: 'blank', status: S.agrees, title: 'No blank places were found', detail: sign ? `${plural(sign, 'empty line')} for a signature or a date of signature ${sign === 1 ? 'is' : 'are'} left empty, as they should be.` : '', evidence: docs.flatMap((d) => d.blanks.filter((b) => b.sign).slice(0, 1).map((b) => evidence(d, b.at, b.s, b.e))).slice(0, 3), data: { sign } });
+  if (!findings.length) findings.push({ key: 'blank-ok', kind: 'blank', status: S.agrees, title: 'No blank places were found', detail: `Every passage was read in ${plural(docs.filter((d) => d.type !== 'policy').length, 'document')}. ` + (sign ? `${plural(sign, 'empty line')} for a signature or a date of signature ${sign === 1 ? 'is' : 'are'} empty, as before a signature.` : ''), evidence: docs.flatMap((d) => d.blanks.filter((b) => b.sign).slice(0, 1).map((b) => evidence(d, b.at, b.s, b.e))).slice(0, 3), data: { sign } });
   return { result: findings[0].status === S.agrees ? 'No blank places were found.' : `${plural(findings.length, 'blank place')} found.`, findings };
 }
 
@@ -1044,13 +1077,12 @@ export function compareReferences(docs) {
 
 // ---------- 13. A third place for a value ----------
 
-export function findSupport(finding, docs) {
-  const { a, b, cls } = finding.data;
+export function findSupport(finding, [a, b], docs) {
   const own = finding.evidence.map((e) => `${e.file}:${e.at}`);
   const out = { a: [], b: [] };
   for (const d of docs) {
     if (d.type === 'quote' && !docs.some((m) => m.type === 'contract' && sameSupplier(m, d))) continue;
-    for (const t of [...totalsOf(d), ...(cls === 'money' || finding.kind !== 'language-value' ? [] : d.facts.filter((f) => f.type === cls))]) {
+    for (const t of totalsOf(d)) {
       if (own.includes(`${d.file}:${t.at}`)) continue;
       for (const [k, v] of [['a', a], ['b', b]]) if (t.value !== null && (typeof v === 'number' ? same(t.value, v) : t.value === v)) out[k].push({ ...ev(d, t, { value: v }), doc: titleOf(d) });
     }

@@ -66,7 +66,8 @@ export function editsFor(doc, place, value, why) {
     const old = g.text.slice(span[0], span[1]);
     const neu = typeof value === 'string' ? dateLike(old, value) : form === 'words' ? wordsLike(old, value, g.text.slice(span[1], span[1] + 20)) : figureLike(old, value);
     if (neu === null || neu === old) return;
-    out.push({ file: doc.file, at: place.at, s: span[0], e: span[1], old, new: neu, why });
+    const pct = /^\s?[%\u066A]/.test(g.text.slice(span[1])) ? '%' : '';
+    out.push({ file: doc.file, at: place.at, s: span[0], e: span[1], old, new: neu, shown: [old + pct, neu + pct], why });
   };
   if (place.form === 'both' && place.fig && place.twin) {
     if (Math.abs(place.fig.value - value) > 0.005) add(place.fig.core ?? [place.fig.s, place.fig.e], 'figures');
@@ -184,7 +185,7 @@ export function questionFor(finding, docs, support = null) {
       const A = fileOf(docs, d.docA);
       const B = fileOf(docs, d.docB);
       if (!A || !B || !e1 || !e2) break;
-      const swap = (doc, e, from, to) => correct(doc, [{ file: doc.file, at: e.at, s: e.s, e: e.e, old: e.mark, new: to, why: `The name is written "${to}" in the other document.` }].filter((x) => x.old === from), `Please correct the name "${from}" to "${to}" in "${doc.file}".`);
+      const swap = (doc, e, from, to) => correct(doc, [{ file: doc.file, at: e.at, s: e.s, e: e.e, old: e.mark, new: to, shown: [e.mark, to], why: `The name is written "${to}" in the other document.` }].filter((x) => x.old === from), `Please correct the name "${from}" to "${to}" in "${doc.file}".`);
       const person = finding.kind === 'name-spelling';
       return { text: person ? `Which spelling is right: "${d.a}" or "${d.b}"?` : `Which name is right: "${d.a}" or "${d.b}"?`, options: [
         { id: 'a', label: `"${d.a}", as in "${d.docA}"`, effect: swap(B, e2, d.b, d.a) }, { id: 'b', label: `"${d.b}", as in "${d.docB}"`, effect: swap(A, e1, d.a, d.b) },
@@ -219,6 +220,8 @@ export function questionFor(finding, docs, support = null) {
       return { text: `${finding.title}. What should happen?`, options: [
         { id: 'a', label: OUTSIDE.has(doc.type) ? 'Ask the author to correct it' : `Correct it to ${sayNumber(d.right, 2)}`, effect: OUTSIDE.has(doc.type) ? letter(doc, `${finding.title}. Please correct it.`) : correct(doc, edits, `${finding.title}. Please correct it.`) }, accept('It is right as it is'), SELF], suggest: 'a' };
     }
+    case 'document':
+      return { text: `${finding.title}. What should happen?`, options: [accept('Go on without it'), SELF], suggest: null };
     case 'date-order':
       return { text: 'How are the dates written in these documents?', options: [
         { id: 'dmy', label: 'Day first: 03/04 is 3 April', effect: { type: 'date-order', order: 'dmy' }, rule: { kind: 'date-order', text: 'Dates like 03/04/2027 are day/month/year.', data: { order: 'dmy' } } },
@@ -228,7 +231,7 @@ export function questionFor(finding, docs, support = null) {
       if (!doc || !e1) break;
       const own = d.a === d.b;
       return { text: own ? `Which number is right: ${d.want} or ${d.code}?` : `Which number is right in the ${titleOf(doc)}?`, options: [
-        { id: 'a', label: `${d.want}`, effect: own ? correct(doc, [{ file: doc.file, at: e2.at, s: e2.s, e: e2.e, old: e2.mark, new: d.want, why: 'The number of the document.' }], '') : OUTSIDE.has(doc.type) ? letter(doc, `The ${titleOf(doc)} names the number ${d.code}. The right number is ${d.want}. Please correct it.`) : correct(doc, [{ file: doc.file, at: d.at, s: d.s, e: d.e, old: e1.mark, new: d.want, why: 'The number of the document in the folder.' }], `Please correct the number ${d.code} to ${d.want}.`) },
+        { id: 'a', label: `${d.want}`, effect: own ? correct(doc, [{ file: doc.file, at: e2.at, s: e2.s, e: e2.e, old: e2.mark, new: d.want, shown: [e2.mark, d.want], why: 'The number of the document.' }], '') : OUTSIDE.has(doc.type) ? letter(doc, `The ${titleOf(doc)} names the number ${d.code}. The right number is ${d.want}. Please correct it.`) : correct(doc, [{ file: doc.file, at: d.at, s: d.s, e: d.e, old: e1.mark, new: d.want, shown: [e1.mark, d.want], why: 'The number of the document in the folder.' }], `Please correct the number ${d.code} to ${d.want}.`) },
         accept(`${d.code} is right: it is another document`), SELF], suggest: 'a' };
     }
     case 'blank':
