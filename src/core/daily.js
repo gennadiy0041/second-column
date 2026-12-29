@@ -63,7 +63,16 @@ function mostOf(doc) {
 }
 const one = (l) => (new Set(l.map((x) => x.value)).size === 1 ? l[0] : null);
 
-export const hasDaily = (deal, d) => PAPERS.includes(d.type) && ((daysIn(deal).length > 0 && (spansIn(d).length > 0 || !!rowsOfDays(d) || daysIn(d).length > 0)) || (mostOf(deal).length > 0 && (mostOf(d).length > 0 || !!rowsOfDays(d))) || dayRates(d).length > 0 && daysIn(deal).length > 0);
+// "The Contractor finishes the work before 5 November", and the minutes: "The exhibition opens on 1 November"
+const FINISH = /\b(?:finish\w*|complet\w*|hands? over|ready|deliver\w*|install\w*|set up|builds?)\b|(?:ي|ت)نجز|انجاز|(?:ي|ت)نتهي|(?:ي|ت)نهي|(?:ي|ت)سلم|تسليم|جاهز|(?:ي|ت)كمل|اكتمال/;
+const LAST = /(?:\bby|\bbefore|\bnot later than|\bno later than|\buntil|\blatest|قبل|حتي|اقصاه|لا يتجاوز)\s*(?:the |يوم |تاريخ |نهايه )*$/;
+const OPENS = /\b(?:opens|opening|will open|inaugurat\w*)\b|(?:ي|ت)فتتح|افتتاح/;
+const clause = (doc, f) => { const t = passageOf(doc, f.at).text; const a = Math.max(0, ...[...t.slice(0, f.s).matchAll(/[.;؛](?=\s)|\n/g)].map((m) => m.index + 1)); const z = t.slice(f.e).search(/[.;؛](?=\s|$)|\n/); return { before: low(t.slice(a, f.s)), all: low(t.slice(a, z < 0 ? t.length : f.e + z)) }; };
+const dated = (doc) => doc.facts.filter((f) => f.type === 'date' && f.iso && !f.partial && !f.ambiguous && !f.inGrid && !f.days && f.part !== 'footer' && !['issue', 'signed', 'ref_date', 'due', 'valid'].includes(f.role));
+const deadlines = (doc) => dated(doc).filter((f) => { const c = clause(doc, f); return LAST.test(c.before) && FINISH.test(c.before) && !/\bpay|دفع|سدد/.test(c.before); });
+const openings = (doc) => dated(doc).filter((f) => { const c = clause(doc, f); return OPENS.test(c.all) && !LAST.test(c.before) && !/\bbid|\btender|\benvelope|\baccount|عطاء|مظروف|مظاريف|حساب/.test(c.all); });
+
+export const hasDaily = (deal, d) => PAPERS.includes(d.type) && (deadlines(deal).length > 0 && openings(d).length > 0 || (daysIn(deal).length > 0 && (spansIn(d).length > 0 || !!rowsOfDays(d) || daysIn(d).length > 0)) || (mostOf(deal).length > 0 && (mostOf(d).length > 0 || !!rowsOfDays(d))) || dayRates(d).length > 0 && daysIn(deal).length > 0);
 
 export function compareDaily(deal, docs) {
   const out = [];
@@ -71,9 +80,15 @@ export function compareDaily(deal, docs) {
   const E = (d, x, more) => evidence(d, x.at, x.s, x.e, more);
   const my = one(L.map((f) => ({ value: f.days.join(), f })))?.f;
   const most = mostOf(deal);
+  const last = one(deadlines(deal).map((f) => ({ value: f.iso, f })))?.f;
   for (const d of docs) {
     if (d === deal || !PAPERS.includes(d.type)) continue;
     const rows = rowsOfDays(d);
+    const day = last && one(openings(d).map((f) => ({ value: f.iso, f })))?.f;
+    if (day) {
+      const bad = last.iso > day.iso;
+      out.push({ key: `${bad ? 'opening' : 'opening-ok'}:${deal.file}|${d.file}`, kind: 'date', status: bad ? S.disagrees : S.agrees, title: bad ? `The ${titleOf(deal)} gives time until ${sayDate(last.iso)}. The opening in ${nameOf(d)} is on ${sayDate(day.iso)}` : `The last day in the ${titleOf(deal)} is before the opening in ${nameOf(d)}`, detail: bad ? 'The work can come too late.' : '', evidence: [E(deal, last), E(d, day)], data: { a: deal.file, b: d.file } });
+    }
     if (my) {
       const spans = spansIn(d).filter((x) => !PART_OF.test(low(passageOf(d, x.f.at).text)));
       const yours = daysIn(d).filter((x) => !PART_OF.test(low(passageOf(d, x.at).text)));

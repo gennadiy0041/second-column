@@ -102,6 +102,26 @@ const PARTS = /(?<!\p{L})(two|three|four|five|six|ثلاث|ثلاثه|اربع|�
 const EACH = /(?<!\p{L})(two|three|four|five|six|twelve|شيكين|ثلاثه|اربعه|خمسه|سته|\d{1,2})\s+(?:post-?dated |bank |equal )?(cheques|checks|instal?ments|payments|شيكات|اقساط|دفعات)(?!\p{L})/u;
 // "pays in three parts: 90,000 after the signature, 54,000 after the first report and 36,000 at the end" and
 // "with four cheques of AED 42,600 each": the parts must make the one sum of the contract.
+// "The Club pays a deposit of two monthly rents, AED 7,480" and the rent of one month in the text or in the total of the table
+export function rentSums(doc, { done = [], E }) {
+  const out = [];
+  const texts = doc.facts.filter((f) => f.type === 'money' && !f.limit && !f.inGrid && f.value > 0);
+  const R = [...new Set(texts.filter((f) => f.per === 'month' && !['penalty', 'discount'].includes(f.role)).map((f) => f.value))];
+  const heads = (s) => (s.at?.amount >= 0 ? low(s.cols?.[s.at.amount]?.label ?? '') : '');
+  const T = doc.sections.filter((s) => /per month|monthly|a month|each month|شهري|في الشهر|للشهر/.test(heads(s))).flatMap((s) => s.sums.filter((x) => x.kind === 'total' && x.value > 0));
+  const one = T.length ? (new Set(T.map((x) => x.value)).size === 1 ? { value: T[0].value, at: T[0].at, s: 0, e: null } : null) : R.length === 1 ? texts.find((f) => f.per === 'month' && f.value === R[0]) : null;
+  if (!one) return out;
+  for (const f of texts.filter((x) => !x.per && x.value > one.value)) {
+    if (done.some((d) => d.at === f.at && d.s < f.e && d.e > f.s)) continue;
+    const m = /(?<!\p{L})(two|three|four|five|six|\d{1,2})\s+(?:monthly (?:rents?|payments?|fees?)|months?['’]? (?:of )?(?:the )?(?:rent|fee)|months of (?:the )?(?:rent|fee))[^\d.;]{0,30}$|(?:(?<!\p{L})(ثلاثه|اربعه|\d{1,2}) (?:اشهر|شهور)|(ايجار|اجره) شهرين)[^\d.;]{0,30}$/u.exec(low(passageOf(doc, f.at).text.slice(Math.max(0, f.s - 80), f.s)));
+    if (!m || /\b(?:total|whole)\b|اجمالي/.test(m[0])) continue;
+    const n = m[3] ? 2 : WORD[m[1] ?? m[2]] ?? Number(m[1] ?? m[2]);
+    const want = round2(n * one.value);
+    if (f.value > want * 1.6 || f.value < want / 1.6) continue;
+    out.push({ ok: near(want, f.value, 0.51), keep: 'sure', sure: true, want, was: f.value, currency: f.currency, calc: `${sayNumber(n)} x ${say(one.value)} = ${say(want)}`, at: f.at, s: f.s, e: f.e, more: [evidence(doc, one.at, one.s, one.e, { value: one.value })] });
+  }
+  return out;
+}
 export function partSums(doc, { done = [], rate = null, E }) {
   const out = [];
   const money = doc.facts.filter((f) => f.type === 'money' && !f.inGrid && !f.limit && f.value > 0 && !['vat', 'penalty', 'guarantee'].includes(f.role));

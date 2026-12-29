@@ -6,6 +6,7 @@ import { STATUS as S, itemsOf, titleOf, same } from './checks.js';
 import { evidence, PER, totalsOf } from './facts.js';
 import { asksPayment } from './doctype.js';
 import { round2 } from './values.js';
+import { sayDate } from './dates.js';
 import { passageOf } from './read.js';
 import { low, fold } from './normal.js';
 import { moreFor, agreed } from './changes.js';
@@ -105,6 +106,10 @@ export function unpriced(bill, docs, findings) {
   const text = bill.facts.filter((f) => f.type === 'money' && !f.inGrid).some(hit);
   return { bill, total, rows, none: !total && !text && rows.length === L.length };
 }
+const MONTH_NAMES = [['january', 'يناير'], ['february', 'فبراير'], ['march', 'مارس'], ['april', 'ابريل'], ['may', 'مايو'], ['june', 'يونيو'], ['july', 'يوليو'], ['august', 'اغسطس'], ['september', 'سبتمبر'], ['october', 'اكتوبر'], ['november', 'نوفمبر'], ['december', 'ديسمبر']];
+const MONTH_YEAR = new RegExp(`(?<!\\p{L})(${MONTH_NAMES.flat().join('|')})\\s+(20\\d\\d)(?!\\d)`, 'gu');
+const monthNo = (w) => MONTH_NAMES.findIndex((l) => l.includes(w)) + 1;
+const sayMonth = (m) => sayDate(`${m}-01`).replace(/^1 /, '');
 export function comparePriced(bills, docs, findings) {
   const out = [];
   for (const bill of bills) {
@@ -131,16 +136,25 @@ function listedSlips(bill, docs) {
   const out = [];
   const lists = docs.filter((d) => d !== bill && !['contract', 'invoice', 'policy', 'quote'].includes(d.type));
   const cellsOf = (d, t, c) => t.rows.slice(1).map((r) => (r[c] ? passageOf(d, r[c]) : null));
+  // "slips 6001 to 6004": every number between the two
+  const range = (t) => { const m = new RegExp(`(?<!\\p{L})(?:ال)?(?:${SLIP.source})\\s*(?:nos?\\.?|numbers?|ارقام|رقم|من)?\\s*:?\\s*(\\d{2,})\\s*(?:to|-|–|الي|حتي)\\s*(\\d{2,})(?!\\d)`, 'u').exec(t); const [p, q] = m ? [Number(m[1]), Number(m[2])] : []; return m && q > p && q - p < 60 && m[1].length === m[2].length ? { index: m.index, 0: m[0], codes: Array.from({ length: q - p + 1 }, (_, i) => String(p + i)) } : null; };
   for (const g of bill.passages) {
-    const m = new RegExp(`(?<!\\p{L})(?:ال)?(?:${SLIP.source})\\s*(?:nos?\\.?|numbers?|ارقام|رقم)?\\s*:?\\s*((?:[a-z]{0,4}[-/]?\\d{2,}(?:\\s*(?:,|،|;|and|&|و)\\s*)?){2,})`, 'u').exec(low(g.text));
+    const m = range(low(g.text)) ?? new RegExp(`(?<!\\p{L})(?:ال)?(?:${SLIP.source})\\s*(?:nos?\\.?|numbers?|ارقام|رقم)?\\s*:?\\s*((?:[a-z]{0,4}[-/]?\\d{2,}(?:\\s*(?:,|،|;|and|&|و)\\s*)?){2,})`, 'u').exec(low(g.text));
     if (!m) continue;
-    const codes = m[1].match(/[a-z]{0,4}[-/]?\d{2,}/g);
+    const codes = m.codes ?? m[1].match(/[a-z]{0,4}[-/]?\d{2,}/g);
     for (const d of lists) for (const t of d.tables ?? []) {
       const heads = (t.rows[0] ?? []).map((id) => (id ? low(passageOf(d, id).text) : ''));
       const c = heads.findIndex((h) => SLIP.test(h));
       if (c < 0) continue;
       const have = cellsOf(d, t, c).map((x) => low(x?.text ?? '').trim()).filter(Boolean);
       const miss = codes.filter((x) => !have.includes(x));
+      // "June 2027, slips 6001 to 6004", and one of the slips is of May
+      const day = heads.findIndex((h) => /\bdate\b|\bday\b|تاريخ/.test(h));
+      const month = [...new Set(bill.passages.filter((y) => !y.table && y.text.length < 120).flatMap((y) => [...low(y.text).matchAll(MONTH_YEAR)].filter((z) => !/\d\s*$/.test(low(y.text).slice(0, z.index))).map((z) => `${z[2]}-${String(monthNo(z[1])).padStart(2, '0')}`)))];
+      if (day >= 0 && month.length === 1) for (const r of t.rows.slice(1)) {
+        const f = r[c] && r[day] && codes.includes(low(passageOf(d, r[c]).text).trim()) ? d.facts.find((y) => y.type === 'date' && y.at === r[day] && y.iso && !y.partial && !y.ambiguous) : null;
+        if (f && f.iso.slice(0, 7) !== month[0]) out.push({ key: `slip-day:${bill.file}|${d.file}:${r[c]}`, kind: 'date', status: S.disagrees, title: `The ${titleOf(bill)} is for ${sayMonth(month[0])}, and number ${passageOf(d, r[c]).text.trim()} in "${d.file}" is of ${sayDate(f.iso)}`, detail: 'It belongs to another month.', evidence: [evidence(bill, g.id, m.index, m.index + m[0].length), evidence(d, r[day], 0, null, { value: f.iso })], data: { a: d.file, b: bill.file } });
+      }
       const E = [evidence(bill, g.id, m.index, m.index + m[0].length), ...(t.rows[0][c] ? [evidence(d, t.rows[0][c])] : [])];
       if (!miss.length) { out.push({ key: `slips:${bill.file}|${d.file}`, kind: 'reference', status: S.agrees, title: `${plural(codes.length, 'number')} in the ${titleOf(bill)} ${codes.length === 1 ? 'stands' : 'stand'} in "${d.file}"`, detail: '', evidence: E, data: { a: d.file, b: bill.file } }); continue; }
       if (miss.length * 2 > codes.length) continue;
@@ -149,11 +163,11 @@ function listedSlips(bill, docs) {
   }
   // "Water 19 l | Bottles | 104" and a list of the deliveries with a column "Full bottles"
   const rows = itemsOf(bill).filter((x) => !x.cancelled && x.qty?.value > 1);
-  if (rows.length === 1) {
-    const x = rows[0];
+  const used = new Set();
+  for (const x of rows) {
     const cell = passageOf(bill, x.qty.at);
     const head = bill.passages.find((y) => y.table === cell?.table && y.c === cell.c && y.r < cell.r)?.text ?? '';
-    const words = wordsOf(`${head} ${x.desc ?? ''}`).filter((w) => !/^(?:quantity|qty|number|amount|total|unit|price|item|كميه|عدد|سعر|وحده)$/.test(w));
+    const words = wordsOf(rows.length === 1 ? `${head} ${x.desc ?? ''}` : (x.desc ?? '').split(/[,،;(]/)[0]).filter((w) => !/^(?:quantity|qty|number|amount|total|unit|price|item|كميه|عدد|سعر|وحده)$/.test(w));
     for (const d of lists) for (const t of d.tables ?? []) {
       if (t.rows.length < 3) continue;
       const heads = (t.rows[0] ?? []).map((id) => (id ? low(passageOf(d, id).text) : ''));
@@ -163,13 +177,14 @@ function listedSlips(bill, docs) {
         const nums = cells.map((y) => Number(low(y.text).replace(/,/g, '').trim()));
         return { h, c, cells, nums, sum: nums.reduce((p, v) => p + v, 0) };
       }).filter((y) => y.nums.length > 1 && y.nums.every((v) => Number.isInteger(v)));
-      if (cols.length !== 1) continue;
+      if (cols.length !== 1 || (rows.length > 1 && (used.has(`${t.id}:${cols[0].c}`) || rows.filter((y) => wordsOf((y.desc ?? '').split(/[,،;(]/)[0]).some((w) => wordsOf(cols[0].h).includes(w))).length !== 1))) continue;
       const k = cols[0];
+      used.add(`${t.id}:${k.c}`);
       const E = [evidence(bill, x.qty.at, 0, null, { value: x.qty.value }), ...k.cells.slice(0, 3).map((y) => evidence(d, y.id))];
       const ok = same(k.sum, x.qty.value);
       if (!ok && (x.qty.value > k.sum * 2 || k.sum > x.qty.value * 2)) continue;
       const calc = `${k.nums.slice(0, 8).map((v) => sayNumber(v)).join(' + ')}${k.nums.length > 8 ? ' + ...' : ''} = ${sayNumber(k.sum)}`;
-      out.push({ key: `slip-sum:${bill.file}|${d.file}`, kind: 'quantity', status: ok ? S.agrees : S.disagrees, title: ok ? `The ${titleOf(bill)} has the sum of "${passageOf(d, t.rows[0][k.c]).text.trim()}" in "${d.file}": ${sayNumber(k.sum)}` : `The ${titleOf(bill)} has ${sayNumber(x.qty.value)}, the column "${passageOf(d, t.rows[0][k.c]).text.trim()}" in "${d.file}" gives ${sayNumber(k.sum)}`, detail: '', calc, evidence: E, data: { a: d.file, b: bill.file, item: x.desc } });
+      out.push({ key: `slip-sum:${bill.file}|${d.file}${rows.length > 1 ? `:${k.c}` : ''}`, kind: 'quantity', status: ok ? S.agrees : S.disagrees, title: ok ? `The ${titleOf(bill)} has the sum of "${passageOf(d, t.rows[0][k.c]).text.trim()}" in "${d.file}": ${sayNumber(k.sum)}` : `The ${titleOf(bill)} has ${sayNumber(x.qty.value)}, the column "${passageOf(d, t.rows[0][k.c]).text.trim()}" in "${d.file}" gives ${sayNumber(k.sum)}`, detail: '', calc, evidence: E, data: { a: d.file, b: bill.file, item: x.desc } });
     }
   }
   return out;

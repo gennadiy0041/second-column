@@ -241,3 +241,37 @@ const book = (l) => [
   D('List.docx', { b: 'List of files' }, [['File', 'Pages'], ...l, ['Total', '180']]),
 ];
 folder('parts of a guide', 'sign', book([['Rooms 1 to 4', '60'], ['Rooms 5 to 9', '50'], ['Garden', '70']]), [[0, 'guide of 180 pages', 'guide of 160 pages', /1[68]0/], [0, '7,200', '7,400', /7,200/]]);
+
+// ---------- 17. An answer holds when only the person's own correction changed the value ----------
+
+test('one difference is asked once, also after a correction', async () => {
+  const asked = [];
+  const r = await go([
+    DD('Contract.docx', { b: 'CONTRACT No. GA-2' }, 'Date: 12 March 2027', 'Client: Lotus Villas. Contractor: Green Hand LLC.', '1. The Contractor keeps the gardens for 12 months from 1 April 2027.', '2. The price is AED 4,500 a month, that is AED 45,000 for the 12 months, without VAT.'),
+    DD('Minutes.docx', { b: 'MINUTES' }, 'Date: 5 March 2027', 'The owners accept the offer of Green Hand LLC for the gardens at the total price of AED 52,000.'),
+  ], 'sign', { pick: (q) => { asked.push(q.text); return /calculation/.test(q.text) ? 'a' : 'accept'; } });
+  assert.equal(asked.length, 2, asked.join('\n'));
+  assert.ok(r.copy.some((t) => t.includes('AED 54,000 for the 12 months')));
+  assert.equal(r.verdict, 'ready');
+});
+
+// ---------- 18. The word for the currency follows the number ----------
+
+for (const [en, ar, want] of [['AED 8', '15 درهماً', '8 دراهم'], ['AED 15', '8 دراهم', '15 درهما'], ['AED 100', '80 درهما', '100 درهم'], ['AED 1,250', '1,205 دراهم', '1,250 درهما']]) test(`${ar} -> ${want}`, async () => {
+  const r = await go([DD('Contract.docx', { b: 'CONTRACT No. QR-31 / عقد رقم QR-31' }, [['English', 'العربية'], ['1. The Potter makes pots for the Cafe.', '1. يصنع الخزاف أواني للمقهى.'], [`2. The price is ${en} for each pot.`, `2. السعر ${ar} لكل إناء.`]])], 'sign', { pick: () => 'a' });
+  assert.deepEqual(r.copy.filter((t) => /السعر/.test(t)), [`2. السعر ${want} لكل إناء.`]);
+});
+
+// ---------- 19. A letter about a bill speaks of the payment ----------
+
+test('the letter speaks of the payment or of the signature', async () => {
+  for (const [goal, yes, no] of [['pay', /before the payment/i, /signature/i], ['sign', /before the signature/i, /before the payment/i]]) {
+    const r = await go(make(arrived(['الواصل', 'التالف', 'السليم'])), goal, { pick: (q) => q.options.find((o) => /write/i.test(o.label))?.id ?? 'self' });
+    const l = r.s.letters?.[0] ?? r.s.outputs.find((o) => o.kind === 'letter');
+    assert.ok(l, `${goal}: no letter`);
+    const { readFile } = await import('../src/core/index.js');
+    const t = (await readFile(r.desk.output(l.id))).passages.map((g) => g.text).join('\n');
+    assert.match(t, yes);
+    assert.doesNotMatch(t, no);
+  }
+});

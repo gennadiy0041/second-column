@@ -27,7 +27,7 @@ const PAY_AR = [
   new RegExp(`(?<![\\p{L}])(?:و)?(?:س)?(?!(?:ي|ت)(?:دفع|سدد|تحمل))(?:ي|ت)[\\u0621-\\u064A]{2,}\\s+${AR}(?:(?!${BUYER_AR}|${SELLER_AR})[^.;؛\\n]){0,120}?علي\\s+(?:نفقته|نفقتها|حسابه|حسابها)(?![\\p{L}])`, 'gu'),
 ];
 // What each kind is called on the sheet
-export const KEY_WORDS = { payer: 'who pays', duty: 'must or may', vat: 'with or without VAT', without: 'without', order: 'before or after', rate: 'for each day, week, month or year', bound: 'at least or at most', keep: 'keeps or gives back', clock: 'times of the day', day: 'days of the week or of the month' };
+export const KEY_WORDS = { payer: 'who pays', duty: 'must or may', vat: 'with or without VAT', without: 'without', order: 'before or after', rate: 'for each day, week, month or year', bound: 'at least or at most', keep: 'keeps or gives back', clock: 'times of the day', day: 'days of the week or of the month', sort: 'meals, colours, directions and seasons' };
 const party = (m) => WHO[(m.slice(1).findIndex((x) => x !== undefined)) % 4];
 
 const plain = (say) => () => say;
@@ -129,6 +129,15 @@ const DAY_AR = new RegExp(`(?<!\\p{L})(?:ال)?يوم\\s+(?:(?:ال)?عمل\\s+)
 const WEEK_EN = ['sunday', 'monday', 'tuesday', 'wednesday', 'thursday', 'friday', 'saturday'];
 const WEEK_AR = ['احد', 'اثنين', 'ثلاثاء', 'اربعاء', 'خميس', 'جمعه', 'سبت'];
 // [{ kind, a, b, say }] for the places that differ, [[a, b, kind]] for the ones that are the same
+// Small groups of words where one excludes the other: "lunch" and "وجبة فطور", "white" and "أسود"
+const SORTS = [
+  [['breakfast', 'فطور|افطار|فطار'], ['lunch(?:es)?', 'غداء|غدا'], ['dinners?|supper', 'عشاء']],
+  [['white', 'ابيض|بيضاء|بيض'], ['black', 'اسود|سوداء|سود'], ['red', 'احمر|حمراء|حمر'], ['blue', 'ازرق|زرقاء|زرق'], ['green', 'اخضر|خضراء|خضر'], ['yellow', 'اصفر|صفراء|صفر'], ['gr[ae]y', 'رمادي\\p{L}*'], ['brown', 'بني|بنيه']],
+  [['north(?:ern)?', 'شمال\\p{L}*'], ['south(?:ern)?', 'جنوب\\p{L}*'], ['east(?:ern)?', 'شرق\\p{L}*'], ['west(?:ern)?', 'غرب\\p{L}*']],
+  [['summer', 'صيف\\p{L}*'], ['winter', 'شتاء|شتوي\\p{L}*']],
+  [['mornings?', 'صباح\\p{L}*'], ['evenings?|nights?', 'مساء|مسايي\\p{L}*|ليل\\p{L}*']],
+  [['gold(?:en)?', 'ذهب\\p{L}*'], ['silver', 'فضه|فضي\\p{L}*']],
+].map((l) => l.map(([e, a]) => [new RegExp(`(?<![\\p{L}-])(?:${e})(?!\\p{L})`, 'gu'), new RegExp(`(?<!\\p{L})(?:و|ب|ل)?(?:ال|لل)?(?:${a})(?!\\p{L})`, 'gu')]));
 export function dayAndHour(en, ar) {
   const [E, A] = [normal(en), normal(ar)];
   const out = { same: [], differ: [] };
@@ -146,6 +155,10 @@ export function dayAndHour(en, ar) {
   }
   const de = [...E.n.toLowerCase().matchAll(DAY_EN)].map((m) => ({ v: m[1] ? NTH_EN.indexOf(m[1]) + 1 : Number(m[2]), s: m.index, e: m.index + m[0].length }));
   const da = [...A.n.matchAll(DAY_AR)].map((m) => ({ v: m[2] ? Number(m[2]) : NTH_AR.indexOf(m[1] ?? m[3]) + 1, s: m.index, e: m.index + m[0].length }));
+  for (const l of SORTS) {
+    const [p, q] = [0, 1].map((k) => l.flatMap((r, i) => [...(k ? A.n : E.n.toLowerCase()).matchAll(r[k])].map((m) => ({ v: i, s: m.index, e: m.index + m[0].length }))));
+    if (p.length && q.length && new Set(p.map((x) => x.v)).size === 1 && new Set(q.map((x) => x.v)).size === 1) put('sort', p[0], q[0], p[0].v === q[0].v);
+  }
   if (de.length === 1 && da.length === 1) put('day', de[0], da[0], de[0].v === da[0].v);
   else if (!de.length || !da.length) {
     const we = [...E.n.toLowerCase().matchAll(new RegExp(`\\b(${WEEK_EN.join('|')})s?\\b`, 'g'))].map((m) => ({ v: WEEK_EN.indexOf(m[1]), s: m.index, e: m.index + m[0].length }));

@@ -318,7 +318,9 @@ export function compareSaid(deal, papers, { amendments = [], signed = false, lis
   for (const key of [...new Set(mine.map((x) => x.key))]) {
     const have = [...mine, ...changed].filter((x) => x.key === key);
     // The mail gives the list price and the price for this deal: the paper has the right one.
-    const theirs = said.filter((x) => x.key === key && !x.old).filter((x, _, l) => !(key.startsWith('rate:') && x.f.value !== have[0].f.value && l.some((y) => y.doc === x.doc && y.f.value === have[0].f.value)));
+    // "88 children ... two of the children are allergic": a small part of the same people
+    const small = (x, _, l) => key.startsWith('people:') && l.some((y) => y.doc === x.doc && y.f.value > x.f.value * 4);
+    const theirs = said.filter((x) => x.key === key && !x.old).filter((x, i, l) => !small(x, i, l)).filter((x, _, l) => !(key.startsWith('rate:') && x.f.value !== have[0].f.value && l.some((y) => y.doc === x.doc && y.f.value === have[0].f.value)));
     // The offer had another price, and a letter has the price of the contract.
     if (key.startsWith('time:') && theirs.every((x) => x.doc.type === 'quote') && all.some((d) => d !== deal && !['quote', 'invoice'].includes(d.type) && d.facts.some((f) => f.type === 'money' && have.some((h) => h.f.value === f.value)))) continue;
     if (!theirs.length) continue;
@@ -328,6 +330,7 @@ export function compareSaid(deal, papers, { amendments = [], signed = false, lis
     // Prices of several firms in one paper, and none of them is the price of the contract: it is not clear which one was meant.
     if (/^(?:time|units):/.test(key) && !theirs.some((x) => x.f.value === have[0].f.value) && new Set(theirs.map((x) => x.f.value)).size > 1) continue;
     const mineIs = (x) => have.some((h) => alike(h.f, x.f));
+
     const firm = theirs.filter((x) => !x.ask);
     const E = (x) => evidence(x.doc, x.f.at, x.f.s, x.f.e, { value: x.f.iso ?? x.f.value });
     const hit = firm.filter(mineIs);

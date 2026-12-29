@@ -22,7 +22,8 @@ const MEANS = {
   duration: [
     ['probation period', /probation|trial period|on trial|(?:ال)?تجرب/], ['notice period', /\bnotice\b|\bterminat|\b(?:end|leave|cancel|stop|quit)\b[^.]{0,30}\b(?:early|earlier|contract|agreement|lease|service)\b|\bleaves? early|اخطار|اشعار|مهله (?:ال)?(?:انهاء|فسخ)|(?:ال)?فسخ|(?:انهاء|(?:ي|ت)نهي) (?:ال)?(?:عقد|اتفاق)/],
     ['paid leave', /(?:annual|yearly|paid|vacation|calendar days of|working days of|days of) (?:leave|holiday)|\bleave\s*(?::|is\b|of\b|per\b|-)|\bvacation|اجازه/],
-    ['warranty', /warrant|guarantee|\bdefects?\b|\bfaults?\b|repairs?\b[^.]{0,60}\bfree\b|\bfree\b[^.]{0,30}\brepair|ضمان|كفاله|عيوب|(?:ي|ت)صلح/],
+    ['warranty', /warrant|guarantee|\bdefects?\b|\bfaults?\b|repairs?\b[^.]{0,60}\bfree\b|\bfree\b[^.]{0,30}\brepair|ضمان|كفاله|عيوب|(?:ي|ت)صلح|(?<!\p{L})(?:ي|ت)ضمن(?!\p{L})/],
+    ['time for a repair', /\brepair|\bfix(?:es|ed)?\b|\bbroken\b|\bbreakdown|(?:ي|ت)صلح|اصلاح|عطل|اعطال/],
     ['time to replace', /\breplac|\bexchang|(?:ي|ت)ستبدل|استبدال/], ['time to answer', /\brespon[ds]|\breact|\breaches the|\bcomes? (?:to the|within)|استجابه|(?:ي|ت)حضر|(?:ي|ت)صل الفني/],
     ['payment term', /\bpa(?:y|ys|id|yable|yments?)\b|\binvoices?\b|\bsettle|\bbills?\b|(?:ي|ت|ن)دفع|دفع|سداد|(?:ي|ت)سدد|فاتوره|فواتير/],
     ['delivery time', /deliver|\barriv|hand(?:ed|s)? over|lead time|\bready\b|\bship|تسليم|توريد|(?:ي|ت|ن)سلم|(?:ي|ت|ن)ورد|وصول/],
@@ -69,7 +70,7 @@ function clauseOf(doc, f) {
 // The nearest meaning: first the words right beside the value, then the words before it, then the words after it
 // "within 10 days after the delivery": the delivery is only the day from which the days are counted.
 const ANCHOR = /^[\s)\u00a0]*(?:working |calendar |business )?(?:days?|weeks?|months?|years?)?\s*(?:after|from|following|before|since|of (?:the )?(?:date|receipt|day|delivery|invoice|signature|signing|acceptance|completion)|من|بعد|قبل|عن|تاريخ)(?=\s)[^,،:]*/;
-const FITS = { 'payment term': (f, c) => ['day', 'week'].includes(f.unit) || (f.unit === 'month' && f.value <= 3 && /(?:within|after|in|خلال|بعد)\s*$/.test(c.before)), 'delivery time': (f) => f.unit !== 'year' && f.unit !== 'hour', 'paid leave': (f) => ['day', 'week'].includes(f.unit), 'hours of work': (f) => f.unit === 'hour', warranty: (f) => ['month', 'year'].includes(f.unit) || (f.unit === 'day' && f.value >= 30), 'length of the contract': (f) => ['month', 'year'].includes(f.unit), 'probation period': (f) => f.unit !== 'hour', 'notice period': (f) => f.unit !== 'year' };
+const FITS = { 'payment term': (f, c) => ['day', 'week'].includes(f.unit) || (f.unit === 'month' && f.value <= 3 && /(?:within|after|in|خلال|بعد)\s*$/.test(c.before)), 'delivery time': (f) => f.unit !== 'year' && f.unit !== 'hour', 'paid leave': (f) => ['day', 'week'].includes(f.unit), 'hours of work': (f) => f.unit === 'hour', 'time for a repair': (f) => ['hour', 'day', 'week'].includes(f.unit), warranty: (f) => ['month', 'year'].includes(f.unit) || (f.unit === 'day' && f.value >= 30), 'length of the contract': (f) => ['month', 'year'].includes(f.unit), 'probation period': (f) => f.unit !== 'hour', 'notice period': (f) => f.unit !== 'year' };
 const ROLE_MEANS = { start: 'start date', end: 'end date', delivery: 'delivery date' };
 function meaning(f, c0) {
 
@@ -123,7 +124,7 @@ export const bone = (w) => { const s = stemOf(fold(w)); if (!/^[\u0621-\u064A]/.
 const NOT_THING = /^(?:hour|day|week|month|year|minute|time|percent|party|copy|page|annex|clause|room|floor|phase|stage|part|payment|instal?ment|visit|metre|meter|km|kg|ton|litre|ساعه|يوم|شهر|سنه|مره|نسخه|صفحه|بند|ملحق|دفعه|متر|زياره)s?$/;
 export function thingsIn(doc) {
   const out = [];
-  for (const f of [...countsAt(doc).map((f) => ({ ...f, noun: f.head })), ...doc.facts.filter((f) => ['headcount', 'maybe_people'].includes(f.role) && f.noun && !f.limit && !f.inGrid && !f.unsure && !f.job)]) {
+  for (const f of [...countsAt(doc).map((f) => ({ ...f, noun: f.head })), ...doc.facts.filter((f) => ['headcount', 'maybe_people'].includes(f.role) && f.noun && (!f.limit || f.group) && !f.inGrid && !f.unsure && !f.job)]) {
     // "in each shift 12 workers": the number of a part
     if (/(?:\b(?:each|every|per)|(?:^|\s)(?:في كل|لكل|كل))\s+(?!(?:day|week|month|year|يوم|اسبوع|شهر|سنه)(?!\p{L}))\p{L}+(?:\s+(?:has|have|with|there are|at least))?\s*$/u.test(low(passageOf(doc, f.at).text.slice(Math.max(0, f.s - 40), f.s)))) continue;
     const word = String(f.noun).trim().split(/\s+/).pop();
@@ -199,10 +200,21 @@ function columnsOf(doc) {
 }
 
 // The prices in the rows of a table, with the words of the row and of the heading: "Hot lunch | Price per child and day | AED 14.00"
+// "51 to 100", "up to 50", "more than 100": the numbers for which this price counts
+function tierOf(t) {
+  const n = (x) => Number(x.replace(/,/g, ''));
+  let m = /^\s*(?:from |من )?(\d[\d,]*)\s*(?:to|-|–|الي|حتي)\s*(\d[\d,]*)(?!\d)/.exec(t);
+  if (m) return [n(m[1]), n(m[2])];
+  m = /^\s*(?:up to|to|until|less than|حتي|اقل من)\s*(\d[\d,]*)/.exec(t);
+  if (m) return [0, n(m[1])];
+  m = /^\s*(?:more than|over|from|above|اكثر من|من)\s*(\d[\d,]*)/.exec(t) ?? /^\s*(\d[\d,]*)\s*(?:and more|or more|\+|فاكثر|او اكثر)/.exec(t);
+  return m ? [n(m[1]), Infinity] : null;
+}
 const PRICE_HEAD = /price|\brate|\bcost|\bfee|tariff|charge|سعر|اجر|تكلفه|تعرفه|رسوم/;
 const SUM_HEAD = /\btotal|\bamount|\bsum\b|اجمالي|مجموع|المبلغ/;
 function priceRows(doc) {
   const out = itemsOf(doc).filter((x) => x.price && !x.cancelled).map((x) => ({ value: x.price.value, at: x.price.at, currency: x.price.currency ?? doc.currency, words: fold(`${x.desc ?? ''} ${x.alt ?? ''}`).split(' '), name: x.desc ?? '' }));
+  for (const s of doc.sections.filter((x) => x.kind === 'items' && x.at.price >= 0)) { const h = low(s.cols[s.at.price]?.label ?? ''); const u = h.split(/\b(?:per|for (?:one|each|every|a)|of (?:one|each|an?))\b|لكل/)[1]; if (u) for (const l of s.lines) { const x = out.find((y) => y.at === l.price?.at); const tier = x && tierOf(low(l.desc ?? '')); if (tier) { x.tier = tier; x.words.push(...fold(u).split(' ')); } } }
   for (const t of doc.tables ?? []) {
     if (doc.sections.some((s) => s.table === t.id && s.kind !== 'other')) continue;
     const text = (r, c) => (t.rows[r]?.[c] ? passageOf(doc, t.rows[r][c])?.text.trim() ?? '' : '');
@@ -213,7 +225,7 @@ function priceRows(doc) {
         const g = t.rows[r]?.[c] && passageOf(doc, t.rows[r][c]);
         const n = g && cellNumber(g);
         const name = t.rows[r].filter((_, k) => k !== c).map((id) => (id ? passageOf(doc, id).text : '')).find((x) => /\p{L}{3}/u.test(x)) ?? '';
-        if (n && !n.percent && n.value > 0 && !TOTAL_ROW.test(low(name))) out.push({ value: n.value, at: g.id, currency: n.currency ?? doc.currency, words: [...fold(name).split(' '), ...fold(h.split(/\bper\b|لكل/)[1] ?? '').split(' ')], name });
+        if (n && !n.percent && n.value > 0 && !TOTAL_ROW.test(low(name))) out.push({ value: n.value, at: g.id, currency: n.currency ?? doc.currency, words: [...fold(name).split(' '), ...fold(h.split(/\b(?:per|for (?:one|each|every|a)|of (?:one|each|an?))\b|لكل/)[1] ?? '').split(' ')], name, tier: tierOf(low(t.rows[r].filter((_, k) => k !== c).map((id) => (id ? passageOf(doc, id).text : '')).join(' '))) });
       }
     }
   }
@@ -254,7 +266,9 @@ export function compareLoose(deal, docs, { findings = [], signed = false, all = 
   const read = (doc, other) => readAll(doc).filter((x) => !has(other, x.f) && !metWith(doc, x.f, other) && (!x.m.length || single(doc, x)));
   // Numbers of things: in two texts, and in a text and a column
   const mine = thingsIn(deal);
-  const alone = (l, b) => new Set(l.filter((x) => x.b === b).map((x) => x.f.value)).size === 1;
+  // "85 children ... two children are allergic": a small part of the same people
+  const whole = (l, b) => { const v = l.filter((x) => x.b === b); const top = Math.max(...v.map((x) => x.f.value)); return v.filter((x) => x.f.value * 4 > top); };
+  const alone = (l, b) => new Set(whole(l, b).map((x) => x.f.value)).size === 1;
   const numbers = (doc) => new Set([...doc.facts.filter((f) => ['number', 'count'].includes(f.type)).map((f) => f.value), ...doc.passages.filter((g) => g.table).map((g) => cellNumber(g)?.value)]);
   const digits = (v) => [...String(v)].sort().join('');
   const close = (a, b) => Math.max(a, b) <= 2 * Math.min(a, b) || digits(a) === digits(b); // 130 and 310
@@ -267,7 +281,7 @@ export function compareLoose(deal, docs, { findings = [], signed = false, all = 
     if (d === deal || !(PAPERS.includes(d.type) || d.type === 'people_list')) continue;
     const yours = thingsIn(d);
     const cols = columnsOf(d);
-    for (const x of mine.filter((z, i) => alone(mine, z.b) && mine.findIndex((q) => q.b === z.b) === i && !metWith(deal, z.f, d))) {
+    for (const x of mine.filter((z) => alone(mine, z.b) && whole(mine, z.b)[0] === z && !metWith(deal, z.f, d))) {
       const where = ['letter', 'unknown', 'other', 'people_list'].includes(d.type) ? `"${d.file}"` : `the ${titleOf(d)}`;
       const E1 = evidence(deal, x.f.at, x.f.s, x.f.e, { value: x.f.value });
       const base = { key: `loose:${deal.file}|${d.file}:n:${x.b}`, kind: 'quantity', data: { a: deal.file, b: d.file, item: x.said } };
@@ -286,7 +300,7 @@ export function compareLoose(deal, docs, { findings = [], signed = false, all = 
         continue;
       }
       const about = yours.filter((z) => !notNow(d, deal, z.f, clauseOf(d, z.f)));
-      const y = about.find((z) => z.b === x.b);
+      const y = whole(about, x.b)[0];
       if (!y || !alone(about, x.b) || met(d, y.f) || near(x.f.value, y.f.value) || !close(x.f.value, y.f.value) || numbers(d).has(x.f.value) || numbers(deal).has(y.f.value) || notNow(d, deal, y.f, clauseOf(d, y.f))) continue;
       settle(x, d, y.f.value, { ...base, status: S.disagrees, title: `The ${titleOf(deal)} says ${x.said}, ${where} says ${y.said}`, detail: 'Both papers speak of one deal.', evidence: [E1, evidence(d, y.f.at, y.f.s, y.f.e, { value: y.f.value })] });
     }
@@ -316,7 +330,9 @@ export function compareLoose(deal, docs, { findings = [], signed = false, all = 
       const said = saidPrices(p).filter((x) => x.unit.length > 2 && !NOT_THING.test(x.unit));
       for (const x of said) {
         if (met(p, x.f) || said.some((y) => y.unit === x.unit && y.f.value !== x.f.value)) continue;
-        const l = rows.filter((r) => r.words.map(bone).includes(x.unit));
+        let l = rows.filter((r) => r.words.map(bone).includes(x.unit));
+        // Prices by number: the row for the number in the contract
+        if (l.length > 1 && l.every((r) => r.tier)) { const n = [...new Set(mine.map((z) => z.f.value))].map((v) => l.filter((r) => v >= r.tier[0] && v <= r.tier[1])).filter((z) => z.length); if (n.length && new Set(n.map((z) => z[z.length - 1])).size === 1) l = n[0].slice(-1); }
         if (!l.length || new Set(l.map((r) => r.value)).size !== 1 || !close(l[0].value, x.f.value) || (x.f.currency && l[0].currency && x.f.currency !== l[0].currency)) continue;
         if (p === d && notNow(d, deal, x.f, clauseOf(d, x.f))) continue;
         const [A1, B1] = [evidence(p, x.f.at, x.f.s, x.f.e, { value: x.f.value }), evidence(q, l[0].at, 0, null, { value: l[0].value })];

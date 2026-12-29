@@ -221,6 +221,25 @@ function wordy(g) {
   return typeof g.value !== 'number' && (g.text.slice(0, n.s) + g.text.slice(n.e)).replace(/[^\p{L}]/gu, '').length >= 2;
 }
 
+// Headings that nobody knows: a column that is always the product of two others is the amount, and the two are a number and a price.
+const PRICED = /price|\brate|\brent|\bfee|\bcost|tariff|charge|\bpay\b|wage|\bper\b|\beach\b|aed|usd|eur|سعر|اجر|ايجار|تكلفه|رسوم|لكل|درهم/;
+function byProduct(values, heads) {
+  const cols = values.map((v, c) => c).filter((c) => values[c].filter((x) => x && !x.percent).length >= 2);
+  const found = [];
+  for (const a of cols) for (const b of cols) for (const m of cols) {
+    if (a >= b || m === a || m === b) continue;
+    let good = 0; let bad = 0; let real = 0;
+    values[a].forEach((x, i) => { const [y, z] = [values[b][i], values[m][i]]; if (!x || !y || !z) return; if (Math.abs(x.value * y.value - z.value) < 0.011) { good++; if (x.value !== 1 && y.value !== 1 && x.value && y.value) real++; } else bad++; });
+    if (good >= 2 && real >= 2 && good > bad) found.push([a, b, m, good]);
+  }
+  if (found.length !== 1) return null;
+  const [a, b, m] = found[0];
+  const [pa, pb] = [a, b].map((c) => PRICED.test(heads[c]));
+  const whole = (c) => values[c].every((x) => !x || Number.isInteger(x.value));
+  const qty = pa !== pb ? (pa ? b : a) : whole(a) || !whole(b) ? a : b;
+  return whole(qty) || pa !== pb ? { qty, unitPrice: qty === a ? b : a, amount: m } : null;
+}
+
 export function analyseTable(doc, t) {
   const cell = (r, c) => { const id = t.rows[r]?.[c]; return id ? passageOf(doc, id) : null; };
   const text = (r, c) => cell(r, c)?.text?.trim() ?? '';
@@ -252,6 +271,12 @@ export function analyseTable(doc, t) {
       if (lim >= 0) { known += (kinds[by] ? 0 : 1) + (kinds[lim] ? 0 : 1); kinds[by] = 'approver'; kinds[lim] = 'amount'; }
     }
     const under = (c) => t.rows.slice(r + 1).map((_, i) => cell(r + 1 + i, c)).filter((g) => g && g.text.trim());
+    if (!heads.length && !numbers && !long && filled > 3 && R - r > 2 && !(Object.values(kinds).includes('qty') && Object.values(kinds).includes('unitPrice')) && !Object.values(kinds).some((k) => ['name', 'qtyOld', 'qtyNew', 'qtyDelta', 'factor', 'qtyTime', 'approver'].includes(k))) {
+      const rows = t.rows.slice(r + 1).map((_, i) => r + 1 + i).filter((i) => !sumKind(text(i, 0)) && !sumKind(text(i, 1)));
+      const x = byProduct(t.rows[r].map((_, c) => rows.map((i) => cellNumber(cell(i, c)))), t.rows[r].map((_, c) => low(text(r, c))));
+      const d = t.rows[r].findIndex((_, c) => rows.length > 1 && rows.every((i) => { const g = cell(i, c); return !g || (!cellNumber(g) && !g.date); }) && rows.some((i) => /\p{L}{2}/u.test(text(i, c))));
+      if (x && d >= 0 && ![x.qty, x.unitPrice, x.amount].includes(d)) { Object.assign(kinds, { [x.qty]: 'qty', [x.unitPrice]: 'unitPrice', [x.amount]: 'amount' }); if (!Object.values(kinds).includes('desc')) kinds[d] = 'desc'; known = filled; }
+    }
     const top = !heads.length && !numbers && !long && filled > 2 && filled === t.rows[r].length && R - r > 2 && t.rows.slice(0, r).every((x, i) => x.filter((_, c) => text(i, c)).length <= 1);
     // "Part | Type | Number": 84, 2, 112 are numbers of pieces. 1, 2, 3 would be the numbers of the rows.
     if (top && known === 1 && Object.values(kinds)[0] === 'desc') {
