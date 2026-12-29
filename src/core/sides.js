@@ -15,7 +15,7 @@ const okAr = (w) => w.length > 2 && w.length < 40 && !NOT_SIDE_AR.test(w) && w.s
 // The names in the order in which one text defines them: "The Theatre: Saffron ...", "X LLC (the Theatre)", "For the Theatre: ____"
 function definedEn(t) {
   const out = [];
-  for (const re of [new RegExp(`(?:^|[.;\\n]\\s*|\\d[.)]\\s*)(?:(?:[Ff]or|[Oo]n behalf of)\\s+)?(?:[Tt]he\\s+)?(${NOUN})\\s*:`, 'gu'), new RegExp(`\\((?:[^()]{0,40}?\\s)?(?:the\\s+)?["']?(${NOUN})["']?\\s*\\)`, 'gu'), new RegExp(`(?:hereinafter|hereafter|referred to as|called)[^,.;()"]{0,30}["']\\s*(?:[Tt]he\\s+)?(${NOUN})\\s*["']`, 'gu')]) {
+  for (const re of [new RegExp(`(?:^|[.;/\\n]\\s*|\\d[.)]\\s*)(?:(?:[Ff]or|[Oo]n behalf of)\\s+)?(?:[Tt]he\\s+)?(${NOUN})\\s*:`, 'gu'), new RegExp(`\\((?:[^()]{0,40}?\\s)?(?:the\\s+)?["']?(${NOUN})["']?\\s*\\)`, 'gu'), new RegExp(`(?:hereinafter|hereafter|referred to as|called)[^,.;()"]{0,30}["']\\s*(?:[Tt]he\\s+)?(${NOUN})\\s*["']`, 'gu')]) {
     for (const m of t.matchAll(re)) if (okEn(m[1])) out.push([m.index, m[1]]);
   }
   return [...new Set(out.sort((a, b) => a[0] - b[0]).map((x) => x[1]))];
@@ -23,7 +23,7 @@ function definedEn(t) {
 function definedAr(t) {
   const W = '[\\u0621-\\u064A]{2,}(?: [\\u0621-\\u064A]{2,}){0,3}';
   const out = [];
-  for (const re of [new RegExp(`(?:^|[.;؛\\n]\\s*|\\d[.)]\\s*)(?:(?:عن|نيابه عن|لصالح)\\s+)?(${W})\\s*:`, 'gu'), new RegExp(`\\((?:[^()]{0,40}?\\s)??(?:ب(?=ال|["']))?["']?\\s*(${W})\\s*["']?\\s*\\)`, 'gu'), new RegExp(`(?:يشار|المشار|يسمي|تسمي|يعرف|تعرف)[^,،.;()"]{0,40}"\\s*(${W})\\s*"`, 'gu')]) {
+  for (const re of [new RegExp(`(?:^|[.;؛/\\n]\\s*|\\d[.)]\\s*)(?:(?:عن|نيابه عن|لصالح)\\s+)?(${W})\\s*:`, 'gu'), new RegExp(`\\((?:[^()]{0,40}?\\s)??(?:ب(?=ال|["']))?["']?\\s*(${W})\\s*["']?\\s*\\)`, 'gu'), new RegExp(`(?:يشار|المشار|يسمي|تسمي|يعرف|تعرف)[^,،.;()"]{0,40}"\\s*(${W})\\s*"`, 'gu')]) {
     for (const m of t.matchAll(re)) if (okAr(m[1])) out.push([m.index, m[1]]);
   }
   return [...new Set(out.sort((a, b) => a[0] - b[0]).map((x) => x[1]))];

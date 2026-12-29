@@ -140,6 +140,16 @@ export function twinLines(doc) {
       out.push(ar[0] ? [V[1][0], V[0][0]] : [V[0][0], V[1][0]]);
     }
   }
+  // "Delivery by 25 March 2027." and the next paragraph "التسليم قبل 25 مارس 2027."
+  const body = doc.bilingual ? [] : doc.passages.filter((g) => (!g.part || g.part === 'body') && !g.table && g.text.trim());
+  const tongue = (g) => { const [a, e] = [/[\u0621-\u064A]{3}/.test(g.text), /[a-z]{3}/i.test(g.text)]; return a === e || g.text.length > 400 ? null : a ? 'ar' : 'en'; };
+  const only = (g) => { const l = doc.facts.filter((f) => f.at === g.id && ['date', 'money', 'percent', 'duration'].includes(f.type)); return l.length === 1 && l[0].role ? l[0] : null; };
+  for (let i = 0; i + 1 < body.length; i++) {
+    const [a, b] = [tongue(body[i]), tongue(body[i + 1])];
+    if (!a || !b || a === b || out.some((x) => x.some((f) => f.at === body[i].id))) continue;
+    const [x, y] = [only(body[i]), only(body[i + 1])];
+    if (x && y && x.type === y.type && x.role === y.role) out.push(a === 'en' ? [x, y] : [y, x]);
+  }
   return out;
 }
 
@@ -179,7 +189,7 @@ async function compareTwoLanguages(doc, other, { model, order = null } = {}) {
   const kinds = new Set(); // the kinds of key words that were really compared
   const unread = []; // clauses that say who pays, and the agent could not tell the two sides apart
   const all = (d, ar) => d.passages.filter((g) => g.part === 'body' && !g.table && /[\u0621-\u064A]{3}/.test(g.text) === ar).map((g) => g.text).join('\n');
-  const own = ownSides(P.pairs.map((x) => ({ en: x.en.text, ar: x.ar.text })), { en: all(doc, false), ar: all(other ?? doc, true) }, other ? [] : langRows(doc));
+  const own = ownSides(P.pairs.map((x) => ({ en: x.en.text, ar: x.ar.text })), { en: all(doc, false), ar: all(other ?? doc, true) }, other ? [] : [...langRows(doc), ...doc.passages.filter((g) => g.part === 'body' && !g.table && g.text.length < 160 && /[a-z]{3}/i.test(g.text) && /[\u0621-\u064A]{3}/.test(g.text)).map((g) => ({ en: g.text, ar: g.text }))]);
   for (const [i, x] of P.pairs.entries()) {
     const c = compareValues(x.en, x.ar, { order });
     values += c.same.length;
@@ -852,7 +862,7 @@ function addedUp(docA, docB, r) {
   if (mine.length < 2 || mine.length > 8) return r;
   for (let bits = 3; bits < 1 << mine.length; bits++) {
     const l = mine.filter((_, i) => bits & (1 << i));
-    if (l.length < 2 || l.length > 4 || !same(round2(l.reduce((x, f) => x + f.value, 0)), bad.data.vb)) continue;
+    if (l.length < 2 || l.length > 4 || !l.some((f) => same(f.value, bad.data.va)) || !same(round2(l.reduce((x, f) => x + f.value, 0)), bad.data.vb)) continue;
     const calc = `${l.map((f) => sayNumber(f.value, 2)).join(' + ')} = ${sayNumber(bad.data.vb, 2)}`;
     return { ...r, higher: false, lower: false, agree: true, result: `The ${titleOf(docB)} adds up the amounts of the ${titleOf(docA)}.`, findings: r.findings.map((f) => (f === bad ? { ...f, status: S.agrees, soft: undefined, title: `The ${titleOf(docB)} adds up the amounts of the ${titleOf(docA)}: ${sayMoney(bad.data.vb, cur(l[0], l[1]))}`, detail: '', calc, evidence: [...l.map((x) => ev(docA, x, { value: x.value })), ...f.evidence.filter((e) => e.file === docB.file)] } : f)) };
   }
@@ -1283,7 +1293,7 @@ export function checkAmendment(contract, a) {
 // ---------- 6. Quantities ----------
 
 const STOP = new Set(['the', 'of', 'for', 'and', 'with', 'per', 'a', 'an', 'in', 'to', 'all', 'new', 'unit', 'units', 'pcs', 'set', 'من', 'مع', 'في']);
-const words = (s) => fold(s).split(' ').filter((w) => w && !STOP.has(w)).map((w) => (/^[a-z]{4,}s$/.test(w) ? w.slice(0, -1) : w));
+const words = (s) => fold(s).split(' ').filter((w) => w && !STOP.has(w)).map((w) => (/^[a-z]{3,}s$/.test(w) ? w.slice(0, -1) : w));
 export function likeness(a, b) {
   const A = new Set(words(a));
   const B = new Set(words(b));
@@ -1862,6 +1872,8 @@ export function compareNameLists(docs, rules = []) {
       const t = rows.slice(0, i).find((x) => compareNames(x.name, r.name) === 'same' || (r.id && x.id === r.id));
       // Two rows with two days: a duty plan, not a mistake
       if (t && l.table && !BIRTH.test(headText(d, l)) && [t, r].every((x) => dayOf(d, l, x)) && dayOf(d, l, t).iso !== dayOf(d, l, r).iso && !(r.id && t.id && r.id !== t.id)) return;
+      // A timetable: one trainer on Monday and on Wednesday
+      if (t && l.table && (() => { const [a, b] = [t, r].map((x) => low((doc1(d, l.table)?.rows.find((y) => y.includes(x.at)) ?? []).filter(Boolean).map((id) => passageOf(d, id).text).join(' ')).match(/\b(?:sun|mon|tues|wednes|thurs|fri|satur)day\b|\b\d{1,2}:\d{2}\b|(?<!\p{L})(?:ال)?(?:احد|اثنين|ثلاثاء|اربعاء|خميس|جمعه|سبت)(?!\p{L})/gu)?.join(' ')); return a && b && a !== b; })()) return;
       if (t) findings.push({ key: `twice:${d.file}:${l.table}:${r.at}`, kind: 'name-twice', status: S.look, title: compareNames(t.name, r.name) === 'same' ? `"${r.name}" stands twice in "${d.file}"` : `"${t.name}" and "${r.name}" have the same ID in "${d.file}"`, detail: r.id && t.id ? (r.id === t.id ? `Both rows have the ID ${r.id}.` : `The IDs are ${t.id} and ${r.id}, so they can be two people.`) : 'Check that this is one person.', evidence: [E(d, t), E(d, r)], data: { doc: d.file, a: t.name, b: r.name } });
     });
   }
@@ -2127,6 +2139,20 @@ export function checkDates(docs, { order = null } = {}) {
       if (w.type !== 'duration' || w.working || !['day', 'week', 'month'].includes(w.unit) || !Number.isInteger(w.value)) continue;
       const g = passageOf(d, w.at);
       const e = D.filter((f) => f.at === w.at && f.s >= w.e).sort((x, y) => x.s - y.s)[0];
+      // "The field work is done from 7 to 11 June 2027. The results are ready two weeks after the field work, on 25 June 2027."
+      const aft = e && /^\s*(?:after|following|بعد)\s+(?:the\s+)?(?:(?:end|completion|last day)\s+of\s+(?:the\s+)?|(?:نهايه|انتهاء|اخر يوم(?: من)?)\s+)?([\p{L} ]{3,30}?)\s*[,،(–-]\s*(?:(?:that is|i\.?e\.?|اي)\s*)?(?:on|by|في|يوم)?\s*$/u.exec(low(g.text.slice(w.e, e.s)));
+      if (aft) {
+        const bones = aft[1].split(/\s+/).map((x) => x.replace(/^ال/, '')).filter((x) => x.length > 3);
+        const from = bones.length ? D.filter((f) => f !== e && f.iso < e.iso && f.role !== 'issue' && (f.at !== w.at || f.e <= w.s) && (() => { const t = low(passageOf(d, f.at).text); const a = Math.max(0, t.slice(0, f.s).lastIndexOf('. ')); return bones.every((b) => t.slice(a, f.s).includes(b)); })()) : [];
+        const last = from.map((f) => f.iso).sort().pop();
+        if (last && new Set(from.map((f) => f.at)).size === 1) {
+          const end = w.unit === 'month' ? addMonths(last, w.value) : addDays(last, w.value * (w.unit === 'week' ? 7 : 1));
+          const x = from.find((f) => f.iso === last);
+          if (Math.abs(dayDiff(end, e.iso)) <= 1) good.push(E(d, x), E(d, e));
+          else push({ key: `date-within:${d.file}:${w.at}:${w.s}`, kind: 'date', status: S.disagrees, title: `${plural(w.value, w.unit)} after ${sayDate(last)} is ${sayDate(end)}, the text says ${sayDate(e.iso)}`, detail: `All three stand in the ${titleOf(d)}.`, calc: `${sayDate(last)} + ${plural(w.value, w.unit)} = ${sayDate(end)}`, evidence: [E(d, x), evidence(d, w.at, w.s, w.e, { value: w.value }), E(d, e)], data: { doc: d.file } }, [x, e]);
+        }
+        continue;
+      }
       if (!e || !UNTIL_THEN.test(low(g.text.slice(w.e, e.s)))) continue;
       const near1 = D.filter((f) => f.at === w.at && f.e <= w.s && w.s - f.e < 160 && f.role === 'start');
       const all = D.filter((f) => f.role === 'start' && f.strong);

@@ -15,8 +15,8 @@ const near = (a, b, tol = 0.011) => Math.abs(a - b) <= tol;
 const say = (v) => sayNumber(v, Number.isInteger(v) ? 0 : 2);
 
 // "142 square metres", "1,530 sq ft", "142 متر مربع"
-const AREA = /(?<![\d.,/-])(\d[\d,]*(?:\.\d+)?)\s*(square met(?:re|er)s?|sq\.?\s?m(?:t|tr|trs|ts)?\b\.?|sqm\b|m2(?!\p{L})|m²|square f(?:ee|oo)t|sq\.?\s?ft\b\.?|sqft\b|(?:متر|مترا|امتار|م)\s?(?:مربع(?:ا|ه)?|2|²)(?!\p{L})|قدم(?:ا)?\s?مربع(?:ا|ه)?)/gu;
-const kindOf = (w) => (/f(?:ee|oo)?t|قدم/.test(w) ? 'foot' : 'metre');
+const AREA = /(?<![\d.,/-])(\d[\d,]*(?:\.\d+)?)\s*(square met(?:re|er)s?|sq\.?\s?m(?:t|tr|trs|ts)?\b\.?|sqm\b|m2(?!\p{L})|m²|square f(?:ee|oo)t|sq\.?\s?ft\b\.?|sqft\b|(?:متر|مترا|امتار|م)\s?(?:مربع(?:ا|ه)?|2|²)(?!\p{L})|قدم(?:ا)?\s?مربع(?:ا|ه)?|hectares?\b|ha\b|acres?\b|هكتار(?:ا|ات)?|فدان(?:ا)?|دونم(?:ا|ات)?)/gu;
+const kindOf = (w) => (/^h|هكتار/.test(w) ? 'hectare' : /^acre|فدان/.test(w) ? 'acre' : /دونم/.test(w) ? 'dunam' : /f(?:ee|oo)?t|قدم/.test(w) ? 'foot' : 'metre');
 export function areasOf(doc) {
   const out = [];
   for (const g of doc.passages) {
@@ -25,8 +25,9 @@ export function areasOf(doc) {
     if (t.length !== g.text.length) continue;
     for (const m of t.matchAll(AREA)) {
       const value = Number(m[1].replace(/,/g, ''));
-      if (!(value > 1) || /(?:per|each|every|for|لكل|عن كل|up to|at least|about|approx\w*|حوالي|نحو)\s*(?:\(\s*)?$/.test(t.slice(Math.max(0, m.index - 24), m.index)) && !/\bfor\s*$/.test(t.slice(0, m.index))) continue;
-      out.push({ at: g.id, s: m.index, e: m.index + m[0].length, value, kind: kindOf(m[2]), text: g.text.slice(m.index, m.index + m[0].length) });
+      const near1 = /(?:about|approx\w*|around|circa|حوالي|نحو|تقريبا)\s*$/.test(t.slice(Math.max(0, m.index - 24), m.index));
+      if (!(value > 1) || /(?:per|each|every|for|لكل|عن كل|up to|at least)\s*(?:\(\s*)?$/.test(t.slice(Math.max(0, m.index - 24), m.index)) && !/\bfor\s*$/.test(t.slice(0, m.index))) continue;
+      out.push({ at: g.id, s: m.index, e: m.index + m[0].length, value, near1, kind: kindOf(m[2]), text: g.text.slice(m.index, m.index + m[0].length) });
     }
   }
   return out;
@@ -126,6 +127,9 @@ export function rentSums(doc, { done = [], E }) {
   }
   return out;
 }
+const TIMES = /\d\s*[x×]\s*\d|\b(?:increase|discount|instead|until|before|after that|penalt|late|deposit|guarantee)|خصم|بدلا|غرامه|ضمان/;
+const SHARE = /(?<![\p{L}\d-]|\b(?:first|second|last|third) )(?:((?:one |a )?half)|((?:one|a) quarter)|((?:one|a) third)|(two thirds)|(three quarters))(?=\s+(?:is|are|will be|shall be|must be|of the (?:price|fee|total|amount|sum)|in advance|at|on|now|before|after|with)\b|\s*[(,:])|(?<!\p{L})(?:و|ب)?(?:(?:ال)?(نصف)|(?:ال)?(ربع)|(?:ال)?(ثلث)|(ثلثا|ثلثي|الثلثان|الثلثين)|(ثلاثه ارباع))(?!\p{L})(?!\s*(?:ساعه|سنوي|قرن|شهر|يوم))/u;
+const SHARES = [1 / 2, 1 / 4, 1 / 3, 2 / 3, 3 / 4];
 export function partSums(doc, { done = [], rate = null, E }) {
   const out = [];
   const money = doc.facts.filter((f) => f.type === 'money' && !f.inGrid && !f.limit && f.value > 0 && !['vat', 'penalty', 'guarantee'].includes(f.role));
@@ -138,6 +142,27 @@ export function partSums(doc, { done = [], rate = null, E }) {
       if (!mine.length || mine.some(taken) || /%/.test(t)) continue;
       const rest = (l) => [...new Map(money.filter((f) => !l.includes(f) && f.value > Math.max(...l.map((x) => x.value)) && !['unit_price', 'deposit', 'prepayment', 'part'].includes(f.role) || (!l.includes(f) && f.per === 'year')).map((f) => [f.value, f])).values()];
       const ks = [1, 1 + (rate ?? 5) / 100, 1 / (1 + (rate ?? 5) / 100)];
+      // "The fee is AED 27,300: field work AED 16,000, map AED 7,500, posts AED 3,800": the parts make the sum in front of the colon
+      const list0 = mine.slice(1);
+      const gap = (a, b) => t.slice(a.e - m.index, b.s - m.index);
+      if (list0.length > 1 && /^\s*(?:\([^)]{0,40}\)|[a-z ]{0,24}|[\u0621-\u064A ]{0,24})\s*(?::|(?:made up|consist\w*|composed) of|(?:و?(?:تتكون|يتكون|تتالف|يتالف|موزعه?)) (?:من|علي))/u.test(gap(mine[0], mine[1])) && list0.every((f, i) => f.value < mine[0].value && !f.per && !['unit_price', 'deposit'].includes(f.role) && (!i || !/[()]|\b(?:or|per|each|up to)\b|(?<!\p{L})(?:او|لكل)(?!\p{L})/u.test(gap(list0[i - 1], f)))) && !/^\s*(?:per|each|a|for (?:each|one)|لكل)(?!\p{L})/u.test(t.slice(list0[list0.length - 1].e - m.index)) && !TIMES.test(t) && new Set(mine.map((f) => f.currency ?? doc.currency)).size === 1) {
+        const want = round2(list0.reduce((z, f) => z + f.value, 0));
+        const f = mine[0];
+        const ok = ks.some((k) => near(f.value * k, want, 0.51));
+        if (ok || (want < f.value * 1.5 && want > f.value / 1.5)) out.push({ ok, keep: true, sure: true, want, was: f.value, currency: f.currency, calc: `${list0.map((x) => say(x.value)).join(' + ')} = ${say(want)}`, at: f.at, s: f.s, e: f.e, more: list0.slice(0, 3).map(E) });
+        continue;
+      }
+      // "One third is paid in advance (AED 9,100)": the part of the one price of the contract
+      const fr = SHARE.exec(t);
+      if (fr && mine.length === 1 && mine[0].s - m.index > fr.index && !mine[0].per && /\b(?:pa(?:id|ys?|yable|yment)|advance|due|deposit)\b|دفع|مقدم|سدد|عربون/.test(t)) {
+        const share = SHARES[fr.slice(1).findIndex((x) => x !== undefined) % 5];
+        const f = mine[0];
+        const T = rest(mine).filter((x) => ['total', 'contract_total', 'grand'].includes(x.role));
+        const hit = T.find((x) => ks.some((k) => near(x.value * k * share, f.value, 1)));
+        const want = T.length === 1 ? round2(T[0].value * share) : 0;
+        if (hit || (want && f.value < want * 1.4 && f.value > want / 1.4)) out.push({ ok: !!hit, sure: true, want: hit ? f.value : want, was: f.value, currency: f.currency, calc: `${fr[0].trim()} of ${say((hit ?? T[0]).value)} = ${say(hit ? f.value : want)}`, at: f.at, s: f.s, e: f.e, more: [E(hit ?? T[0])] });
+        if (hit || want) continue;
+      }
       const p = PARTS.exec(t);
       const n = p ? WORD[p[1] ?? p[2]] ?? Number(p[1]) : 0;
       const list = mine.filter((f) => p && f.s - m.index > p.index);
@@ -234,6 +259,18 @@ function codeRanges(doc) {
   }
   return out;
 }
+// "a map at the scale 1:500"
+const scales = (doc) => doc.passages.flatMap((g) => [...g.text.matchAll(/(?<![\d:.,])1\s?:\s?(\d{2,3}(?:,\d{3})+|\d{2,6})(?![\d:])/g)].map((m) => ({ at: g.id, s: m.index, e: m.index + m[0].length, value: Number(m[1].replace(/,/g, '')), text: m[0] })));
+// "plate D 48210", "Vehicle D 48210": the mark of one vehicle or machine
+const plates = (doc) => doc.passages.flatMap((g) => [...g.text.matchAll(/(?<![\p{L}\d])(?:plate|vehicle|car|van|truck|bus|machine|boat|crane|registration|(?:ال)?لوحة|(?:ال)?مركبة|(?:ال)?سيارة|(?:ال)?شاحنة)\s*(?:no\.?|number|رقم|plate)?\s*:?\s*(\p{Lu}{1,3}[ -]?\d{3,6}|\d{3,6}[ -]?\p{Lu}{1,3})(?![\p{L}\d])/giu)].filter((m) => /\p{Lu}|[\u0621-\u064A]/u.test(m[1])).map((m) => { const s = m.index + m[0].lastIndexOf(m[1]); return { at: g.id, s, e: s + m[1].length, value: m[1].replace(/[ -]/g, '').toUpperCase(), text: m[1] }; }));
+function compareMarks(deal, d, E, where, out, good) {
+  for (const [what, read] of [['scale', scales], ['number of the vehicle', plates]]) {
+    const [A, B] = [read(deal), read(d)];
+    if (!A.length || !B.length || A.some((x) => B.some((y) => y.value === x.value))) { if (A.length && B.length) good.push(E(deal, A.find((x) => B.some((y) => y.value === x.value))), E(d, B.find((y) => A.some((x) => y.value === x.value)))); continue; }
+    if (new Set(A.map((x) => x.value)).size !== 1 || new Set(B.map((x) => x.value)).size !== 1) continue;
+    out.push({ key: `place:${deal.file}|${d.file}:${what}`, kind: 'place', status: S.disagrees, title: `The ${what} is ${A[0].text} in the ${titleOf(deal)} and ${B[0].text} in ${where}`, detail: 'The two papers must name the same one.', evidence: [E(deal, A[0]), E(d, B[0])], data: { a: deal.file, b: d.file, what } });
+  }
+}
 function codeList(doc, head) {
   for (const t of doc.tables ?? []) for (let c = 0; c < 3; c++) {
     const l = t.rows.map((r) => (r[c] ? { id: r[c], m: new RegExp(`^\\s*${head}(\\d{1,3})\\s*$`).exec(passageOf(doc, r[c]).text) } : null)).filter((x) => x?.m).map((x) => ({ id: x.id, n: Number(x.m[1]) }));
@@ -254,7 +291,7 @@ function compareRanges(deal, d, E, where, out, good) {
   }
 }
 const PAPERS = ['quote', 'letter', 'record', 'purchase_request', 'other', 'unknown', 'order', 'purchase_order', 'annex', 'invoice', 'amendment', 'delivery_note'];
-export const hasPlaces = (deal, docs) => docs.some((d) => d !== deal && PAPERS.includes(d.type) && ((placesOf(d).length > 0 && placesOf(deal).length > 0) || (dimsOf(d).length > 0 && dimsOf(deal).length > 0) || codeRanges(deal).some((x) => codeList(d, x.head)) || (areasOf(d).length > 0 && areasOf(deal).length > 0)));
+export const hasPlaces = (deal, docs) => docs.some((d) => d !== deal && PAPERS.includes(d.type) && ((placesOf(d).length > 0 && placesOf(deal).length > 0) || (dimsOf(d).length > 0 && dimsOf(deal).length > 0) || codeRanges(deal).some((x) => codeList(d, x.head)) || [scales, plates].some((f) => f(deal).length && f(d).length) || (areasOf(d).length > 0 && areasOf(deal).length > 0)));
 export function comparePlaces(deal, docs) {
   const out = [];
   const good = [];
@@ -266,13 +303,15 @@ export function comparePlaces(deal, docs) {
     const yours = { place: placesOf(d), area: areasOf(d) };
     compareDims(deal, d, E, where, out, good);
     compareRanges(deal, d, E, where, out, good);
+    compareMarks(deal, d, E, where, out, good);
     for (const what of ['place', 'area']) for (const kind of new Set(mine[what].map((x) => x.kind))) {
       const val = (x) => (what === 'place' ? x.no : x.value);
       const A = mine[what].filter((x) => x.kind === kind);
       const B = yours[what].filter((x) => x.kind === kind);
       if (!B.length) continue;
-      const both = A.find((x) => B.some((y) => val(y) === val(x)));
-      if (both) { good.push(E(deal, both), E(d, B.find((y) => val(y) === val(both)))); continue; }
+      const fits = (x, y) => val(x) === val(y) || ((x.near1 || y.near1) && what === 'area' && Math.abs(x.value - y.value) <= 0.05 * x.value);
+      const both = A.find((x) => B.some((y) => fits(x, y)));
+      if (both) { good.push(E(deal, both), E(d, B.find((y) => fits(both, y)))); continue; }
       // One place on each side: then both papers speak of the same one
       if (new Set(A.map(val)).size !== 1 || new Set(B.map(val)).size !== 1) continue;
       if (what === 'area' && !(Math.max(A[0].value, B[0].value) <= 2 * Math.min(A[0].value, B[0].value))) continue;

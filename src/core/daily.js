@@ -5,7 +5,7 @@ import { evidence, totalsOf } from './facts.js';
 import { low, fold } from './normal.js';
 import { passageOf } from './read.js';
 import { round2 } from './values.js';
-import { addDays, dayDiff, sayDate } from './dates.js';
+import { addDays, dayDiff, findDates, sayDate } from './dates.js';
 import { STATUS as S, titleOf, ratesIn } from './checks.js';
 import { list, sayMoney, sayNumber } from './say.js';
 
@@ -41,6 +41,19 @@ function rowsOfDays(doc) {
     }
   }
   return null;
+}
+// "from 7 to 11 June": the first and the last day in one month, also without the year
+function monthSpans(doc) {
+  const out = [];
+  for (const g of doc.passages) {
+    if ((g.part && g.part !== 'body') || PART_OF.test(low(g.text))) continue;
+    for (const x of findDates(g.text)) {
+      const [d, m] = x.iso ? [Number(x.iso.slice(8)), Number(x.iso.slice(5, 7))] : x.partial ? [x.d, x.m] : [];
+      const a = d && /(?:^|[\s,:(])(\d{1,2})(?:st|nd|rd|th)?\s*(?:to|until|till|-|–|الي|حتي)\s*(?:the\s+)?$/.exec(low(g.text.slice(0, x.s)));
+      if (a && Number(a[1]) > 0 && Number(a[1]) < d) out.push({ at: g.id, s: x.s - (a[0].length - a[0].search(/\d/)), e: x.e, value: `${a[1]}-${d}`, m, y: x.iso?.slice(0, 4) ?? null });
+    }
+  }
+  return new Set(out.map((x) => `${x.value} ${x.m}`)).size === 1 ? out[0] : null;
 }
 const PART_OF = /set-?\s?up|prepar|clean|rehears|build|dismantl|only|except|holiday|closed|free day|تجهيز|تنظيف|بروف|عدا|فقط|عطله/;
 const bone = (w) => (/[\u0621-\u064A]/.test(w) ? low(w).replace(/^(?:ال|لل)/, '').replace(/[اويهءئؤ]/g, '') : low(w).replace(/(?:ies|es|s|y|e)$/, ''));
@@ -89,7 +102,7 @@ function windowsIn(doc) {
 }
 const workDays = (deal) => ({ start: one(deal.facts.filter((f) => f.type === 'date' && f.role === 'start' && f.iso && !f.partial && !f.inGrid).map((f) => ({ value: f.iso, f })))?.f, end: one(deadlines(deal).map((f) => ({ value: f.iso, f })))?.f });
 
-export const hasDaily = (deal, d) => PAPERS.includes(d.type) && (windowsIn(d).length > 0 && !!workDays(deal).end || deadlines(deal).length > 0 && openings(d).length > 0 || (daysIn(deal).length > 0 && (spansIn(d).length > 0 || !!rowsOfDays(d) || daysIn(d).length > 0)) || (mostOf(deal).length > 0 && (mostOf(d).length > 0 || !!rowsOfDays(d))) || dayRates(d).length > 0 && daysIn(deal).length > 0);
+export const hasDaily = (deal, d) => PAPERS.includes(d.type) && (windowsIn(d).length > 0 && !!workDays(deal).end || (!!monthSpans(deal) && !!monthSpans(d)) || deadlines(deal).length > 0 && openings(d).length > 0 || (daysIn(deal).length > 0 && (spansIn(d).length > 0 || !!rowsOfDays(d) || daysIn(d).length > 0)) || (mostOf(deal).length > 0 && (mostOf(d).length > 0 || !!rowsOfDays(d))) || dayRates(d).length > 0 && daysIn(deal).length > 0);
 
 export function compareDaily(deal, docs) {
   const out = [];
@@ -100,6 +113,13 @@ export function compareDaily(deal, docs) {
   const last = one(deadlines(deal).map((f) => ({ value: f.iso, f })))?.f;
   for (const d of docs) {
     if (d === deal || !PAPERS.includes(d.type)) continue;
+    // "7 to 11 July" in the contract and "7 to 11 June" in the letter: the same days of another month
+    const [m1, m2] = [monthSpans(deal), monthSpans(d)];
+    if (m1 && m2 && m1.value === m2.value && (!m1.y || !m2.y || m1.y === m2.y)) {
+      const bad = m1.m !== m2.m;
+      const text = (z, x) => passageOf(z, x.at).text.slice(x.s, x.e);
+      out.push({ key: `${bad ? 'month' : 'month-ok'}:${deal.file}|${d.file}`, kind: 'date', status: bad ? S.disagrees : S.agrees, title: bad ? `The days are ${text(deal, m1)} in the ${titleOf(deal)} and ${text(d, m2)} in ${nameOf(d)}` : `The first and the last day are the same in the ${titleOf(deal)} and in ${nameOf(d)}`, detail: bad ? 'The days are the same, the month is not.' : '', evidence: [E(deal, m1), E(d, m2)], data: { a: deal.file, b: d.file } });
+    }
     const rows = rowsOfDays(d);
     const day = last && one(openings(d).map((f) => ({ value: f.iso, f })))?.f;
     if (day) {

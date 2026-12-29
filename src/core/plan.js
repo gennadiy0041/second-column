@@ -220,7 +220,7 @@ export function makePlan(docs, preset, { encoder = false, rules = [], goal = {} 
   if (deal) for (const d of docs) if (!copies.includes(d) && hasMandate(deal, d)) add('mandate', [deal, d], `Compare the right to sign in "${d.file}" with the ${titleOf(deal)}`, 'The person who signs must be allowed to sign this sum on this day.');
   if (deal) for (const d of docs) if (!copies.includes(d) && hasInsurance(deal, d)) add('insurance', [deal, d], `Compare the insurance in "${d.file}" with the ${titleOf(deal)}`, 'The insured sum must be high enough, and the insurance must last to the end.');
   // At the end: a value that no check has met, against the value of the contract with the same meaning
-  const rest1 = deal && ['contract', 'purchase_order', 'order'].includes(deal.type) ? docs.filter((d) => d !== deal && !copies.includes(d) && isLoose(deal, d) && !(d.type === 'quote' && otherFirm(deal, d))) : [];
+  const rest1 = deal && (['contract', 'purchase_order', 'order'].includes(deal.type) || (deal.type === 'quote' && preset === 'pay')) ? docs.filter((d) => d !== deal && !copies.includes(d) && isLoose(deal, d) && !(d.type === 'quote' && otherFirm(deal, d))) : [];
   if (rest1.length) add('loose', [deal, ...rest1], `Look at the values that no other step has compared with the ${titleOf(deal)}`, 'Two papers can say one thing with other words.', { signed: inForce });
   // One label in two papers of the deal: "Transit time: 26 days"
   const near2 = hub ? docs.filter((d) => d !== hub && !copies.includes(d) && !['policy', 'amendment', 'credit_note', 'people_list'].includes(d.type) && !(d.type === 'quote' && otherFirm(hub, d)) && (hasLabels(hub, d) || hasEventDay(hub, d) || hasSerials(hub, d) || hasAccounts(hub, d))) : [];

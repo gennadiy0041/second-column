@@ -128,7 +128,7 @@ export function thingsIn(doc) {
     // "in each shift 12 workers": the number of a part
     if (/(?:\b(?:each|every|per)|(?:^|\s)(?:في كل|لكل|كل))\s+(?!(?:day|week|month|year|يوم|اسبوع|شهر|سنه)(?!\p{L}))\p{L}+(?:\s+(?:has|have|with|there are|at least))?\s*$/u.test(low(passageOf(doc, f.at).text.slice(Math.max(0, f.s - 40), f.s)))) continue;
     const word = String(f.noun).trim().split(/\s+/).pop();
-    if (!Number.isInteger(f.value) || f.value < 2 || (NOT_THING.test(stemOf(fold(word))) && !(f.value > 11 && /^(?:pages?|cop(?:y|ies)|نسخ\p{L}*|صفح\p{L}*)$/u.test(low(word)))) || passageOf(doc, f.at).table && passageOf(doc, f.at).text.length < 24) continue;
+    if (!Number.isInteger(f.value) || f.value < 2 || (NOT_THING.test(stemOf(fold(word))) && !(f.value > 11 && /^(?:minutes?|دقيقه|دقايق|pages?|cop(?:y|ies)|نسخ\p{L}*|صفح\p{L}*)$/u.test(low(word)))) || passageOf(doc, f.at).table && passageOf(doc, f.at).text.length < 24) continue;
     if (out.some((x) => x.f.at === f.at && x.f.s === f.s)) continue;
     const g = passageOf(doc, f.at).text;
     out.push({ f: { ...f, type: 'count' }, b: bone(word), said: g.slice(f.s, f.e + 40).match(/^[\d.,٠-٩]*[\d٠-٩]\s*(?=\p{L})[\p{L}\u064B-\u0652]+/u)?.[0] ?? (/^[a-z]/i.test(word) ? `${sayNumber(f.value)} ${word}` : sayNumber(f.value)) });

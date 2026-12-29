@@ -216,7 +216,7 @@ export function cellNumber(g) {
 
 // "2 days" and "6 hours" in the column of quantities
 function timedNumber(g) {
-  const m = g && /^\s*(\d+(?:[.,]\d+)?)\s*(?:hours?|hrs?|days?|nights?|weeks?|months?|minutes?|ساعه|ساعات|يوم|يوما|ايام|ليله|ليالي|اسبوع|اسابيع|شهر|اشهر|شهور)\.?\s*$/.exec(norm(g.text));
+  const m = g && /^\s*(\d+(?:[.,]\d+)?)\s*(?:hours?|hrs?|h|days?|nights?|weeks?|months?|minutes?|ساعه|ساعات|يوم|يوما|ايام|ليله|ليالي|اسبوع|اسابيع|شهر|اشهر|شهور)\.?\s*$/.exec(norm(g.text));
   return m ? { value: Number(m[1].replace(',', '.')), alts: undefined, percent: false, currency: null, s: 0, e: g.text.length } : null;
 }
 
@@ -449,7 +449,9 @@ export function analyseTable(doc, t) {
       // One row, or no row that fits: "Cars", "Boxes" as the only column of whole numbers is still the quantity.
       const whole = (k) => /^\p{L}{3,}s$/u.test(fold(text(h.r, k))) && !/^(?:status|days|months|years|weeks|points|remarks|pages|rows|lines|series|class|address)$/.test(fold(text(h.r, k))) && rows.length > 0 && rows.every((r) => { const q = cellNumber(cell(r, k)); return q && Number.isInteger(q.value) && q.value > 1; });
       const fit = free.filter((k) => right(k) > 0);
-      const c = fit.length ? fit : free.length === 1 && whole(free[0]) ? free : [];
+      // "Hours or number | 5 h, 1, 1, 1": most rows fit, also when the number is one
+      const most = (k) => { const n = rows.filter((r) => { const q = cellNumber(cell(r, k)); return q && Math.abs(q.value * cellNumber(cell(r, p)).value - cellNumber(cell(r, a)).value) < 0.02; }).length; return n >= 2 && n >= rows.length / 2; };
+      const c = fit.length ? fit : free.length === 1 && (whole(free[0]) || most(free[0])) ? free : [];
       if (c.length === 1) cols[c[0]] = { kind: 'qty', label: text(h.r, c[0]), currency: null, scale: 1, vat: null };
     }
     // "Work | Price" with a total below and no quantity: the price is the amount of the row.

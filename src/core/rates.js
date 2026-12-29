@@ -47,17 +47,20 @@ export const hasRates = (deal, bill, changes = []) => !itemsOf(deal).some((x) =>
 
 // "You chose 52 pictures" in a mail, "for not more than 60 pictures" in the order, and the row "Editing of pictures | 52"
 const CAP = /(?:(?:no|not) more than|up to|at most|max(?:imum)?\.?(?: of)?|not exceed(?:ing)?|(?:لا|الا) (?:ي|ت)(?:زيد|تجاوز)(?: \p{L}+){0,2}(?: (?:عن|علي))?|بحد اقصي)\s*$/u;
-const OPEN = /\b(?:if|extra|additional|another|remaining|rest|first|last year|per|each|every|about|around|almost|at least)\b|\bmore\b(?! than)|\?|؟|اذا|اضافي|اخري|الباقي|المتبقي|لكل|حوالي|نحو/;
+const OPEN = /\b(?:if|extra|additional|another|remaining|rest|first|second|third|last year|per|each|every|about|around|almost|at least)\b|\bmore\b(?! than)|\?|؟|اذا|اضافي|اخري|الباقي|المتبقي|لكل|حوالي|نحو/;
+const SMALL_WORD = /^(?:and|for|per|the|with|from|each|every|per|aed|usd|eur|sar|dirhams?|percent|times|more|less|than|درهم\p{L}*|من|في|علي|لكل|كل)$/u;
 function countsFor(doc, row) {
   const out = [];
   for (const g of doc.passages) {
     if (g.part && g.part !== 'body') continue;
     const t = low(g.text);
     if (t.length !== g.text.length || (g.table && t.length < 30)) continue;
-    for (const m of t.matchAll(/(?<![\d.,/-])(\d[\d,]*)\s+(\p{L}{3,})/gu)) {
+    for (const m of t.matchAll(/(?<![\d.,/-])(\d[\d,]*)\s+(\p{L}{3,})(?:[ \t]+(\p{L}{3,}))?/gu)) {
+      // "9 fuel cards": the thing can be the second word
+      if (!row.words.includes(stemOf(m[2])) && m[3] && !SMALL_WORD.test(m[2]) && !TIME.some(([, re]) => re.test(m[2]))) m[2] = m[3];
       if (!row.words.includes(stemOf(m[2])) || TIME.some(([, re]) => re.test(m[2]))) continue;
       const from = Math.max(0, ...[...t.slice(0, m.index).matchAll(/[.;؛\n](?=\s|$)/g)].map((x) => x.index + 1));
-      const cut = t.slice(m.index).search(/[.;؛\n](?=\s|$)/);
+      const cut = t.slice(m.index).search(/[.;؛\n](?=\s|$)|,\s+one\s+(?:for|per)\s+(?:each|every)\b/);
       const cap = CAP.test(t.slice(from, m.index));
       out.push({ value: Number(m[1].replace(/,/g, '')), cap, open: !cap && OPEN.test(t.slice(from, cut < 0 ? t.length : m.index + cut)), at: g.id, s: m.index, e: m.index + m[1].length, noun: m[2] });
     }
@@ -75,6 +78,12 @@ export function saidCounts(deal, bill, others = []) {
     const cap = own(deal).filter((x) => x.cap);
     if (cap.length && new Set(cap.map((x) => x.value)).size === 1 && q.value > cap[0].value && !others.some((d) => d.type === 'amendment' && own(d).length)) {
       findings.push({ key: `cap:${deal.file}|${bill.file}:${row.l.r}`, kind: 'quantity', status: S.disagrees, title: `"${short(row.l.desc ?? '', 60)}": ${sayNumber(q.value)} in the ${titleOf(bill)}, the ${titleOf(deal)} allows not more than ${sayNumber(cap[0].value)}`, detail: 'The bill goes over the limit.', evidence: [evidence(deal, cap[0].at, cap[0].s, cap[0].e, { value: cap[0].value }), mine], data: { a: deal.file, b: bill.file, item: row.l.desc } });
+      continue;
+    }
+    // "The Customer gets 9 fuel cards", and the bill has a fee for 11 cards
+    const has = own(deal).filter((x) => !x.cap && !x.open);
+    if (has.length && new Set(has.map((x) => x.value)).size === 1 && q.value > has[0].value && q.value < has[0].value * 3 && q.value % has[0].value && !own(deal).some((x) => same(x.value, q.value)) && !others.some((d) => own(d).some((x) => same(x.value, q.value)))) {
+      findings.push({ key: `cap:${deal.file}|${bill.file}:${row.l.r}`, kind: 'quantity', status: S.disagrees, title: `"${short(row.l.desc ?? '', 60)}": ${sayNumber(has[0].value)} in the ${titleOf(deal)}, ${sayNumber(q.value)} in the ${titleOf(bill)}`, detail: 'The bill has more than the contract.', evidence: [evidence(deal, has[0].at, has[0].s, has[0].e, { value: has[0].value }), mine], data: { a: deal.file, b: bill.file, item: row.l.desc } });
       continue;
     }
     const L = others.filter((d) => ['letter', 'record'].includes(d.type) && !itemsOf(d).some((x) => x.qty) && !(d.issued?.iso && bill.issued?.iso && d.issued.iso > bill.issued.iso)).map((d) => ({ d, l: own(d).filter((x) => !x.open && !x.cap) })).filter((x) => x.l.length && new Set(x.l.map((y) => y.value)).size === 1).sort((a, b) => (a.d.issued?.iso ?? '').localeCompare(b.d.issued?.iso ?? ''));

@@ -89,10 +89,10 @@ const WHOLE_TIME = new RegExp(`\\b(?:rent|price|fees?|costs?|charges?|remunerati
 const WHOLE_AFTER = new RegExp(`^\\s*\\)?\\s*(?:for|over) (?:the |all )?${SPAN}(?![\\p{L}])|^\\s*(?:عن|ل|خلال) ?(?:ال)?${SPAN_AR}(?!\\p{L})`, 'u');
 const round100 = (n) => Math.round(n * 100) / 100;
 const REST_WORD = /\b(?:the rest|the remaining|the remainder|the balance|remaining|balance)\b[^\d%]{0,40}$|(?:^|[\s،,(])و?(?:ال)?(?:باقي|متبقي|بقيه)[^\d%]{0,40}$/;
-const HALVES = '(?:\\s+\\p{L}+){0,3}\\s+(?:price|total|amount|sum|fees?|cost|value|rent)\\b[^.;\\d%]{0,40}$';
+const HALVES = '(?:\\s+(?!monthly|yearly|annual|weekly|month|year)\\p{L}+){0,3}\\s+(?:price|total|amount|sum|fees?|cost|value|rent)\\b[^.;\\d%]{0,40}$';
 const HALVES_AR = '\\s+(?:ال|من\\s+ال)?(?:\\p{L}+\\s+)?(?:ال)?(?:سعر|ثمن|مبلغ|قيمه|اجمالي|مجموع|اجر\\p{L}*|اتعاب|رسوم)(?!\\p{L})[^.;\\d%]{0,40}$';
 const HALF = [
-  [new RegExp(`\\bthree quarters of${HALVES}`, 'u'), 75], [new RegExp(`\\b(?:one|a) quarter of${HALVES}`, 'u'), 25], [new RegExp(`\\bhalf(?:\\s+of)?${HALVES}|\\b(?:the other|the second|the first|one|another) half\\b[^.;\\d%]{0,20}$`, 'u'), 50],
+  [new RegExp(`\\bthree quarters of${HALVES}`, 'u'), 75], [new RegExp(`\\b(?:one|a) quarter of${HALVES}`, 'u'), 25], [new RegExp(`\\bhalf(?:\\s+of)?${HALVES}|(?<!\\b(?:in|during|for|until) )\\b(?:the other|the second|the first|one|another) half\\b[^.;\\d%]{0,20}$`, 'u'), 50],
   [new RegExp(`(?:^|\\s)(?:و|ال)?نصف${HALVES_AR}|(?:^|\\s)و?النصف (?:ال)?(?:اخر|ثاني|اول|باقي)[^.;\\d%]{0,20}$`, 'u'), 50], [new RegExp(`(?:^|\\s)(?:و|ال)?ربع${HALVES_AR}`, 'u'), 25],
 ];
 const PERIOD_AFTER = /^\s*\)?\s*(?:per|an?|each|every|\/) (?:day|week|month|quarter|year)\b/;
@@ -140,7 +140,7 @@ const REF_TYPES = [
   ['contract', '(?:[a-z]+ )?(?:(?:sub-?)?contract|agreement)|engagement letter|letter of engagement|خطاب (?:ال)?ارتباط|grant|tenancy|lease|insurance policy|(?:وثيقه|بوليصه) (?:ال)?تامين|(?:ال)?عقد|(?:ال)?اتفاقيه|عقد توريد(?: اثاث)?'],
   ['credit_note', '(?:credit|debit) (?:note|memo)|اشعار (?:دائن|داين|مدين)'],
   ['invoice', '(?:tax )?invoice|(?:ال)?فاتوره(?: (?:ال)?ضريبيه)?'],
-  ['quote', 'quotation|quote|offer|عرض (?:ال)?(?:سعر|اسعار)|(?:ال)?عرض(?:ه|ها|هم|كم|نا)?(?=\\s+رقم)'],
+  ['quote', 'quotation|quote|offer|estimate|عرض (?:ال)?(?:سعر|اسعار)|(?:ال)?عرض(?:ه|ها|هم|كم|نا)?(?=\\s+رقم)'],
   ['order', 'order(?: form| confirmation| acknowledge?ment)?|decision|decree|(?:ال)?قرار(?: (?!رقم)\\p{L}+){0,3}(?= رقم)|(?:ال)?قرار|(?:ال)?امر(?: (?:ال)?اداري)?'],
   ['policy', 'policy'],
   ['booking', '(?:[a-z]+ )?(?:booking|reservation)|(?:ال)?حجز'],
@@ -731,6 +731,16 @@ export function takeFacts(doc) {
     const g = doc.passages.find((x) => x.id === f.at);
     const m = g && NEXT_VAT.exec(low(g.text.slice(f.e)));
     if (m && !facts.some((x) => x.type === 'money' && x.at === f.at && x.s >= f.e && x.s < f.e + m.index + 2 && x.form !== 'words')) f.vat = vatIn(m[1]);
+  }
+  // "The total price is AED 10,000: the design AED 4,000 and the print AED 6,000": the sums after the colon are parts
+  for (const f of facts) {
+    if (f.type !== 'money' || f.inGrid || f.per || !['total', 'contract_total', 'grand', 'subtotal'].includes(f.role)) continue;
+    const g = doc.passages.find((x) => x.id === f.at);
+    if (!g) continue;
+    const stop = g.text.slice(f.e).search(/[.;؛](?=\s|$)|\n/);
+    const next = facts.filter((x) => x !== f && x.type === 'money' && x.at === f.at && !x.inGrid && x.form !== 'words' && x.s >= f.e && (stop < 0 || x.s < f.e + stop)).sort((x, y) => x.s - y.s);
+    if (next.length < 2 || next.some((x) => x.value >= f.value) || !/^\s*(?:\([^)]{0,40}\)|[\p{L} ]{0,24})\s*:/u.test(g.text.slice(f.e, next[0].s))) continue;
+    for (const x of next) if (['total', 'contract_total', 'grand', 'subtotal'].includes(x.role)) { x.role = null; x.strong = false; }
   }
   const out = { ...doc, type: type.type, typeSure: type.sure, typeReason: type.reason, typeAt: type.at, label: type.label ?? null, currency, vatBasis, facts, sections, pairs, parties, refs, people, approvers, unread, blanks: blanksIn(D, parties), bilingual: Object.values(tableOf).some((t) => t.bilingual) || twoLanguages(doc) };
   out.list = peopleList(out);

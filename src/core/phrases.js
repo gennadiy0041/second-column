@@ -100,7 +100,7 @@ export function smallNumbers(en, ar) {
   const l = [...E.n.toLowerCase().matchAll(new RegExp(`(?<![\\p{L}-])(two|three|four|five|six|seven|eight|nine|ten)\\s+(?:\\(\\d+\\)\\s+)?(?!(?:${TIME_EN})\\b)([a-z]{3,})`, 'gu'))].map((m) => ({ v: SMALL_EN[m[1]], s: m.index, e: m.index + m[0].length }));
   const r = [];
   for (const m of A.n.matchAll(/(?<!\p{L})(?:و|ب|ل|في )?(ثلاثه?|اربعه?|خمسه?|سته?|سبعه?|ثمانيه?|تسعه?|عشره?)\s+(?!مي|ماي|مئ|الاف|مليون|ملايين|اشهر|شهور|سنوات|اعوام|ايام|اسابيع|ساعات|دقايق|ارباع|عشر|و)(\p{L}{3,})/gu)) r.push({ v: SMALL_AR[m[1]], s: m.index, e: m.index + m[0].length });
-  for (const m of A.n.matchAll(/(?<!\p{L})(?!(?:و|ب|ل)?(?:ال)?(?:سن|ساع|مر|لغ|دقيق|مي|ماي)تين)(\p{L}{3,}تين)(?!\p{L})/gu)) r.push({ v: 2, s: m.index, e: m.index + m[0].length });
+  for (const m of A.n.matchAll(/(?<!\p{L})(?!(?:و|ب|ل)?(?:ال)?(?:سن|ساع|مر|لغ|دقيق|مي|ماي)تين)(\p{L}{2,}تين)(?!\p{L})/gu)) r.push({ v: 2, s: m.index, e: m.index + m[0].length });
   if (l.length !== 1 || r.length !== 1 || l[0].v === r[0].v || /\d/.test(A.n.slice(Math.max(0, r[0].s - 8), r[0].e + 6).replace(/^\s*\d+[.)]/, ''))) return null;
   const [a, b] = [E.span(l[0].s, l[0].e), A.span(r[0].s, r[0].e)];
   return { kind: 'number', a: { s: a[0], e: a[1] }, b: { s: b[0], e: b[1] }, say: `English says "${en.slice(...a)}", Arabic says "${ar.slice(...b)}"` };
