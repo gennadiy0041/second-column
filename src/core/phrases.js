@@ -40,7 +40,8 @@ const NEG_NEAR = /(?<!\b(?:if|where|when|is|are|was|has|have|with|there|case)\s)
 export function negatedBefore(n, i) {
   let a = 0;
   for (const m of n.slice(0, i).matchAll(/[.;!?](?=\s)|\n/g)) if (!/(?:^|\s)(?:no|art|\d{1,2}(?:\.\d{1,2})*)$/i.test(n.slice(Math.max(0, m.index - 8), m.index))) a = m.index + 1;
-  const seg = n.slice(a, i).replace(/^\s*(?:\(?[\d.]{1,6}[).]?\s+)?/, '');
+  // "Clause 7 - Neither party may"
+  const seg = n.slice(a, i).replace(/^\s*(?:(?:clause|article|section|art\.?)\s+)?(?:\(?[\d.]{1,6}[).:]?\s+(?:-+\s+)?)?/i, '');
   return NEG_START.test(seg) || NEG_NEAR.test(seg);
 }
 const modal = (say) => (m) => (negatedBefore(m.input, m.index) ? 'must not' : say);
@@ -50,7 +51,7 @@ const KINDS = [
     say: (a, b) => `English says that the ${a} pays, Arabic says that the ${b} pays` },
   { kind: 'duty',
     en: [[/\b(?:may|must|shall|can)\s+not\b|\bcannot\b|\bis\s+not\s+(?:allowed|permitted|entitled)\b|\bprohibited\b|\bforbidden\b/gi, plain('must not')], [/\b(?:must|shall|has\s+to|have\s+to|is\s+obliged\s+to|is\s+required\s+to)\b(?!\s+not)/gi, modal('must')], [/(?<!\d(?:st|nd|rd|th)?\s+(?:of\s+)?)(?<!\b(?:in|until|by|since|from|during|early|late|end\s+of)\s+)\b(?:may|can)\b(?!\s+(?:not|\d))|\bis\s+entitled\s+to\b|\bhas\s+the\s+right\s+to\b/gi, (m) => (/\b(?:not|no) (?:more|fewer|less|longer|later) than [^.;]{1,60}$|\bat most [^.;]{1,60}$/i.test(m.input.slice(0, m.index).split(/[.;]\s/).pop()) ? 'must not' : modal('may')(m))]],
-    ar: [[/لا\s+(?:يجوز|يحق|يمكن|يسمح)|(?<![\p{L}])(?:يحظر|يمنع|ممنوع)|(?<![\p{L}])ليس\s+ل\S+(?:\s+\S+){0,4}?\s+(?:ان|الحق)(?![\p{L}])|(?:يجب|يلتزم|يتعين|يلزم|يتعهد)\s+(?:(?:علي\s+|ل|ب)?(?!ان(?![\p{L}]))[\p{L}]+\s+){0,4}?(?:الا|ب?عدم)(?![\p{L}])|ليس\s+له/gu, plain('must not')], [/(?<!لا\s)(?<![\p{L}])(?:يجب|يلتزم|يتعين|يلزم|يتعهد)(?!\s+(?:(?:علي\s+|ل|ب)?(?!ان(?![\p{L}]))[\p{L}]+\s+){0,4}?(?:الا|ب?عدم)(?![\p{L}]))/gu, plain('must')], [/(?<!لا\s)(?<![\p{L}])(?:يجوز|يحق|يمكن|له\s+الحق|بامكان)/gu, plain('may')]],
+    ar: [[/لا\s+(?:يجوز|يحق|يمكن|يسمح)|(?<![\p{L}])(?:يحظر|يمنع|ممنوع)|(?<![\p{L}])ليس\s+ل\p{L}+(?:\s+\p{L}+){0,4}?\s+(?:ان|الحق|حق)(?![\p{L}])|(?:يجب|يلتزم|يتعين|يلزم|يتعهد)\s+(?:(?:علي\s+|ل|ب)?(?!ان(?![\p{L}]))[\p{L}]+\s+){0,4}?(?:الا(?!\s+(?:ي|ت)(?:قل|زيد|تجاوز|تعدي))|ب?عدم)(?![\p{L}])/gu, plain('must not')], [/(?<!لا\s)(?<![\p{L}])(?:يجب|يلتزم|يتعين|يلزم|يتعهد)(?!\s+(?:(?:علي\s+|ل|ب)?(?!ان(?![\p{L}]))[\p{L}]+\s+){0,4}?(?:الا|ب?عدم)(?![\p{L}]))/gu, plain('must')], [/(?<!لا\s)(?<![\p{L}])(?:يجوز|يحق|يمكن|له\s+الحق|بامكان)|(?<=(?:^|[.،,؛;:]\s|[\d.)]\s))(?:و)?(?:لكل|لاي|لل\p{L}{3,})(?:\s+\p{L}+){0,2}?\s+ان\s+(?!لا\s)/gu, plain('may')]],
     clash: (a, b, x, y) => a !== b && !onlyIf(a, x, b, y) && !onlyIf(b, y, a, x), say: (a, b) => `English says "${a}", Arabic says "${b}"` },
   { kind: 'vat',
     en: [[/\b(?:exclud\w*|exclusive\s+of|excl\.?|without|before|plus|not\s+includ\w*)\s+(?:\d+\s?%\s+)?(?:the\s+)?(?:vat|value\s+added\s+tax)\b|\b(?:vat|value\s+added\s+tax)\s+(?:is\s+)?(?:not\s+included|excluded|added|extra)/gi, plain('without VAT')], [/\b(?<!not\s)(?:includ\w*|inclusive\s+of|incl\.?|with)\s+(?:\d+\s?%\s+)?(?:the\s+)?(?:vat|value\s+added\s+tax)\b|\b(?:vat|value\s+added\s+tax)\s+(?:is\s+)?included/gi, plain('with VAT')]],

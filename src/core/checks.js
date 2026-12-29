@@ -16,6 +16,7 @@ import { listsOf, matches, groupWord, groupsIn, partList, columnTally, groupTabl
 import { pairClauses, compareValues, onlyHere, GLOSSARY } from './clauses.js';
 import { compareWording, smallNumbers, dayAndHour, KEY_WORDS } from './phrases.js';
 import { ownSides } from './sides.js';
+import { compareVerbs, whoPays } from './verbs.js';
 import { BACK_ROW, isBackRow } from './returns.js';
 import { ownerOf, chosenBy, choice, isComparison } from './offers.js';
 import { isProgress } from './progress.js';
@@ -217,6 +218,8 @@ async function compareTwoLanguages(doc, other, { model, order = null } = {}) {
   const kinds = new Set(); // the kinds of key words that were really compared
   const unread = []; // clauses that say who pays, and the agent could not tell the two sides apart
   const all = (d, ar) => d.passages.filter((g) => g.part === 'body' && !g.table && /[\u0621-\u064A]{3}/.test(g.text) === ar).map((g) => g.text).join('\n');
+  const whole = { en: low(all(doc, false)), ar: low(all(other ?? doc, true)) };
+  for (const x of P.pairs) { whole.en += `\n${low(x.en.text)}`; whole.ar += `\n${low(x.ar.text)}`; }
   const own = ownSides(P.pairs.map((x) => ({ en: x.en.text, ar: x.ar.text })), { en: all(doc, false), ar: all(other ?? doc, true) }, other ? [] : [...langRows(doc), ...doc.passages.filter((g) => g.part === 'body' && !g.table && g.text.length < 160 && /[a-z]{3}/i.test(g.text) && /[\u0621-\u064A]{3}/.test(g.text)).map((g) => ({ en: g.text, ar: g.text }))]);
   for (const [i, x] of P.pairs.entries()) {
     if (x.odd) continue; // two subjects: the step of the language model shows them, and their values are not one value
@@ -239,18 +242,21 @@ async function compareTwoLanguages(doc, other, { model, order = null } = {}) {
     if (!x.en.parts && !x.ar.parts) {
       const w = compareWording(x.en.text, x.ar.text);
       if (![...w.same, ...w.differ].some((k) => k.kind === 'payer' || k[2] === 'payer')) {
-        const p = own.read(i);
+        const p0 = own.read(i);
+        const p = !p0 || p0.unread ? whoPays(x.en.text, x.ar.text, whole) ?? p0 : p0;
         if (p?.unread) unread.push(x);
         else if (p?.same) w.same.unshift([p.a, p.b, 'payer']);
         else if (p) w.differ.push({ kind: 'payer', a: p.a, b: p.b, say: p.say });
       }
       if (!w.differ.some((k) => k.kind === 'payer')) { const p = own.names(i); if (p) w.differ.push(p); }
       { const p = smallNumbers(x.en.text, x.ar.text); if (p) w.differ.push(p); const q = dayAndHour(x.en.text, x.ar.text); w.differ.push(...q.differ); w.same.push(...q.same); }
+      // Verb by verb, when the words of the whole clause gave no difference
+      if (!w.differ.some((k) => ['duty', 'not', 'keep', 'without'].includes(k.kind))) w.differ.push(...compareVerbs(x.en.text, x.ar.text).differ.slice(0, 2));
       for (const k of w.same) kinds.add(k[2]);
       wording += w.same.length;
       for (const [a, b] of w.same.slice(0, 1)) if (good.length < 8) good.push(evidence(docOf(x.en), x.en.at, x.en.s + a.s, x.en.s + a.e), evidence(docOf(x.ar), x.ar.at, x.ar.s + b.s, x.ar.s + b.e));
       for (const d of w.differ) {
-        findings.push({ key: `lang-word:${doc.file}:${x.en.at}:${x.en.num ?? x.en.s}:${d.kind}`, kind: 'language-wording', status: S.disagrees, title: `${where}: ${d.say}`, detail: 'The numbers can be the same while the two texts ask for different things.', evidence: [evidence(docOf(x.en), x.en.at, x.en.s + d.a.s, x.en.s + d.a.e), evidence(docOf(x.ar), x.ar.at, x.ar.s + d.b.s, x.ar.s + d.b.e)], data: { doc: doc.file, clause: x.en.num, word: d.kind, ea: d.a.is, eb: d.b.is } });
+        findings.push({ key: `lang-word:${doc.file}:${x.en.at}:${x.en.num ?? x.en.s}:${d.kind}${d.verb ? `:${d.verb}` : ''}`, kind: 'language-wording', status: S.disagrees, title: `${where}: ${d.say}`, detail: 'The numbers can be the same while the two texts ask for different things.', evidence: [evidence(docOf(x.en), x.en.at, x.en.s + d.a.s, x.en.s + d.a.e), evidence(docOf(x.ar), x.ar.at, x.ar.s + d.b.s, x.ar.s + d.b.e)], data: { doc: doc.file, clause: x.en.num, word: d.kind, ea: d.a.is, eb: d.b.is } });
       }
     }
     for (const o of c.one) {

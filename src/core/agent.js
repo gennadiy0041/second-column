@@ -23,6 +23,7 @@ import { comparePayments } from './payments.js';
 import { compareRowRates, comparePriced } from './rates.js';
 import { compareLoose } from './loose.js';
 import { compareAlike } from './alike.js';
+import { compareNumbers } from './typo.js';
 import { checkAnnexes } from './annexes.js';
 import { compareCounts } from './counts.js';
 import { agreed } from './changes.js';
@@ -288,6 +289,7 @@ export function openDesk({ files = [], left = [], memory = null, encoder = null,
       case 'priced': return comparePriced(d, live(s), s.findings);
       case 'annexes': return checkAnnexes(d[0], d, { unread: s.files.filter((f) => f.status === 'unreadable') });
       case 'alike': return compareAlike(d[0], d.slice(1), { findings: s.findings.filter((f) => !f.key.startsWith('alike')), amendments: live(s).filter((x) => x.type === 'amendment') });
+      case 'typo': return compareNumbers(d, { findings: s.findings.filter((f) => !f.key.startsWith('slip:')) });
       case 'loose': return compareLoose(d[0], d.slice(1), { all: s.docs, findings: s.findings, signed: t.args.signed });
       case 'textqty': return C.compareTextQuantities(d[0], d[1]);
       case 'counts': return compareCounts(d[0], d[1], live(s).filter((x) => x.type === 'amendment' || x.type === 'letter'));
@@ -636,6 +638,6 @@ export function docOf(state, e) {
 const TOOL = {
   words: 'compare figures and words', languages: 'compare both languages', meaning: 'pair the clauses with the language model', table: 'recompute a table', parts: 'recompute parts of the price', own: 'compare totals inside a document', totals: 'compare totals between documents', terms: 'compare the terms', 'invoice-sum': 'add up the invoices',
   shares: 'add up the payment parts', versions: 'compare two versions', 'find-letter': 'look for a letter', said: 'compare letters with the contract',
-  'find-amendment': 'look for an amendment', amendment: 'check the amendment', quantities: 'compare quantities', rates: 'compare prices in the text', priced: 'look for prices that met nothing', loose: 'compare values that met nothing', alike: 'compare one thing with two names', annexes: 'look for the annexes', textqty: 'compare text with a table', counts: 'compare counted things', log: 'add up a log', trip: 'compare the days of a trip', each: 'compare rows with the number of people', loads: 'compare a load', headcount: 'compare headcount with the list', names: 'compare names', parties: 'compare names of the parties', dates: 'check dates', references: 'compare references', policy: 'check against the policy', blanks: 'find blanks', support: 'look for a third place',
+  'find-amendment': 'look for an amendment', amendment: 'check the amendment', quantities: 'compare quantities', rates: 'compare prices in the text', priced: 'look for prices that met nothing', loose: 'compare values that met nothing', alike: 'compare one thing with two names', typo: 'look for numbers that are almost the same', annexes: 'look for the annexes', textqty: 'compare text with a table', counts: 'compare counted things', log: 'add up a log', trip: 'compare the days of a trip', each: 'compare rows with the number of people', loads: 'compare a load', headcount: 'compare headcount with the list', names: 'compare names', parties: 'compare names of the parties', dates: 'check dates', references: 'compare references', policy: 'check against the policy', blanks: 'find blanks', support: 'look for a third place',
 };
 export { TOOL as TOOLS };
