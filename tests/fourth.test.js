@@ -419,3 +419,47 @@ folder('a bill for the month Tammuz', 'pay', [
   D('عقد.docx', { b: 'عقد صيانة رقم 31/2027' }, 'التاريخ: 11 آذار 2027', 'العميل: مكتبة النخيل', 'المقاول: شركة السلم الأزرق ذ.م.م', '1. مدة العقد من 1 نيسان 2027 إلى 31 كانون الأول 2027.', '2. الأجر الشهري 3,900 درهم دون الضريبة.'),
   D('فاتورة.docx', { b: 'فاتورة رقم 880' }, 'شركة السلم الأزرق ذ.م.م', 'العميل: مكتبة النخيل', 'التاريخ: 31 تموز 2027', 'العقد رقم 31/2027', [['الوصف', 'المبلغ'], ['صيانة شهر تموز 2027', '3,900.00'], ['ضريبة القيمة المضافة 5%', '195.00'], ['المجموع', '4,095.00']]),
 ], [[1, '3,900.00', '3,600.00', /3,795/], [1, '31/2027', '13/2027', /13\/2027/]]);
+
+// 25. "for the interpreter" after a sum: the price of one when the paper counts several, the whole price when it speaks of the project
+const people = (price, rate, who = 'نطلب 6 مترجمين يوم 20 فبراير 2027.') => {
+  const n = (x) => x.toLocaleString('en-US'); const t = rate * 6 + 1400;
+  return [DD('طلب.docx', { b: 'أمر شراء رقم CE-9' }, 'التاريخ: 4 فبراير 2027', 'من مكتبة النخيل إلى شركة السلم الأزرق ذ.م.م', `1. ${who}`, `2. ${price}`, '3. مقصورة واحدة ليومين بسعر 700 درهم في اليوم.'),
+    DD('فاتورة.docx', { b: 'فاتورة رقم 71' }, 'شركة السلم الأزرق ذ.م.م', 'إلى: مكتبة النخيل', 'التاريخ: 24 فبراير 2027', 'أمر الشراء رقم CE-9', [['البيان', 'العدد', 'السعر', 'المبلغ'], ['مترجم', '6', n(rate), n(rate * 6)], ['مقصورة، يوم', '2', '700', '1,400'], ['المجموع', '', '', n(t)], ['ضريبة 5%', '', '', n(t * 0.05)], ['المبلغ المستحق', '', '', n(t * 1.05)]])];
+};
+test('25. a price for one person in Arabic is not the total of the order', async () => {
+  for (const who of [undefined, 'نطلب ستة مترجمين يوم 20 فبراير 2027.']) for (const p of ['السعر 1,600 درهم للمترجم.', 'السعر 1,600 درهم للمترجم، دون الضريبة.', 'السعر 1,600 درهم لكل مترجم دون الضريبة.', 'سعر المترجم 1,600 درهم.', 'بسعر 1,600 درهم للمترجم.']) {
+    const same = await go(people(p, 1600, who), 'pay');
+    assert.deepEqual(same.open, [], p); assert.equal(same.verdict, 'ready', p);
+    const more = await go(people(p, 1700, who), 'pay');
+    assert.equal(more.verdict, 'not ready', p); assert.ok(more.open.length === 1 && /1,600.*1,700/.test(more.open[0]), `${p} ${more.open.join(' / ')}`);
+  }
+});
+test('25. a price that was not compared is named, not passed over', async () => {
+  const r = await go(people('السعر هو 1,600 درهم للمترجم.', 1700), 'pay');
+  assert.ok(r.verdict !== 'ready' || r.not.some((x) => /1 price in the invoice 71 was not compared/.test(x)));
+});
+test('25. the price for the whole project stays the total', async () => {
+  for (const l of ['السعر 9,600 درهم للمشروع.', 'السعر 9,600 درهم للدورة.', 'السعر 9,600 درهم للمقاول.']) {
+    const files = (t) => [DD('عقد.docx', { b: 'عقد رقم 5' }, 'العميل: مكتبة النخيل', 'المقاول: شركة السلم الأزرق ذ.م.م', '1. ينفذ المقاول 3 دورات في 2027.', `2. ${l}`), TT('عرض.txt', `شركة السلم الأزرق ذ.م.م\nعرض سعر\nالمجموع ${t} درهم`)];
+    assert.equal((await go(files('9,600'))).verdict, 'ready', l);
+    assert.match((await go(files('9,900'))).open.join(), /9,600.*9,900/, l);
+  }
+});
+
+// 26. A price list with a price for few pieces and a price for many: the bill must take the price of its own number
+folder('two prices for one thing, the bill has many', 'pay', [
+  D('Agreement.docx', { b: 'SUPPLY AGREEMENT LN-6' }, 'Date: 2 March 2027', 'Buyer: Olive Court LLC', 'Supplier: Blue Ladder LLC', 'Prices in AED without VAT:', [['Goods', 'Normal price', 'Price for 800 pieces and more in a month'], ['Bath towel', '14.00', '12.50'], ['Hand towel', '6.00', '6.00']]),
+  D('Invoice.docx', { b: 'INVOICE 3307' }, 'Blue Ladder LLC', 'To: Olive Court LLC', 'Date: 1 May 2027', 'Agreement LN-6', [['Goods', 'Quantity', 'Price', 'Amount'], ['Bath towel', '900', '12.50', '11,250.00'], ['Hand towel', '300', '6.00', '1,800.00'], ['Net', '', '', '13,050.00'], ['VAT 5%', '', '', '652.50'], ['To pay', '', '', '13,702.50']]),
+]);
+test('26. two prices for one thing: a price of the wrong column or of no column is an open point', async () => {
+  const n = (x) => x.toLocaleString('en-US', { minimumFractionDigits: 2 });
+  const con = { en: DD('Agreement.docx', { b: 'SUPPLY AGREEMENT LN-6' }, 'Date: 2 March 2027', 'Buyer: Olive Court LLC', 'Supplier: Blue Ladder LLC', 'Prices in AED without VAT:', [['Goods', 'Normal price', 'Price for 800 pieces and more in a month'], ['Bath towel', '14.00', '12.50'], ['Hand towel', '6.00', '6.00']]),
+    ar: DD('اتفاقية.docx', { b: 'اتفاقية توريد رقم LN-6' }, 'التاريخ: 2 مارس 2027', 'المشتري: مكتبة النخيل', 'المورد: شركة السلم الأزرق ذ.م.م', 'الأسعار بالدرهم دون الضريبة:', [['الصنف', 'السعر العادي', 'السعر عند طلب 800 قطعة أو أكثر في الشهر'], ['منشفة حمام', '14.00', '12.50'], ['منشفة يد', '6.00', '6.00']]) };
+  const bill = (lang, p) => { const t = p * 900 + 1800; const v = [n(t), n(t * 0.05), n(t * 1.05)];
+    return lang === 'en' ? DD('Invoice.docx', { b: 'INVOICE 3307' }, 'Blue Ladder LLC', 'To: Olive Court LLC', 'Date: 1 May 2027', 'Agreement LN-6', [['Goods', 'Quantity', 'Price', 'Amount'], ['Bath towel', '900', n(p), n(p * 900)], ['Hand towel', '300', '6.00', '1,800.00'], ['Net', '', '', v[0]], ['VAT 5%', '', '', v[1]], ['To pay', '', '', v[2]]])
+      : DD('فاتورة.docx', { b: 'فاتورة رقم 3307' }, 'شركة السلم الأزرق ذ.م.م', 'إلى: مكتبة النخيل', 'التاريخ: 1 مايو 2027', 'الاتفاقية رقم LN-6', [['الصنف', 'الكمية', 'السعر', 'المبلغ'], ['منشفة حمام', '900', n(p), n(p * 900)], ['منشفة يد', '300', '6.00', '1,800.00'], ['المجموع', '', '', v[0]], ['ضريبة 5%', '', '', v[1]], ['المبلغ المستحق', '', '', v[2]]]); };
+  for (const lang of ['en', 'ar']) {
+    const same = await go([con[lang], bill(lang, 12.5)], 'pay'); assert.deepEqual(same.open, [], lang); assert.equal(same.verdict, 'ready', lang);
+    for (const p of [14, 15.5]) { const r = await go([con[lang], bill(lang, p)], 'pay'); assert.equal(r.verdict, 'not ready', `${lang} ${p}`); assert.ok(r.open.some((x) => x.includes(n(p)) && x.includes('12.50')), `${lang} ${p}: ${r.open.join(' / ')}`); }
+  }
+});

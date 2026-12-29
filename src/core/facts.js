@@ -641,6 +641,14 @@ export function takeFacts(doc) {
     if (new Set(l.map((f) => f.value)).size === 1) for (const f of l) { f.role = 'grand'; f.strong = true; f.guess = true; }
   }
 
+  // "نطلب 3 مترجمين. السعر 1,600 درهم للمترجم": the paper counts several of them, so this is the price of one and not of the whole order
+  for (const f of facts) if (f.type === 'money' && !f.inGrid && f.role === 'total') {
+    const m = low(passageOf(doc, f.at).text.slice(f.e)).match(/^\s*لل(\p{L}{4,})(?!\p{L})/u);
+    const stem = m?.[1].replace(/(?:ه|ي)$/, '');
+    if (!stem || /^(?:عقد|مشروع|عمل|خدم|طلب|دور|سن|عام|شهر|فتر|مد|مورد|مقاول|عميل|مشتر|بايع|شرك|طرف)/.test(stem)) continue;
+    const many = new RegExp(`(?<![\\d.,\\p{L}])(?:[2-9]|[1-9]\\d+|و?(?:ثلاث|اربع|خمس|ست|سبع|ثماني|تسع|عشر)ه?) ${stem}\\p{L}{0,3}(?!\\p{L})`, 'u');
+    if (doc.passages.some((g) => many.test(low(g.text)))) { f.role = 'unit_price'; f.strong = true; }
+  }
   // "40 مقعدا بسعر 65 درهم للمقعد": the price of one
   for (const f of facts) if (f.type === 'money' && !f.inGrid && !f.role) { const t = passageOf(doc, f.at).text; if (/(?:^|\s)(?:بسعر|سعر|بقيمه|بمبلغ|مقابل)\s*$/.test(low(t.slice(0, f.s))) && /^\s*لل\p{L}{3,}(?:\s*[:=،,.;؛]|\s*$|\s+و)/u.test(low(t.slice(f.e))) && !/^\s*لل(?:مورد|مقاول|عميل|مشتري|بايع|شركه|موجر|مستاجر|طرف|موظف|عمل|شهر|سنه|عام|دوره|مشروع)/.test(low(t.slice(f.e)))) { f.role = 'unit_price'; f.strong = true; } }
 
