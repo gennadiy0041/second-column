@@ -251,7 +251,7 @@ function timedDays(deal, paper) {
 const sayHour = (m) => `${String(Math.floor(m / 60)).padStart(2, '0')}:${String(m % 60).padStart(2, '0')}`;
 function eventDays(deal, paper) {
   // "gives the hall for the conference on 14 October": the day stands right after the name of the event.
-  const mine = daysOf(deal, (f) => { const t = sentence(deal, f); return EVENT.test(t) && (!NOT_EVENT.test(t) || EVENT_ON.test(low(passageOf(deal, f.at).text.slice(Math.max(0, f.s - 80), f.s)))) || !!hoursAt(deal, f); });
+  const mine = daysOf(deal, (f) => { const t = sentence(deal, f); return f.event || EVENT.test(t) && (!NOT_EVENT.test(t) || EVENT_ON.test(low(passageOf(deal, f.at).text.slice(Math.max(0, f.s - 80), f.s)))) || !!hoursAt(deal, f); });
   const all = new Set(deal.facts.filter((f) => f.type === 'date' && f.iso).map((f) => f.iso));
   const titled = paper.facts.filter((f) => f.type === 'date' && f.iso && f.role === 'issue' && !/\bdate|dated|تاريخ/.test(low(passageOf(paper, f.at).text)) && (EVENT.test(low(passageOf(paper, f.at).text)) || /^\s*(?:on )?(?:(?:sun|mon|tues|wednes|thurs|fri|satur)day,?|(?:يوم )?(?:ال)?(?:احد|اثنين|ثلاثاء|اربعاء|خميس|جمعه|سبت)،?)\s*$/.test(low(passageOf(paper, f.at).text.slice(0, f.s)))));
   const theirs = [...daysOf(paper, () => true), ...titled];
@@ -301,7 +301,15 @@ function actTimes(p) {
   return out;
 }
 const TALKS = ['other', 'unknown', 'letter', 'annex', 'record', 'order', 'purchase_request'];
-const eventOf = (deal, d) => (isProgramme(d) ? eventDays(deal, d) : null) ?? (TALKS.includes(d.type) ? namedDays(deal, d) ?? rowDays(deal, d) ?? timedDays(deal, d) ?? oneDay(deal, d) : null) ?? bookedDays(deal, d);
+// "Yearly staff dinner, 18 February 2027" over the list of the guests, and the day in the form of the order
+function listDay(deal, d) {
+  const mine = deal.facts.filter((f) => f.event);
+  if (d.type !== 'people_list' || new Set(mine.map((f) => f.iso)).size !== 1) return null;
+  const top = new Set(d.tables.flatMap((t) => t.rows.slice(0, 4).flat()).concat(d.passages.slice(0, 4).map((g) => g.id)));
+  const theirs = d.facts.filter((f) => f.type === 'date' && f.iso && !f.partial && !f.ambiguous && !f.invalid && top.has(f.at) && EVENT.test(low(passageOf(d, f.at).text)) && !NOT_EVENT.test(low(passageOf(d, f.at).text)));
+  return new Set(theirs.map((f) => f.iso)).size === 1 ? { mine, all: new Set(mine.map((f) => f.iso)), theirs } : null;
+}
+const eventOf = (deal, d) => (isProgramme(d) ? eventDays(deal, d) : null) ?? listDay(deal, d) ?? (TALKS.includes(d.type) ? namedDays(deal, d) ?? rowDays(deal, d) ?? timedDays(deal, d) ?? oneDay(deal, d) : null) ?? bookedDays(deal, d);
 // Borrowed things come back on one day: "until 28 February" in the loan, "Return date: 31 March" in the handover paper.
 const LOAN = /\b(?:loan|lends?|lender|borrow\w*)\b|(?:^|\s)(?:ال)?(?:اعاره|استعاره|معير|مستعير)(?!\p{L})/u;
 const ASKED = /[?؟]|\b(?:can|could|may|would like|please|extend\w*|chang\w*|instead|last year|old|previous|upgrad\w*|until now|currently|if)\b|(?:^|\s)(?:هل|يمكن|نرجو|ارجو|تمديد|بدلا|تعديل|السابق\S*|سابقا|اذا)(?!\p{L})/u;

@@ -65,7 +65,7 @@ const MONEY = [
   ['penalty', /penalt\w+|liquidated damages|damages|\bdelay\w*|\blate\b|(?<!\b(?:is|are|be|sounds|looks|works|seems|all) )\bfines?\b(?! (?:for|with|by) (?:me|us|you)\b)|غرامه|غرامات|تاخير|جزاء|تاخر/g],
   ['guarantee', /guarantee|\bbond\b|insurance|deductible|insured|ضمان\S? بنكي|خطاب ضمان|كفاله|حسن (?:ال)?(?:تنفيذ|اداء)|تامين/g],
   ['discount', /discount|rebate|خصم/g],
-  ['limit', /liabilit\w+|not exceed\w*|exceed\w*|\blimit\w*|\bcap(?:ped)?\b|maximum|at most|threshold|\babove\b|\bbelow\b|up to|more than|less than|\bover\b|at least|minimum|لا يتجاوز|لا تتجاوز|تتجاوز|يتجاوز|الحد الاقصي|الحد الادني|يزيد عن|يزيد علي|تزيد|سقف|مسووليه|اكثر من|اقل من/g],
+  ['limit', /liabilit\w+|not exceed\w*|exceed\w*|\blimit\w*|\bcap(?:ped)?\b|maximum|at most|threshold|(?:^|(?<!\b(?:as|see|stated|named|listed|described|mentioned|shown|given|written|set out) ))\b(?:above|below)\b(?=\s*(?:(?:the|a|an|this|that|sum|amount|value|price|total|limit|of|aed|usd|eur|sar|kzt|dhs?|dirhams?)\s*)*$)|^\s*(?:and|or) (?:anything )?(?:above|below)\b|up to|more than|less than|(?<!\b(?:hand|hands|handed|handing|take|takes|taken|taking|turn|turns|turned|spread|paid) )\bover\b(?! (?:the )?(?:whole |full |next |entire )?(?:term|period|course|year|season|\d+ (?:months|years|weeks)))|at least|minimum|لا يتجاوز|لا تتجاوز|تتجاوز|يتجاوز|الحد الاقصي|الحد الادني|يزيد عن|يزيد علي|تزيد|سقف|مسووليه|اكثر من|اقل من/g],
   ['change', /(?:increas\w+|decreas\w+|reduc\w+|rais\w+)[^.]{0,40}? by|additional (?:amount|sum|cost|price|value|payment)|increment|(?:يزداد|تزداد|زياده|بزياده|تزيد|يخفض|تخفيض)[^.]{0,30}?(?:بمقدار|بمبلغ|قدرها|مقدارها)|بمبلغ اضافي|مبلغ اضافي/g],
   ['new_total', /(?:new|revised|amended|adjusted|updated)\s+(?:total\s+)?(?:contract\s+)?(?:price|value|total|amount|sum)|becomes?|(?:changed|increased|reduced|raised|amended|revised|from(?!\s+(?:\d{1,2}(?:st|nd|rd|th)?\s+)?(?:jan|feb|mar|apr|may|june?|july?|aug|sep|oct|nov|dec)[a-z]*\b)[^.]{3,60}?)\s+to|ليصبح|لتصبح|يصبح|تصبح|(?:القيمه|السعر|المبلغ|الثمن) (?:المعدل\S?|الجديد\S?)/g],
   ['contract_total', /contract\s+(?:price|value|sum|amount|total|cost|fee)|(?:price|value|cost|amount|sum) of (?:the|this) (?:contract|agreement)|(?:ال)?مقابل (?:ال)?(?:مالي|نقدي|اجمالي)|(?:قيمه|ثمن|سعر|مبلغ|اجمالي) (?:هذا |هذه )?(?:ال)?(?:عقد|اتفاقيه)|(?:القيمه|السعر|المبلغ|الثمن) الاجمالي\S? (?:ل|من )?(?:هذا |هذه )?(?:ل?ل?)?(?:عقد|اتفاقيه)/g],
@@ -387,7 +387,7 @@ export function takeFacts(doc) {
       // "5% VAT: 682.50": two decimals after a word for money
       const cents = v.type === 'number' && !v.grouped && !v.noun && !g.table && /^\d+\.\d\d$/.test(g.text.slice(v.s, v.e)) && /(?:\bvat|\btax|\btotal|\bsum|\bamount|\bprice|\bdue|\bnet|ضريبه|مجموع|اجمالي|مبلغ|صافي)[^.\n\d]{0,24}[:=]\s*$/.test(low(g.text.slice(a, v.s))) || (v.type === 'number' && !g.table && /^\d+\.\d\d$/.test(g.text.slice(v.s, v.e)) && /^\s*(?:each\b|apiece\b|a piece\b|per (?:piece|pc|unit|item|set|box|pack|bag|roll|carton)\b|لل(?:وحده|قطعه|حبه|كرتون|علبه|طقم)|لكل (?:وحده|قطعه|حبه|كرتون|علبه|طقم))/.test(low(g.text.slice(v.e, v.e + 20))));
       // "from 3,500 km to 4,000 km per van": a number with its unit is not money.
-      if (v.type === 'number' && v.grouped && !g.table && MEASURED.test(low(g.text.slice(v.core?.[1] ?? v.e, (v.core?.[1] ?? v.e) + 24)))) { f.type = 'number'; add(f); return; }
+      if (v.type === 'number' && v.grouped && (!g.table || !inGrid) && MEASURED.test(low(g.text.slice(v.core?.[1] ?? v.e, (v.core?.[1] ?? v.e) + 24)))) { f.type = 'number'; add(f); return; }
       if (v.type === 'money' || cents || (v.type === 'number' && v.grouped && !v.noun)) {
         f.type = 'money';
         f.currency = v.currency ?? null;
@@ -557,6 +557,8 @@ export function takeFacts(doc) {
           if (!joined && /(?:\bfrom|\bbetween|(?:^|\s)(?:من|بين))\s+(?:the\s+)?\d{1,2}(?:st|nd|rd|th)?\s*(?:to|until|till|and|-|–|الي|حتي|و)\s*(?:the\s+)?$/.test(low(g.text.slice(a, v.s)))) { f.role = 'end'; f.strong = true; }
           // "the accounts for the year that ends on 31 December": the end of a year, not of the contract
           if (f.role === 'end' && /\b(?:financial |fiscal |accounting |tax )?(?:year|quarter|month|period) (?:that |which )?(?:ends?|ended|ending)(?: on)?\s*(?:the\s+)?$|(?:ال)?سنه (?:ال)?(?:ماليه )?(?:ال)?منتهيه (?:في)?\s*$/.test(low(g.text.slice(a, v.s)))) { f.role = null; f.strong = false; }
+          // "The number of guests can be made smaller until 11 February": the last day for a change, not the end of the deal
+          if (f.role === 'end' && !joined && /^(?:until|till|up to|حتي|لغايه)$/.test(n?.word ?? '') && /(?:\b(?:can|may|could|might)\b(?! (?:be )?(?:extend|renew|prolong|run|last|stay|continue))|(?:^|\s)(?:يمكن|يجوز)(?!\p{L})(?! تمديد))[^.;؛]{0,80}$/u.test(nb) && !/\b(?:contract|agreement|lease|service|work)s? (?:can|may|could|might)\b/.test(nb)) { f.role = null; f.strong = false; f.word = undefined; }
           if (n?.role === 'issue' && /signed|وقع/.test(n.word)) f.role = 'signed';
           // "11 to 14 November 2027": the last day of a few days
           if (!joined && (!f.role || (f.role === 'start' && !n?.after)) && /(?:^|[\s,:(])\d{1,2}(?:st|nd|rd|th)?\s*(?:to|until|till|-|–|الي|حتي)\s*(?:the\s+)?$/.test(low(g.text.slice(a, v.s))) && !/\d\s*(?:\/|\.)\s*\d{1,2}\s*(?:-|–)\s*$/.test(g.text.slice(a, v.s))) { f.role = 'end'; f.strong = false; f.span = true; }
@@ -644,6 +646,9 @@ export function takeFacts(doc) {
           f.type = 'count'; f.role = 'maybe_people'; f.noun = v.like; f.limit = PEOPLE_LIMIT.test(low(g.text.slice(a, v.s)));
         } else if (v.noun === 'unit') { f.type = 'count'; f.role = 'quantity'; f.noun = v.nounText; f.limit = PEOPLE_LIMIT.test(low(g.text.slice(a, v.s))); f.strong = !f.limit; } else f.role = null;
         const lab = fold(label);
+        // "Guaranteed number of guests | 48": the size of the group in a form
+        const size = label && !f.noun && Number.isInteger(v.value) && !/\b(?:max\w*|min\w*|up to|at least|limit)\b/.test(lab) ? /\bnumber of (?:the )?(?:\p{L}+ )?(guests|visitors|delegates|travell?ers|passengers|pupils|children|workers|guards|cleaners|members|players)\b/u.exec(lab)?.[1] : null;
+        if (size) { f.type = 'count'; f.role = 'headcount'; f.noun = size; f.strong = true; }
         if (label && /number of (?:the )?(?:students?|participants?|employees?|people|persons|trainees?|attendees?|staff)|^(?:students?|participants?|headcount|total (?:students?|participants?|number))$|عدد (?:ال)?(?:طلاب|طلبه|مشاركين|موظفين|اشخاص|متدربين)/.test(lab)) { f.type = 'count'; f.role = 'headcount'; f.strong = true; }
         const inLine = /(?:number of (?:the )?(?:students?|participants?|employees?|people|persons|trainees?)|(?:total|headcount)(?: (?:students?|participants?|people))?)\s*(?:is|are|:|=)?\s*$|عدد (?:ال)?(?:طلاب|طلبه|مشاركين|موظفين|اشخاص|متدربين)\s*[:=]?\s*$/.test(before);
         if (inLine && !v.noun && Number.isInteger(v.value)) { f.type = 'count'; f.role = 'headcount'; f.strong = /number of|عدد|participants|students/.test(before); }
@@ -942,6 +947,17 @@ export function takeFacts(doc) {
       if (alone) { for (const f of T) { f.role = 'part'; f.strong = false; } alone.role = 'total'; alone.strong = true; }
       if (paid) { for (const f of T) { f.role = 'part'; f.strong = false; } paid.role = 'total'; paid.strong = true; }
     }
+  }
+  // "Event | Yearly dinner", "Date | 18 February 2027", "Time | 19:00", "Room | Al Safa Hall": this is the day of the event, not the date of the paper.
+  for (const f of facts) {
+    if (f.type !== 'date' || f.role !== 'issue' || !f.iso || !labels.get(f.at)) continue;
+    const l = low(labels.get(f.at)).trim();
+    const own = /^(?:date|day) (?:of|for) (?:the )?(?:event|function|party|dinner|lunch|wedding|conference|workshop|ceremony|trip|visit|show|concert|training|course|meeting|booking|celebration|exhibition)s?$|^(?:event|function|party|dinner|wedding|conference|workshop|ceremony|trip|show|concert|training|booking) (?:date|day)$|^(?:ال)?(?:تاريخ|يوم) (?:ال)?(?:فعاليه|حفل|حفله|مناسبه|موتمر|ورشه|رحله|دوره|زفاف|عشاء|حجز)$/.test(l);
+    const t = own ? null : doc.tables.find((x) => x.rows.some((r) => r.includes(f.at)));
+    const near1 = t && /^(?:date|day|(?:ال)?(?:تاريخ|يوم))$/.test(l) ? t.rows.map((r) => low(labels.get(r.filter(Boolean)[1]) ?? '').trim()) : [];
+    const kind = near1.some((x) => /^(?:(?:name|type|kind) of (?:the )?)?(?:event|occasion|function)(?: name| type)?$|^(?:ال)?(?:(?:اسم|نوع) (?:ال)?)?(?:فعاليه|مناسبه|حفل)$/.test(x));
+    const more = near1.filter((x) => /^(?:time|times|hours|start time|start|from|room|hall|venue|place|location|(?:.{0,20} )?number of (?:guests|people|persons|participants)|guests|menu|set-?up|layout)$|^(?:ال)?(?:وقت|ساعه|قاعه|مكان|موقع|عدد (?:ال)?(?:ضيوف|حضور|اشخاص|مدعوين)|قايمه)$/.test(x)).length;
+    if (own || (kind && more) || more > 2) { f.role = null; f.strong = false; f.event = true; }
   }
   out.issued = facts.find((f) => f.type === 'date' && f.role === 'issue' && !f.partial && !f.hijri && f.part !== 'footer') ?? facts.find((f) => f.type === 'date' && f.role === 'signed' && !f.partial) ?? null;
   // "ORDER No. 41" and a line that is only a date under it: the date of the paper.

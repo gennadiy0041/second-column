@@ -50,7 +50,7 @@ export const groupWord = (w) => { const f = fold(w ?? '').split(' ').filter(Bool
 export const groupsIn = (text) => new Set(fold(text ?? '').split(' ').map((w) => KINDS.findIndex((re) => re.test(w))).filter((i) => i >= 0));
 
 // "14 guests ... Three guests get a vegetarian menu", "of whom 3 need a parking place": a number inside the group, not the size of the group.
-const PART_AFTER = /^\s*of (?:the|them|whom|these|our)\b|^\s*(?:of (?:the |them|whom|these|our )\S*(?: \p{L}+)?\s+)?(?:(?:will |can |must )?(?:gets?|needs?|wants?|eats?|drinks?|require|requires|prefers?|uses?|brings?|cannot|sleep|stays? (?:at|in)|comes? (?:by|with|from|alone|later))|ask(?:ed|s)? for|(?:have|has) (?:an?|no)|do(?:es)? not|will not|is (?!planned|expected)|are (?:vegetarians?|vegans?|allergic|not|under|children|women|men|new|from))\b|^\s*(?:من(?:هم| ال\p{L}+)\s+)?(?:نباتي\p{L}*|(?:ي|ت)حتاج\p{L}*|لا (?:ي|ت)\p{L}+|لدي\p{L}+|(?:ي|ت)عاني\p{L}*)/u;
+const PART_AFTER = /^\s*of (?:the|them|whom|these|our)\b|^\s*(?:of (?:the |them|whom|these|our )\S*(?: \p{L}+)?\s+)?(?:(?:will |can |must )?(?:gets?|needs?|wants?|eats?|drinks?|require|requires|prefers?|uses?|brings?|cannot|sleep|stays? (?:at|in)|comes? (?:by|with|from|alone|later))|ask(?:ed|s)? for|(?:have|has) (?:an?|no|the|to|ordered|chosen|asked)|do(?:es)? not|will not|is (?!planned|expected)|are (?:vegetarians?|vegans?|allergic|not|under|children|women|men|new|from))\b|^\s*(?:من(?:هم| ال\p{L}+)\s+)?(?:نباتي\p{L}*|(?:ي|ت)حتاج\p{L}*|لا (?:ي|ت)\p{L}+|لدي\p{L}+|(?:ي|ت)عاني\p{L}*)/u;
 const PART_BEFORE = /\b(?:of (?:them|whom|these|the \p{L}+)|among them|including|incl\.?|thereof)\s*[,:]?\s*$|(?:^|\s)(?:منهم|بينهم|منها|(?:و|ف)?(?:ي|ت)حتاج)\s*$/u;
 export function markPartsOfGroup(facts, textOf, sentence) {
   const L = facts.filter((f) => f.role === 'headcount' && f.value > 0 && (!f.limit || f.group) && !f.inGrid);
@@ -64,6 +64,32 @@ export function markPartsOfGroup(facts, textOf, sentence) {
     if (!some && f.value > top * 0.7) continue;
     if (PART_AFTER.test(after) || PART_BEFORE.test(before) || (some && /^[^\d]*$/.test(before + after) && f.value <= top * 0.7)) { f.type = 'part_count'; f.role = 'part_of_group'; f.strong = false; }
   }
+}
+// "5 guests have the vegetarian menu", and the column "Meal" of the list has the word "Vegetarian" in some rows: the rows are counted.
+const EMPTY_WORDS = /^(?:no|not|none|without|with|yes|the|and|or|of|for|a|an|ok|standard|normal|regular|usual|menu|meal|food|guests?|persons?|people|names?|total|بدون|بلا|لا|نعم|عادي|قياسي|وجبه|قايمه)$/;
+export function columnTally(doc, f, d, sentence) {
+  const t = passageOf(doc, f.at).text;
+  const [, b] = sentence(t, f.s, f.e);
+  // up to the next number of people: "5 guests have the vegetarian menu and 2 guests have a menu without nuts"
+  const stops = doc.facts.filter((x) => x !== f && x.at === f.at && x.s > f.e && x.s < b && ['part_of_group', 'headcount', 'maybe_people'].includes(x.role)).map((x) => x.s);
+  const said = new Set(fold(t.slice(f.e, Math.min(b, ...stops))).split(' '));
+  const hits = [];
+  for (const l of d.list) {
+    const tab = d.tables.find((x) => x.rows.some((r) => l.rows.some((p) => r.includes(p.at))));
+    if (!tab) continue;
+    const rows = l.rows.filter((p) => !p.cancelled).map((p) => tab.rows.find((r) => r.includes(p.at))).filter(Boolean);
+    if (rows.length < 3 || rows.length < f.value) continue;
+    for (let c = 0; c < Math.max(...rows.map((r) => r.length)); c++) {
+      const cells = rows.map((r) => (r[c] ? passageOf(d, r[c]) : null)).filter((g) => g?.text.trim());
+      if (cells.length < 2 || cells.some((g) => /\d/.test(g.text) || g.text.length > 40 || l.rows.some((p) => p.at === g.id))) continue;
+      const vals = new Map();
+      for (const g of cells) { const k = fold(g.text); vals.set(k, [...(vals.get(k) ?? []), g]); }
+      if (vals.size > Math.max(6, cells.length / 3) && cells.length === rows.length) continue;
+      const good = [...vals].filter(([k]) => { const w = k.split(' ').filter((x) => x.length > 2 && !EMPTY_WORDS.test(x)); return w.length && w.every((x) => said.has(x) || said.has(`${x}s`) || said.has(x.replace(/s$/, ''))); });
+      if (good.length === 1) hits.push({ word: good[0][1][0].text.trim(), n: good[0][1].length, at: good[0][1][good[0][1].length - 1] });
+    }
+  }
+  return hits.length === 1 ? hits[0] : null;
 }
 // The list for some of the people that a sentence means: "Three guests get a vegetarian menu" and the list with "vegetarian" in it.
 export function partList(lists, doc, f, sentence) {

@@ -12,7 +12,7 @@ import { findValues, round2 } from './values.js';
 import { sayDate, addDays, addMonths, dayDiff, daysIn, compareDates, resolve, orderShown, MONTH_LISTS, monthPattern } from './dates.js';
 import { rowLabel, columnSums, plainSums, cellNumber } from './tables.js';
 import { compareNames, compareOrgs, orgKey, editDistance, looksLikeName, titledSame } from './names.js';
-import { listsOf, matches, groupWord, groupsIn, partList, isInside } from './people.js';
+import { listsOf, matches, groupWord, groupsIn, partList, columnTally, isInside } from './people.js';
 import { pairClauses, compareValues, GLOSSARY } from './clauses.js';
 import { compareWording, smallNumbers, dayAndHour, KEY_WORDS } from './phrases.js';
 import { ownSides } from './sides.js';
@@ -2004,6 +2004,10 @@ export function compareHeadcount(docs) {
   for (const d of docs) for (const f of d.facts.filter((x) => x.role === 'part_of_group')) {
     const x = partList(L, d, f, sentenceAt);
     const n = x?.rows.length;
+    if (!n) for (const o of docs) {
+      const y = o !== d && o.list.length && !f.limit && columnTally(d, f, o, sentenceAt);
+      if (y) findings.push({ key: `tally:${d.file}|${o.file}:${fold(y.word)}`, kind: 'headcount', status: f.value === y.n ? S.agrees : S.disagrees, title: `The ${titleOf(d)} says ${sayNumber(f.value)}, "${short(y.word, 40)}" stands ${plural(y.n, 'time')} in the list`, detail: `The rows in "${o.file}" were counted.`, evidence: [ev(d, f, { value: f.value }), evidence(o, y.at.id, 0, null, { value: y.n })], data: { a: d.file, b: o.file, count: f.value, names: y.n, fact: f, list: y.word, part: true } });
+    }
     if (!n || findings.some((y) => y.data.part && y.data.a === d.file && y.data.count === f.value)) continue;
     const name = x.title.split(' / ')[0] || x.d.file;
     const last = x.rows[n - 1];
@@ -2572,6 +2576,20 @@ export function checkDates(docs, { order = null } = {}) {
           else push({ key: `date-term:${d.file}:${term.at}`, kind: 'date', status: gap > 5 ? S.disagrees : S.look, title: `${plural(m, 'month')} from ${sayDate(s.iso)} end on ${sayDate(addDays(end, -1))}, the text says ${sayDate(e.iso)}`, detail: `Both stand in the ${titleOf(d)}.`, calc: `${sayDate(s.iso)} + ${plural(m, 'month')} = ${sayDate(addDays(end, -1))}`, evidence: [ev(d, term), E(d, e)], data: { doc: d.file, was: e.iso, right: [end, addDays(end, -1)] } }, []);
         }
       }
+    }
+    // "The work starts on 8 February 2027 and takes 10 weeks. The handover is on 18 April 2027."
+    for (const w of ['contract', 'purchase_order', 'order', 'quote', 'amendment'].includes(d.type) ? d.facts : []) {
+      if (w.type !== 'duration' || w.working || w.limit || !['day', 'week', 'month'].includes(w.unit) || !Number.isInteger(w.value) || w.value < 1) continue;
+      const t = passageOf(d, w.at).text;
+      if (!/\b(?:takes?|lasts?|needs?|(?:is|are|will be) (?:done|finished|completed|carried out|ready) (?:in|within)|(?:time|period|duration) (?:for the (?:works?|job|project) )?(?:is|of))\s*$|(?:^|\s)(?:و)?(?:(?:ت|ي)ستغرق|(?:ت|ي)ستمر|مدتها|مدته|(?:خلال|في) مده)\s*$/.test(low(t.slice(0, w.s)))) continue;
+      const s = ok.filter((x) => x.at === w.at && x.e <= w.s && w.s - x.e < 60 && x.role === 'start' && x.iso && !x.partial).pop();
+      const lang = passageOf(d, w.at).lang;
+      const last = ok.filter((x) => x.iso && !x.partial && !x.inGrid && passageOf(d, x.at).lang === lang && /\b(?:hand-?\s?over|completion|the works? (?:ends?|is (?:ready|finished|complete[d]?)))\b(?: date| day| of (?:the )?[a-z]+)?\s*(?:(?:is|takes place|will be|planned)\s*)*(?:on|:)?\s*(?:the )?$|(?:^|\s)(?:و|ي|ت)*(?:يكون )?(?:ال)?(?:تسليم|انجاز)(?: (?:ال)?(?:نهايي|اعمال|مشروع))?\s*(?:يكون |هو |يتم )?(?:في|يوم|بتاريخ|:)?\s*$/.test(low(passageOf(d, x.at).text.slice(Math.max(0, x.s - 60), x.s))));
+      if (!s || new Set(last.map((x) => x.iso)).size !== 1 || last[0].iso <= s.iso || findings.some((f) => f.key.startsWith(`date-within:${d.file}`))) continue;
+      const end = w.unit === 'month' ? addMonths(s.iso, w.value) : addDays(s.iso, w.value * (w.unit === 'week' ? 7 : 1));
+      const off = dayDiff(end, last[0].iso);
+      if (off >= -4 && off <= 1) { good.push(E(d, s), E(d, last[0])); continue; }
+      push({ key: `date-within:${d.file}:${w.at}:${w.s}`, kind: 'date', status: S.disagrees, title: `${plural(w.value, w.unit)} from ${sayDate(s.iso)} end on ${sayDate(addDays(end, -1))}, the handover is on ${sayDate(last[0].iso)}`, detail: `All three stand in the ${titleOf(d)}.`, calc: `${sayDate(s.iso)} + ${plural(w.value, w.unit)} = ${sayDate(addDays(end, -1))}`, evidence: [E(d, s), evidence(d, w.at, w.s, w.e, { value: w.value }), E(d, last[0])], data: { doc: d.file } }, [s, last[0]]);
     }
     // Delivery inside the term
     const del = ok.filter((x) => x.role === 'delivery' && x.strong);

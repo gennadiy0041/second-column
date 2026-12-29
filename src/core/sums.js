@@ -242,7 +242,7 @@ function moneySums(doc) {
         const hit = T.some((t) => ks.some((k) => near(n.value * part.value * k, t.value, 0.02 * n.value)));
         const single = new Set(T.map((t) => t.value)).size === 1 || (T.length > 1 && T.length < 5 && T.every((t) => ks.some((k) => near(t.value * k, T[0].value, 0.02))) && T.some((t) => t.value < part.value * n.value * 1.3 && t.value > part.value * n.value / 1.3));
         const advance = free.some((f) => ['prepayment', 'retention'].includes(f.role));
-        if (hit || (single && (big.length || !advance))) out.push({ ok: hit, sure: true, want: round2(T[0].value / n.value), was: part.value, currency: part.currency, calc: `${sayNumber(n.value)} x ${sayNumber(part.value, 2)} = ${sayNumber(round2(n.value * part.value), 2)}, not ${sayNumber(T[0].value, 2)}`, at: part.at, s: part.s, e: part.e, more: [evidence(doc, T[0].at, T[0].s, T[0].e, { value: T[0].value })] });
+        if (hit || (single && (big.length || !advance))) out.push({ ok: hit, sure: true, want: round2(T[0].value / n.value), was: part.value, currency: part.currency, calc: `${sayNumber(n.value)} x ${sayNumber(part.value, 2)} = ${sayNumber(round2(n.value * part.value), 2)}${hit ? '' : `, not ${sayNumber(T[0].value, 2)}`}`, at: part.at, s: part.s, e: part.e, more: [evidence(doc, T[0].at, T[0].s, T[0].e, { value: T[0].value })] });
       }
     }
   }

@@ -117,6 +117,9 @@ const SUM = {
 const ABOUT = /^(?:(?:total )?(?:number|no|count) of (?:items|lines|rows|positions|products|pages|articles)|(?:offer|quotation|quote|order|contract|invoice|request|reference|ref)(?: (?:no|number|ref|reference|date))?|rank(?:ing)?|place|score|points|evaluation|valid(?:ity)?(?: (?:until|till|to|of offer|period))?|warranty(?: period)?|guarantee|delivery (?:time|period|date|terms?|days)|lead time|payment(?: terms?)?|terms of payment|currency|remarks?|notes?|contact(?: person)?|supplier|vendor|bidder|company|decision|result|selected|(?:exchange )?rate|عدد (?:ال)?(?:اصناف|بنود|اسطر|مواد|صفحات)|رقم (?:ال)?(?:عرض|طلب|عقد|فاتوره|امر|مرجع)|تاريخ (?:ال)?\S+|(?:ال)?ترتيب|(?:ال)?مرتبه|(?:ال)?تقييم|النقاط|النتيجه|القرار|مده (?:ال)?\S+(?: \S+)?|(?:ال)?صلاحيه(?: العرض)?|سريان العرض|شروط (?:ال)?\S+|(?:ال)?ضمان|(?:ال)?ملاحظات|(?:ال)?عمله|سعر (?:التحويل|الصرف)|(?:ال)?مورد|الشركه)$/;
 // "Pupils going", "Number of units", "عدد المشاركين": the last row of a list says how many stand in it
 const TALLY = /^(?:(?:total|number|no|count|sum|all)(?: of)?(?: the)? )?(?:pupils|students|participants|guests|people|persons|names|staff|employees|workers|travell?ers|passengers|members|children|attendees|delegates|trainees|visitors|players|pax|units|pieces|pcs)(?: (?:going|coming|travell?ing|attending|present|registered|confirmed|listed|in (?:all|total)|altogether|on the (?:list|trip)|in the (?:list|table)|to (?:go|come|travel)))*$|^(?:عدد|مجموع|اجمالي) (?:ال)?(?:مشاركين|متدربين|طلاب|طلبه|طالبات|موظفين|عمال|ضيوف|اشخاص|افراد|اسماء|حضور|مسافرين|لاعبين|وحدات|قطع)(?: \p{L}+)?$/u;
+const findDates = (text) => text.length < 30 && findValues(text).some((v) => v.type === 'date');
+const BANKED = /\biban\b|\bswift\b|\bbic\b|\baccount (?:no|nr|number|name|holder)\b|\bbank (?:account|details|transfer|name)\b|^bank(?:ers)?\b|(?:ال)?(?:ايبان|سويفت)|(?:رقم|اسم) (?:ال)?حساب|^(?:ال)?بنك(?!\p{L})/u;
+const UNDER_SUM = /^(?:bank\w*|beneficiary|payee|account\w*|pay(?:ment|able)?\b.*|remit\w*|terms?|due(?: date)?|notes?|remarks?|contact|phone|e-?mail|prepared by|approved by|checked by|signed?|signature|stamp|for|in words|currency|trn|thank you.*|please .*|(?:ال)?(?:بنك|مصرف|مستفيد|حساب|دفع|سداد|شروط|استحقاق|ملاحظ\p{L}*|هاتف|توقيع|ختم|اعداد|اعتماد|عمله))\s*:?$/u;
 function aboutRow(label) { return label.split(' / ').some((x) => ABOUT.test(fold(x))); }
 
 // "at cost, no VAT", "zero-rated", "معفى من الضريبة": a row that has no part in the tax
@@ -433,6 +436,11 @@ export function analyseTable(doc, t) {
     for (const c of Object.keys(cols).map(Number)) if (['qty', 'qtyTime'].includes(cols[c].kind)) { const v = values(c).map((g) => low(g.text)); const sized = v.filter((s) => PACKED.test(s)).length; if (sized && sized >= v.length * 0.5 && v.every((s) => PACKED.test(s) || !/^\s*\d+\s*$/.test(s))) cols[c].kind = 'unit'; }
     // "Pack" with "bag 20 kg", "can 18 l" below: a word stands before the number, so it is the kind of pack
     for (const c of Object.keys(cols).map(Number)) if (cols[c].kind === 'qty' && /^(?:packs?|packages?|packets?|packing|packaging)$/.test(fold(cols[c].label))) { const v = values(c); if (v.length && v.filter((g) => /^\s*\p{L}{2,}/u.test(g.text)).length >= v.length * 0.5) cols[c].kind = 'unit'; }
+    // "Stage | Start | End | Weeks" in a work programme: the weeks are the time between the two days, not a number of goods.
+    if (!Object.values(cols).some((x) => ['unitPrice', 'amount', 'amountIncl', 'qty', 'name'].includes(x.kind))) {
+      const days = [...Array(t.rows[h.r]?.length ?? 0).keys()].filter((c) => { const v = values(c); return v.length > 1 && v.filter((g) => g.date || findDates(g.text)).length >= v.length * 0.8; });
+      if (days.length > 1) for (const x of Object.values(cols)) if (x.kind === 'qtyTime' && /\b(?:hours?|days?|weeks?|months?)\b|(?:ساعات|ايام|اسابيع|اشهر|شهور)/.test(low(x.label ?? ''))) x.kind = 'told';
+    }
     // "Pack: 5 l" next to "Number of packs: 12": the first column is a size of the goods.
     const qAll = Object.keys(cols).map(Number).filter((c) => ['qty', 'qtyTime'].includes(cols[c].kind) && numeric(c));
     const units = (c) => values(c).every((g) => /\p{L}/u.test(g.text));
@@ -647,6 +655,8 @@ export function analyseTable(doc, t) {
       if (full.length === 1 && !line.qty && !line.amount && !line.price && (!name || !looksLikeName(name))) { group = full[0].text.trim(); continue; } // a note or a group title
       if (group) line.group = group;
       line.about = cells.filter((g, c) => g && c !== at.name && c !== at.pid && !cellNumber(g)).map((g) => g.text.trim()).join(' / ').slice(0, 200);
+      // "Bank | Dhow Bank, IBAN AE46 ..." under the total, or a line with an account: it says where the money goes. It is no article.
+      if (!line.qty && !line.price && !line.amount && !line.incl && !line.vat && !line.share && !line.qtyDelivered && !line.qtyOrdered && !line.qtyNew && !cancelled && at.name < 0 && lines.some((l) => l.qty || l.amount) && (BANKED.test(low(label)) || (UNDER_SUM.test(low(lead).trim()) && sums.some((x) => ['total', 'grand', 'subtotal', 'vat'].includes(x.kind) && x.value !== null)))) { about.push({ r, label, at: full[0].id }); continue; }
       lines.push(line);
     }
     // "Both months | | | 14,400" under rows with a quantity and a price: the row holds the sum of the rows above it.
