@@ -80,6 +80,9 @@ export function spanSums(doc, { rate = null, done = [], E }) {
     out.push({ ok, sure: true, want, was: f.value, currency: f.currency, calc: `${sayNumber(times)} x ${say(p.f.value)} = ${say(want)}`, at: f.at, s: f.s, e: f.e, more: [E(p.f)] });
   };
   for (const p of parts) for (const y of seen.filter((x) => x.whole && x.whole > p.n)) add(p, y, y.whole, true);
+  // "AED 24,300 per year. The total for the three years is AED 72,900"
+  const yearly = [...new Map(seen.filter((x) => x.whole === 12 && !x.off).map((x) => [x.f.value, x])).values()];
+  if (yearly.length === 1) for (const y of seen.filter((x) => x.whole > 12 && x.whole % 12 === 0)) add({ f: yearly[0].f, n: 12, topic: yearly[0].topic }, y, y.whole, true);
   // "AED 4,200 every month for 12 months" and "The total price is AED 50,400": only when the contract has no other amount.
   const term = termMonths(doc);
   const main = seen.filter((x) => !x.n && !x.whole && ['total', 'contract_total', 'grand'].includes(x.f.role));

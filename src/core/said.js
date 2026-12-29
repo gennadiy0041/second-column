@@ -46,6 +46,13 @@ function otherFirm(doc, deal, text) {
   const m = WITH.exec(text) ?? WITH_AR.exec(low(text));
   if (m) { const w = orgWords(m[1]).filter((x) => !/^(?:the|this|our|your|with|contract|supplier|contractor|buyer|client|company|شركه|موسسه)$/.test(x)); if (w.length && !w.some((x) => own.has(x))) return true; }
   if (/\b(?:old|current|previous|existing|former|last year'?s?|present) (?:\p{L}+ )?(?:contract|agreement|lease|supplier|provider|contractor|company)\b|(?:عقد|عقدنا|العقد|الاتفاقيه|المورد|الشركه) (?:ال)?(?:قديم|حالي|سابق)\S*/u.test(low(text))) return true;
+  // "Desert Bloom offers only three gardeners": one of the firms whose prices stand side by side in this paper
+  for (const g of doc.passages) {
+    const l = [...g.text.matchAll(/((?:\p{Lu}[\p{L}&'’-]+\s+){1,4})(?:LLC\s*|FZE\s*)?[:,(-]?\s*(?:AED|USD|EUR|SAR|Dhs)\s*\d/gu)].map((x) => x[1].trim());
+    if (l.length < 2 || !l.some((n) => orgWords(n).some((w) => own.has(w)))) continue;
+    const here = (n) => text.includes(n);
+    if (l.some((n) => here(n) && !orgWords(n).some((w) => own.has(w))) && !l.some((n) => here(n) && orgWords(n).some((w) => own.has(w)))) return true;
+  }
   // A letter to another firm: "We end our contract with you."
   const to = doc.type === 'letter' && doc.passages.slice(0, 12).map((g) => /^\s*(?:to|الي)\s*[:：]\s*(.{4,80})$/im.exec(g.text)?.[1]).find(Boolean);
   if (to && /\b(?:with you|your (?:contract|work|company|last day))\b|معكم|عقدكم|عملكم/.test(low(doc.passages.map((g) => g.text).join('\n')))) { const w = orgWords(to); if (w.length >= 2 && !w.some((x) => own.has(x))) return true; }
@@ -145,6 +152,8 @@ export function saidIn(doc, deal = null) {
     const t = low(x.text);
     const pos = f.s - x.s;
     if (IF.test(t) || (doc.type === 'letter' && ABOUT_ME.test(t))) continue;
+    // "Green Hands AED 26,500, Oasis Care AED 28,900, Desert Bloom AED 25,200 a month": the prices of several firms
+    if (f.timed && doc.facts.filter((y) => y !== f && y.type === 'money' && y.at === f.at && y.s >= x.s && y.e <= x.e + 1 && y.value > f.value / 2 && y.value < f.value * 2).length > 1) continue;
     let key = f.timed ? (/\b(?:overtime|extra|additional|fine|penalt|delay|late|salary|allowance|budget|limit|up to|insurance|old|last year)\b|اضافي|غرامه|تاخير|راتب|بدل |ميزاني|تامين|الماضي/.test(t) ? null : `time:${f.per}`) : f.rateUnit ? `rate:${f.rateUnit}` : f.people ? `people:${stemOf(f.noun)}` : f.type === 'count' ? (f.told || COMMERCE.test(t) || MONEY.test(t) || !deal || /\b(?:number|quantity|total) of [^.\d]{0,40}$|(?:^|\s)عدد (?:ال)?[\u0621-\u064A]+(?: \S+)?\s*:?\s*$/.test(t.slice(0, pos)) ? `units:${f.head}` : null) : topic(f, t, pos, low(passageOf(doc, f.at)?.text ?? ''), deal, !deal);
     if (key && deal && ['start', 'end', 'notice', 'contract_term', 'payment_days'].includes(key) && otherFirm(doc, deal, x.text)) continue;
     if (!key || (f.type === 'date' && PAST.test(t))) continue;

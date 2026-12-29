@@ -74,6 +74,8 @@ export function choice(doc) {
     if (n && g.some((x) => cellNumber(x)) && /[\p{Lu}\u0621-\u064A]/u.test(n.text) && firmKey(n.text).length >= 4) names.set(firmKey(n.text), n.text.trim());
   }
   for (const g of doc.passages) for (const m of g.text.matchAll(FIRM)) { const n = firmName(m[0]); if (firmKey(n).length >= 4) names.set(firmKey(n), n); }
+  // "Green Hands Gardens AED 26,500, Oasis Care AED 28,900": names with their prices
+  for (const g of doc.passages) { const l = [...g.text.matchAll(/((?:\p{Lu}[\p{L}&'’-]+\s+){1,4}\p{Lu}?[\p{L}&'’-]*?)\s*[:,(-]?\s*(?:AED|USD|EUR|SAR|Dhs)\s*\d/gu)].map((m) => m[1].trim()).filter((n) => firmKey(n).length >= 4); if (l.length > 1) for (const n of l) if (!names.has(firmKey(n))) names.set(firmKey(n), n); }
   const out = [];
   for (const g of doc.passages) {
     if (g.table) continue;

@@ -262,7 +262,7 @@ export function openDesk({ files = [], left = [], memory = null, encoder = null,
         const done = all.filter((f) => f.status === S.explained).length;
         return { result: done ? `${plural(done, 'difference is', 'differences are')} explained by ${list([...new Set(r.seen.map((x) => `"${x.file}"`))])}.` : all.length ? all[0].detail : 'The new value stands in none of these files.', findings: all };
       }
-      case 'totals': return C.compareTotals(d[0], d[1], live(s).filter((x) => x.type === 'amendment' || (x.type === 'letter' && agreed(x))), live(s).filter((x) => x.type === 'price_schedule'));
+      case 'totals': return C.compareTotals(d[0], d[1], live(s).filter((x) => x.type === 'amendment' || (x.type === 'letter' && agreed(x))), live(s).filter((x) => x.type === 'price_schedule' || (['purchase_request', 'letter', 'order', 'record'].includes(x.type) && !d.includes(x) && agreed(x))));
       case 'terms': return C.compareTerms(d[0], d[1], { amendments: live(s).filter((x) => x.type === 'amendment') });
       case 'said': return compareSaid(d[0], d.slice(1), { amendments: live(s).filter((x) => x.type === 'amendment'), signed: t.args.signed, lists: t.args.lists });
       case 'invoice-sum': return t.args.alone ? C.compareInvoiceSum(null, d) : C.compareInvoiceSum(d[0], d.slice(1));

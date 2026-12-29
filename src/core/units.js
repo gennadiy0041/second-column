@@ -8,6 +8,7 @@ import { passageOf } from './read.js';
 import { round2 } from './values.js';
 import { sayNumber } from './say.js';
 import { termMonths } from './spans.js';
+import { between } from './names.js';
 import { STATUS as S, titleOf } from './checks.js';
 
 const near = (a, b, tol = 0.011) => Math.abs(a - b) <= tol;
@@ -54,13 +55,17 @@ export function unitSums(doc, { rates, things, one, done = [], rate = null, E })
     // "for each bus in a year" in a contract for some years: the sum can be for one year or for all of them
     const months = /^[^.,;،]{0,40}(?:\b(?:a|per|each|every)\s+year\b|(?:في|لكل|كل) (?:ال)?(?:سنه|عام)(?!\p{L}))/u.test(low(g.text.slice(p.e, b))) ? termMonths(doc) : null;
     // "for each student and month": two units, and only one of them is counted here
-    if (/^[^.,;،]{0,40}\b(?:and|per|a|each|every)\s+(?:\w+ )?(?:hour|day|week|month|night|year|visit)\b|^[^.,;،]{0,40}(?:في|لكل|كل) (?:ال)?(?:ساعه|يوم|اسبوع|شهر|ليله)(?!\p{L})/u.test(low(g.text.slice(p.e, b)))) continue;
+    const second = /^[^.,;،]{0,40}\b(?:and|per|a|each|every)\s+(?:\w+ )?(hour|day|week|month|night|year|visit)\b|^[^.,;،]{0,40}(?:في|لكل|كل) (?:ال)?(ساعه|يوم|اسبوع|شهر|ليله)(?!\p{L})/u.exec(low(g.text.slice(p.e, b)));
     const here = money.filter((x) => x !== p && x.at === p.at && x.s >= a && x.e <= b);
     if (!here.length || here.length > 3) continue;
     const big = [...here].sort((x, y) => y.value - x.value)[0];
+    // "AED 650 for one lift in a month, that is AED 2,600 a month for the four lifts"
+    if (second && big.per !== ({ شهر: 'month', اسبوع: 'week', يوم: 'day' }[second[2]] ?? second[1])) continue;
     const rest = here.filter((x) => x !== big);
     if (rest.length && !/\btotal|\bin all|altogether|together|اجمال|مجموع/.test(low(g.text.slice(a, b)))) continue;
-    if (!LINK.test(low(g.text.slice(Math.min(p.e, big.e), Math.max(p.s, big.s)))) && !LINK.test(low(g.text.slice(big.e, Math.min(b, big.e + 14)))) || done.concat(out).some((d) => d.at === big.at && d.s < big.e && d.e > big.s)) continue;
+    // "AED 540 per user, AED 24,300 per year"
+    const beside = p.s < big.s && /^\s*(?:per|for (?:each|one|every)|each|لكل|عن كل)\s+\p{L}+\s*[,،]\s*(?:[a-z]{3}\s*)?$/u.test(low(g.text.slice(p.e, big.s))) && !rest.length;
+    if (!beside && !LINK.test(low(g.text.slice(Math.min(p.e, big.e), Math.max(p.s, big.s)))) && !LINK.test(low(g.text.slice(big.e, Math.min(b, big.e + 14)))) || done.concat(out).some((d) => d.at === big.at && d.s < big.e && d.e > big.s)) continue;
     const own = round2(n[0] * p.value);
     const want = round2(own + rest.reduce((z, x) => z + x.value, 0));
     const ks = [1, 1 + (rate ?? 5) / 100];
@@ -171,23 +176,16 @@ export function comparePlaces(deal, docs) {
 // ---------- Names ----------
 
 const TAIL = /^(?:llc|l\.l\.c\.?|ltd\.?|limited|fze|fzco|fzc|inc\.?|est\.?|gmbh|co\.?|company|plc|ذ\.?م\.?م\.?|ش\.?م\.?ك\.?)$/i;
-// "Between the Green Futures Fund (the "Fund") and Mangrove Watch Society (the "Society")": names with words of their own
-const SIDES = /(?:\b[Bb]etween|\band|(?<!\p{L})بين|\))\s*,?\s*(?:the\s+|و\s?)?((?:[\p{Lu}\u0621-\u064A][\p{L}&'’.-]*)(?:\s+(?:of|and|for|[\p{Lu}\u0621-\u064A][\p{L}&'’.-]*)){1,6})\s*,?\s*\((?:the\s+|hereinafter\s+)?["“”'«]?[\p{Lu}\u0621-\u064A][\p{L} ]{2,30}["“”'»]?\)/gu;
-function between(doc) {
-  const out = [];
-  for (const g of doc.passages.slice(0, 14)) for (const m of g.text.matchAll(SIDES)) { const s = m.index + m[0].indexOf(m[1]); out.push({ name: m[1], at: g.id, s, e: s + m[1].length, role: null }); }
-  return out;
-}
 // "Mangrove Watch Society" in the contract and "Mangrove Watch Association" in the decision: all words but one are the same,
 // and the paper does not have the right name anywhere.
 export function compareNames(deal, docs, { findings = [] } = {}) {
   const out = [];
   const names = [...new Map([...(deal.parties ?? []), ...between(deal)].map((p) => [p.name, p])).values()].map((p) => ({ p, w: p.name.split(/\s+/).filter((x) => x && !TAIL.test(x)) })).filter((x) => x.w.length >= 3 && x.w.length <= 7);
   for (const d of docs) {
-    if (d === deal || !['letter', 'record', 'order', 'unknown', 'other', 'purchase_request', 'annex'].includes(d.type)) continue;
+    if (d === deal || !['letter', 'record', 'order', 'unknown', 'other', 'purchase_request', 'annex', 'quote'].includes(d.type) || (d.type === 'quote' && docs.filter((x) => x.type === 'quote').length > 1)) continue;
     const all = ` ${d.passages.map((g) => fold(g.text)).join(' ')} `;
     for (const { p, w } of names) {
-      if (all.includes(` ${fold(w.join(' '))} `) || findings.some((f) => !f.gone && f.kind === 'party' && (f.data?.docB === d.file || (f.evidence ?? []).some((e) => e.file === d.file)))) continue;
+      if (all.includes(` ${fold(w.join(' '))} `) || findings.some((f) => !f.gone && f.kind === 'party' && [S.disagrees, S.look, S.explained].includes(f.status) && (f.data?.docB === d.file || (f.evidence ?? []).some((e) => e.file === d.file)))) continue;
       const hits = [];
       for (const g of d.passages) {
         const T = [...g.text.matchAll(/[\p{L}\p{N}][\p{L}\p{N}&'’.-]*/gu)].map((m) => ({ t: m[0].replace(/[.'’]+$/, ''), s: m.index, e: m.index + m[0].replace(/[.'’]+$/, '').length }));

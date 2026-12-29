@@ -117,11 +117,16 @@ export function findValues(text, opts = {}) {
   for (const d of findDates(text, N)) { if (free(d.ns, d.ne)) { used.push(d); out.push({ ...d, form: 'figures' }); } }
   for (const m of src.matchAll(PAGE_OF)) mark(m.index, m.index + m[0].length, 'label');
   for (const m of src.matchAll(IBAN)) if (/\d{6}/.test(m[0].replace(/\s/g, ''))) mark(m.index, m.index + m[0].length, 'id');
-  for (const m of src.matchAll(LABELLED)) { const s = m.index + m[0].length - m[1].length; mark(s, s + m[1].length, 'id'); }
+  // "as we said on the phone: 24 months": a period is not a number of a phone.
+  for (const m of src.matchAll(LABELLED)) { const s = m.index + m[0].length - m[1].length; if (m[1].length < 4 && /^\s*(?:working |calendar )?(?:days?|weeks?|months?|years?|hours?|يوما?|ايام|اسبوع|اسابيع|شهرا?|اشهر|سنه|سنوات)(?!\p{L})/u.test(src.slice(s + m[1].length))) continue; mark(s, s + m[1].length, 'id'); }
   for (const m of src.matchAll(PHONE)) mark(m.index, m.index + m[0].length, 'phone');
   for (const m of src.matchAll(TIME)) mark(m.index, m.index + m[0].length, 'time');
   // "the employees of the annex (8 persons)": 8 is not the number of the annex.
-  for (const m of src.matchAll(CLAUSE)) { const rest = src.slice(m.index + m[0].length, m.index + m[0].length + 60); if (/\(\s*\d+$/.test(m[0]) && (PERSON.test(rest.replace(/^\s*\)?/, ' ')) || PERSON_AR.test(rest)) && !/^\s*\)/.test(rest)) continue; if (/:\s*\d+$/.test(m[0]) && (PERSON.test(rest) || UNIT.test(rest) || PERSON_AR.test(rest) || UNIT_AR.test(rest))) continue; mark(m.index, m.index + m[0].length, 'label'); }
+  for (const m of src.matchAll(CLAUSE)) { const rest = src.slice(m.index + m[0].length, m.index + m[0].length + 60); if (/\(\s*\d+$/.test(m[0]) && (PERSON.test(rest.replace(/^\s*\)?/, ' ')) || PERSON_AR.test(rest)) && !/^\s*\)/.test(rest)) continue; if (/:\s*\d+$/.test(m[0]) && (PERSON.test(rest) || UNIT.test(rest) || PERSON_AR.test(rest) || UNIT_AR.test(rest))) continue; 
+    // "level 1, 9.5 square metres": the last number has its own unit
+    const tail = /\s*(?:,|،|&|\band\b|\sو)\s*\d[\d.,]*$/u.exec(m[0]);
+    const cut = tail && new RegExp(`^\\s*(?:%|per ?cent|sq|square|m2|m²|met(?:re|er)s?\\b|km\\b|kg\\b|(?:${CUR_SRC})|(?:working |calendar )?(?:days?|weeks?|months?|years?|hours?)\\b|متر|يوما|ايام|شهرا|اشهر)`, 'iu').test(rest) ? tail[0].length : 0;
+    mark(m.index, m.index + m[0].length - cut, 'label'); }
   for (const m of src.matchAll(NET)) { const s = m.index + m[0].length - m[1].length; mark(s, s + m[1].length, 'duration', { value: Number(m[1]), unit: 'day', working: false, form: 'figures', core: [s, s + m[1].length] }); }
   if (!opts.cell) {
     for (const m of src.matchAll(LEAD)) {

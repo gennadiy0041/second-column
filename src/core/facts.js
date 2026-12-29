@@ -6,7 +6,7 @@ import { findValues, cents, round2 } from './values.js';
 import { compareDates } from './dates.js';
 import { analyseTable, labelPairs, vatIn, currencyIn, scaleIn } from './tables.js';
 import { asksPayment, documentType, beforeCitation } from './doctype.js';
-import { partiesIn, sideWords, peopleIn, looksLikeName } from './names.js';
+import { partiesIn, sideWords, peopleIn, looksLikeName, between, orgLike } from './names.js';
 import { passageOf } from './read.js';
 
 // ---------- Places and quotes ----------
@@ -167,7 +167,7 @@ const ANNEX_OF = /(?:^|[^\p{L}])(?:و)?(?:annex(?:es)?|appendix|schedule|attachm
 
 const DATE_ROLES = [
   ['delivery', /deliver\w*|(?:needed|required|wanted) (?:by|before|on|not later than)|مطلوب (?:قبل|في|بحلول)|hand(?:ed)? ?over|\bsuppl(?:y|ies) (?:by|before)|install\w* (?:by|before|on)|completion|complete[sd]?\b|تسليم|يسلم|تسلم|يورد|توريد/g],
-  ['due', /\bdue\b(?: date| on| by)?|pay(?:ment|able|s)?\b(?:[^.]{0,30}?(?:by|before|on|until))?|استحقاق|يستحق|تستحق|الدفع|يدفع/g],
+  ['due', /\bdue\b(?: date| on| by)?|pay(?:ment|able|s)?\b(?:[^.]{0,30}?(?:by|before|on|until))?|استحقاق|يستحق|تستحق|الدفع|يدفع|(?:ال)?سداد|(?:ي|ت)سدد/g],
   ['valid', /valid\w*|offer (?:expires|ends)|صالح\S*|صلاحيه|يسري هذا العرض|ساري\S*/g],
   ['end', /\bends?\b|\bending\b|expir\w+|\buntil\b|\btill\b|terminat\w+|through|\bup to\b|closes?|ينتهي|تنتهي|حتي|لغايه|الانتهاء|انتهاء|نهايه/g],
   ['start', /commenc\w+|\bstarts?\b|\bstarting\b|\bbegins?\b|\bbeginning\b|effective|in force|with effect|\bfrom\b|as of|ابتداء|اعتبارا|يبدا|تبدا|البدء|البدايه|بدايه|يسري|تسري/g],
@@ -473,6 +473,8 @@ export function takeFacts(doc) {
         f.limit = limitOf(capText, after);
         if (!f.limit && /^\s*(?:or less|maximum|at most|كحد اقصي)/.test(after)) f.limit = 'max';
         if (!f.limit && /^\s*(?:or more|at least|minimum|كحد ادني)/.test(after)) f.limit = 'min';
+        // "20% now, the rest after the work"
+        if ([null, 'stage'].includes(f.role) && /^\s*(?:(?:of|من) [^.;,،]{3,30} )?(?:now|today|at once|immediately|straight away|right away|الان|فورا|حالا)(?!\p{L})/u.test(after)) f.role = 'prepayment';
         add(f);
         return;
       }
@@ -488,6 +490,17 @@ export function takeFacts(doc) {
         if (!f.role) {
           const n = nearest(DATE_ROLES, nb, after, 40);
           if (n) { f.role = n.role; f.strong = !n.after && n.dist < 50; f.word = n.word; }
+          // "on 11 November 2027, from 6 am to 8 pm": the hours of the day
+          if (n?.after && n.role === 'start' && /^(?:from|as of)$/.test(n.word)) { f.role = null; f.strong = false; f.word = undefined; }
+          // "Prices valid from 1 January 2027": the prices, not the contract
+          if (f.role === 'start' && ['price_schedule', 'quote', 'policy', 'unknown', 'other'].includes(type.type) && /(?:\bvalid|\bin force|\bprices?|صالح\S*|ساري\S*|تسري|يسري|(?:ال)?اسعار)\s*(?:from|since|as of|as from|(?:(?:اعتبارا|ابتداء|بدءا) )?من)\s*(?:the |يوم |تاريخ )?$/u.test(nb)) f.role = 'valid';
+          // "on 9, 10 and 11 November 2027": three days
+          const row = v.iso && !v.partial ? /(?:^|[\s,:(،])((?:\d{1,2}(?:st|nd|rd|th)?\s*[,،]\s*)*\d{1,2}(?:st|nd|rd|th)?)\s*[,،]?\s*(?:and|&|و)\s*$/.exec(low(g.text.slice(a, v.s))) : null;
+          if (row && !/\b(?:clauses?|articles?|items?|rooms?|floors?|pages?|no)\.?\s*$|(?:بند|ماده|رقم|غرفه)\s*$/.test(low(g.text.slice(a, v.s)).slice(0, row.index + 1))) {
+            const l = row[1].match(/\d{1,2}/g).map(Number);
+            const own = Number(v.iso.slice(8));
+            if (l.every((d, k) => d > 0 && d < (l[k + 1] ?? own))) { f.days = [...l.map((d) => `${v.iso.slice(0, 8)}${String(d).padStart(2, '0')}`), v.iso]; if (f.role === 'start' && !n?.after && !/\b(?:starts?|begins?|commenc)/.test(nb)) f.role = null; }
+          }
           const pd = values.slice(0, i).reverse().find((x) => x.type === 'date' && x.s >= a);
           // "from 1 January to 31 December"
           const between = pd ? low(g.text.slice(a, pd.s)) : '';
@@ -540,7 +553,9 @@ export function takeFacts(doc) {
         // "Payment: 90 days after the delivery.", "net 90", "The Buyer pays within 90 days". Not an advance, a refund or a delay.
         // "Advance 25%, the rest 30 days after the delivery": the last words before the days say what is paid.
         const restOf = /(?:\bbalance|\brest|\bremaining|\bremainder|(?:ال)?باقي|(?:ال)?متبقي)(?:[^.;\d]*)$/.exec(near)?.[0];
-        const payLine = restOf ? `payment ${restOf}` : `${low(label)} ${near}`;
+        // "24 months of guarantee, payment in 15 days"
+        const lastPart = near.split(/[,،]\s/).pop();
+        const payLine = restOf ? `payment ${restOf}` : /^\s*(?:and |و)?(?:the |ال)?(?:payments?|pay|سداد|دفع)(?!\p{L})/u.test(lastPart) ? `${low(label)} ${lastPart}` : `${low(label)} ${near}`;
         // "once a month", "every three months", "cancels one day before": how often, or another act, and not a time to pay
         const words = low(g.text.slice(v.e, b));
         // "The end needs a notice of 90 days", "keeps the papers for five years", "the rent of a year": not the time to pay
@@ -569,6 +584,7 @@ export function takeFacts(doc) {
             : /valid|صالح|سار/.test(all) ? 'validity' : /notice|اشعار/.test(all) ? 'notice' : /(?:term|period|duration|valid for|for a|for)\b|مده/.test(near) ? 'term' : null;
         // "from 6 September 2027 to 5 June 2028, nine months"
         const lastDate = values[i - 1];
+        if (!f.role && ['month', 'year'].includes(v.unit) && lastDate?.type === 'date' && facts.some((x) => x.type === 'date' && x.at === g.id && x.s === lastDate.s && x.role === 'start') && /^[\s,(،]*(?:for|لمده)?\s*$/.test(low(g.text.slice(lastDate.e, v.s))) && !/^\s*(?:notice|warrant|probation|from|after|before|ago)/.test(low(g.text.slice(v.e, b)))) f.role = 'term';
         if (!f.role && ['month', 'year'].includes(v.unit) && lastDate?.type === 'date' && facts.some((x) => x.type === 'date' && x.at === g.id && x.s === lastDate.s && x.role === 'end') && /^[\s,(،]*(?:that is|i\.?e\.?|=|so|in all|which is|for|altogether|اي|يعني|لمده|وهي|بمده)?\s*$/.test(low(g.text.slice(lastDate.e, v.s)))) f.role = 'term';
         // "Term: 36 months", "The contract runs for two years": how long the whole contract lasts
         const line = low(`${label ? `${label}: ` : ''}${g.text.slice(g.text.lastIndexOf('\n', v.s - 1) + 1, v.s)}`);
@@ -669,6 +685,31 @@ export function takeFacts(doc) {
       const s = m.index + m[0].length - m[2].length;
       parties.push({ role: have === 'buyer' ? 'supplier' : 'buyer', name: m[2].trim(), s, e: s + m[2].trim().length, at: g.id, lang: g.lang, labelled: true });
       break;
+    }
+  }
+  // "From: Colour Yard Paints LLC", "To: Hilltop Primary School" on an offer, a bill or an order
+  if (['quote', 'invoice', 'credit_note', 'purchase_order', 'order', 'delivery_note'].includes(type.type) && !doc.bilingual && !parties.some((x) => ['buyer', 'supplier'].includes(x.role))) {
+    const got = [];
+    for (const g of doc.passages.filter((x) => x.part === 'body' && !x.table && x.text.trim()).slice(0, 10)) for (const m of g.text.matchAll(/(?:^|\n)[ \t]*(from|to|for|من|الى|إلى)[ \t]*:?[ \t]+([^\n@:]{4,70})/giu)) {
+      const w = low(m[1]);
+      const cut = m[2].search(/[,،;(]|\s{2}|\.\s/);
+      const name = (cut > 3 ? m[2].slice(0, cut) : m[2]).trim();
+      const colon = /:\s*$/.test(m[0].slice(0, m[0].length - m[2].length));
+      if (!orgLike(name) || /\d/.test(name) || (!colon && (!/^for$/.test(w) || got.some((x) => x.to)))) continue;
+      const s = m.index + m[0].length - m[2].length + m[2].indexOf(name);
+      got.push({ to: !/^(?:from|من)$/.test(w), name, s, e: s + name.length, at: g.id, lang: g.lang });
+    }
+    const asks = ['purchase_order', 'order'].includes(type.type);
+    for (const to of [false, true]) { const l = got.filter((x) => x.to === to); if (new Set(l.map((x) => fold(x.name))).size === 1) { const { to: _, ...x } = l[0]; parties.push({ role: to !== asks ? 'buyer' : 'supplier', ...x, labelled: true }); } }
+  }
+  // "Between Villa Community Al Reem (the Community) and Green Hands Gardens LLC (the Gardener)": who pays is the buyer.
+  if (type.type === 'contract' && !parties.length) {
+    const two = between(D).filter((x) => !/^(?:the )?(?:contract|agreement|project|parties|العقد|الاتفاقيه|المشروع)$/.test(low(x.word)));
+    if (two.length === 2 && two[0].at === two[1].at && low(two[0].word) !== low(two[1].word)) {
+      const text = doc.passages.map((g) => low(g.text)).join('\n');
+      const pays = (w) => new RegExp(`(?<!\\p{L})(?:the )?${w}\\s+(?:(?:shall|will|must) )?pays?(?!\\p{L})|(?<!\\p{L})(?:ي|ت)(?:دفع|سدد)\\s+${w}(?!\\p{L})`, 'u').test(text);
+      const [a, b] = two.map((x) => pays(low(x.word).replace(/[^\p{L} ]/gu, '')));
+      two.forEach((x, i) => parties.push({ role: a === b ? `party${i + 1}` : (i ? b : a) ? 'buyer' : 'supplier', name: x.name, s: x.s, e: x.e, at: x.at, lang: passageOf(D, x.at)?.lang, labelled: true }));
     }
   }
   // "Contractor: A. Supplier: B." In a subcontract the contractor is the one who buys.

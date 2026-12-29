@@ -136,6 +136,8 @@ const SECOND = 'second\\s+party|الطرف الثاني';
 const BUYS = /^(?:hirer|renter|borrower|licensee|subscriber|principal|school|university|college|museum|hotel|hospital|clinic|restaurant|gallery|(?:main|general|prime|head) contractor|charterer|sponsor|organi[sz]er|end user|importer|beneficiary|member|guest|foundation|ministry|municipality|مالك|المالك|المدرسه|الجامعه|الكليه|المعهد|المتحف|العياده|المستشفي|الفندق|المطعم|المقاول (?:الرييسي|العام|الاصيل)|الجهه المستفيده|المستفيد|المستورد|البلديه|الوزاره|الهييه|المشترك|المقترض|المنظم|المركز)$/;
 const SELLS = /^(?:reseller|printer|printing (?:house|press)|publisher|carrier|caterer|manufacturer|maker|distributor|dealer|installer|sub-?contractor|designer|architect|operator|transporter|haulier|agency|agent|broker|trainer|translator|photographer|developer|licensor|lender|laborator(?:y|ies)|lab|workshop|factory|specialist|expert|cleaner|service company|company|firm|exporter|producer|المطبعه|الناقل|المنفذ|المصمم|المكتب|الوكيل|المختبر|الناشر|المدرب|المترجم|الشركه|الموسسه|المقاول من الباطن|مقاول الباطن|المصنع|الموزع|المشغل|المطور|المقرض|المصدر|المتجر|الورشه|الاستشاري|الخبير|المركب|المجهز|الموفر)$/;
 const FIRMISH = /(?<!\p{L})(?:l\.?\s?l\.?\s?c|fze|fzco|fzc|fz-?llc|dmcc|ltd|limited|inc|est|establishment|gmbh|s\.?r\.?l|s\.?a\.?r?\.?l?|p\.?j\.?s\.?c|p\.?s\.?c|company|co|corp|group|trading|contracting|services|school|university|college|hospital|clinic|centre|center|museum|foundation|society|association|bank|press|hotel|ministry|municipality)\.?(?!\p{L})|(?<!\p{L})(?:شركه|موسسه|مكتب|مركز|مختبر|عياده|مطبعه|جامعه|مدرسه|جمعيه|بلديه|وزاره|هييه|مستشفي|فندق|مطعم|مطاعم|متحف|مصنع|معهد|كليه|مجمع|دار|نادي|متجر|اداره|مجموعه|بنك|ورشه)(?!\p{L})|(?<!\p{L})[ذش]\.?\s?م\.?\s?[محعخ](?!\p{L})/iu;
+// "Hilltop Primary School", "Colour Yard Paints LLC": the name of an organisation and not of a person or a thing
+export const orgLike = (v) => FIRMISH.test(normal(v).n) && (isAr(v) ? v.trim().split(/\s+/).length >= 2 : /^\p{Lu}[^\s]*(?:\s+(?:of|and|for|the|&|al|\p{Lu}[^\s]*))+$/u.test(v.trim()));
 const NO_SIDE = /^(?:from|to|cc|bcc|re|subject|date|ref|reference|order|contract|agreement|project|event|bank|address|place|location|site|vessel|vehicle|guarantor|insurer|insurance|contact|attention|attn|signature|signed|name|title|description|item|goods|services?|parties|between|payment|price|currency|delivery|e ?mail|phone|website|prepared by|approved by|issued by|department|branch|venue|work|works|scope|note|notes|period|من|الي|التاريخ|الموضوع|المرجع|المشروع|المكان|العنوان|البنك|الضامن|التامين|الطرفان|الاطراف|الاسم|التوقيع|الوصف|السعر|الدفع|التسليم|القسم|الفرع|البريد|الهاتف|ملاحظه|ملاحظات|بين|الموقع|العمل|الاعمال|المده|البيان|الحدث)$/;
 
 // The words that a paper uses for its two sides: "Reseller: X LLC", "Y Est (the "Clinic")". -> Map word -> role
@@ -220,6 +222,9 @@ export function partiesIn(text, labelFromTable = '', extra = null) {
     const lead = /^[\s,.]*(?:and\s+|&\s*|\(?\d\)?[.)]?\s+|و(?=\s|شركه|موسسه|معهد|جامعه|مدرسه|مركز|السيد|ال|(?!زار|كال|ادي|احه|حد|قف|طن|رش|سط|سيط|لاي|جه|رد)\p{L}{4,}\s))/iu.exec(seg);
     if (lead) { from += lead[0].length; seg = seg.slice(lead[0].length); }
     // "X LLC, a company registered in ..., (the Buyer)": the name ends at the comma.
+    // 'Production: "The Last Ferry", Slow River Films LLC (the Producer)': the name is the last part
+    const cutAt = Math.max(seg.lastIndexOf(','), seg.lastIndexOf('،'));
+    if (cutAt > 2 && FIRMISH.test(seg.slice(cutAt)) && !FIRMISH.test(seg.slice(0, cutAt)) && !/registered|represented|address|located/i.test(seg)) { from += cutAt + 1; seg = seg.slice(cutAt + 1); const w = /^\s*(?:(?:and|between)\s+|و?بين\s+|و(?=شركه|موسسه)|\(?\d\)?[.)]\s+)*/iu.exec(seg)[0].length; from += w; seg = seg.slice(w); }
     const comma = seg.search(/,|،|\s+(?:a|an)\s+company\b|\s+(?:registered|located|having|represented|with\s+(?:its|registered))\b/i);
     add(role, from, from + (comma > 2 ? comma : seg.length));
   }
@@ -303,4 +308,12 @@ export function looksLikeName(v) {
   // A sentence has small words, a name has none.
   if (isAr(t)) return w.every((x) => /^[\u0621-\u064A.-]+$/.test(x)) && !w.some((x) => AR_SMALL.test(x));
   return w.every((x) => /^(?:\p{Lu}[\p{L}'.-]*|al|el|bin|ibn|bint|de|van|von|da|abu)$/u.test(x)) || (t === t.toUpperCase() && w.every((x) => /^[\p{L}'.-]+$/u.test(x)));
+}
+
+// "Between the Green Futures Fund (the "Fund") and Mangrove Watch Society (the "Society")": names with words of their own
+const SIDES = /(?:\b[Bb]etween|\band|(?<!\p{L})بين|\))\s*,?\s*(?:the\s+|و\s?)?((?:[\p{Lu}\u0621-\u064A][\p{L}&'’.-]*)(?:\s+(?:of|and|for|[\p{Lu}\u0621-\u064A][\p{L}&'’.-]*)){1,6})\s*,?\s*\((?:the\s+|hereinafter\s+)?["“”'«]?([\p{Lu}\u0621-\u064A][\p{L} ]{2,30})["“”'»]?\)/gu;
+export function between(doc) {
+  const out = [];
+  for (const g of doc.passages.slice(0, 14)) for (const m of g.text.matchAll(SIDES)) { const s = m.index + m[0].indexOf(m[1]); out.push({ name: m[1], at: g.id, s, e: s + m[1].length, role: null, word: m[2] }); }
+  return out;
 }

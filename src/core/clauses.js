@@ -163,7 +163,7 @@ export function pairClauses(doc, other = null) {
       } else {
         const x = { en: tag(join(E, pe)), ar: tag(join(A, pa)), how: 'row', row: r + 1 };
         out.pairs.push(x);
-        if (pe.filter(longEnough).length !== pa.filter(longEnough).length) out.uneven.push(x);
+        if (pe.length !== pa.length && pe.filter(longEnough).length !== pa.filter(longEnough).length) out.uneven.push(x);
       }
     });
   }

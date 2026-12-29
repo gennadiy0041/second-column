@@ -172,7 +172,14 @@ function rowOf(f) {
 // The second paper is older than the deal (an offer, a request): then the value of the deal is the new one.
 export function turned(f, docs) {
   const [a, b] = [f.data?.a, f.data?.b].map((n) => docs.find((d) => d.file === n));
-  return !!a && !!b && ['quote', 'purchase_request'].includes(b.type) && !['quote', 'purchase_request'].includes(a.type);
+  return !!a && !!b && (['quote', 'purchase_request'].includes(b.type) || isCatalogue(b, a)) && !['quote', 'purchase_request'].includes(a.type);
+}
+// The price list that a supplier gives to everybody. It is older than the deal, and it has more goods than the deal takes.
+export function isCatalogue(doc, deal = null) {
+  if (doc.type !== 'price_schedule' || doc.refs.length) return false;
+  const top = low(doc.passages.filter((g) => g.text.trim() && !g.table).slice(0, 4).map((g) => g.text).join('\n'));
+  if (!/\bprice list\b|\brate card\b|\bprices? (?:for |of |in )?20\d\d|\bour prices\b|\bcatalog|قايمه (?:ال)?اسعار|اسعار(?:نا)? (?:لعام |عام |لسنه )?20\d\d/.test(`${top} ${low(doc.file)}`) || /contract|agreement|annex|عقد|اتفاقيه|ملحق/.test(top)) return false;
+  return !deal || !/\bannex|\bprice (?:list|schedule)|\battached|\benclosed|ملحق|مرفق|قايمه (?:ال)?اسعار/.test(low(deal.passages.map((g) => g.text).join('\n')));
 }
 
 // A finding about a row after reading the sentences of other papers: explained, not explained and why, or null.

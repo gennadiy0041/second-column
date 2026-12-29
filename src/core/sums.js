@@ -218,7 +218,7 @@ export function textSums(doc) {
     if (g.table || mine.length < 3 || /of which|including|\bincl\b|منها|شامل/.test(low(g.text))) continue;
     const lead = mine.map((f, i) => low(g.text.slice(i ? mine[i - 1].e : 0, f.s)));
     const last = mine.length - 1;
-    if (!/\btotal\b|\bgross\b|in all|altogether|اجمالي|المجموع/.test(lead[last]) || !lead.slice(0, last).every((t) => /salary|allowance|wage|راتب|بدل|علاوه/.test(t) && !/\btotal\b|\bgross\b|اجمالي/.test(t)) || new Set(mine.map((f) => f.per ?? null)).size > 1) continue;
+    if (!/\btotal\b|\bgross\b|in all|altogether|\bwhole\b|\bfull\b|اجمالي|المجموع|كامل/.test(lead[last]) || !lead.slice(0, last).every((t) => /salary|allowance|wage|راتب|بدل|علاوه/.test(t) && !/\btotal\b|\bgross\b|اجمالي/.test(t)) || new Set(mine.map((f) => f.per).filter(Boolean)).size > 1) continue;
     const want = round2(mine.slice(0, last).reduce((z, f) => z + f.value, 0));
     const f = mine[last];
     out.push({ ok: near(want, f.value, 0.02), sure: true, want, was: f.value, currency: f.currency, calc: `${mine.slice(0, last).map((x) => say(x.value)).join(' + ')} = ${say(want)}`, at: f.at, s: f.s, e: f.e, more: mine.slice(0, 2).map(E) });

@@ -27,7 +27,7 @@ const PAY_AR = [
   new RegExp(`(?<![\\p{L}])(?:و)?(?:س)?(?!(?:ي|ت)(?:دفع|سدد|تحمل))(?:ي|ت)[\\u0621-\\u064A]{2,}\\s+${AR}(?:(?!${BUYER_AR}|${SELLER_AR})[^.;؛\\n]){0,120}?علي\\s+(?:نفقته|نفقتها|حسابه|حسابها)(?![\\p{L}])`, 'gu'),
 ];
 // What each kind is called on the sheet
-export const KEY_WORDS = { payer: 'who pays', duty: 'must or may', vat: 'with or without VAT', without: 'without', order: 'before or after', rate: 'for each day, week, month or year', bound: 'at least or at most', keep: 'keeps or gives back' };
+export const KEY_WORDS = { payer: 'who pays', duty: 'must or may', vat: 'with or without VAT', without: 'without', order: 'before or after', rate: 'for each day, week, month or year', bound: 'at least or at most', keep: 'keeps or gives back', clock: 'times of the day', day: 'days of the week or of the month' };
 const party = (m) => WHO[(m.slice(1).findIndex((x) => x !== undefined)) % 4];
 
 const plain = (say) => () => say;
@@ -72,7 +72,7 @@ const KINDS = [
     en: [[/\bat\s+least\b|\b(?:not|no)\s+(?:less|fewer)\s+than\b|\bminimum\b/gi, plain('at least')], [/\bat\s+(?:the\s+)?most\b|\b(?:not|no)\s+more\s+than\b|\bmaximum\b|\b(?:not|never)\s+exceed/gi, plain('at most')]],
     ar: [[/(?<![\p{L}])(?:علي\s+الاقل|لا\s+(?:ي|ت)قل|كحد\s+ادني|حد\s+ادني|بحد\s+ادني)(?![\p{L}])/gu, plain('at least')], [/(?<![\p{L}])(?:علي\s+الاكثر|لا\s+(?:ي|ت)زيد|لا\s+(?:ي|ت)تجاوز|كحد\s+اقصي|حد\s+اقصي|بحد\s+اقصي)(?![\p{L}])/gu, plain('at most')]],
     clash: (a, b) => a !== b, say: (a, b) => `English says "${a}", Arabic says "${b}"` },
-  { kind: 'keep', alone: /\b(?:not|until|unless|no|never|if)\b[^.;]{0,30}\b(?:keep|return|refund)|(?<![\p{L}])(?:لا|لن)\s+(?:ي|ت)(?:حتفظ|عيد|رجع)/iu,
+  { kind: 'keep', alone: /\b(?:not|until|unless|no|never)\b[^.;,]{0,20}\b(?:keep|return|refund)|(?<![\p{L}])(?:لا|لن)\s+(?:ي|ت)(?:حتفظ|عيد|رجع)/iu,
     en: [[/\bkeeps?\s+(?:the|this|half|all|any|it|\d)/gi, plain('keeps')], [/\b(?:returns?|refunds?|gives?\s+back|pays?\s+back|repays?)\s+(?:the|this|half|all|any|it|\d)/gi, plain('gives back')]],
     ar: [[/(?<![\p{L}])(?:و|ف)?(?:ي|ت)حتفظ(?![\p{L}])/gu, plain('keeps')], [/(?<![\p{L}])(?:و|ف)?(?:ي|ت)(?:عيد|رجع)(?![\p{L}])/gu, plain('gives back')]],
     clash: (a, b) => a !== b, say: (a, b) => `English says "${a}", Arabic says "${b}"` },
@@ -104,6 +104,59 @@ export function smallNumbers(en, ar) {
   if (l.length !== 1 || r.length !== 1 || l[0].v === r[0].v || /\d/.test(A.n.slice(Math.max(0, r[0].s - 8), r[0].e + 6).replace(/^\s*\d+[.)]/, ''))) return null;
   const [a, b] = [E.span(l[0].s, l[0].e), A.span(r[0].s, r[0].e)];
   return { kind: 'number', a: { s: a[0], e: a[1] }, b: { s: b[0], e: b[1] }, say: `English says "${en.slice(...a)}", Arabic says "${ar.slice(...b)}"` };
+}
+// "from 10:00 to 22:00" and "من الساعة 10 صباحا إلى 10 مساء": the times of the day in minutes. A time without am or pm can be both.
+const CLOCK_EN = /(?<![\d:.,-])(\d{1,2})(?:[:.](\d{2}))?\s?(a\.?m\b\.?|p\.?m\b\.?|o'clock)|(?<![\d:.,-])(\d{1,2}):(\d{2})(?![\d:])|\b(noon|midday|midnight)\b/g;
+const CLOCK_AR = /(?<![\d:.,-])(?:(?:ال)?ساعه\s+)?(?<![\d:.,-])(\d{1,2})(?::(\d{2}))?\s?(صباحا|قبل الظهر|مساء|ظهرا|بعد الظهر|عصرا|ليلا|فجرا|[صم](?!\p{L}))|(?:(?:ال)?ساعه\s+)(\d{1,2})(?::(\d{2}))?|(?<![\d:.,-])(\d{1,2}):(\d{2})(?![\d:])|(?<!\p{L})(منتصف (?:ال)?نهار|منتصف (?:ال)?ليل)(?!\p{L})/gu;
+const clockIn = (N, ar) => {
+  const out = [];
+  for (const m of N.n.toLowerCase().matchAll(ar ? CLOCK_AR : CLOCK_EN)) {
+    const word = ar ? m[8] : m[6];
+    const h = Number(m[1] ?? m[4] ?? (ar ? m[6] : null) ?? 0);
+    const min = Number(m[2] ?? m[5] ?? (ar ? m[7] : null) ?? 0);
+    const half = m[3] ? (/^a|صباحا|فجرا|قبل|^ص/.test(m[3]) ? 'am' : /^p|مساء|ظهر|عصرا|ليلا|^م/.test(m[3]) ? 'pm' : null) : null;
+    if (h > 24 || min > 59) continue;
+    const v = word ? (/midnight|ليل/.test(word) ? [0, 1440] : [720]) : half === 'pm' && h === 12 && /ليلا|مساء/.test(m[3]) ? [0, 720, 1440] : half === 'pm' ? [(h % 12) * 60 + min + 720] : half === 'am' ? [(h % 12) * 60 + min] : h > 12 || h === 0 || m[0].startsWith('0') ? [h * 60 + min] : [h * 60 + min, (h % 12) * 60 + min + 720];
+    out.push({ v, s: m.index, e: m.index + m[0].length });
+  }
+  return out;
+};
+// The day of the month or of a row: "on the tenth day of each month", "في اليوم العاشر من كل شهر"
+const NTH_EN = ['first', 'second', 'third', 'fourth', 'fifth', 'sixth', 'seventh', 'eighth', 'ninth', 'tenth'];
+const NTH_AR = ['اول', 'ثاني', 'ثالث', 'رابع', 'خامس', 'سادس', 'سابع', 'ثامن', 'تاسع', 'عاشر'];
+const DAY_EN = new RegExp(`\\b(?:(${NTH_EN.join('|')})|(\\d{1,2})(?:st|nd|rd|th))\\s+(?:(?:working |business |calendar )?day\\b|of (?:each|every|the|the (?:next|following)) month\\b)`, 'g');
+const DAY_AR = new RegExp(`(?<!\\p{L})(?:ال)?يوم\\s+(?:(?:ال)?عمل\\s+)?(?:ال)?(${NTH_AR.join('|')})(?!\\p{L}|\\s+عشر)|(?<!\\p{L})(?:ال)?يوم\\s+(\\d{1,2})\\s+من\\s+(?:كل|ال)\\s?شهر|(?<!\\p{L})(?:ال)(${NTH_AR.join('|')})\\s+من\\s+(?:كل\\s+|ال)شهر`, 'gu');
+const WEEK_EN = ['sunday', 'monday', 'tuesday', 'wednesday', 'thursday', 'friday', 'saturday'];
+const WEEK_AR = ['احد', 'اثنين', 'ثلاثاء', 'اربعاء', 'خميس', 'جمعه', 'سبت'];
+// [{ kind, a, b, say }] for the places that differ, [[a, b, kind]] for the ones that are the same
+export function dayAndHour(en, ar) {
+  const [E, A] = [normal(en), normal(ar)];
+  const out = { same: [], differ: [] };
+  const put = (kind, x, y, same) => {
+    const cut = (N, t, v) => { const [s, e] = N.span(v.s, v.e); return { s, e, text: t.slice(s, e).trim() }; };
+    const [a, b] = [cut(E, en, x), cut(A, ar, y)];
+    if (same) out.same.push([a, b, kind]); else out.differ.push({ kind, a, b, say: `English says "${a.text}", Arabic says "${b.text}"` });
+  };
+  const [ce, ca] = [clockIn(E, false), clockIn(A, true)];
+  if (ce.length && ce.length === ca.length) {
+    const fits = (x, y) => x.v.some((p) => y.v.includes(p));
+    const bad = ce.map((x, i) => i).filter((i) => !fits(ce[i], ca[i]));
+    if (!bad.length) put('clock', ce[0], ca[0], true);
+    else if (bad.length === 1 || !bad.every((i) => ca.some((y) => fits(ce[i], y)))) put('clock', ce[bad[0]], ca[bad[0]], false);
+  }
+  const de = [...E.n.toLowerCase().matchAll(DAY_EN)].map((m) => ({ v: m[1] ? NTH_EN.indexOf(m[1]) + 1 : Number(m[2]), s: m.index, e: m.index + m[0].length }));
+  const da = [...A.n.matchAll(DAY_AR)].map((m) => ({ v: m[2] ? Number(m[2]) : NTH_AR.indexOf(m[1] ?? m[3]) + 1, s: m.index, e: m.index + m[0].length }));
+  if (de.length === 1 && da.length === 1) put('day', de[0], da[0], de[0].v === da[0].v);
+  else if (!de.length || !da.length) {
+    const we = [...E.n.toLowerCase().matchAll(new RegExp(`\\b(${WEEK_EN.join('|')})s?\\b`, 'g'))].map((m) => ({ v: WEEK_EN.indexOf(m[1]), s: m.index, e: m.index + m[0].length }));
+    const wa = [...A.n.matchAll(new RegExp(`(?<!\\p{L})[ول]?(?:ال|لل)(${WEEK_AR.join('|')})(?!\\p{L})`, 'gu'))].map((m) => ({ v: WEEK_AR.indexOf(m[1]), s: m.index, e: m.index + m[0].length }));
+    if (we.length && we.length === wa.length) {
+      const [x, y] = [we.filter((p) => !wa.some((q) => q.v === p.v)), wa.filter((p) => !we.some((q) => q.v === p.v))];
+      if (!x.length && !y.length) put('day', we[0], wa[0], true);
+      else if (x.length && y.length) put('day', x[0], y[0], false);
+    }
+  }
+  return out;
 }
 export function compareWording(en, ar) {
   const same = [];

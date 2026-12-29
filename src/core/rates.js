@@ -8,7 +8,7 @@ import { asksPayment } from './doctype.js';
 import { round2 } from './values.js';
 import { passageOf } from './read.js';
 import { low, fold } from './normal.js';
-import { moreFor } from './changes.js';
+import { moreFor, agreed } from './changes.js';
 import { list, plural, sayMoney, sayNumber, sayPct, short } from './say.js';
 
 const SMALL = new Set('the and for with without per each every one price rate cost costs charge charges fee aed usd eur sar dhs dirham dirhams vat not from into that this are was will shall must pay pays paid agreed total amount sum net day days hour hours week weeks month months year years unit units piece pieces item items number working our your its their all any more than over under after before between service services work works supply contract order invoice offer quotation supplier buyer customer client التي الذي من الي علي في عن مع هذا هذه كل لكل سعر السعر درهم درهما دراهم ضريبه القيمه المضافه بدون دون شامل يوم ايام ساعه ساعات شهر اشهر سنه اسبوع واحد واحده الواحد الواحده وحده الوحده قطعه عقد العقد خدمه الخدمه عمل العمل مبلغ المبلغ اجر رسوم يدفع بسعر'.split(' ').map((w) => fold(w)));
@@ -71,6 +71,9 @@ export function compareRowRates(deal, bill, others = [], done = []) {
     // "Interpreter, 2 days | 3 | 3,200": the price of one row can hold two or three units.
     const k = l.price.value / f.value;
     if (Number.isInteger(k) && k > 1 && new RegExp(`(?<!\\d)${k}(?!\\d)`).test(fold(`${l.desc ?? ''} ${l.about ?? ''}`))) { met++; good.push(E(f, src), mine); continue; }
+    // "New button panel in the second lift: AED 940" in an approval speaks of this row better than the price of the contract.
+    const own = others.filter((d) => !['quote', 'invoice', 'contract'].includes(d.type) && agreed(d)).flatMap((d) => d.facts.filter((x) => x.type === 'money' && !x.inGrid && !x.limit && same(x.value, l.price.value)).map((x) => ({ d, x, n: wordsOf(passageOf(d, x.at).text).filter((w) => row.words.includes(w)).length }))).sort((a, b) => b.n - a.n)[0];
+    if (own && own.n > 1 && own.n > S1[0].n) { met++; good.push(E(own.x, own.d), mine); continue; }
     // The contract has this amount for something else.
     if (deal.facts.some((x) => x.type === 'money' && same(x.value, l.price.value))) continue;
     met++;
@@ -106,7 +109,7 @@ export function comparePriced(bills, docs, findings) {
   const out = [];
   for (const bill of bills) {
     const all = unpriced(bill, docs, findings).total && findings.some((f) => !f.gone && f.kind === 'total' && [S.agrees, S.explained].includes(f.status) && (f.evidence ?? []).some((e) => e.file === bill.file));
-    out.push(...daysCharged(bill, docs), ...hoursAllowed(bill, docs));
+    out.push(...daysCharged(bill, docs), ...hoursAllowed(bill, docs), ...listedSlips(bill, docs));
     // The whole sum is the agreed one: then the charges in it are agreed, too.
     out.push(...compareExtras(bill, docs).filter((f) => !all || f.status !== S.look));
     out.push(...namedRows(bill, docs, unpriced(bill, docs, findings).rows));
@@ -120,6 +123,56 @@ export function comparePriced(bills, docs, findings) {
     else if (u.rows.length) out.push({ key: `unpriced:${bill.file}`, kind: 'unpriced', status: S.unchecked, title: `${plural(u.rows.length, 'price')} in the ${titleOf(bill)} ${u.rows.length === 1 ? 'was' : 'were'} not compared`, detail: `The agent found no price for ${list(u.rows.slice(0, 5).map((x) => `"${short(x.desc ?? '', 40)}"`))}${u.rows.length > 5 ? ` and ${u.rows.length - 5} more` : ''} in the other papers. Compare ${u.rows.length === 1 ? 'it' : 'them'} yourself.`, evidence: [evidence(bill, (u.rows[0].price ?? u.rows[0].amount).at, 0, null, { value: (u.rows[0].price ?? u.rows[0].amount).value })], data: { doc: bill.file, prices: u.rows.length } });
   }
   return { result: out.length ? `${list(out.map((f) => f.title))}.` : 'The prices of the bill met the prices of the deal.', findings: out };
+}
+
+// "Slips: 4411, 4437, 4460" in the bill, and a list of the slips with their numbers and quantities
+const SLIP = /slips?|delivery notes?|tickets?|waybills?|vouchers?|job (?:cards?|sheets?)|trips?|dockets?|receipts?|سند(?:ات)?|وصل|وصولات|ايصال(?:ات)?|تذكره|تذاكر|بوالص|بوليصه|رحلات?|رحله/;
+function listedSlips(bill, docs) {
+  const out = [];
+  const lists = docs.filter((d) => d !== bill && !['contract', 'invoice', 'policy', 'quote'].includes(d.type));
+  const cellsOf = (d, t, c) => t.rows.slice(1).map((r) => (r[c] ? passageOf(d, r[c]) : null));
+  for (const g of bill.passages) {
+    const m = new RegExp(`(?<!\\p{L})(?:ال)?(?:${SLIP.source})\\s*(?:nos?\\.?|numbers?|ارقام|رقم)?\\s*:?\\s*((?:[a-z]{0,4}[-/]?\\d{2,}(?:\\s*(?:,|،|;|and|&|و)\\s*)?){2,})`, 'u').exec(low(g.text));
+    if (!m) continue;
+    const codes = m[1].match(/[a-z]{0,4}[-/]?\d{2,}/g);
+    for (const d of lists) for (const t of d.tables ?? []) {
+      const heads = (t.rows[0] ?? []).map((id) => (id ? low(passageOf(d, id).text) : ''));
+      const c = heads.findIndex((h) => SLIP.test(h));
+      if (c < 0) continue;
+      const have = cellsOf(d, t, c).map((x) => low(x?.text ?? '').trim()).filter(Boolean);
+      const miss = codes.filter((x) => !have.includes(x));
+      const E = [evidence(bill, g.id, m.index, m.index + m[0].length), ...(t.rows[0][c] ? [evidence(d, t.rows[0][c])] : [])];
+      if (!miss.length) { out.push({ key: `slips:${bill.file}|${d.file}`, kind: 'reference', status: S.agrees, title: `${plural(codes.length, 'number')} in the ${titleOf(bill)} ${codes.length === 1 ? 'stands' : 'stand'} in "${d.file}"`, detail: '', evidence: E, data: { a: d.file, b: bill.file } }); continue; }
+      if (miss.length * 2 > codes.length) continue;
+      out.push({ key: `slips:${bill.file}|${d.file}`, kind: 'reference', status: S.disagrees, title: `The ${titleOf(bill)} names ${list(miss)}, and "${d.file}" does not have ${miss.length === 1 ? 'this number' : 'these numbers'}`, detail: `The list has ${short(have.join(', '), 80)}.`, evidence: E, data: { a: d.file, b: bill.file } });
+    }
+  }
+  // "Water 19 l | Bottles | 104" and a list of the deliveries with a column "Full bottles"
+  const rows = itemsOf(bill).filter((x) => !x.cancelled && x.qty?.value > 1);
+  if (rows.length === 1) {
+    const x = rows[0];
+    const cell = passageOf(bill, x.qty.at);
+    const head = bill.passages.find((y) => y.table === cell?.table && y.c === cell.c && y.r < cell.r)?.text ?? '';
+    const words = wordsOf(`${head} ${x.desc ?? ''}`).filter((w) => !/^(?:quantity|qty|number|amount|total|unit|price|item|كميه|عدد|سعر|وحده)$/.test(w));
+    for (const d of lists) for (const t of d.tables ?? []) {
+      if (t.rows.length < 3) continue;
+      const heads = (t.rows[0] ?? []).map((id) => (id ? low(passageOf(d, id).text) : ''));
+      if (!heads.some((h) => /\bdate\b|\bday\b|تاريخ|يوم/.test(h))) continue;
+      const cols = heads.map((h, c) => ({ h, c })).filter(({ h }) => wordsOf(h).some((w) => words.includes(w)) && !/empty|back|return|reject|broken|damag|order|price|amount|فارغ|مرتجع|معاد|تالف|مرفوض|مطلوب|سعر|مبلغ/.test(h)).map(({ h, c }) => {
+        const cells = t.rows.slice(1).filter((r) => !r.some((id) => id && /\btotal\b|مجموع|اجمالي/.test(low(passageOf(d, id).text)))).map((r) => (r[c] ? passageOf(d, r[c]) : null)).filter((y) => y?.text.trim());
+        const nums = cells.map((y) => Number(low(y.text).replace(/,/g, '').trim()));
+        return { h, c, cells, nums, sum: nums.reduce((p, v) => p + v, 0) };
+      }).filter((y) => y.nums.length > 1 && y.nums.every((v) => Number.isInteger(v)));
+      if (cols.length !== 1) continue;
+      const k = cols[0];
+      const E = [evidence(bill, x.qty.at, 0, null, { value: x.qty.value }), ...k.cells.slice(0, 3).map((y) => evidence(d, y.id))];
+      const ok = same(k.sum, x.qty.value);
+      if (!ok && (x.qty.value > k.sum * 2 || k.sum > x.qty.value * 2)) continue;
+      const calc = `${k.nums.slice(0, 8).map((v) => sayNumber(v)).join(' + ')}${k.nums.length > 8 ? ' + ...' : ''} = ${sayNumber(k.sum)}`;
+      out.push({ key: `slip-sum:${bill.file}|${d.file}`, kind: 'quantity', status: ok ? S.agrees : S.disagrees, title: ok ? `The ${titleOf(bill)} has the sum of "${passageOf(d, t.rows[0][k.c]).text.trim()}" in "${d.file}": ${sayNumber(k.sum)}` : `The ${titleOf(bill)} has ${sayNumber(x.qty.value)}, the column "${passageOf(d, t.rows[0][k.c]).text.trim()}" in "${d.file}" gives ${sayNumber(k.sum)}`, detail: '', calc, evidence: E, data: { a: d.file, b: bill.file, item: x.desc } });
+    }
+  }
+  return out;
 }
 
 // "yes, please do the extra editing, 4 hours at most": the bill cannot have more hours than the letter allows.

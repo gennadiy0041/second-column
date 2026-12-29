@@ -54,7 +54,7 @@ const GENERIC = new Set('most maximum minimum least contract agreement order par
 function clauseOf(doc, f) {
   const g = passageOf(doc, f.at);
   const t = g.text;
-  const cuts = [...t.matchAll(/[.;؛!?؟](?=\s|$)|\n/g)].map((m) => m.index + 1);
+  const cuts = [...t.matchAll(/[.;؛!?؟](?=\s|$)|\n|,?\s(?=because\s)|[،,]?\s(?=(?:لأن|لان)\S*\s)/g)].map((m) => m.index + 1);
   const a = Math.max(0, ...cuts.filter((i) => i <= f.s));
   const b = Math.min(t.length, ...cuts.filter((i) => i >= f.e));
   const kin = doc.facts.filter((x) => x !== f && !(x.at === f.at && x.s === f.s) && x.at === f.at && x.type === f.type && x.s >= a && x.e <= b && !(x.type === 'duration' && /^(?:an?|per|each|every)\s/i.test(t.slice(x.s, x.e))));
@@ -84,6 +84,7 @@ function meaning(f, c0) {
   }
   if (!hits.length && type === 'date' && f.role === 'start' && f.strong && !f.span) return [ROLE_MEANS[f.role]];
   if (type === 'money' && ['unit_price', 'part', 'penalty', 'discount', 'prepayment', 'vat', 'retention', 'guarantee', 'deposit'].includes(f.role)) { const i = hits.findIndex((h) => h[0] === 'whole price'); if (i >= 0) hits.splice(i, 1); }
+  if (hits.length > 1) { const i = hits.findIndex((h) => h[0] === 'whole price'); if (i >= 0) hits.splice(i, 1); }
   hits.sort((p, q) => p[1] - q[1]);
   if (type === 'date' && f.strong) { const i = hits.findIndex((h) => h[0] === ROLE_MEANS[f.role]); if (i > 0) hits.unshift(...hits.splice(i, 1)); }
   // "The goods are delivered at a time not later than ...": the time of the work is only a guess
@@ -121,11 +122,11 @@ export const bone = (w) => { const s = stemOf(fold(w)); if (!/^[\u0621-\u064A]/.
 const NOT_THING = /^(?:hour|day|week|month|year|minute|time|percent|party|copy|page|annex|clause|room|floor|phase|stage|part|payment|instal?ment|visit|metre|meter|km|kg|ton|litre|ساعه|يوم|شهر|سنه|مره|نسخه|صفحه|بند|ملحق|دفعه|متر|زياره)s?$/;
 export function thingsIn(doc) {
   const out = [];
-  for (const f of [...countsAt(doc).map((f) => ({ ...f, noun: f.head })), ...doc.facts.filter((f) => f.role === 'headcount' && f.noun && !f.limit && !f.inGrid && !f.unsure && !f.job)]) {
+  for (const f of [...countsAt(doc).map((f) => ({ ...f, noun: f.head })), ...doc.facts.filter((f) => ['headcount', 'maybe_people'].includes(f.role) && f.noun && !f.limit && !f.inGrid && !f.unsure && !f.job)]) {
     // "in each shift 12 workers": the number of a part
-    if (/(?:\b(?:each|every|per)|(?:^|\s)(?:في كل|لكل|كل))\s+\p{L}+(?:\s+(?:has|have|with|there are|at least))?\s*$/u.test(low(passageOf(doc, f.at).text.slice(Math.max(0, f.s - 40), f.s)))) continue;
+    if (/(?:\b(?:each|every|per)|(?:^|\s)(?:في كل|لكل|كل))\s+(?!(?:day|week|month|year|يوم|اسبوع|شهر|سنه)(?!\p{L}))\p{L}+(?:\s+(?:has|have|with|there are|at least))?\s*$/u.test(low(passageOf(doc, f.at).text.slice(Math.max(0, f.s - 40), f.s)))) continue;
     const word = String(f.noun).trim().split(/\s+/).pop();
-    if (!Number.isInteger(f.value) || f.value < 2 || NOT_THING.test(stemOf(fold(word))) || passageOf(doc, f.at).table && passageOf(doc, f.at).text.length < 24) continue;
+    if (!Number.isInteger(f.value) || f.value < 2 || (NOT_THING.test(stemOf(fold(word))) && !(f.value > 11 && /^(?:pages?|cop(?:y|ies)|نسخ\p{L}*|صفح\p{L}*)$/u.test(low(word)))) || passageOf(doc, f.at).table && passageOf(doc, f.at).text.length < 24) continue;
     if (out.some((x) => x.f.at === f.at && x.f.s === f.s)) continue;
     const g = passageOf(doc, f.at).text;
     out.push({ f: { ...f, type: 'count' }, b: bone(word), said: g.slice(f.s, f.e + 40).match(/^[\d.,٠-٩]*[\d٠-٩]\s*(?=\p{L})[\p{L}\u064B-\u0652]+/u)?.[0] ?? (/^[a-z]/i.test(word) ? `${sayNumber(f.value)} ${word}` : sayNumber(f.value)) });
@@ -140,6 +141,26 @@ export function thingsIn(doc) {
       const s = m.index + m[0].length - m[2].length;
       if (value < 2 || NOT_THING.test(stemOf(fold(m[1]))) || out.some((x) => x.f.at === g.id && x.f.s === s)) continue;
       out.push({ f: { type: 'count', at: g.id, s, e: s + m[2].length, value, noun: m[1] }, b: bone(m[1]), said: `${m[2]} (${g.text.slice(m.index, s).trim().replace(/[:\s]+$/, '')})` });
+    }
+  }
+  // "Palm trees | 310", "Team | 5 gardeners": a small table with a name and a value
+  for (const t of doc.tables ?? []) {
+    if (doc.sections?.some((s) => s.table === t.id && ['items', 'people'].includes(s.kind))) continue;
+    for (const r of t.rows) {
+      const c = r.filter(Boolean).map((id) => passageOf(doc, id)).filter((g) => g?.text.trim());
+      if (c.length !== 2) continue;
+      const [a, b] = c;
+      const label = fold(a.text);
+      const n = cellNumber(b);
+      const v = n ? null : /^\s*(\d[\d,]*)\s+((?:[\p{Ll}\u0621-\u064A]+\s+)?[\p{Ll}\u0621-\u064A]{3,})(?=\s*(?:[,،;.]|$))/u.exec(b.text);
+      if (v) {
+        const word = v[2].split(/\s+/).pop();
+        const value = Number(v[1].replace(/,/g, ''));
+        if (value > 1 && !NOT_THING.test(stemOf(fold(word)))) out.push({ f: { type: 'count', at: b.id, s: v.index + v[0].indexOf(v[1]), e: v.index + v[0].indexOf(v[1]) + v[1].length, value, noun: word }, b: bone(word), said: v[0].trim() });
+      } else if (n && Number.isInteger(n.value) && n.value > 1 && !n.percent && !n.currency && !b.date && a.text.length < 40 && !/\d/.test(label) && !/\b(?:no|nr|number|code|phone|tel|date|year|total|price|fee|cost|amount|rent|sum|id|ref|reference|trn|licen[cs]e|account|box|floor|room|age|vat)\b|رقم|هاتف|تاريخ|سنه|مجموع|سعر|مبلغ|قيمه|رسوم|اجره|اجمالي|رخصه|حساب|ضريبه/.test(label)) {
+        const word = label.split(' ').filter((w) => w.length > 2).pop();
+        if (word && !NOT_THING.test(stemOf(word))) out.push({ f: { type: 'count', at: b.id, s: 0, e: b.text.length, value: n.value, noun: word }, b: bone(word), said: `${sayNumber(n.value)} (${a.text.trim()})` });
+      }
     }
   }
   return out;
@@ -206,7 +227,7 @@ function spanOf(doc) {
   if (!months) return null;
   const words = doc.facts.filter((f) => f.type === 'duration' && f.role === 'term' && !f.limit && !f.soft && !f.work && ['month', 'year'].includes(f.unit));
   if (words.length) return { months, dates: false, facts: words.slice(0, 1) };
-  if (doc.facts.some((f) => f.type === 'duration' && f.role === 'term')) return null;
+  if (doc.facts.some((f) => f.type === 'duration' && f.role === 'term' && ['month', 'year'].includes(f.unit))) return null;
   const one = (r) => doc.facts.find((f) => f.type === 'date' && f.role === r && f.iso && !f.inGrid);
   return { months, dates: true, facts: [one('start'), one('end')] };
 }
@@ -227,12 +248,15 @@ export function compareLoose(deal, docs, { findings = [], signed = false, all = 
   };
   // A second value with this meaning, also when it was compared: then nobody knows which one is meant.
   const single = (doc, x) => !readAll(doc).some((y) => y !== x && y.f.type === x.f.type && y.m[0] === x.m[0] && !same(y.f, x.f));
+  // "available 99.5% of the time" and "Availability: 99.5%"
+  const akin = (a, b) => a === b || (a.length > 6 && b.length > 6 && a.slice(0, 7) === b.slice(0, 7));
   const read = (doc, other) => readAll(doc).filter((x) => !has(other, x.f) && !metWith(doc, x.f, other) && (!x.m.length || single(doc, x)));
   // Numbers of things: in two texts, and in a text and a column
   const mine = thingsIn(deal);
   const alone = (l, b) => new Set(l.filter((x) => x.b === b).map((x) => x.f.value)).size === 1;
   const numbers = (doc) => new Set([...doc.facts.filter((f) => ['number', 'count'].includes(f.type)).map((f) => f.value), ...doc.passages.filter((g) => g.table).map((g) => cellNumber(g)?.value)]);
-  const close = (a, b) => Math.max(a, b) <= 2 * Math.min(a, b);
+  const digits = (v) => [...String(v)].sort().join('');
+  const close = (a, b) => Math.max(a, b) <= 2 * Math.min(a, b) || digits(a) === digits(b); // 130 and 310
   // A newer paper has the number of the contract, or a paper has both numbers: "The number is now 218 pupils and not 212."
   const newer = (x, d, y) => all.find((o) => o !== deal && o !== d && o.type !== 'policy' && (thingsIn(o).some((z) => z.b === x.b && z.f.value === x.f.value) || columnsOf(o).some((c) => c.bones.includes(x.b) && near(c.total, x.f.value))) && (numbers(o).has(y) || (o.type !== 'quote' && !!o.issued?.iso && !!d.issued?.iso && o.issued.iso >= d.issued.iso)));
   // "The number is now 112 guests", and the bill is for 112
@@ -260,8 +284,9 @@ export function compareLoose(deal, docs, { findings = [], signed = false, all = 
         else if (close(c[0].total, x.f.value) && !c[0].cells.some((z) => near(z.value, x.f.value)) && !yours.some((y) => y.b === x.b && near(y.f.value, x.f.value)) && !(c[0].cells.length > 1 && c[0].cells.some((z) => met(d, { at: z.id, s: 0, e: 1 })))) settle(x, d, c[0].total, { ...base, status: S.disagrees, title: `The ${titleOf(deal)} says ${x.said}, the column "${c[0].head}" in ${where} ${c[0].cells.length > 1 ? 'adds up to' : 'has'} ${sayNumber(c[0].total)}`, detail: 'The number in the text and the number in the table must be the same.', calc, evidence: [E1, ...E2] });
         continue;
       }
-      const y = yours.find((z) => z.b === x.b);
-      if (!y || !alone(yours, x.b) || met(d, y.f) || near(x.f.value, y.f.value) || !close(x.f.value, y.f.value) || numbers(d).has(x.f.value) || numbers(deal).has(y.f.value) || notNow(d, deal, y.f, clauseOf(d, y.f))) continue;
+      const about = yours.filter((z) => !notNow(d, deal, z.f, clauseOf(d, z.f)));
+      const y = about.find((z) => z.b === x.b);
+      if (!y || !alone(about, x.b) || met(d, y.f) || near(x.f.value, y.f.value) || !close(x.f.value, y.f.value) || numbers(d).has(x.f.value) || numbers(deal).has(y.f.value) || notNow(d, deal, y.f, clauseOf(d, y.f))) continue;
       settle(x, d, y.f.value, { ...base, status: S.disagrees, title: `The ${titleOf(deal)} says ${x.said}, ${where} says ${y.said}`, detail: 'Both papers speak of one deal.', evidence: [E1, evidence(d, y.f.at, y.f.s, y.f.e, { value: y.f.value })] });
     }
   }
@@ -321,14 +346,14 @@ export function compareLoose(deal, docs, { findings = [], signed = false, all = 
     const pairs = [];
     for (const y of B) {
       const l = A.filter((x) => x.f.type === y.f.type && !!x.f.limit === !!y.f.limit && (x.f.type !== 'duration' || !x.f.working === !y.f.working || x.m[0] === y.m[0])).map((x) => {
-        const shared = [...x.w].filter((w) => y.w.has(w)).length;
+        const shared = [...x.w].filter((w) => [...y.w].some((z) => akin(w, z))).length;
         const one = x.m[0] && x.m[0] === y.m[0];
         if ((x.m.length && y.m.length && !one) || same(x.f, y.f)) return null;
-        if (y.f.type === 'date' && (ELSEWHERE.test(y.c.before) || ELSEWHERE.test(x.c.before) || (x.f.role && y.f.role && x.f.role !== y.f.role))) return null;
+        if (y.f.type === 'date' && (ELSEWHERE.test(y.c.before) || ELSEWHERE.test(x.c.before) || (x.f.role && y.f.role && x.f.strong && y.f.strong && x.f.role !== y.f.role))) return null;
         if (y.f.type === 'money' && (!one || (x.f.per && y.f.per && x.f.per !== y.f.per) || [1.05, 1 / 1.05].some((k) => Math.abs(x.f.value * k - y.f.value) < 1) || (!close(x.f.value, y.f.value) && !/insurance/.test(x.m[0])))) return null;
         const part = shared / Math.max(1, Math.min(x.w.size, y.w.size));
         const score = (one ? 3 : 0) + shared;
-        return one || (shared === 1 && y.f.type === 'percent' && !!y.f.limit && y.w.size === 1 && [...y.w][0].length > 5) || (shared >= 3 && part >= 0.5) || (shared >= 2 && part >= 0.67) ? { x, y, score, what: one ? x.m[0] : null } : null;
+        return one || (shared === 1 && y.f.type === 'percent' && y.w.size === 1 && [...y.w][0].length > 5) || (shared >= 3 && part >= 0.5) || (shared >= 2 && part >= 0.67) ? { x, y, score, what: one ? x.m[0] : null } : null;
       }).filter(Boolean).sort((p, q) => q.score - p.score);
       if (!l.length) continue;
       const top = l.filter((p) => p.score === l[0].score);
