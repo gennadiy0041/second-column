@@ -226,6 +226,10 @@ function dayPairs(docs, deal) {
 // ---------- "Each show starts at 10:15" ----------
 const TIME = /(?<![\d:.,/-])(\d{1,2}):(\d{2})(?![\d:])(?:\s?(am|pm|a\.m\.?|p\.m\.?|صباحا|مساء|ص|م)(?!\p{L}))?/gu;
 const BY = /(?:\bbefore|\bby|\buntil|\bnot later than|\blatest|قبل|حتي|اقصاه|لا يتجاوز)\s*(?:the |at )?(?:(?:ال)?ساعه\s*)?$/;
+// The hours of a Friday, a holiday or a season are other hours, not a mistake.
+const WHEN = /\b(?:mon|tues|wednes|thurs|fri|satur|sun)days?\b|\b(?:holidays?|weekends?|ramadan|summer|winter|season|school break|vacation|exception\w*)\b|(?<!\p{L})(?:ال)?(?:سبت|احد|اثنين|ثلاثاء|اربعاء|خميس|جمعه|عطل\p{L}*|رمضان|صيف\p{L}*|شتاء|اعياد|عيد)(?!\p{L})/gu;
+const whenOf = (t) => (low(t).match(WHEN) ?? []).map((w) => w.replace(/s$/, '')).sort().join(' ');
+const UP_TO = /^\s*(?:to|until|till|and|-|–|الي|حتي|و)\s*(?:the |(?:ال)?ساعه )?$/;
 function clocks(d, names) {
   const out = [];
   for (const g of body(d)) {
@@ -241,10 +245,23 @@ function clocks(d, names) {
       // "The bus for the old town leaves at 8:00, the bus for the mountains leaves at 6:45": each time has its own part of the sentence
       const [i, j] = sentenceAt(g.text, k, l);
       const part = (g.text.slice(i, k).match(TIME) ?? []).length ? g.text.slice(i, k).split(/\d{1,2}:\d{2}[^,،;]*[,،;]\s*/).pop() + g.text.slice(l, j).split(/[,،;]/)[0] : (g.text.slice(l, j).match(TIME) ?? []).length ? g.text.slice(i, k) + g.text.slice(l, j).split(/[,،;]/)[0] : g.text.slice(i, j);
-      out.push({ v: (/^p|مساء|^م/.test(m[3] ?? '') && h < 12 ? h + 12 : h) * 60 + min, half: !!m[3], by: BY.test(t.slice(Math.max(0, m.index - 24), m.index)), at: g.id, s: k, e: l, keys: keys(low(part), names) });
+      out.push({ v: (/^p|مساء|^م/.test(m[3] ?? '') && h < 12 ? h + 12 : h) * 60 + min, half: !!m[3], by: BY.test(t.slice(Math.max(0, m.index - 24), m.index)), at: g.id, s: k, e: l, keys: keys(low(part), names), when: whenOf(g.text.slice(i, j)) });
     }
   }
   return out;
+}
+const clockSpans = (d, l) => l.slice(1).flatMap((y, i) => (l[i].at === y.at && UP_TO.test(low(passageOf(d, y.at).text.slice(l[i].e, y.s))) ? [[l[i], y]] : []));
+// "from 21:00 to 6:00" and "from 22:00 to 6:00" about the same work: one end is the same, the other one is not
+// "The cafe in the hall is open" and "The hall is open": a word like "open" does not make them one thing.
+const PLAIN_WORD = /^(?:open|clos|work|start|end|begin|stop|run|com|leav|day|time|hour|يفتح|فتح|مفتوح|يعمل|عمل|يبدا|بدا|ينتهي|انته|دوام|يوم)/;
+function clockSpan(a, mine, b, yours) {
+  const [A, B] = [clockSpans(a, mine), clockSpans(b, yours)];
+  const same = (x, y) => x.v === y.v || (x.half !== y.half && Math.abs(x.v - y.v) === 720);
+  const out = B.flatMap((q) => {
+    if (A.some((p) => same(p[0], q[0]) && same(p[1], q[1]))) return [];
+    return A.flatMap((p) => [0, 1].filter((i) => !same(p[i], q[i]) && same(p[1 - i], q[1 - i]) && p[i].when === q[i].when && shared(p[i].keys, q[i].keys).filter((w) => !PLAIN_WORD.test(w)).length >= 2 && !mine.some((x) => same(x, q[i]))).map((i) => ({ what: 'clock', a, b, x: p[i], y: q[i] })));
+  });
+  return out.length === 1 ? out : [];
 }
 function clockPairs(docs, deal) {
   const names = new Set(docs.flatMap((d) => (d.parties ?? []).flatMap((p) => fold(p.name).split(' ').map(stemOf))));
@@ -252,6 +269,8 @@ function clockPairs(docs, deal) {
   if (!mine.length || docs.some((d) => d.type === 'amendment')) return [];
   return docs.filter((d) => d !== deal && PLANS.includes(typeOf(d))).flatMap((d) => {
     const yours = clocks(d, names);
+    const span = clockSpan(deal, mine, d, yours);
+    if (span.length) return span;
     const same = (x, y) => x.v === y.v || (x.half !== y.half && Math.abs(x.v - y.v) === 720);
     const p = mine.filter((x) => !yours.some((y) => same(x, y)));
     const q = yours.filter((y) => !mine.some((x) => same(x, y)));

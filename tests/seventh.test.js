@@ -158,3 +158,17 @@ folder('an order and a letter with the quantities', 'sign', [
   D('Contract.docx', { b: 'CONTRACT No. BT-410' }, 'Date: 14 January 2027', 'Client: Willow Tree Company LLC', 'Contractor: Red Dune Tours LLC', '1. The Contractor takes 24 people to the old town on 3 March 2027 and 18 people to the mountains on 5 March 2027.', '2. The price is AED 5,160.00, VAT included.'),
   D('Offer.docx', { b: 'QUOTATION No. 410' }, '8 January 2027', 'Red Dune Tours LLC', 'To: Willow Tree Company LLC', [['Tour', 'People', 'Price for one person', 'Amount'], ['Old town', '24', '95.00', '2,280.00'], ['Mountains', '18', '160.00', '2,880.00'], ['Total, VAT included', '', '', '5,160.00']]),
 ], [[0, '18 people', '16 people', /18.*16|16.*18/]]);
+
+// 13. "From 21:00 to 6:00" with one wrong end
+folder('working hours with one wrong end', 'sign', [
+  deal('1. The Contractor sends one guard every night from 21:00 to 6:00.', '2. The price is AED 480.00 for each night.', '3. Cleaning is free of charge.'),
+  T('House rules.txt', 'Orbit Language School LLC', '20 January 2027', 'The night guard works from 21:00 to 6:00.', 'Dinner is at 18:30. Visitors leave by 20:00.'),
+], [[1, '21:00 to 6:00', '22:00 to 6:00', /21:00.*22:00/]]);
+folder('other hours on a Friday and of another thing', 'sign', [
+  deal('1. The sports hall is open for the children from 6:00 to 22:00.', '2. The price is AED 480.00 for each day.'),
+  T('Notice.txt', 'Orbit Language School LLC', '20 January 2027', 'On Friday the sports hall is open for the children from 6:00 to 12:00.', 'The cafe in the hall is open from 7:00 to 22:00.', 'A bus for the teachers starts at 6:15.'),
+]);
+folder('hours in Arabic', 'sign', [
+  D('عقد.docx', { b: 'عقد حراسة رقم ح-12' }, 'التاريخ: 14 يناير 2027', 'العميل: مدرسة المدار ذ.م.م', 'المقاول: شركة العين الساهرة ذ.م.م', '1- يعمل حارس واحد كل ليلة من الساعة 21:00 إلى الساعة 6:00.', '2- السعر 480 درهماً عن كل ليلة.'),
+  T('تعليمات.txt', 'مدرسة المدار ذ.م.م', '20 يناير 2027', 'يعمل حارس الليل من الساعة 21:00 إلى الساعة 6:00.'),
+]);
