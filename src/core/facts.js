@@ -914,6 +914,10 @@ export function bilingualColumns(doc, t) {
   const best = Object.entries(score).sort((a, b) => b[1] - a[1])[0];
   if (!best || best[1] < Math.max(1, rows * 0.6) || best[1] < t.rows.length * 0.4) return null;
   const an = analyseKinds(doc, t);
+  // "English | العربية" and nothing else in the first row: these are two languages, also when a short clause looks like the heading of a column
+  const top = t.rows[0].map((id) => (id ? fold(passageOf(doc, id).text) : '')).filter(Boolean);
+  const named = top.length === 2 && top.some((x) => /^(?:the )?(?:english|english (?:text|version)|(?:ال)?نص (?:ال)?(?:انجليزي|انكليزي)|(?:ال)?(?:انجليزيه|انكليزيه))$/.test(x)) && top.some((x) => /^(?:the )?(?:arabic|arabic (?:text|version)|(?:ال)?(?:نص |لغه )?(?:ال)?عربيه?)$/.test(x));
+  if (named && rows > 2) { const [en, ar] = best[0].split('|').map(Number); return { en, ar }; }
   if (an.has('qty') || an.has('unitPrice') || an.has('amount') || an.has('name')) return null;
   // Short cells are labels ("Buyer | المشتري"), unless the heading says that the columns are two languages.
   const head = low(t.rows[0].map((id) => (id ? passageOf(doc, id).text : '')).join(' | '));
