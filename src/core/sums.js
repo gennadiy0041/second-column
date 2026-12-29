@@ -125,7 +125,42 @@ function withTax(doc) {
   return out;
 }
 
+// "Warehouse: 9", "Sales: 8", "Total: 17": numbers in lines of text with their sum under them
+const COUNT_LINE = /^\s*(?:[•*–-]\s*)?(\p{L}[^:|\t]{1,60}?)\s*(?:[:|\t]|\s[–-])\s*(\d{1,3}(?:,\d{3})+|\d{1,6})(?:\s+(\p{L}{2,14}))?\s*\.?$/u;
+const COUNT_SUM = /^(?:(?:grand|whole) )?(?:totals?|sum|in all|altogether)(?:\s|$)|^(?:ال)?(?:مجموع|اجمالي)(?:\s|$)/;
+const NOT_COUNT = /\b(?:date|no|nr|number of (?:the )?(?:order|contract|invoice)|note|contract|order|invoice|tel|phone|mobile|page|ref|year|room|vehicle|box|p\.?o|floor|unit|version|clause)\b|(?:^|\s)(?:ال)?(?:تاريخ|رقم|هاتف|جوال|عقد|سنه|غرفه|صفحه|بند)(?!\p{L})/u;
+function countSums(doc) {
+  const out = [];
+  let run = [];
+  for (const g of doc.passages) {
+    if (g.table || (g.part && g.part !== 'body')) { run = []; continue; }
+    let at = 0;
+    for (const line of g.text.split('\n')) {
+      const a = at;
+      at += line.length + 1;
+      if (!line.trim()) continue;
+      const m = COUNT_LINE.exec(line.length === normal(line).n.length ? normal(line).n : line);
+      const label = m ? low(m[1]).trim() : '';
+      if (!m || findValues(line).some((v) => ['money', 'date', 'percent', 'duration', 'time', 'phone'].includes(v.type)) || (NOT_COUNT.test(label) && !COUNT_SUM.test(label))) { run = []; continue; }
+      const s = a + line.lastIndexOf(m[2]);
+      const x = { v: Number(m[2].replace(/,/g, '')), u: low(m[3] ?? ''), at: g.id, s, e: s + m[2].length };
+      if (!COUNT_SUM.test(label) || s < a) { run.push(x); continue; }
+      const units = new Set([...run.map((y) => y.u), x.u].filter(Boolean));
+      if (run.length > 1 && units.size < 2 && x.v !== run.length && !run.every((y) => y.v === x.v)) {
+        const want = run.reduce((p, y) => p + y.v, 0);
+        out.push({ ok: want === x.v, sure: true, keep: true, unit: [...units][0] || 'in total', want, was: x.v, currency: null, calc: `${run.map((y) => sayNumber(y.v)).join(' + ')} = ${sayNumber(want)}`, at: x.at, s: x.s, e: x.e, more: run.slice(0, 3).map((y) => evidence(doc, y.at, y.s, y.e, { value: y.v })) });
+      }
+      run = [];
+    }
+  }
+  return out;
+}
+
 export function textSums(doc) {
+  const own = countSums(doc);
+  return own.length ? [...own, ...moneySums(doc)] : moneySums(doc);
+}
+function moneySums(doc) {
   const out = [...exchanged(doc), ...readings(doc), ...daily(doc), ...withTax(doc)];
   const free = doc.facts.filter((f) => !f.inGrid);
   const rate = vatRate(doc);
@@ -561,10 +596,18 @@ export function textSums(doc) {
   const T = totalsOf(doc);
   const tables = doc.sections.some((s) => s.kind === 'items' && s.lines.some((l) => l.amount || l.price));
   if (goods.length && ['contract', 'purchase_order', 'order', 'quote', 'invoice', 'purchase_request'].includes(doc.type) && !other && !tables && T.length && !out.length && !free.some((f) => f.role === 'discount')) {
-    const sum = round2(goods.reduce((a, x) => a + x.q * x.p.value, 0));
-    const ok = T.some((t) => [1, 1 + (rate ?? 5) / 100].some((k) => near(sum * k, t.value, 0.02 * goods.length)));
+    // "25 users: USD 12.00 per user and month", then "Total for 12 months"
+    const unitOf = (x) => { const m = /^[^.;\d]{0,40}?(?:\b(?:per|and|a|each|every)|\/|(?:^|\s)(?:في|ل|لكل|عن كل|و)?(?:ال)?)\s*(month|week|day|year|شهر\p{L}*|اسبوع\p{L}*|يوم\p{L}*|سنه|سنوي\p{L}*)(?!\p{L})/u.exec(low(textOf(doc, x.p).slice(x.p.e, x.p.e + 60))); return m ? (/^(?:month|شهر)/.test(m[1]) ? 'month' : /^(?:week|اسبوع)/.test(m[1]) ? 'week' : /^(?:day|يوم)/.test(m[1]) ? 'day' : 'year') : null; };
+    const units = new Set(goods.map(unitOf));
+    const unit = [...units][0];
+    const spans = unit ? [...new Set(doc.facts.filter((f) => f.type === 'duration' && !f.limit && (f.unit === unit || (unit === 'month' && f.unit === 'year')) && !['payment_days', 'warranty', 'delivery_days', 'penalty', 'notice'].includes(f.role)).map((f) => f.value * (f.unit === unit ? 1 : 12)))] : [1];
+    const one = round2(goods.reduce((a, x) => a + x.q * x.p.value, 0));
+    const fit = spans.find((n) => T.some((t) => [1, 1 + (rate ?? 5) / 100].some((k) => near(one * n * k, t.value, 0.02 * goods.length * n))));
+    const times = unit ? fit ?? spans[0] : 1;
+    const sum = round2(one * times);
+    const ok = units.size === 1 && fit !== undefined || T.some((t) => [1, 1 + (rate ?? 5) / 100].some((k) => near(sum * k, t.value, 0.02 * goods.length)));
     const t = T.find((x) => x.kind !== 'grand') ?? T[0];
-    if (ok || new Set(T.map((x) => x.value)).size <= 2) out.push({ ok, sure: true, want: sum, was: t.value, currency: t.currency, calc: `${goods.map((x) => `${sayNumber(x.q)} x ${say(x.p.value)}`).join(' + ')} = ${say(sum)}`, at: t.at, s: t.s, e: t.e, more: goods.slice(0, 3).map((x) => E(x.p)) });
+    if (ok || (units.size === 1 && (!unit || spans.length === 1) && new Set(T.map((x) => x.value)).size <= 2)) out.push({ ok, sure: true, want: sum, was: t.value, currency: t.currency, calc: `${times !== 1 ? `${sayNumber(times)} x (` : ''}${goods.map((x) => `${sayNumber(x.q)} x ${say(x.p.value)}`).join(' + ')}${times !== 1 ? ')' : ''} = ${say(sum)}`, at: t.at, s: t.s, e: t.e, more: goods.slice(0, 3).map((x) => E(x.p)) });
   }
   // "Premium: AED 8,400.00", "VAT 5%: AED 420.00", "Total: AED 8,820.00" in lines one under the other
   const lines = [];

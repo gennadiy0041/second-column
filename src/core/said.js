@@ -285,7 +285,9 @@ export function agreedPrice(deal, papers, rate = 5) {
   // "We agreed on AED 8,900", "I approve the contract for AED 8,900": the only price in all the letters, and no other firm
   const lone = (x) => new Set(l.filter((y) => !y.old).map((y) => y.f.value)).size === 1 && !firmsOther(x) && x.f.value < T[0].value * 1.6 && x.f.value > T[0].value / 1.6 && LONE_PRICE.test(low(passageOf(x.doc, x.f.at).text.slice(Math.max(0, x.f.s - 90), x.f.s)).split(/[.;؛]\s/).pop()) && !OTHER_COST.test(low(passageOf(x.doc, x.f.at).text)) && !deal.facts.some((f) => f.type === 'money' && Math.abs(f.value - x.f.value) < 0.011) && new Set(T.map((t) => t.value)).size < 3;
   if (!hit && !before.length && lone(last) && !(last.f.currency && T[0].currency && last.f.currency !== T[0].currency)) return { ok: false, last, t: T.find((t) => t.kind === 'subtotal') ?? T[0], alone: true, plain: true };
-  const own = !hit && !before.length && last.f.value > T[0].value / 3 && last.f.value < T[0].value * 3 && (firmOf(last) || onlyOne(last));
+  // "We reduce our price from AED 91,140 to AED 88,000": a letter of the firm itself with its old and its new price
+  const turnedTo = (x) => /\bfrom\s*(?:[a-z]{3}\s*)?[\d,.]+\s*(?:[a-z]{3}\s*)?(?:without vat |with vat )?to\s*(?:[a-z]{3}\s*)?$|(?:^|\s)من\s*[\d,.]+\s*\S{0,6}\s*الي\s*$/.test(low(passageOf(x.doc, x.f.at).text.slice(Math.max(0, x.f.s - 60), x.f.s))) && !firmsOther(x) && firmsIn(x.doc).size > 0 && x.f.value < T[0].value * 1.6 && x.f.value > T[0].value / 1.6;
+  const own = !hit && !before.length && last.f.value > T[0].value / 3 && last.f.value < T[0].value * 3 && (firmOf(last) || onlyOne(last) || turnedTo(last));
   if (own && !(last.f.currency && T[0].currency && last.f.currency !== T[0].currency)) return { ok: false, last, t: T.find((t) => t.kind === 'subtotal') ?? T[0], alone: true };
   if (hit) return { ok: true, last, t: hit };
   if (!before.length || deal.facts.some((f) => f.type === 'money' && Math.abs(f.value - last.f.value) < 0.011) || (last.f.currency && T[0].currency && last.f.currency !== T[0].currency)) return null;

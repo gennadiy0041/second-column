@@ -328,3 +328,75 @@ test('a check that breaks down is an open point', async () => {
   assert.equal(needsPerson({ kind: 'failed', status: 'could not check' }), true);
   assert.equal(needsPerson({ kind: 'clauses', status: 'could not check' }), false);
 });
+
+// ---------- 12. A price that was lowered in a letter, weeks and dates, prices in sentences, goods that went back ----------
+
+const fitOut = (price = 'AED 88,000', end = '23 August 2027') => [
+  D('Bill of quantities.docx', { b: 'BILL OF QUANTITIES, office on level 7' }, 'Bidder: Quartz Interiors LLC', 'Date: 1 June 2027', [['Item', 'Description', 'Unit', 'Qty', 'Rate (AED)', 'Amount (AED)'], ['1', 'Gypsum partition', 'm2', '240', '135.00', '32,400.00'], ['2', 'Carpet tiles', 'm2', '310', '88.00', '27,280.00'], ['3', 'Painting', 'm2', '620', '18.00', '11,160.00'], ['', 'Total excluding VAT', '', '', '', '70,840.00']]),
+  D('Letter 9 June.docx', { b: 'Quartz Interiors LLC' }, '9 June 2027', 'To: Meridian Insurance Brokers', 'Dear Mr Sato,', 'after our meeting we reduce our price from AED 70,840 to AED 68,000 without VAT. The work takes 8 weeks.', 'Yours sincerely,', 'Quartz Interiors LLC'),
+  D('Contract QI-77.docx', { b: 'CONTRACT QI-77 FOR FIT-OUT WORKS' }, 'Date: 21 June 2027', 'Employer: Meridian Insurance Brokers', 'Contractor: Quartz Interiors LLC', '1. The Contractor does the work on level 7 as in the bill of quantities of 1 June 2027.', `2. The lump sum price is ${price.replace('88', '68')} without VAT.`, `3. The works start on 28 June 2027 and end on ${end}, that is 8 weeks.`, 'Employer: ____________  Contractor: ____________'),
+];
+folder('a price that a letter lowers', 'sign', fitOut(), [[2, 'AED 68,000', 'AED 69,000', /69,000.*68,000|68,000/], [1, 'to AED 68,000', 'to AED 66,000', /66,000/], [2, '23 August 2027', '30 August 2027', /8 weeks from 28 June 2027/], [2, '8 weeks', '6 weeks', /6 weeks from 28 June 2027/]]);
+folder('a price that a letter lowers, in Arabic', 'sign', [
+  D('عرض.docx', { b: 'عرض سعر رقم 41' }, 'المورد: دار الرمال للديكور', 'التاريخ: 1 يونيو 2027', 'صبغ وتجهيز المكتب: 52,000 درهم غير شامل الضريبة.'),
+  D('رسالة 9 يونيو.docx', { b: 'دار الرمال للديكور' }, '9 يونيو 2027', 'إلى: مكتب المدار', 'بعد اجتماعنا نخفض السعر من 52,000 درهم إلى 49,500 درهم غير شامل الضريبة.', 'دار الرمال للديكور'),
+  D('عقد 12.docx', { b: 'عقد تجهيز مكتب رقم 12' }, 'التاريخ: 20 يونيو 2027', 'الطرف الأول: مكتب المدار', 'الطرف الثاني: دار الرمال للديكور', '1. ينفذ الطرف الثاني أعمال الصبغ والتجهيز.', '2. قيمة العقد 49,500 درهم غير شامل الضريبة.', 'الطرف الأول: ____________  الطرف الثاني: ____________'),
+], [[2, '49,500', '50,500', /50,500.*52,000/]]);
+
+const loaf = (terms, n = '2.50') => [
+  D('Supply contract.docx', { b: 'SUPPLY CONTRACT B-9' }, 'Date: 3 January 2027', 'Supplier: Ear Bakery LLC', 'Buyer: Oasis Hotel', `1. ${terms}`, 'Supplier: (signed) Buyer: (signed)'),
+  D('Invoice 61.docx', { b: 'TAX INVOICE 61' }, 'Supplier: Ear Bakery LLC', 'Customer: Oasis Hotel', 'Contract: B-9', 'Date: 28 February 2027', [['Item', 'Quantity', 'Price', 'Amount'], ['Arabic bread', '100', '1.20', '120.00'], ['Brown bread', '100', n, `${(Number(n) * 100).toFixed(2)}`], ['Subtotal', '', '', (120 + Number(n) * 100).toFixed(2)]]),
+];
+for (const terms of ['Prices without VAT: Arabic bread AED 1.20 per loaf, brown bread AED 2.50 per loaf.', 'The price of Arabic bread is AED 1.20 and the price of brown bread is AED 2.50, without VAT.', 'One loaf of Arabic bread costs AED 1.20. One loaf of brown bread costs AED 2.50.']) folder(`two prices in the text, ${terms.slice(0, 30)}`, 'pay', loaf(terms), [[1, null, loaf(terms, '2.75')[1], /Brown bread.*2\.50.*2\.75/]]);
+const khubz = (terms, n = '2.50') => [
+  D('عقد.docx', { b: 'عقد توريد خبز رقم خ/9' }, 'التاريخ: 3 يناير 2027', 'بين مخبز السنابل (المورد) وفندق الواحة (المشتري).', `1. ${terms}`, 'المورد: (موقّع)  المشتري: (موقّع)'),
+  D('فاتورة.docx', { b: 'فاتورة ضريبية رقم 61' }, 'المورد: مخبز السنابل', 'العميل: فندق الواحة', 'العقد: خ/9', 'التاريخ: 28 فبراير 2027', [['الصنف', 'الكمية', 'السعر', 'المبلغ'], ['خبز عربي', '100', '1.20', '120.00'], ['خبز أسمر', '100', n, (Number(n) * 100).toFixed(2)], ['المجموع قبل الضريبة', '', '', (120 + Number(n) * 100).toFixed(2)]]),
+];
+for (const terms of ['الأسعار دون الضريبة: الخبز العربي 1.20 درهم للرغيف، والخبز الأسمر 2.50 درهم للرغيف.', 'سعر رغيف الخبز العربي 1.20 درهم، وسعر رغيف الخبز الأسمر 2.50 درهم.']) folder(`two prices in the text, ${terms.slice(0, 24)}`, 'pay', khubz(terms), [[1, null, khubz(terms, '2.75')[1], /خبز أسمر.*2\.50.*2\.75/]]);
+
+const cakes = (note, rows) => [
+  D('Supply contract.docx', { b: 'SUPPLY CONTRACT B-9' }, 'Date: 3 January 2027', 'Supplier: Ear Bakery LLC', 'Buyer: Oasis Hotel', '1. Brown bread costs AED 2.50 per loaf, a cake AED 3.00 per piece, without VAT.', '2. The Buyer pays only for what he keeps.', 'Supplier: (signed) Buyer: (signed)'),
+  D('Delivery note 31.docx', { b: 'DELIVERY NOTE 31' }, 'Ear Bakery LLC', 'Date: 8 February 2027', 'Contract: B-9', [['Item', 'Quantity'], ['Brown bread', '120'], ['Cake', '80']], 'Received: signed'),
+  note,
+  D('Invoice 61.docx', { b: 'TAX INVOICE 61' }, 'Supplier: Ear Bakery LLC', 'Customer: Oasis Hotel', 'Contract: B-9', 'Date: 28 February 2027', [['Item', 'Quantity', 'Price', 'Amount'], ['Brown bread', '120', '2.50', '300.00'], ...rows, ['Subtotal', '', '', (300 + rows.reduce((a, r) => a + Number(r[3]), 0)).toFixed(2)]]),
+];
+const memoBack = T('Store memo.txt', 'STORE MEMO\n9 February 2027\n30 cakes were broken and went back to Ear Bakery with the driver.\nOasis Hotel, store');
+const slipBack = D('Return note 7.docx', { b: 'RETURN NOTE 7' }, 'Date: 9 February 2027', 'To: Ear Bakery LLC', [['Item', 'Quantity', 'Reason'], ['Cake', '30', 'broken']], 'Taken back by the driver: signed');
+const [cake80, off30, credit30] = [['Cake', '80', '3.00', '240.00'], ['Returned cakes', '-30', '3.00', '-90.00'], ['Credit for returned cakes', '30', '3.00', '-90.00']];
+for (const [name, note, rows] of [['a memo and a row below zero', memoBack, [cake80, off30]], ['a memo and a credit row', memoBack, [cake80, credit30]], ['a return note', slipBack, [cake80, off30]], ['only the goods that were kept', slipBack, [['Cake', '50', '3.00', '150.00']]]]) {
+  folder(`goods that went back, ${name}`, 'pay', cakes(note, rows), [[2, '30', '40', /Cake.*40 went back/], [3, null, cakes(note, [cake80])[3], /80 came and 30 went back/]]);
+}
+folder('hired chairs go back in any case', 'pay', [
+  D('Hire contract.docx', { b: 'HIRE CONTRACT H-3' }, 'Date: 3 January 2027', 'Supplier: Event Store LLC', 'Client: Oasis Hotel', '1. The Client hires 80 chairs for one evening at AED 6.00 per chair, without VAT.', 'Supplier: (signed) Client: (signed)'),
+  D('Delivery note 8.docx', { b: 'DELIVERY NOTE 8' }, 'Event Store LLC', 'Date: 8 February 2027', 'Contract: H-3', [['Item', 'Quantity'], ['Chair', '80']], 'Received: signed'),
+  T('Memo.txt', 'MEMO\n9 February 2027\n80 chairs went back to Event Store in the morning.\nOasis Hotel'),
+  D('Invoice 77.docx', { b: 'TAX INVOICE 77' }, 'Supplier: Event Store LLC', 'Customer: Oasis Hotel', 'Contract: H-3', 'Date: 28 February 2027', [['Item', 'Quantity', 'Price', 'Amount'], ['Chair', '80', '6.00', '480.00'], ['Subtotal', '', '', '480.00']]),
+], [[3, null, D('Invoice 77.docx', { b: 'TAX INVOICE 77' }, 'Supplier: Event Store LLC', 'Customer: Oasis Hotel', 'Contract: H-3', 'Date: 28 February 2027', [['Item', 'Quantity', 'Price', 'Amount'], ['Chair', '90', '6.00', '540.00'], ['Subtotal', '', '', '540.00']]), /80.*90|90.*80/]]);
+
+// ---------- 13. Prices per user and month, a renewal, thousands in a slip, a net after the advance, a day that the offer cannot keep ----------
+
+const seats = [
+  D('Order form.docx', { b: 'ORDER FORM OF-19' }, 'Date: 1 July 2027', 'Customer: Atlas Freight LLC', 'Vendor: Paperlane Software Ltd', [['Product', 'Users', 'Price per user and month', 'Months', 'Total for the year'], ['Paperlane Business', '25', 'USD 12.00', '12', 'USD 3,600.00'], ['Archive module', '25', 'USD 3.00', '12', 'USD 900.00'], ['Total', '', '', '', 'USD 4,500.00']], 'The subscription runs from 1 August 2027 to 31 July 2028.', 'It is renewed for one year unless a side gives notice 60 days before the end.', 'Customer: ____________  Vendor: ____________'),
+  D('Quote PL-66.docx', { b: 'Quote PL-66' }, 'Paperlane Software Ltd', '15 June 2027', 'For Atlas Freight LLC', '25 users, Paperlane Business: USD 12.00 per user and month', '25 users, Archive module: USD 3.00 per user and month', 'Total for 12 months: USD 4,500.00', 'Notice period: 60 days.'),
+  T('IT list.txt', 'Users of the new archive, July 2027\nWarehouse: 9\nSales: 8\nFinance: 5\nManagement: 3\nTotal: 25'),
+];
+folder('users and months', 'sign', seats, [[0, 'notice 60 days', 'notice 90 days', /notice period is 90 days/], [1, 'USD 4,500.00', 'USD 4,050.00', /4,050/], [1, 'USD 3.00', 'USD 3.50', /4,650|3\.50/], [2, 'Sales: 8', 'Sales: 6', /23/]]);
+folder('thousands in the lines of a slip', 'pay', [
+  D('Order LPG-8.docx', { b: 'PURCHASE ORDER LPG-8' }, 'Date: 20 April 2027', 'Buyer: Lotus Pharmacy Group', 'Supplier: Cobalt Print House LLC', [['Item', 'Quantity', 'Unit price (AED)', 'Amount (AED)'], ['Label roll', '60', '45.00', '2,700.00'], ['Paper bag with logo', '5,000', '0.65', '3,250.00'], ['Total', '', '', '5,950.00']]),
+  T('Slip 440.txt', 'COBALT PRINT HOUSE LLC\nDelivery slip 440, 12 May 2027\nOrder LPG-8\n\nLabel roll: 60\nPaper bag with logo: 5,000\n\nReceived: R. Nair'),
+  D('INV-33.docx', { b: 'TAX INVOICE INV-33' }, 'Date: 14 May 2027', 'Seller: Cobalt Print House LLC', 'Buyer: Lotus Pharmacy Group', 'Order: LPG-8', [['Item', 'Quantity', 'Unit price (AED)', 'Amount (AED)'], ['Label roll', '60', '45.00', '2,700.00'], ['Paper bag with logo', '5,000', '0.65', '3,250.00'], ['Total', '', '', '5,950.00']]),
+], [[1, 'logo: 5,000', 'logo: 4,500', /4,500 delivered/], [1, 'Label roll: 60', 'Label roll: 50', /50 delivered/]]);
+folder('a net after the advance', 'pay', [
+  D('Agreement TA-9.docx', { b: 'TRAINING AGREEMENT TA-9' }, 'Date: 4 March 2027', 'Client: Corniche Logistics LLC', 'Trainer: Safe Hands Centre', '1. The Trainer gives a first aid course on 5 April 2027.', '2. The price is AED 2,730 without VAT. The Client pays 30% in advance.', 'Signed: (signed) (signed)'),
+  D('Invoice SH-1.docx', { b: 'TAX INVOICE SH-1' }, 'Safe Hands Centre', 'To: Corniche Logistics LLC', 'Date: 9 April 2027', 'Agreement: TA-9', [['Description', 'AED'], ['First aid course', '2,730.00'], ['Subtotal', '2,730.00'], ['Less advance paid', '-819.00'], ['Net', '1,911.00'], ['VAT 5%', '95.55'], ['To pay', '2,006.55']]),
+], [[1, '-819.00', '-719.00', /2,011/]]);
+const lamps = (day) => [
+  D('Offer LL-3.docx', { b: 'Lumen Lamps LLC' }, 'Quotation LL-3', '10 May 2027', 'For Dune Hostel', '40 bedside lamps at AED 85.00 each, total AED 3,400.00 without VAT.', 'Delivery: 4 weeks after the order.'),
+  D('Order DH-21.docx', { b: 'PURCHASE ORDER DH-21' }, 'Date: 20 May 2027', 'Buyer: Dune Hostel', 'Supplier: Lumen Lamps LLC', 'Your quotation: LL-3', [['Item', 'Quantity', 'Unit price (AED)', 'Amount (AED)'], ['Bedside lamp', '40', '85.00', '3,400.00'], ['Total without VAT', '', '', '3,400.00']], `Delivery date: ${day}`, 'Buyer: ____________'),
+];
+folder('a day that the offer can keep', 'sign', lamps('17 June 2027'), [[1, '17 June 2027', '1 June 2027', /4 weeks after the order, that is 17 June 2027/]]);
+test('a later day than the offer needs is a note', async () => {
+  const r = await go(make(lamps('19 July 2027')), 'sign');
+  assert.deepEqual(r.open, []);
+  assert.ok(r.s.findings.some((f) => /4 weeks after the order, that is 17 June 2027/.test(f.title)));
+});

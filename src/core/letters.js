@@ -5,6 +5,7 @@ import { evidence } from './facts.js';
 import { low } from './normal.js';
 import { passageOf } from './read.js';
 import { findValues, round2 } from './values.js';
+import { sayDate } from './dates.js';
 import { STATUS, itemsOf } from './checks.js';
 import { list, sayMoney, sayNumber } from './say.js';
 import { CHANGE, REFUSED, agreed, explainRow, turned } from './changes.js';
@@ -25,6 +26,12 @@ function sides(f) {
   return null;
 }
 const sentenceOf = (t, at) => { const a = Math.max(0, ...[...t.slice(0, at).matchAll(/[.;!?؛؟]\s|\n/g)].map((m) => m.index + 1)); const b = t.slice(at).search(/[.;!?؛؟](?:\s|$)|\n/); return t.slice(a, b < 0 ? t.length : at + b); };
+// "We reduce our price from AED 91,140 to AED 88,000": the new value after the old one, or null
+function after(t, v, vals) {
+  if (!/(?:\bfrom|(?:^|\s)من)\s*(?:the )?(?:[a-z]{3}\s*)?$/.test(t.slice(Math.max(0, v.s - 14), v.s))) return null;
+  const n = vals.filter((y) => y !== v && y.s >= v.e && (v.iso ? y.iso : y.type === v.type)).sort((a, b) => a.s - b.s)[0];
+  return n && /^[\s,،]*(?:درهم\S*|دينار|ريال|aed|dirhams?|without vat|excluding vat|with vat)?[\s,،]*(?:down |up )?(?:to|الي)\s*(?:the )?(?:[a-z]{3}\s*)?$/.test(t.slice(v.e, n.s)) ? n : null;
+}
 const OFF = /discount|rebate|\boff\b|reduc|خصم|تخفيض/;
 
 // main: the papers that were compared. Their own text can change a row too.
@@ -55,6 +62,7 @@ export function findLetter(findings, letters, main = []) {
     if (turned(f, main)) x.vals.reverse();
     let hit = null;
     let asked = null;
+    let third = null;
     // "The advance is 40%": the letter names the term, so it needs no word of change.
     if (f.kind === 'term') {
       const L = letters.flatMap(saidIn).filter((y) => y.key === f.data.rule && !y.old && y.f.value === x.vals[0]);
@@ -73,9 +81,13 @@ export function findLetter(findings, letters, main = []) {
         // "We give you a discount of 3% on the whole order."
         ?? (x.type === 'money' && OFF.test(t) ? vals.find((y) => y.type === 'percent' && near(x.vals[1] * (1 - y.value / 100), x.vals[0], 0.02) && !REFUSED.test(low(sentenceOf(g.text, y.s)))) : null);
       if (!v) continue;
+      // The letter names the old value and a new one, and the papers do not have the new one: this explains nothing.
+      const now = after(t, v, vals);
+      if (now && !x.vals.some((z) => (v.iso ? now.iso === z : [1, 1 + (f.data.rate ?? 5) / 100, 1 / (1 + (f.data.rate ?? 5) / 100)].some((k) => near(now.value * k, z, 0.02))))) { if (agreed(d)) third ??= { d, g, v: now }; continue; }
       if (agreed(d)) hit = { d, g, v }; else asked ??= { d, g, v };
     }
     if (!hit && f.kind === 'total') hit = heads(f, letters, main, x.vals[0]) ?? newPrice(f, letters, main, x.vals[0]);
+    if (!hit && !asked && third) { out.push({ ...f, status: STATUS.disagrees, soft: false, detail: `"${third.d.file}" gives another value: ${x.type === 'date' ? sayDate(third.v.iso) : sayMoney(third.v.value, f.data.currency ?? third.v.currency)}.`, evidence: [...f.evidence, evidence(third.d, third.g.id, third.v.s, third.v.e)] }); continue; }
     if (!hit && !asked) continue;
     const h = hit ?? asked;
     const q = evidence(h.d, h.g.id, h.v.s, h.v.e, { value: x.vals[0] });

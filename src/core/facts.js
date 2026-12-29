@@ -603,9 +603,11 @@ export function takeFacts(doc) {
         const dueBefore = type.type === 'invoice' && values.slice(0, i).some((x) => x.type === 'date' && x.s >= a && /^\s*[(,;-]\s*(?:net\s*)?$/.test(low(g.text.slice(x.e, v.s)))) && /\bdue\b|pay|استحقاق|الدفع|السداد/.test(near);
         const trial = /(?:\bprobation(?:ary)?|\btrial period|فتره (?:ال)?(?:تجربه|اختبار))(?:(?!notice|اشعار|اخطار)[^.;,،\d]){0,40}$/.test(near) || /^\s*\)?\s*(?:of |as (?:a )?)?(?:probation|trial period)/.test(post);
         const off = v.unit === 'day' && !/sick|matern|patern|unpaid|marriage|bereave|hajj|مرضي|وضع|حج|زواج|دون (?:راتب|اجر)/.test(low(g.text.slice(a, b))) && (/^\s*\)?\s*(?:(?:calendar|working|days|of|paid|annual) ?){0,5}(?:annual |paid )?(?:leave|holiday|vacation)\b|^\s*(?:تقويمي\S*|عمل)?\s*(?:من |ك)?اجازه/.test(post) || /(?:(?:annual|paid|yearly) (?:leave|holiday|vacation)|اجازه)(?:(?!notice|اشعار)[^.;,،\d]){0,40}$/.test(near));
-        f.role = kept || (ofYear && pays) ? null : noticeHere ? 'notice' : trial ? 'probation' : off ? 'leave' : dueBefore || (pays && !paidFor) || /(?:payment|credit|settlement) (?:terms?|period|days)\b|^\s*terms\s*:|شروط (?:ال)?(?:دفع|سداد)|مده (?:ال)?(?:دفع|سداد)/.test(all) && !/deliver|warrant|penalt/.test(near) || /(?:invoice|فاتوره)/.test(all) && /pay|due|دفع|تسدد|سداد|يستحق|credit|net\b/.test(all) ? 'payment_days'
+        // "It is renewed for one year unless a side gives notice 60 days before the end": the year is not the notice.
+        const renewed = /\b(?:renew\w*|extend\w*|prolong\w*) (?:\w+ ){0,3}?(?:for|by)\s*(?:a |an |another |a further |a new )?$|(?:(?:ي|ت)?(?:ت)?جدد\S*|(?:ي|ت)مدد\S*|تجديد\S*|تمديد\S*)(?: \S+){0,2}\s*$/.test(near);
+        f.role = kept || (ofYear && pays) ? null : noticeHere && !renewed ? 'notice' : trial ? 'probation' : off ? 'leave' : dueBefore || (pays && !paidFor) || /(?:payment|credit|settlement) (?:terms?|period|days)\b|^\s*terms\s*:|شروط (?:ال)?(?:دفع|سداد)|مده (?:ال)?(?:دفع|سداد)/.test(all) && !/deliver|warrant|penalt/.test(near) || /(?:invoice|فاتوره)/.test(all) && /pay|due|دفع|تسدد|سداد|يستحق|credit|net\b/.test(all) ? 'payment_days'
           : guarantee ? 'warranty' : lateBy ? 'penalty' : comes ? 'delivery_days'
-            : /valid|صالح|سار/.test(all) ? 'validity' : /notice|اشعار/.test(all) ? 'notice' : /(?:term|period|duration|valid for|for a|for)\b|مده/.test(near) && !/\b(?:renew\w*|extend\w*|prolong\w*) (?:\w+ ){0,3}?(?:for|by)\s*(?:a |an |another |a further |a new )?$|(?:(?:ي|ت)?(?:ت)?جدد\S*|(?:ي|ت)مدد\S*|تجديد\S*|تمديد\S*)(?: \S+){0,2}\s*$/.test(near) ? 'term' : null;
+            : renewed ? null : /valid|صالح|سار/.test(all) ? 'validity' : /notice|اشعار/.test(all) ? 'notice' : /(?:term|period|duration|valid for|for a|for)\b|مده/.test(near) && !renewed ? 'term' : null;
         // "from 6 September 2027 to 5 June 2028, nine months"
         const lastDate = values[i - 1];
         if (!f.role && ['month', 'year'].includes(v.unit) && lastDate?.type === 'date' && facts.some((x) => x.type === 'date' && x.at === g.id && x.s === lastDate.s && x.role === 'start') && /^[\s,(،]*(?:for|لمده)?\s*$/.test(low(g.text.slice(lastDate.e, v.s))) && !/^\s*(?:notice|warrant|probation|from|after|before|ago)/.test(low(g.text.slice(v.e, b)))) f.role = 'term';
@@ -663,6 +665,19 @@ export function takeFacts(doc) {
     if (doc.passages.some((g) => many.test(low(g.text)))) { f.role = 'unit_price'; f.strong = true; }
   }
   // "40 مقعدا بسعر 65 درهم للمقعد": the price of one
+  // "The price of Arabic bread is AED 1.20 and the price of brown bread is AED 2.50", "الخبز العربي 1.20 درهم للرغيف، والخبز الأسمر 2.50 درهم للرغيف":
+  // two or more goods with a price each are a list of prices, not the price of the deal.
+  {
+    const priced = facts.filter((f) => f.type === 'money' && !f.inGrid && !f.limit && f.value > 0 && [null, undefined, 'total', 'contract_total', 'unit_price'].includes(f.role)).map((f) => {
+      const t = passageOf(doc, f.at).text;
+      const before = low(t.slice(Math.max(0, f.s - 90), f.s)).split(/[.;؛\n](?=\s)/).pop();
+      const x = /\b(?:price|cost|rate)s? (?:of|for) (?:the |an? )?([^.;:\d]{3,40}?)\s*(?:is|are|will be|:|=)\s*(?:[a-z]{3}\s*)?$|(?:^|[\s،,:])و?سعر ([^.;:،,\d]{3,40}?)\s*(?:هو|يبلغ|:|=)?\s*$/.exec(before);
+      const each = /^\s*(?:درهم\S*|ريال\S*|دينار\S*)?\s*لل(?!مورد|مقاول|عقد|طلب|مشروع|طرف|عميل|مشتري|بايع|دفعه)\p{L}{3,}(?=\s*[،,.;؛)]|\s*$|\s+و)/u.test(low(t.slice(f.e))) ? before.split(/[،,:]|\sو(?=ال)/).pop().trim() : null;
+      const name = (x?.[1] ?? x?.[2] ?? each ?? '').trim();
+      return name.length > 2 && !/\b(?:contract|agreement|order|works?|project|goods|whole|all|total|services?|course|event)\b|(?:^|\s)(?:ال)?(?:عقد|اتفاقيه|طلب|امر|اعمال|مشروع|بضاعه|كامل|اجمالي|خدمات|دوره|مبلغ)(?!\p{L})/u.test(name) ? { f, name } : null;
+    }).filter(Boolean);
+    if (new Set(priced.map((x) => x.name)).size > 1) for (const { f } of priced) { f.role = 'unit_price'; f.strong = true; }
+  }
   for (const f of facts) if (f.type === 'money' && !f.inGrid && !f.role) { const t = passageOf(doc, f.at).text; if (/(?:^|\s)(?:بسعر|سعر|بقيمه|بمبلغ|مقابل)\s*$/.test(low(t.slice(0, f.s))) && /^\s*لل\p{L}{3,}(?:\s*[:=،,.;؛]|\s*$|\s+و)/u.test(low(t.slice(f.e))) && !/^\s*لل(?:مورد|مقاول|عميل|مشتري|بايع|شركه|موجر|مستاجر|طرف|موظف|عمل|شهر|سنه|عام|دوره|مشروع)/.test(low(t.slice(f.e)))) { f.role = 'unit_price'; f.strong = true; } }
 
   // A contract often names its price without the word "total". One amount in figures and words is the price.
@@ -956,8 +971,8 @@ export function limitOf(before, after) {
 }
 
 // Goods in the lines of a text file: "21 x Monitor 24 inch", "Monitor 24 inch: 21 pcs", "- Monitor - 21".
-const COUNT_FIRST = /^\s*(?:[-*•]\s*|\d{1,2}[.)]\s+)?(\d{1,5})\s*(?:(?:x|×|\*)\s*|(?:pcs|pieces?|units?|nos?|sets?|boxes|قطعه|قطع|وحده|وحدات)\b\.?\s*(?:of\s+|من\s+)?|\s)(\p{L}[^:;]{2,80}?)\s*\.?$/iu;
-const COUNT_LAST = /^\s*(?:[-*•]\s*|\d{1,2}[.)]\s+)?(\p{L}.{2,80}?)\s*(?:[:|\t,–—x×]|\s-)\s*(\d{1,5})\s*(?:pcs|pieces?|units?|nos?|ea|sets?|boxes|قطعه|قطع|وحده|وحدات)?\.?\s*(?:delivered|received)?\.?$/iu;
+const COUNT_FIRST = /^\s*(?:[-*•]\s*|\d{1,2}[.)]\s+)?(\d{1,3}(?:,\d{3})+|\d{1,5})\s*(?:(?:x|×|\*)\s*|(?:pcs|pieces?|units?|nos?|sets?|boxes|قطعه|قطع|وحده|وحدات)\b\.?\s*(?:of\s+|من\s+)?|\s)(\p{L}[^:;]{2,80}?)\s*\.?$/iu;
+const COUNT_LAST = /^\s*(?:[-*•]\s*|\d{1,2}[.)]\s+)?(\p{L}.{2,80}?)\s*(?:[:|\t–—x×]|,(?!\d)|\s-)\s*(\d{1,3}(?:,\d{3})+|\d{1,5})\s*(?:pcs|pieces?|units?|nos?|ea|sets?|boxes|قطعه|قطع|وحده|وحدات)?\.?\s*(?:delivered|received)?\.?$/iu;
 const NOT_GOODS = /\b(?:date|no|number|note|contract|order|invoice|tel|phone|page|total|vehicle|box|ref|time|address|p\.?o)\b|تاريخ|رقم|هاتف|العقد|المجموع/i;
 function goodsInText(doc) {
   const lines = [];
@@ -972,7 +987,7 @@ function goodsInText(doc) {
     if (NOT_GOODS.test(low(desc)) || desc.split(/\s+/).length > 10) continue;
     const i = N.n.indexOf(desc);
     const [s, e] = N.span(i, i + desc.length);
-    lines.push({ r: lines.length, cancelled: false, desc: g.text.slice(s, e), code: '', descAt: g.id, lead: g.text, qtyDelivered: { value: Number(qty), at: g.id }, name: '', nameAt: null, pid: '', pidAt: null, cells: 1 });
+    lines.push({ r: lines.length, cancelled: false, desc: g.text.slice(s, e), code: '', descAt: g.id, lead: g.text, qtyDelivered: { value: Number(qty.replace(/,/g, '')), at: g.id }, name: '', nameAt: null, pid: '', pidAt: null, cells: 1 });
   }
   if (!lines.length) return null;
   const none = Object.fromEntries(['no', 'code', 'desc', 'qty', 'qtyOld', 'qtyNew', 'qtyDelta', 'qtyOrdered', 'qtyDelivered', 'price', 'amount', 'vat', 'incl', 'discount', 'share', 'name', 'pid', 'status', 'approver', 'date'].map((k) => [k, -1]));

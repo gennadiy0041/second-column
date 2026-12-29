@@ -16,6 +16,7 @@ import { listsOf, matches, groupWord, groupsIn, partList, isInside } from './peo
 import { pairClauses, compareValues, GLOSSARY } from './clauses.js';
 import { compareWording, smallNumbers, dayAndHour, KEY_WORDS } from './phrases.js';
 import { ownSides } from './sides.js';
+import { BACK_ROW, isBackRow } from './returns.js';
 import { ownerOf, chosenBy, choice } from './offers.js';
 import { pairByMeaning, NOT_LOADED } from './meaning.js';
 import { TYPES, asksPayment, nameOf } from './doctype.js';
@@ -378,6 +379,8 @@ export function recomputeTable(doc) {
       // "Month total | Year total": the first is price x quantity, the second is a whole number of the first.
       const cells = Object.keys(s.cols).map(Number).filter((c) => s.cols[c].kind === 'amount' && c !== s.at.amount).map((c) => { const id = doc.tables.find((x) => x.id === s.table).rows[l.r][c]; return id ? cellNumber(passageOf(doc, id)) : null; }).filter((x) => x && !x.percent);
       if (cells.some((x) => near(x.value, want, tol) && x.value > 0 && Math.abs(l.amount.value / x.value - Math.round(l.amount.value / x.value)) < 1e-6)) ways.push(l.amount.value);
+      // "Credit for returned cakes | 30 | 3.00 | -90.00"
+      if (l.amount.value < 0 && want > 0 && BACK_ROW.test(low(l.desc ?? ''))) ways.push(-want);
       if (ways.some((w) => near(w, l.amount.value, tol)) || eqAlts(l, want, tol)) { if (good.length < 3) good.push(evidence(doc, l.amount.at)); continue; }
       const more = otherNumbers(doc, s, l).length > 0;
       const small = Math.abs(want - l.amount.value) <= 1;
@@ -431,7 +434,7 @@ export function recomputeTable(doc) {
     // A cost without tax under the tax row belongs to the last sum too.
     const under = (y, x) => add(live.filter((l) => l.noVat && l.r > y.r && l.r < x.r).map((l) => l.amount.value));
     // "Sub total | Discount 10% | Net": the net is the row above less the discount. Its own value proves nothing.
-    const cutTo = (x) => { const up = sub.filter((y) => y.r < x.r).pop(); return !!up && x.kind === 'subtotal' && s.sums.some((y) => y.kind === 'discount' && y.value !== null && !y.cancelled && y.r > up.r && y.r < x.r) && !live.some((l) => l.r > up.r && l.r < x.r); };
+    const cutTo = (x) => { const up = sub.filter((y) => y.r < x.r).pop(); return !!up && x.kind === 'subtotal' && s.sums.some((y) => ['discount', 'advance', 'retention'].includes(y.kind) && y.value !== null && !y.cancelled && y.r > up.r && y.r < x.r) && !live.some((l) => l.r > up.r && l.r < x.r); };
     const vats = vat ? [0, vat.value] : vatCol.length ? [0, add(vatCol)] : [0];
     for (const x of s.sums) {
       if (x.value === null || x.cancelled || ['discount', 'extra', 'retention', 'advance'].includes(x.kind)) continue;
@@ -1298,7 +1301,19 @@ function groupsOf(doc) {
   return out;
 }
 const sameGroup = (a, b) => { const [x, y] = [groupsOf(a), groupsOf(b)]; return Object.keys(x).filter((k) => k && y[k] && (x[k][0].strong || y[k][0].strong) && Math.max(x[k][0].value, y[k][0].value) <= 2 * Math.min(x[k][0].value, y[k][0].value)).map((k) => [x[k][0], y[k][0]]); };
-export const hasTerms = (a, b) => { if (sameGroup(a, b).length) return true; const [x, y] = [termsOf(a), termsOf(b)]; return Object.keys(x).some((k) => y[k]); };
+export const hasTerms = (a, b) => { if (sameGroup(a, b).length) return true; const [x, y] = [termsOf(a), termsOf(b)]; return Object.keys(x).some((k) => y[k]) || [deliverBy(a, b), deliverBy(b, a)].some((z) => z && !z.ok); };
+// The offer says "four weeks after the order", and the order has a day
+const AFTER_ORDER = /^\s*\)?\s*(?:after|from|of) (?:the |your |receipt of (?:the |your )?)?(?:(?:signed|written|firm) )?(?:order|contract|purchase order|signature|p\.?o\b)|^\s*(?:من|بعد) (?:تاريخ |استلام )?(?:ال)?(?:طلب|امر|عقد|توقيع)/;
+function deliverBy(d, q) {
+  if (q.type !== 'quote' || !['contract', 'order', 'purchase_order'].includes(d.type) || !d.issued?.iso || termsOf(d).delivery_days || q.facts.some((f) => f.type === 'date' && f.role === 'delivery')) return null; // two days are compared with the other dates
+  const l = termsOf(q).delivery_days ?? [];
+  const y = l[0];
+  const days = d.facts.filter((f) => f.type === 'date' && f.role === 'delivery' && f.iso && !f.partial && !f.ambiguous && !f.invalid && !f.inGrid);
+  if (!y || y.working || new Set(l.map(termKey)).size !== 1 || new Set(days.map((f) => f.iso)).size !== 1 || !AFTER_ORDER.test(low(passageOf(q, y.at).text.slice(y.e)))) return null;
+  const want = y.unit === 'month' ? addMonths(d.issued.iso, y.value) : addDays(d.issued.iso, y.value * (y.unit === 'week' ? 7 : 1));
+  const off = dayDiff(want, days[0].iso);
+  return { x: days[0], y, want, off, ok: Math.abs(off) <= (y.unit === 'day' ? 3 : 7) };
+}
 
 export function compareTerms(docA, docB, { amendments = [] } = {}) {
   const [A, B] = [termsOf(docA), termsOf(docB)];
@@ -1318,6 +1333,13 @@ export function compareTerms(docA, docB, { amendments = [] } = {}) {
     const changed = amendments.some((d) => termsOf(d)[role]);
     const weak = !one(A[role]) || !one(B[role]) || offered || changed || (role === 'payment_days' && x.from !== y.from && !(docB.type === 'invoice' && [x.from, y.from].every((z) => !z || z === 'invoice'))) || !!x.working !== !!y.working || role === 'delivery_days';
     findings.push({ key: `term:${role}:${docA.file}|${docB.file}`, kind: 'term', status: weak ? S.look : S.disagrees, soft: !one(A[role]) || !one(B[role]) || changed, title: `The ${TERMS[role]} is ${sayTerm(x)} in the ${titleOf(docA)} and ${sayTerm(y)} in the ${titleOf(docB)}`, detail: weak ? 'The two texts may speak of different things. Read them together.' : 'The two documents belong to one deal.', evidence: [ev(docA, x, { value: x.value }), ev(docB, y, { value: y.value })], data: { a: docA.file, b: docB.file, va: x.value, vb: y.value, rule: role } });
+  }
+  for (const [d, q] of [[docA, docB], [docB, docA]]) {
+    const z = deliverBy(d, q);
+    if (!z) continue;
+    const { x, y, want, off } = z;
+    if (z.ok) { good.push(ev(d, x), ev(q, y)); names.push('delivery time'); continue; }
+    findings.push({ key: `deliver-by:${d.file}|${q.file}`, kind: 'date', status: S.look, soft: off > 0, title: `The ${titleOf(q)} says ${sayTerm(y)} after the order, that is ${sayDate(want)}. The ${titleOf(d)} says ${sayDate(x.iso)}`, detail: off > 0 ? 'The day in the order is later than the supplier needs.' : 'The supplier asked for more time.', calc: `${sayDate(d.issued.iso)} + ${sayTerm(y)} = ${sayDate(want)}`, evidence: [ev(d, x), ev(q, y)], data: { a: d.file, b: q.file } });
   }
   for (const [x, y] of sameGroup(docA, docB)) {
     if (x.value === y.value) { good.push(ev(docA, x), ev(docB, y)); if (!names.includes('number of people')) names.push('number of people'); continue; }
@@ -1720,6 +1742,8 @@ export function compareQuantities(docA, docB, { amendments = [], mode = 'equal',
     const less0 = x.price?.value < 0 ? x.price : x.amount?.value < 0 && !x.price ? x.amount : null;
     const said0 = less0 && BACK_N.test(low(x.desc ?? '')) ? notIn.facts.find((f) => f.type === 'money' && !f.inGrid && !f.limit && near(f.value, -less0.value, 0.002)) : null;
     if (said0) { prices.push(evidence(inDoc, less0.at, 0, null, { value: less0.value }), ev(notIn, said0)); continue; }
+    // "Returned cakes | -30" in the bill: the papers about the return are read in returns.js.
+    if (delivery && inDoc === bill && isBackRow(x) && (inDoc === docA ? A : B).some((y) => y !== x && !isBackRow(y))) continue;
     if (isCatalogue(inDoc, notIn)) continue;
     // A price list has more goods than one order takes from it.
     if ((inDoc === docA ? A : B).every((y) => !y.qty && !y.amount) && (inDoc === docA ? B : A).some((y) => y.qty)) continue;
@@ -1780,7 +1804,7 @@ function textPrices(doc, tableDoc, items) {
   for (const f of doc.facts) {
     if (f.type !== 'money' || f.inGrid || f.limit || f.value <= 0) continue;
     const g = passageOf(doc, f.at);
-    const m = /(?:price|cost|rate) (?:of|for) (?:an?|one|each|every|the|a single) ([^.;:\d]{3,40}?)\s*(?:is|:|=|will be|amounts to)\s*(?:[A-Z]{3}\s*)?$|(?:^|[\s.:])و?سعر ((?:ال)?[^.;:\d]{3,40}?)\s*(?:هو|:|=|يبلغ)?\s*$/iu.exec(g.text.slice(0, f.s).slice(-90));
+    const m = /(?:price|cost|rate) (?:of|for) (?:(?:an?|one|each|every|the|a single) )?([^.;:\d]{3,40}?)\s*(?:is|:|=|will be|amounts to)\s*(?:[A-Z]{3}\s*)?$|(?:^|[\s.:])و?سعر ((?:ال)?[^.;:\d]{3,40}?)\s*(?:هو|:|=|يبلغ)?\s*$/iu.exec(g.text.slice(0, f.s).slice(-90));
     if (!m) continue;
     const w = bareWords(m[1] ?? m[2]).filter((x) => !['واحد', 'واحده', 'one', 'single'].includes(x));
     if (!w.length) continue;
@@ -2405,6 +2429,16 @@ export function checkDates(docs, { order = null } = {}) {
     for (const w of d.facts) {
       if (w.type !== 'duration' || w.working || !['day', 'week', 'month'].includes(w.unit) || !Number.isInteger(w.value)) continue;
       const g = passageOf(d, w.at);
+      // "start on 28 June 2027 and end on 23 August 2027, that is 8 weeks". The last week may end with its last working day.
+      const till = D.filter((f) => f.at === w.at && f.e <= w.s).sort((x, y) => x.s - y.s);
+      const [from1, to1] = till.slice(-2);
+      if (w.unit !== 'day' && to1 && from1.role === 'start' && to1.role === 'end' && from1.iso < to1.iso && /^\s*(?:[,،(–-]|\bor\b)\s*(?:(?:and )?(?:that|this|which) is|i\.?e\.?|or|so|together|in (?:all|total)|(?:for )?a (?:period|term|time) of|for|(?:و(?:هي|هو)|اي|يعني|بمده|لمده|ومدتها|ومدته))?\s*$/.test(low(g.text.slice(to1.e, w.s)))) {
+        const end = w.unit === 'month' ? addMonths(from1.iso, w.value) : addDays(from1.iso, w.value * 7);
+        const off = dayDiff(end, to1.iso);
+        if (off >= -4 && off <= 1) good.push(E(d, from1), E(d, to1));
+        else push({ key: `date-within:${d.file}:${w.at}:${w.s}`, kind: 'date', status: S.disagrees, title: `${plural(w.value, w.unit)} from ${sayDate(from1.iso)} end on ${sayDate(end)}, the text says ${sayDate(to1.iso)}`, detail: `All three stand in the ${titleOf(d)}.`, calc: `${sayDate(from1.iso)} + ${plural(w.value, w.unit)} = ${sayDate(end)}`, evidence: [E(d, from1), E(d, to1), evidence(d, w.at, w.s, w.e, { value: w.value })], data: { doc: d.file } }, [from1, to1]);
+        continue;
+      }
       const e = D.filter((f) => f.at === w.at && f.s >= w.e).sort((x, y) => x.s - y.s)[0];
       // "The field work is done from 7 to 11 June 2027. The results are ready two weeks after the field work, on 25 June 2027."
       const aft = e && /^\s*(?:after|following|بعد)\s+(?:the\s+)?(?:(?:end|completion|last day)\s+of\s+(?:the\s+)?|(?:نهايه|انتهاء|اخر يوم(?: من)?)\s+)?([\p{L} ]{3,30}?)\s*[,،(–-]\s*(?:(?:that is|i\.?e\.?|اي)\s*)?(?:on|by|في|يوم)?\s*$/u.exec(low(g.text.slice(w.e, e.s)));

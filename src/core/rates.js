@@ -2,6 +2,7 @@
 // The words of the sentence say which row it is about.
 
 import { daysCharged } from './trips.js';
+import { compareReturns } from './returns.js';
 import { STATUS as S, itemsOf, titleOf, same } from './checks.js';
 import { evidence, PER, totalsOf } from './facts.js';
 import { asksPayment } from './doctype.js';
@@ -35,7 +36,7 @@ export function spokenRates(doc) {
     const b = after ? f.e + ((i) => (i < 0 ? after.s - f.e : i))(g.text.slice(f.e, after.s).search(/,|،|\band\b|\sو(?=\p{L})/u)) : to;
     const lead = low(g.text.slice(a, f.s));
     const tail = low(g.text.slice(f.e, b)).replace(/^\s*\/\s*-/, '');
-    const one = PER.test(tail) || f.role === 'unit_price' || /\b(?:one|each|every|an?|per) (?:[a-z-]+ ){1,3}(?:costs?|is|at|for)\s*$|(?:كل|الواحده?|واحده?)\s*(?:هو|هي|:)?\s*$/.test(lead);
+    const one = PER.test(tail) || f.role === 'unit_price' || /\b(?:one|each|every|an?|per) (?:[a-z-]+ ){1,5}(?:costs?|is|at|for)\s*$|(?:كل|الواحده?|واحده?)\s*(?:هو|هي|:)?\s*$/.test(lead);
     if (!one || /\b(?:late|delay|penalt|fine|damages|deposit|insur)|غرامه|تاخير|تامين/.test(`${lead} ${tail}`)) continue;
     out.push({ f, words: wordsOf(`${lead} ${tail}`), times: timesOf(tail.slice(0, 60)), back: BACK.test(lead) });
   }
@@ -173,7 +174,7 @@ export function comparePriced(bills, docs, findings) {
   const out = [];
   for (const bill of bills) {
     const all = unpriced(bill, docs, findings).total && findings.some((f) => !f.gone && f.kind === 'total' && [S.agrees, S.explained].includes(f.status) && (f.evidence ?? []).some((e) => e.file === bill.file));
-    out.push(...daysCharged(bill, docs), ...hoursAllowed(bill, docs), ...listedSlips(bill, docs));
+    out.push(...compareReturns(bill, docs), ...daysCharged(bill, docs), ...hoursAllowed(bill, docs), ...listedSlips(bill, docs));
     // The whole sum is the agreed one: then the charges in it are agreed, too.
     out.push(...compareExtras(bill, docs).filter((f) => !all || f.status !== S.look));
     out.push(...namedRows(bill, docs, unpriced(bill, docs, findings).rows));
