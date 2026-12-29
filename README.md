@@ -38,10 +38,12 @@ The agent works in a loop.
 9. **Remember.** If you tick the box, it keeps your answer as a rule in this browser. In the next folder the rule answers the same question.
    Some rules change the plan as well, for example which document the totals are compared with. The plan names each rule that fits the folder. You can delete a rule.
 10. **Stop.** The sign sheet says what agrees, what is open, what is worth a look and what was not checked.
+    "Ready to sign" stands there when there is no open point and each paper met something in the other papers.
     A note does not stop the verdict, but the verdict names it: "Ready to sign. 1 note to read".
     When a paper or a column of prices met nothing in another file, the sheet names it. Many single values that met nothing are named too, but not all of them.
-    If a whole paper met nothing, the verdict says so: "Ready to sign. 1 file to read yourself". If prices of an invoice met nothing, the verdict says that as well.
-    It also says when only one paper was read, and when two values of one kind differ and the agent does not know if they mean one thing. The sheet shows both with their sentences.
+    If a whole paper met nothing, the verdict does not say "Ready to sign". It says: "No open points, but not everything was compared. 1 file to read yourself".
+    The same words stand there when prices of an invoice met nothing, when only one paper was read, and when two values of one kind differ and the agent does not know if they mean one thing. The sheet shows both with their sentences.
+    When a new version says that it takes the place of an old one, the agent puts the old file aside, and the sheet names it.
     When a contract names an annex that is not in the folder, this is an open point.
     After a change in the own copy of a contract the verdict is not "Ready to sign". It is, for example, "Ready to send back. The other side must agree to 2 changes".
     The sheet names the changes and says that the tracked changes must be accepted before the signature. A paper of the own organisation needs no other side.
@@ -57,7 +59,9 @@ Between the files it compares, when both sides give the fact in words that it kn
 - the price, the unit prices, the parts of the payment, the tax, surcharges and discounts;
 - quantities, the number of people against a list of names, days and hours against a log;
 - start, end, delivery and due dates, periods, days of the week, times and the day of an event;
-- document numbers, names, places, sizes and serial numbers, also when two digits changed their places in the number of a flat or a parking place;
+- document numbers, names, places, sizes and serial numbers, plates and card numbers, also when two digits changed their places or one digit is another one;
+- the names of people with one role in two papers, for example the driver, when the two names are close but not the same;
+- conditions in the text: a period for the same thing, before or after an event, a limit of temperature, and if a contract is renewed by itself;
 - the finished share of the work in a bill against the report and the contract;
 - the chosen firm, its price and the number of its offer, when a table compares the offers;
 - cheques and instalments: the number, each amount, the days and the deposit;
@@ -66,8 +70,8 @@ Between the files it compares, when both sides give the fact in words that it kn
 
 It also makes the calculations in the text and in the tables again.
 
-In two languages it compares amounts, dates, periods, times and a few key words: who pays, must, may or must not, "not", before or after, at least or at most, per week or per day,
-and some words for meals, colours, directions and seasons.
+In two languages it compares amounts, dates, periods, times and a few key words: who pays, must, may or must not, "not", "unless" or "even if", before or after, at least or at most, per week or per day,
+and some words for meals, colours, directions and seasons. In a pair of clauses it looks at each verb that it knows, for example "pay", "return" or "keep", so a second "not" in the clause does not hide a missing one. Other verbs it does not compare.
 The language model says which two clauses speak of the same subject. It does not see a missing "not" or two parties that changed places, and the sign sheet says so.
 
 ## The language model
@@ -75,16 +79,20 @@ The language model says which two clauses speak of the same subject. It does not
 The model is [multilingual-e5-small](https://huggingface.co/intfloat/multilingual-e5-small), a small open model (MIT License). It runs in the browser with ONNX Runtime Web.
 The page loads it from its own site in the background: 46 MB. Then the browser keeps it. On a very slow or a paid connection it is loaded when a paper needs it.
 
+One line turns the model off: `MODEL` in `src/ui/config.js`. When it is `false`, the page loads no model and does not speak of one. The sign sheet then says that the meaning was not compared. The clauses are paired by table row, by number and by order.
+
 It has one task. In a paper with English and Arabic text it finds which clause belongs to which. A clause can move, get another number, or be left out in one language, and then the place and the number do not help.
 
 - The model finds the pair. Code compares the amounts, dates, periods and key words in it.
 - What only the model says is never shown as a mistake. A clause without a partner is a question. A doubtful pair is a note, and its values are not compared.
+- When the model finds no partner for a clause, and the count or the numbers of the clauses show a gap at the same place, the two signs together are a mistake: a missing clause.
 - When the pairs of the model and the pairs by place and number are the same, nothing changes.
+- When a folder lies on the desk, the model already reads its clauses, so the agent waits less in this step.
 - The agent waits for the model while it loads. "Go on without it" skips it. When the model does not load, the agent works without it, and the sign sheet says that the meaning was not compared.
 
 ![The step of the language model: 15 of 16 English clauses have an Arabic partner, clause 4.3 has none](docs/shots/7-pairs.png)
 
-What was measured, on 29 December 2026: 49 papers in two languages from the development folders were changed by a script, and the program read them with the model and without it.
+What was measured with commit `d2321c0`, on 29 December 2026: 49 papers in two languages from the development folders were changed by a script, and the program read them with the model and without it.
 
 | 49 changed papers | Without the model | With the model |
 | --- | --- | --- |
@@ -96,6 +104,7 @@ What was measured, on 29 December 2026: 49 papers in two languages from the deve
 
 In 160 folders without such changes the model changed no result. With the model, 46 and 76 of 499 clauses in the first two groups had no sure partner. The agent names them.
 The limits of the model were chosen on the same folders, and AI agents wrote the Arabic texts, so real contracts can give other results.
+On 40 new folders the model did not help. The table is under "What was measured".
 Sources, sizes and check sums are in [model/README.md](model/README.md).
 
 ## Try it
@@ -122,15 +131,32 @@ Browser: a current Edge or Chrome. The page was tested in Edge. The model needs 
 ## Tests
 
 ```
-node --test                      the core, in Node
+node --test                      the core, in Node. It also checks that the questions and verdicts of the demo folders keep their words
 python -X utf8 tests/e2e.py      the page: all four folders in Edge (needs Playwright for Python)
 python -X utf8 demo/make.py      builds the demo folders again (needs python-docx and openpyxl)
 ```
 
 ## What was measured
 
-All folders in the tests are synthetic and were made by AI agents. Nobody answers questions in these tests, and no language model was used.
+All folders in the tests are synthetic and were made by AI agents. Nobody answers questions in these tests. The first two runs used no language model. The third run was made with it and without it.
 Each set was frozen before its first run, and only that first run is reported here.
+
+**Third set, 29 December 2026, commit `d2321c0`.** 40 new folders: 20 with planted mistakes (55 in all) and 20 without a mistake. The program read them two times, with the language model and without it.
+
+| First run on 40 folders that the program had never seen | With the model | Without the model |
+| --- | --- | --- |
+| Planted mistakes found | 27 of 55 | 29 of 55 |
+| Shown as "to look at", not as a mistake | 4 of 55 | 2 of 55 |
+| Missed | 24 of 55 | 24 of 55 |
+| Clean folders called ready | 7 of 20 | 6 of 20 |
+| Clean folders with at least one false alarm | 9 of 20 | 10 of 20 |
+| False alarms in 40 folders | 23 | 26 |
+| Folders with a mistake that were called ready | 3 of 20 | 2 of 20 |
+| Folders where the program stopped with an error | 0 of 40 | 0 of 40 |
+
+By the rule that was fixed before the run, the model did not help there: the program had to find more mistakes with it, and it found two fewer.
+The pairs of the model were good. Of 159 clauses that stand in both languages, 148 got the right partner and none a wrong one. The rules alone gave 126 right and 16 wrong partners.
+But the program did too little with these pairs, and most of the missed mistakes stood between papers in one language.
 
 **Second set, 29 December 2026, commit `867413f`.** 48 new folders: 24 with planted mistakes (60 in all) and 24 without a mistake.
 
@@ -161,10 +187,12 @@ Each set was frozen before its first run, and only that first run is reported he
 
 The program was corrected after each run, and the folders were read for that. Between the two runs, other AI agents wrote 44 more folders to look for mistakes in it.
 After the second run came about 60 more small folders, 42 of them from an agent that acted as a stranger. Again they showed new mistakes, and the program was corrected again.
+The folders of the third set were read after the third run, and the program was corrected once more.
 So all of these sets are now sets for development, and the numbers describe the versions named above, not the current one.
 A number for the current version needs new folders.
 
-What the numbers show: the program finds most planted mistakes, and it still stops too often at a folder that is in order. Common reasons in the second set were a second list of names, and offers from firms that were not chosen.
+What the numbers show: in the first two sets the program found most of the planted mistakes, in the third set about half. In all three it stopped too often at a folder that is in order.
+Common reasons in the second set were a second list of names, and offers from firms that were not chosen. In the third set they were a percent taken from the wrong sum, and an amendment or a new version that replaces an older paper.
 The numbers say nothing about real contracts and real offices.
 
 ## Limits
@@ -191,7 +219,7 @@ The numbers say nothing about real contracts and real offices.
 index.html        the page
 src/core          reading, facts, plan, checks, agent loop, rules, writer. No code for the page, so it runs in Node too
 src/model         runs the language model in a worker of the browser: pieces of words, vectors, loading
-src/ui            the desk, the line between two passages, the steps, the questions, the sign sheet. worker.js runs the core
+src/ui            the desk, the line between two passages, the steps, the questions, the sign sheet. worker.js runs the core, config.js has the switch of the model
 model             the files of the language model and of ONNX Runtime Web, their sources and licences
 demo              four folders and the script that makes them
 tests             tests of the core, and e2e.py for the page

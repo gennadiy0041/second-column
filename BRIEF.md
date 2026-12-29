@@ -33,16 +33,32 @@ often only one language is updated during negotiations while the other column st
 9. Remember. A decision ("the price schedule is the source", "this supplier writes VAT separately") is kept locally as a rule,
    shown in a list, can be deleted, and answers the same question in the next folder. Rules that fit the folder are named in the plan,
    and some of them change it (which document the totals are compared with).
-10. Stop. A sign sheet: ready / not ready / ready to send back (the other side must agree to the changes), what was checked, evidence for each line, what was NOT checked.
+10. Stop. A sign sheet: ready / not ready / ready to send back (the other side must agree to the changes) / no open points, but not everything was compared; what was checked, evidence for each line, what was NOT checked.
 
 ## Rules of the product
 - Numbers, dates and names are compared by code, never by a language model.
 - A small open model runs in the page (multilingual-e5-small, int8, cut to English and Arabic, 46 MB with its runtime, MIT). It has one
   task: which Arabic clause belongs to which English clause. Code compares the values of each pair. The model alone never makes a mistake
-  out of something: it gives a pair, a note or a question. It does not see a missing "not" or parties that changed places, and the page,
+  out of something: it gives a pair, a note or a question. Two signs together are a mistake: the model finds no partner for a clause, and the
+  count or the numbers of the clauses show a gap at the same place. It does not see a missing "not" or parties that changed places, and the page,
   the README and the sign sheet say so. Never write that the meaning was checked, only that two clauses speak of the same subject.
 - Without the model the agent works as before: clauses are paired by table row, clause number and content, and the sign sheet says that
   the meaning was not compared.
+- `MODEL` in `src/ui/config.js` is the switch. `false`: the page loads no model and does not speak of one, except that the sheet says that the
+  meaning was not compared. The model stays on the public page only when it helps on folders that nobody has looked at.
+- Third run, commit d2321c0, 40 new folders with 55 planted mistakes, both modes:
+
+  | | With the model | Without the model |
+  | --- | --- | --- |
+  | Planted mistakes found | 27 of 55 | 29 of 55 |
+  | False alarms | 23 | 26 |
+  | Clean folders called ready | 7 of 20 | 6 of 20 |
+  | Folders with a mistake that were called ready | 3 of 20 | 2 of 20 |
+
+  By the rule fixed before the run the model did not help there. After the run the folders were read and the program was corrected, so this set is
+  now a set for development too.
+- "Ready to sign" needs two things: no open point, and nothing that matters was left without a comparison. Else the words are "No open points,
+  but not everything was compared".
 - After a change in the own copy of a paper between two sides the verdict is "Ready to send back", never "Ready to sign".
 - Files never leave the computer. No server, no account, no key, no analytics. There are no calls to other sites. The model comes from the same site as the page.
 - Every finding: file, place, exact quote, the calculation. No finding without a quote.
