@@ -189,13 +189,13 @@ function listRows(deal, d) {
 // ---------- The day of an event ----------
 const PROGRAMME = /\bagenda\b|\bprogram(?:me)?\b|\binvitation\b|\brun ?sheet\b|\brunning order\b|\bschedule of the (?:day|event)\b|(?:^|\s)(?:ال)?(?:برنامج|دعوه)(?!\p{L})|جدول (?:ال)?(?:اعمال|فعاليات)/u;
 const EVENT = /\b(?:event|conference|workshop|ceremony|wedding|dinner|lunch|gala|exhibition|seminar|training|course|meeting|match|tournament|championship|competition|race|performance|premiere|recital|launch|opening|graduation|concert|party|fair|forum|summit|session|celebration|festival|retreat)s?\b|takes? place|\bis held\b|(?:ال)?(?:حفل|حفله|فعاليه|ورشه|موتمر|ندوه|معرض|دوره|تدريب|ملتقي|لقاء|احتفال|مهرجان|مباراه|بطوله|مسابقه|سباق|امسيه|افتتاح|تخرج)(?!\p{L})|(?:ي|ت)قام|(?:ي|ت)عقد/u;
-const EVENT_ON = /\b(?:event|conference|workshop|ceremony|wedding|dinner|lunch|gala|exhibition|seminar|match|tournament|championship|competition|race|premiere|recital|launch|opening|graduation|concert|party|fair|forum|summit|celebration|festival|retreat)\s+(?:(?:is|will be|takes place|held)\s+)*on\s*$|(?:ال)?(?:حفل|حفله|فعاليه|ورشه|موتمر|ندوه|معرض|ملتقي|احتفال|مهرجان|مباراه|بطوله|مسابقه|سباق|امسيه|افتتاح|تخرج)\s+(?:يوم|بتاريخ|في)\s*$/u;
+const EVENT_ON = /\b(?:event|conference|workshop|ceremony|wedding|dinner|lunch|gala|exhibition|seminar|match|tournament|championship|competition|race|premiere|recital|launch|opening|graduation|concert|party|fair|forum|summit|celebration|festival|retreat)\s+(?:(?:is|will be|takes place|held)\s+)*on\s*(?:(?:sun|mon|tues|wednes|thurs|fri|satur)day,?\s*)?$|(?:ال)?(?:حفل|حفله|فعاليه|ورشه|موتمر|ندوه|معرض|ملتقي|احتفال|مهرجان|مباراه|بطوله|مسابقه|سباق|امسيه|افتتاح|تخرج)\s+(?:يوم|بتاريخ|في)\s*$/u;
 const NOT_EVENT = /\bpay|\bpaid|deliver|invoice|cancel|confirm|deposit|at least|not later|no later|before|until|deadline|notice|\bsend|\bgive|دفع|تسليم|فاتوره|الغاء|تاكيد|قبل|حتي|موعد اقصاه|عربون|اشعار/;
 const daysOf = (doc, test) => doc.facts.filter((f) => f.type === 'date' && f.iso && !f.partial && !f.ambiguous && !f.invalid && !f.inGrid && f.part !== 'footer' && !BUSY.has(f.role) && test(f));
 const isProgramme = (d) => ['other', 'unknown', 'letter', 'annex', 'record'].includes(d.type) && PROGRAMME.test(low(`${d.file.replace(/[_.-]+/g, ' ')}\n${d.passages.slice(0, 4).map((g) => g.text.slice(0, 80)).join('\n')}`));
 const sentence = (doc, f) => { const t = passageOf(doc, f.at).text; const a = Math.max(t.lastIndexOf('. ', f.s) + 1, t.lastIndexOf('\n', f.s) + 1, 0); const m = /[.;؛]\s|\n/.exec(t.slice(f.e)); return low(t.slice(a, m ? f.e + m.index : t.length)); };
 // "The regatta is on 14 November": any noun can be the name of an event, when the other paper has a day with this noun, too.
-const NAME_ON = /\bthe (?:[a-z-]+ ){0,2}?([a-z-]{4,}(?: (?:day|night|week))?)\s+(?:(?:is|will be|takes place|held|planned)\s+)*on\s*$|(?:^|\s)(?:ال|لل|بال|وال)([\u0621-\u064A]{3,})\s+(?:(?:هو|هي|(?:ت|ي)قام|(?:ت|ي)عقد|ستقام|سيقام)\s+)?(?:يوم|بتاريخ|في)\s*$/u;
+const NAME_ON = /\bthe (?:[a-z-]+ ){0,2}?([a-z-]{4,}(?: (?:day|night|week))?)\s+(?:(?:is|will be|takes place|held|planned)\s+)*on\s*(?:(?:sun|mon|tues|wednes|thurs|fri|satur)day,?\s*)?$|(?:^|\s)(?:ال|لل|بال|وال)([\u0621-\u064A]{3,})\s+(?:(?:هو|هي|(?:ت|ي)قام|(?:ت|ي)عقد|ستقام|سيقام)\s+)?(?:يوم|بتاريخ|في)\s*$/u;
 const PLAIN_NOUN = /^(?:starts?|begins?|commences?|ends?|expires?|arrives?|leaves?|opens?|closes?|works?|comes?|goes|signed|agreed|given|made|done|ready|again|only|contract|agreement|lease|order|offer|quotation|goods|work|works|services?|price|rent|date|start|end|first|last|next|same|other|company|firm|supplier|buyer|client|contractor|seller|landlord|tenant|agreed|visit|period|term|months?|weeks?|minutes|letter|mail|invoices?|handover|delivery|payment|report|notice|عقد|طلب|عرض|بضاعه|عمل|اعمال|خدم\u0627?ت?|سعر|ايجار|تاريخ|بدايه|نهايه|شركه|مورد|مشتري|عميل|مقاول|فاتوره|تسليم|دفع|زياره|اجتماع|محضر|خطاب|صباح|مساء)$/;
 const nameOn = (doc, f) => { const m = NAME_ON.exec(low(passageOf(doc, f.at).text.slice(Math.max(0, f.s - 90), f.s))); const n = m?.[1] ?? m?.[2]; return n && !PLAIN_NOUN.test(n) && !NOT_EVENT.test(n) ? n : null; };
 function namedDays(deal, paper) {
@@ -218,16 +218,42 @@ function rowDays(deal, paper) {
   }
   return null;
 }
+// "Thursday 14 October 2027, from 16:00 to 22:00": the day stands before its hours
+const RANGE = /^[\s,،(–-]*(?:(?:from|between|at|من)\s+)?(?:الساعه\s+)?(\d{1,2})(?:[:.](\d{2}))?\s*(am|pm|a\.m\.|p\.m\.|صباحا|مساء)?\s*(?:to|until|till|and|-|–|الي|حتي)\s*(?:الساعه\s+)?(\d{1,2})(?:[:.](\d{2}))?\s*(am|pm|a\.m\.|p\.m\.|صباحا|مساء)?(?![\d:%]|[/.]\d|\s*(?:days?|weeks?|months?|\p{L}+ber|january|february|march|april|may|june|july|august)\b)/u;
+function hoursAt(doc, f) {
+  const m = RANGE.exec(low(passageOf(doc, f.at).text.slice(f.e, f.e + 60)));
+  if (!m || !((m[2] || m[3]) || m[6]) || (!m[5] && !m[6])) return null;
+  const t = (h, min, z) => { let v = Number(h); if (v > 24 || Number(min ?? 0) > 59) return null; if (/^p|مساء/.test(z ?? '') && v < 12) v += 12; if (/^a|صباحا/.test(z ?? '') && v === 12) v = 0; return v * 60 + Number(min ?? 0); };
+  const [a, b] = [t(m[1], m[2], m[3] ?? (!m[2] ? m[6] : undefined)), t(m[4], m[5], m[6])];
+  return a === null || b === null ? null : [a, b];
+}
+const hourDays = (doc) => doc.facts.filter((f) => f.type === 'date' && !f.ambiguous && !f.invalid && !f.inGrid && f.part !== 'footer' && (f.iso || (f.pd && f.pm))).map((f) => ({ f, h: hoursAt(doc, f) })).filter((x) => x.h);
+function timedDays(deal, paper) {
+  const [A, B] = [hourDays(deal), hourDays(paper)];
+  if (new Set(A.map((x) => x.f.iso)).size !== 1 || !A[0].f.iso || !B.length) return null;
+  const L = B.map(({ f, h }) => ({ h, f: f.iso && !f.partial ? f : { ...f, iso: `${A[0].f.iso.slice(0, 4)}-${String(f.pm).padStart(2, '0')}-${String(f.pd).padStart(2, '0')}` } }));
+  return new Set(L.map((x) => x.f.iso)).size === 1 ? { mine: [A[0].f], all: new Set([A[0].f.iso]), theirs: [L[0].f], hours: new Set(A.map((x) => x.h.join())).size === 1 && new Set(L.map((x) => x.h.join())).size === 1 ? [A[0].h, L[0].h] : null } : null;
+}
+const sayHour = (m) => `${String(Math.floor(m / 60)).padStart(2, '0')}:${String(m % 60).padStart(2, '0')}`;
 function eventDays(deal, paper) {
   // "gives the hall for the conference on 14 October": the day stands right after the name of the event.
-  const mine = daysOf(deal, (f) => { const t = sentence(deal, f); return EVENT.test(t) && (!NOT_EVENT.test(t) || EVENT_ON.test(low(passageOf(deal, f.at).text.slice(Math.max(0, f.s - 80), f.s)))); });
+  const mine = daysOf(deal, (f) => { const t = sentence(deal, f); return EVENT.test(t) && (!NOT_EVENT.test(t) || EVENT_ON.test(low(passageOf(deal, f.at).text.slice(Math.max(0, f.s - 80), f.s)))) || !!hoursAt(deal, f); });
   const all = new Set(deal.facts.filter((f) => f.type === 'date' && f.iso).map((f) => f.iso));
-  const titled = paper.facts.filter((f) => f.type === 'date' && f.iso && f.role === 'issue' && !/\bdate|dated|تاريخ/.test(low(passageOf(paper, f.at).text)) && EVENT.test(low(passageOf(paper, f.at).text)));
+  const titled = paper.facts.filter((f) => f.type === 'date' && f.iso && f.role === 'issue' && !/\bdate|dated|تاريخ/.test(low(passageOf(paper, f.at).text)) && (EVENT.test(low(passageOf(paper, f.at).text)) || /^\s*(?:on )?(?:(?:sun|mon|tues|wednes|thurs|fri|satur)day,?|(?:يوم )?(?:ال)?(?:احد|اثنين|ثلاثاء|اربعاء|خميس|جمعه|سبت)،?)\s*$/.test(low(passageOf(paper, f.at).text.slice(0, f.s)))));
   const theirs = [...daysOf(paper, () => true), ...titled];
   return mine.length && theirs.length && new Set(theirs.map((f) => f.iso)).size <= 5 ? { mine, all, theirs } : null;
 }
+// "Booking confirmation, Palm Hall, Date: 19 November 2027, 17:00 to 24:00": the day of the event stands beside its hours
+const BOOKED = /\bbooking\b|\breservation\b|\bpermit\b|\bhall hire\b|(?:^|\s)(?:ال)?(?:حجز|تصريح)(?!\p{L})/u;
+const HOURS = /\b\d{1,2}[:.]\d{2}\b|\b\d{1,2}\s*(?:am|pm)\b|(?:ال)?ساعه/;
+function bookedDays(deal, paper) {
+  if (!['other', 'unknown', 'record', 'letter', 'annex', 'order'].includes(paper.type) || !BOOKED.test(low(`${paper.file.replace(/[_.-]+/g, ' ')}\n${paper.passages.slice(0, 3).map((g) => g.text.slice(0, 80)).join('\n')}`))) return null;
+  const mine = daysOf(deal, (f) => EVENT.test(sentence(deal, f)) && !NOT_EVENT.test(sentence(deal, f)));
+  const theirs = paper.facts.filter((f) => f.type === 'date' && f.iso && !f.partial && !f.ambiguous && !f.inGrid && f.part !== 'footer' && HOURS.test(low(passageOf(paper, f.at).text.slice(f.e, f.e + 40))));
+  return new Set(mine.map((f) => f.iso)).size === 1 && new Set(theirs.map((f) => f.iso)).size === 1 ? { mine, all: new Set(deal.facts.filter((f) => f.type === 'date' && f.iso && f.role !== 'issue').map((f) => f.iso)), theirs } : null;
+}
 const TALKS = ['other', 'unknown', 'letter', 'annex', 'record', 'order', 'purchase_request'];
-const eventOf = (deal, d) => (isProgramme(d) ? eventDays(deal, d) : null) ?? (TALKS.includes(d.type) ? namedDays(deal, d) ?? rowDays(deal, d) : null);
+const eventOf = (deal, d) => (isProgramme(d) ? eventDays(deal, d) : null) ?? (TALKS.includes(d.type) ? namedDays(deal, d) ?? rowDays(deal, d) ?? timedDays(deal, d) : null) ?? bookedDays(deal, d);
 export const hasEventDay = (deal, d) => !!eventOf(deal, d);
 
 // ---------- Serial numbers ----------
@@ -297,6 +323,9 @@ export function compareLabels(deal, papers, { amendments = [], findings: seen = 
     const iso = ev.mine.map((f) => f.iso).sort();
     const bad = ev.theirs.filter((f) => !ev.all.has(f.iso) && !(iso.length > 1 && f.iso >= iso[0] && f.iso <= iso[iso.length - 1]));
     const F = (d, f) => evidence(d, f.at, f.s, f.e, { value: f.iso });
+    // "16:00 to 22:00" in the contract and "from 5 pm to 10 pm" in the mail, for one day
+    const h = !bad.length && (ev.hours ?? timedDays(deal, o.d)?.hours);
+    if (h && h[0].join() !== h[1].join() && !(BOOKED.test(low(o.d.file.replace(/[_.-]+/g, ' '))) && h[1][0] <= h[0][0] && h[1][1] >= h[0][1])) { findings.push({ key: `hours-of-day:${deal.file}|${o.d.file}`, kind: 'date', status: S.disagrees, title: `The time is ${h[0].map(sayHour).join(' to ')} in the ${titleOf(deal)} and ${h[1].map(sayHour).join(' to ')} in "${o.d.file}"`, detail: 'Both papers speak of one day.', evidence: [F(deal, ev.mine[0]), F(o.d, ev.theirs[0])], data: { a: deal.file, b: o.d.file, what: 'time', va: h[0].map(sayHour).join(' to '), vb: h[1].map(sayHour).join(' to ') } }); continue; }
     if (!bad.length) good.push(F(deal, ev.mine[0]), F(o.d, ev.theirs[0]));
     else findings.push({ key: `event:${deal.file}|${o.d.file}`, kind: 'date', status: S.disagrees, title: `The day is ${sayDate(iso[0])} in the ${titleOf(deal)} and ${sayDate(bad[0].iso)} in "${o.d.file}"`, detail: 'Both papers speak of one event.', evidence: [F(deal, ev.mine[0]), F(o.d, bad[0])], data: { a: deal.file, b: o.d.file, what: 'day of the event', va: iso[0], vb: bad[0].iso } });
   }

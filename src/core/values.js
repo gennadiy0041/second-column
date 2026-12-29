@@ -88,7 +88,7 @@ const MODEL = /(?<![\p{L}\p{N}])(?=[A-Z0-9]*\d)(?=[A-Z0-9]*[A-Z])[A-Z0-9]{2,14}(
 const STUCK = /^(?:AED|DHS?|USD|EUR|SAR|KZT|GBP|QAR|OMR)\d+$|^\d+(?:AED|DHS?|USD|EUR|SAR|KZT|KG|KM|M|K|MM|CM|PCS|GB|TB|W|KW)$/;
 const NUMBERED = /(?<![\p{L}])(?:(?:no|nos|nr|number|ref(?:erence)?|رقم|الرقم|المرجع)\s*[.:#]*|#)\s*:?\s*\(?\s*(\d[\d\-/]*)/giu;
 // "Order: 4500123", "Invoice 2027-311", "DN 88120": a number after the name of a document.
-const NAMED = new RegExp(`(?<![\\p{L}])(?:contract|agreement|order|invoice|quotation|quote|delivery\\s+note|p\\.?o\\.?|l\\.?p\\.?o\\.?|d\\.?n\\.?|inv|عقد|العقد|فاتوره|الفاتوره|امر\\s+(?:ال)?شراء|سند\\s+(?:ال)?تسليم|(?:offer|tender|request)(?=[^\\d\\p{L}]*(?:no|number|ref)?[^\\d\\p{L}]*\\d+[-/]\\d))\\s*(?:(?:no|number|ref|id|رقم)\\s*\\.?)?\\s*[:#-]?\\s*(\\d[\\d/-]{2,14}\\d)(?![\\d]|[.,]\\d|\\s*(?:%|days?|(?:${CUR_SRC})))`, 'giu');
+const NAMED = new RegExp(`(?<![\\p{L}])(?:contract|agreement|order|invoice|quotation|quote|delivery\\s+note|p\\.?o\\.?|l\\.?p\\.?o\\.?|d\\.?n\\.?|inv|عقد|العقد|فاتوره|الفاتوره|امر\\s+(?:ال)?(?:شراء|عمل|شغل|تكليف|توريد)|سند\\s+(?:ال)?تسليم|(?:offer|tender|request)(?=[^\\d\\p{L}]*(?:no|number|ref)?[^\\d\\p{L}]*\\d+[-/]\\d))\\s*(?:(?:no|number|ref|id|رقم)\\s*\\.?)?\\s*[:#-]?\\s*(\\d[\\d/-]{2,14}\\d)(?![\\d]|[.,]\\d|\\s*(?:%|days?|(?:${CUR_SRC})))`, 'giu');
 // "Payment: net 90", "terms net 30"
 const NET = /(?<![\p{L}])(?:payments?|payable|terms|paid|due|invoices?)(?![\p{L}])[^.\n\d]{0,30}\bnet\s*-?\s*(\d{1,3})(?![\d.,]*\d|\s*(?:%|\p{L}))/giu;
 const NUMBER_OF = /(?:\bno\.?|number|#|№|رقم|\b(?:contract|agreement|order|invoice|quotation|offer|ref\.?|reference))\s*:?\s*$/i;
@@ -332,9 +332,15 @@ function pairUp(list, src, N) {
       const ofSome = a.form === 'words' && a.type === 'number' && !a.currency && a.value > 1 && b.type === 'money' && b.value > a.value * 10 && /^\s*$/.test(gap);
       // "at the rate of 3.67 for one US dollar: AED 31,234": two amounts, not one amount written twice
       const apart = !oneCurrency && a.currency && b.currency && a.value !== b.value && !odd(a) && !odd(b) && !/\(/.test(gap);
+      // "For 60 rooms: two bedside tables, one desk": the word counts other things than the figure
+      const others = a.form === 'figures' && a.type === 'number' && b.type === 'number' && a.value !== b.value && !/[([]/.test(gap) && (() => {
+        const n = /\p{L}{3,}/u.exec(src.slice((a.core ?? [a.ns, a.ne])[1], a.ne))?.[0].slice(0, 5);
+        const m = /^\s+((?:\p{L}+[ \t]+){0,2}\p{L}{3,})/u.exec(src.slice((b.core ?? [b.ns, b.ne])[1]));
+        return !!n && !!m && !/^(?:only|and|in words|فقط|لا غير)/i.test(m[1]) && !m[1].toLowerCase().includes(n.toLowerCase());
+      })();
       // "Price for one: AED 90": the word names the unit, it is not a number of its own.
       if (ofOne && /[:=]/.test(gap) && b.type === 'money') { list.splice(i, 1); i--; continue; }
-      if (fits && !counts && !ofOne && !ofSome && !apart && gap.length <= 60 && GAP.test(gap) && (STRONG_GAP.test(gap) || (type === 'money' && /^\s*$/.test(gap))) && !/\n.*\n/.test(gap)) {
+      if (fits && !counts && !ofOne && !ofSome && !apart && !others && gap.length <= 60 && GAP.test(gap) && (STRONG_GAP.test(gap) || (type === 'money' && /^\s*$/.test(gap))) && !/\n.*\n/.test(gap)) {
         const fig = a.form === 'figures' ? a : b;
         const word = a.form === 'words' ? a : b;
         const main = odd(a) ? b : odd(b) ? a : a.type !== 'number' ? a : b.type !== 'number' ? b : a.noun ? a : b;

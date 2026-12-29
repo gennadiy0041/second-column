@@ -658,10 +658,16 @@ export function ratesIn(doc) {
   for (const f of doc.facts) {
     if (f.type !== 'money' || f.inGrid || f.limit || !(f.value > 0)) continue;
     const g = passageOf(doc, f.at);
-    const before = low(g.text.slice(Math.max(0, f.s - 60), f.s)).split(/[.;:,،\n]\s|\d/).pop();
+    // "AED 38 per student per year = AED 34,200": the second sum is the result
+    const before = /=\s*(?:[a-z]{3}\s*)?$/.test(low(g.text.slice(Math.max(0, f.s - 8), f.s))) ? '' : low(g.text.slice(Math.max(0, f.s - 60), f.s)).split(/[.;:,،\n]\s|\d/).pop();
     const after = low(g.text.slice(f.e, f.e + 40)).split(/[.;,،\n]|\d/)[0];
     // "insured up to AED 250,000 for each trip", "a fine of AED 50 for each day": not a price
     if (/up to|at most|maximum|not more than|insur|damage|penalt|\bfine\b|\bdelay|تامين|غرامه|كحد اقصي/.test(low(g.text.slice(Math.max(0, f.s - 70), f.s)).split(/[.;](?=\s)/).pop())) continue;
+    // "Each extra hour costs AED 3,000", "extra hour AED 3,000", "food for 36 guests at AED 185 each"
+    const x1 = /(?:^|\s)(?:extra|additional)\s+(hour|day|week|night|guest|person|page|trip|visit|kilomet(?:re|er)|km)\s*(?:costs?|is|at|:|for)?\s*(?:[a-z]{3}\s*)?$/.exec(before);
+    if (x1) { out.push({ f, unit: `extra ${x1[1]}` }); continue; }
+    const x2 = /^\s*each(?!\s+\p{L})/u.test(low(g.text.slice(f.e, f.e + 12))) ? /(?:^|\s)\d[\d,]*\s+((?:[a-z-]+\s+){0,2}?)([a-z]{3,}s|people|children)\s+(?:at|for|x)\s*(?:[a-z]{3}\s*)?$/.exec(low(g.text.slice(Math.max(0, f.s - 60), f.s))) : null;
+    if (x2 && !NOT_UNIT.test(x2[2])) { out.push({ f, unit: x2[2].replace(/(?<![siu])s$/, '') }); continue; }
     const m = ONE_FOR.exec(after) ?? ONE_FOR2.exec(after) ?? ONE_OF.exec(after) ?? ONE_OF.exec(before) ?? ONE_AR.exec(before) ?? ONE_THE.exec(before) ?? ONE_COSTS.exec(before);
     if (!m) continue;
     // "for each teaching hour", "per printed page": the second word is the thing that is counted.
@@ -1614,7 +1620,7 @@ function wholeQuantity(docA, docB) {
 
 // A quantity in a sentence against the table: "20 laptops" and a row "Laptop, 14 inch | 25"
 // "حاسوباً محمولاً" and "حاسوب محمول", "الطابعة" and "طابعة" are the same words.
-const bareWords = (s) => words(s).map((w) => (/^[\u0621-\u064A]/.test(w) ? w.replace(/^ال(?=\p{L}{3})/u, '').replace(/(?<=\p{L}{3})ا$/u, '') : w));
+const bareWords = (s) => words(s).map((w) => (/^[\u0621-\u064A]/.test(w) ? w.replace(/^ال(?=\p{L}{3})/u, '').replace(/(?<=\p{L}{3})ات$/u, 'ه').replace(/(?<=\p{L}{3})ا$/u, '') : w));
 
 // "The price of one printer is AED 900" and 950 in the table
 function textPrices(doc, tableDoc, items) {
@@ -1656,7 +1662,7 @@ export function compareTextQuantities(doc, tableDoc) {
     if (/\d\s*(?:cm|mm|m)?\s*[x×*]\s*$/i.test(g.text.slice(0, f.s)) || /^\s*(?:(?:cm|mm|m)?\s*[x×*]\s*\d|(?:cm|mm|ml|kg|gb|tb|w|kw|watts?|litres?|liters?|inch(?:es)?|grams?|واط|سم|مم|مل|كغ|لتر|بوصة|غرام)(?![\p{L}]))/iu.test(g.text.slice(f.core?.[1] ?? f.e))) continue;
     const q = evidence(doc, f.at, f.s, f.e);
     if (/\b(?:per|each|every|spare|replacement|additional|at least|up to|more|within)\b/i.test(q.quote)) continue;
-    const after = bareWords(g.text.slice(f.core?.[1] ?? f.e, (f.core?.[1] ?? f.e) + 60).split(/[.,;:،؛\n]|\s+و(?=\S)|\s(?:في|من|الي|إلى|على|لل|مع|خلال)(?=\s)|\b(?:and|in|for|to|at|on|by|with|of the)\b/i)[0]).slice(0, 5);
+    const after = bareWords(g.text.slice(f.core?.[1] ?? f.e, (f.core?.[1] ?? f.e) + 60).split(/[.,;:،؛\n]|\s+و(?=\S)|\s(?:بحال|بشكل|سليم)|\s(?:في|من|الي|إلى|على|لل|مع|خلال)(?=\s)|\b(?:and|in|for|to|at|on|by|with|of the)\b/i)[0]).slice(0, 5);
     // "700 metres of fence": the unit is not a part of the name.
     while (after.length > 1 && /^(?:met(?:re|er)|piece|unit|box|boxe|pack|set|pair|roll|bag|kg|ton|tonne|litre|liter|pcs|متر|قطعه|وحده|صندوق|عبوه)$/.test(after[0])) after.shift();
     if (!after.length) continue;
@@ -2471,7 +2477,7 @@ export function compareReferences(docs) {
       if (d === o || o.mailed || k.length < 6 || d.refs.some((r) => codeKey(r.code) === k)) continue;
       const sorted = (c) => [...codeKey(c)].sort().join('');
       const r = d.refs.find((x) => !x.type && codeKey(x.code) !== k && sorted(x.code) === sorted(o.number.code) && editDistance(codeKey(x.code), k, 3) <= 2 && !docs.some((y) => y.number && codeKey(y.number.code) === codeKey(x.code)));
-      if (r) findings.push({ key: `ref:${d.file}:${type}:${codeKey(r.code)}`, kind: 'reference', status: S.disagrees, title: `The ${titleOf(d)} has the number ${r.code}, the ${TYPES[type]} in the folder is ${o.number.code}`, detail: 'The two numbers have the same digits in another order. One of them is probably a typing mistake.', evidence: [ev(d, r), ev(o, o.number)], data: { a: d.file, b: o.file, code: r.code, right: o.number.code } });
+      if (r) findings.push({ key: `ref:${d.file}:${type}:${codeKey(r.code)}`, kind: 'reference', status: S.disagrees, title: `The ${titleOf(d)} has the number ${r.code}, the ${TYPES[type]} in the folder is ${o.number.code}`, detail: 'The two numbers have the same digits in another order. One of them is probably a typing mistake.', evidence: [ev(d, r), ev(o, o.number)], data: { a: d.file, b: o.file, code: r.code, want: o.number.code, at: r.at, s: r.s, e: r.e } });
     }
     for (const o of every) {
       if (o.mailed) continue;

@@ -178,7 +178,7 @@ const NO_SUM = /average|\bavg\b|\brate\b|\bprice|percent|%|score|\brank|\bno\b|n
 export function plainSums(doc) {
   const out = [];
   for (const t of doc.tables) {
-    if (doc.sections?.some((x) => x.table === t.id && ['items', 'people'].includes(x.kind) && x.lines.some((l) => l.amount || l.qty))) continue;
+    if (doc.sections?.some((x) => x.table === t.id && ['items', 'people'].includes(x.kind) && x.lines.some((l) => l.amount || (l.qty && x.kind === 'items')))) continue;
     const cell = (r, c) => (t.rows[r]?.[c] ? passageOf(doc, t.rows[r][c]) : null);
     const wide = Math.max(...t.rows.map((x) => x.length));
     const end = t.rows.length - 1;

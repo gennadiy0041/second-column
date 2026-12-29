@@ -82,11 +82,14 @@ export function unitSums(doc, { rates, things, one, done = [], rate = null, E })
     if (!here.length || here.length > 3) continue;
     const big = [...here].sort((x, y) => y.value - x.value)[0];
     // "AED 650 for one lift in a month, that is AED 2,600 a month for the four lifts"
-    if (second && big.per !== ({ شهر: 'month', اسبوع: 'week', يوم: 'day' }[second[2]] ?? second[1])) continue;
+    const per2 = second && ({ شهر: 'month', اسبوع: 'week', يوم: 'day' }[second[2]] ?? second[1]);
+    // "AED 38 per student and year, AED 34,200 for the first year"
+    const said2 = second && new RegExp(`^\\s*(?:for|in) (?:the |each |every )?(?:first |whole |full |one )?${per2}\\b`).test(low(g.text.slice(big.e, b)));
+    if (second && big.per !== per2 && !said2) continue;
     const rest = here.filter((x) => x !== big);
     if (rest.length && !/\btotal|\bin all|altogether|together|اجمال|مجموع/.test(low(g.text.slice(a, b)))) continue;
     // "AED 540 per user, AED 24,300 per year"
-    const beside = p.s < big.s && /^\s*(?:per|for (?:each|one|every)|each|لكل|عن كل)\s+\p{L}+\s*[,،]\s*(?:[a-z]{3}\s*)?$/u.test(low(g.text.slice(p.e, big.s))) && !rest.length;
+    const beside = p.s < big.s && /^\s*(?:each(?=\s*,)|(?:per|for (?:each|one|every)|each|لكل|عن كل)\s+\p{L}+)\s*[,،]\s*(?:[a-z]{3}\s*)?$/u.test(low(g.text.slice(p.e, big.s)).replace(/^(\s*(?:per|for (?:each|one|every)|each)\s+\p{L}+)\s+(?:and|per|a|each|in a)\s+(?:year|month|week|day)(?=\s*[,،])/u, '$1')) && !rest.length;
     // "7,200 dirhams for one bus, and the rent of the five buses 36,000 dirhams": the words before the sum count the same things
     const lead = p.e <= big.s ? low(g.text.slice(p.e, big.s)).replace(/[^\p{L}\d ]/gu, ' ').trim().split(/\s+/).slice(-6) : [];
     const word = rates.find((r) => r.f === p)?.unit;
@@ -96,7 +99,9 @@ export function unitSums(doc, { rates, things, one, done = [], rate = null, E })
     const want = round2(own + rest.reduce((z, x) => z + x.value, 0));
     const ks = [1, 1 + (rate ?? 5) / 100];
     const ok = ks.some((k) => near(want * k, big.value, 0.51));
-    if (!ok && ((months ?? 0) > 13 || big.value > want * 1.6 || big.value < want / 1.6)) continue;
+    // 840 and 480: the same digits in another order
+    const turned = [...String(big.value)].sort().join('') === [...String(want)].sort().join('');
+    if (!ok && ((months ?? 0) > 13 || (!turned && (big.value > want * 1.6 || big.value < want / 1.6)))) continue;
     out.push({ ok, keep: 'sure', sure: true, want, was: big.value, currency: big.currency, calc: `${sayNumber(n[0])} x ${say(p.value)}${rest.map((x) => ` + ${say(x.value)}`).join('')} = ${say(want)}`, at: big.at, s: big.s, e: big.e, more: [E(p), evidence(doc, at.at, at.s, at.e, { value: n[0] })] });
   }
   return out;
@@ -108,6 +113,26 @@ const EACH = /(?<!\p{L})(two|three|four|five|six|twelve|شيكين|ثلاثه|ا
 // "pays in three parts: 90,000 after the signature, 54,000 after the first report and 36,000 at the end" and
 // "with four cheques of AED 42,600 each": the parts must make the one sum of the contract.
 // "The Club pays a deposit of two monthly rents, AED 7,480" and the rent of one month in the text or in the total of the table
+// "The price is AED 21,000 for six hours. ... Food, AED 6,660. ... All together AED 27,660": the parts of the text make the sum
+const ALL9 = /\b(?:all together|altogether|in all|in total|together|the sum of both|both together)\s*(?:is|are|this is|it is|that is|:|makes?)?\s*(?:[a-z]{3}\s*)?$|(?:^|\s)(?:(?:ال)?مجموع(?: (?:ال)?(?:كلي|مبلغين))?|معا)\s*(?:هو|:)?\s*$/;
+const NOT_PART9 = /deposit|insur|penalt|\bfine\b|guarantee|refund|advance|\blate\b|delay|limit|discount|until|instead|budget|\bextra\b|additional|\bper\b|\beach\b|\bevery\b|half|third|quarter|%|عربون|تامين|غرام|ضمان|خصم|مقدم|تاخير|اضافي|لكل|نصف|ربع/;
+export function clauseSums(doc, { done = [], rate = null, E }) {
+  if (!['contract', 'purchase_order', 'order'].includes(doc.type)) return [];
+  const L = doc.facts.filter((f) => f.type === 'money' && !f.inGrid && f.value > 0 && f.role !== 'vat' && f.form === 'figures' && !(f.fig && f.twin === undefined && f.inWords));
+  const T = L.filter((f) => ALL9.test(low(passageOf(doc, f.at).text.slice(Math.max(0, f.s - 40), f.s))));
+  if (T.length !== 1 || L[L.length - 1].value > T[0].value) return [];
+  const t = T[0];
+  const i = L.indexOf(t);
+  const part = (f) => { const g = passageOf(doc, f.at).text; const [a, b] = [Math.max(0, ...[...g.slice(0, f.s).matchAll(/[.;؛]\s|\n/g)].map((m) => m.index + 1)), f.e + ((/[.;؛](?=\s|$)|\n/.exec(g.slice(f.e))?.index) ?? g.length)]; return low(g.slice(a, b)); };
+  const l = L.slice(0, i).filter((f) => !f.limit && f.role !== 'unit_price' && f.per !== 'extra' && f.value < t.value);
+  const good = l.filter((f) => { const m = part(f); const own = m.replace(/\bat (?:[a-z]{3} )?[\d.,]+ (?:each|per \w+)/g, ' '); return !NOT_PART9.test(own); });
+  if (good.length < 2 || good.length > 5 || good.length !== l.filter((f) => !/deposit|insur|penalt|\bextra\b|additional|عربون|تامين|غرام|اضافي/.test(part(f))).length || new Set(good.map((f) => f.value)).size !== good.length || new Set([t, ...good].map((f) => f.currency ?? doc.currency)).size !== 1) return [];
+  if (done.some((d) => d.at === t.at && d.s < t.e && d.e > t.s)) return [];
+  const want = round2(good.reduce((z, f) => z + f.value, 0));
+  const ok = [1, 1 + (rate ?? 5) / 100].some((k) => near(want * k, t.value, 0.51));
+  if (!ok && (t.value > want * 1.4 || t.value < want / 1.4)) return [];
+  return [{ ok, keep: 'sure', sure: true, want, was: t.value, currency: t.currency, calc: `${good.map((f) => say(f.value)).join(' + ')} = ${say(want)}`, at: t.at, s: t.s, e: t.e, more: good.slice(0, 3).map(E) }];
+}
 export function rentSums(doc, { done = [], E }) {
   const out = [];
   const texts = doc.facts.filter((f) => f.type === 'money' && !f.limit && !f.inGrid && f.value > 0);
@@ -130,6 +155,12 @@ export function rentSums(doc, { done = [], E }) {
 const TIMES = /\d\s*[x×]\s*\d|\b(?:increase|discount|instead|until|before|after that|penalt|late|deposit|guarantee)|خصم|بدلا|غرامه|ضمان/;
 const SHARE = /(?<![\p{L}\d-]|\b(?:first|second|last|third) )(?:((?:one |a )?half)|((?:one|a) quarter)|((?:one|a) third)|(two thirds)|(three quarters))(?=\s+(?:is|are|will be|shall be|must be|of the (?:price|fee|total|amount|sum)|in advance|at|on|now|before|after|with)\b|\s*[(,:])|(?<!\p{L})(?:و|ب)?(?:(?:ال)?(نصف)|(?:ال)?(ربع)|(?:ال)?(ثلث)|(ثلثا|ثلثي|الثلثان|الثلثين)|(ثلاثه ارباع))(?!\p{L})(?!\s*(?:ساعه|سنوي|قرن|شهر|يوم))/u;
 const SHARES = [1 / 2, 1 / 4, 1 / 3, 2 / 3, 3 / 4];
+// "AED 2,500 is paid now, and AED 7,000 on the day of the wedding": each sum has its own time, and together they are the price
+const WHEN = /\b(?:now|today|at once|in advance|before|after|when|on|at|within|by|balance|rest|remaining)\b|(?<!\p{L})(?:الان|مقدما|عند|بعد|قبل|خلال|يوم|(?:ال)?(?:باقي|متبقي))(?!\p{L})/u;
+function timedParts(doc, t, mine, start, total) {
+  if (mine.length < 2 || mine.length > 5 || !/\bpa(?:id|ys?|yable)\b|(?<!\p{L})(?:ي|ت)?دفع/u.test(t) || /\b(?:each|every|per|or|if|late|penalt\w*|refund\w*|deposit|instead|fine|extra|additional|month|monthly)\b|لكل|غرام|تامين|شهري/.test(t)) return false;
+  return mine.every((f, i) => f.value < total.value && !f.per && [null, 'part', 'prepayment', 'stage', 'total'].includes(f.role) && WHEN.test(t.slice(f.e - start, mine[i + 1] ? mine[i + 1].s - start : t.length)));
+}
 export function partSums(doc, { done = [], rate = null, E }) {
   const out = [];
   const money = doc.facts.filter((f) => f.type === 'money' && !f.inGrid && !f.limit && f.value > 0 && !['vat', 'penalty', 'guarantee'].includes(f.role));
@@ -168,6 +199,12 @@ export function partSums(doc, { done = [], rate = null, E }) {
         if (hit || want) hits++;
       }
       if (hits) continue;
+      const T0 = rest(mine).filter((x) => ['total', 'contract_total', 'grand'].includes(x.role));
+      if (['contract', 'purchase_order', 'order'].includes(doc.type) && T0.length === 1 && !PARTS.test(t) && timedParts(doc, t, mine, m.index, T0[0]) && new Set([T0[0], ...mine].map((f) => f.currency ?? doc.currency)).size === 1) {
+        const want = round2(mine.reduce((z, f) => z + f.value, 0));
+        const ok = ks.some((k) => near(T0[0].value * k, want, 0.51));
+        if (ok || (T0[0].value < want * 1.4 && T0[0].value > want / 1.4)) { out.push({ ok, keep: true, sure: true, want, was: T0[0].value, currency: T0[0].currency, calc: `${mine.map((x) => say(x.value)).join(' + ')} = ${say(want)}`, at: T0[0].at, s: T0[0].s, e: T0[0].e, more: mine.slice(0, 3).map(E) }); continue; }
+      }
       const p = PARTS.exec(t);
       const n = p ? WORD[p[1] ?? p[2]] ?? Number(p[1]) : 0;
       const list = mine.filter((f) => p && f.s - m.index > p.index);

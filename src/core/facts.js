@@ -70,7 +70,7 @@ const MONEY = [
   ['grand', /grand total|(?:amount|sum) to (?:pay|be paid)|\bplease (?:pay|transfer|remit)\b|total (?:amount )?(?:due|payable)|amount (?:due|payable)|balance due|invoice total|net payable|المبلغ المستحق|الاجمالي المستحق|المجموع الكلي|الاجمالي العام|اجمالي الفاتوره|المبلغ الاجمالي المستحق/g],
   ['stage', /instal?ments?|milestone|\bstages?\b|\bphases?\b|\bbalance\b|remaining|remainder|\brest\b|second payment|third payment|final payment|first payment|(?:on|upon|after|at) (?:the )?(?:delivery|completion|acceptance|signature|signing|hand-?over|installation|commissioning|approval|opening|testing|receipt)|قسط|(?:ال)?دفعه|المتبقي\S?|الرصيد|الباقي|النسبه المتبقيه|(?:عند|بعد) (?:ال)?(?:تسليم|توقيع|انجاز|استلام|قبول|تركيب|اكتمال)/g],
   ['unit_price', /unit (?:price|rate|cost)|(?:price|rate|cost|fee|charge) (?:for|of) (?:one|each|1)(?= ?(?:$|[:=]|is\b))|(?:سعر|ثمن|تكلفه) (?:ال)?واحد(?:ه)?(?!\p{L})|(?:price|rate|cost|fee) (?:for|of) (?:one|each|every|an? (?:single )?)\s*(?:unit|piece|guest|person|student|participant|hour|day|month|copy|set|item|visit|seat|licen[cs]e)\w*|(?:price|rate|cost|fee) per|per unit|\bmonthly\b|\bdaily\b|\bhourly\b|سعر الوحده|للوحده|شهري\S*|يومي\S*/g],
-  ['total', /\btotals?\b|overall|aggregate|altogether|\bin all\b|\bprice\b|consideration|اجمالي\S?|الاجمالي\S?|المجموع|مجموع|الثمن|\bالسعر\b/g],
+  ['total', /\btotals?\b|overall|aggregate|al(?:l )?together|\bin all\b|\bprice\b|consideration|اجمالي\S?|الاجمالي\S?|المجموع|مجموع|الثمن|\bالسعر\b/g],
 ];
 const word = (role) => MONEY.find(([k]) => k === role)[1];
 const PCT = [
@@ -141,7 +141,7 @@ const REF_TYPES = [
   ['credit_note', '(?:credit|debit) (?:note|memo)|اشعار (?:دائن|داين|مدين)'],
   ['invoice', '(?:tax )?invoice|(?:ال)?فاتوره(?: (?:ال)?ضريبيه)?'],
   ['quote', 'quotation|quote|offer|estimate|عرض (?:ال)?(?:سعر|اسعار)|(?:ال)?عرض(?:ه|ها|هم|كم|نا)?(?=\\s+رقم)'],
-  ['order', 'order(?: form| confirmation| acknowledge?ment)?|decision|decree|(?:ال)?قرار(?: (?!رقم)\\p{L}+){0,3}(?= رقم)|(?:ال)?قرار|(?:ال)?امر(?: (?:ال)?اداري)?'],
+  ['order', 'order(?: form| confirmation| acknowledge?ment)?|decision|decree|(?:ال)?قرار(?: (?!رقم)\\p{L}+){0,3}(?= رقم)|(?:ال)?قرار|(?:ال)?امر(?: (?:ال)?(?:اداري|عمل|شغل|تكليف|توريد|اسناد|تنفيذ))?'],
   ['policy', 'policy'],
   ['booking', '(?:[a-z]+ )?(?:booking|reservation)|(?:ال)?حجز'],
 ];
@@ -348,7 +348,9 @@ export function takeFacts(doc) {
       const titled = plain && !g.table && g.part === 'body' && doc.passages.indexOf(g) < 5 && /^\s*(?:$|[,(]|[-–|]\s*\d{1,2}[ ./]|of\b|dated\b|from\b|بتاريخ)/i.test(g.text.slice(v.e, le)) ? refLabel(fold(g.text.slice(ls, v.s))) : null;
       const plainRef = titled ? titled : !plain ? null : g.text.trim() === g.text.slice(v.s, v.e).trim() ? refLabel()
         // "Delivery note: 118" in a line of text
-        : /(?:[:#]|(?:no|nos|nr|number|رقم)\.?)\s*$/i.test(normal(g.text.slice(Math.max(0, v.s - 14), v.s)).n) && /^\s*(?:$|[.,;)\n،؛]|dated\b|of\b|بتاريخ)/i.test(normal(g.text.slice(v.e, v.e + 12)).n) ? REF_BEFORE.find(([, re]) => re.test(normal(g.text.slice(Math.max(a, v.s - 70), v.s)).n))?.[0] ?? null : null;
+        : /(?:[:#]|(?:no|nos|nr|number|رقم)\.?)\s*$/i.test(normal(g.text.slice(Math.max(0, v.s - 14), v.s)).n) && /^\s*(?:$|[.,;)\n،؛]|dated\b|of\b|بتاريخ)/i.test(normal(g.text.slice(v.e, v.e + 12)).n) ? REF_BEFORE.find(([, re]) => re.test(normal(g.text.slice(Math.max(a, v.s - 70), v.s)).n))?.[0] ?? null
+        // "we accept your offer 88.", "order 5521, delivery note 3"
+        : /^\s*(?:$|[.,;)\n،؛]|dated\b|of\s+\d|and\b|بتاريخ|المورخ)/i.test(normal(g.text.slice(v.e, v.e + 12)).n) ? (v.value > 9 && /(?:^|[^\p{L}])(?:your|the|our|to|on|under|this) (?:offer|quotation|quote)\s*$|(?:^|[^\p{L}])(?:ال)?عرض(?:كم)?\s*$/iu.test(normal(g.text.slice(Math.max(a, v.s - 40), v.s)).n) ? 'quote' : /(?:^|[^\p{L}])(?:delivery note|goods received note|waybill|(?:سند|اذن|مذكره) (?:ال)?(?:تسليم|استلام))\s*$/iu.test(low(normal(g.text.slice(Math.max(a, v.s - 40), v.s)).n)) ? 'delivery_note' : null) : null;
       if (v.type === 'code' || v.type === 'year' || plainRef) {
         if (v.type === 'year') return;
         const near = g.text.slice(Math.max(a, v.s - 70), v.s);
@@ -398,7 +400,10 @@ export function takeFacts(doc) {
         const shared = pctBefore && prev && pctBefore.e <= prev.s && REST_WORD.test(lead) ? round100(100 - [...new Set(values.slice(0, i).filter((x) => x.type === 'percent' && x.s >= a).map((x) => x.value))].reduce((x, y) => x + y, 0)) : null;
         // "half of the total, AED 24,255"
         const half = !pctBefore ? HALF.find(([re]) => re.test(before))?.[1] : null;
-        if (half) { f.role = 'part'; f.pct = half; f.pctAt = null; f.partOf = 'stage'; f.strong = true; } else if (shared > 0 && shared < 100 && !each) { f.role = 'part'; f.pct = shared; f.pctAt = null; f.partOf = 'stage'; f.strong = true; f.rest = true; } else if (cut) { f.role = each ? 'unit_price' : 'total'; f.strong = true; f.word = 'new'; f.cut = pctBefore.value; } else if (told) { f.role = type.type === 'invoice' ? null : 'contract_total'; f.strong = type.type !== 'invoice'; f.told = true; } else if (wholeOf) { f.role = 'total'; f.strong = true; f.word = 'of'; } else if ((part && pctBefore && !ownWord) || afterPart || (pctBefore && !ownWord && !(prev && prev.s > pctBefore.e && !/%\s*(?:of|from|من)\s*(?:[a-z ]{0,24})?$/.test(low(g.text.slice(a, prev.s)))) && v.s - pctBefore.e < 60 && !/vat|tax|ضريبه/.test(before.slice(-90)) && !/total|contract (?:price|value)|اجمالي/.test(low(g.text.slice(pctBefore.e, v.s)).replace(/(?:of|من) .*$/, '')))) {
+        // "USD 8,700 (30%) after the signature and USD 20,300 (70%) before the shipment": the percent in the brackets belongs to the sum before it
+        const behind = values.find((x) => x.type === 'percent' && x.s >= v.e && /^\s*[([]\s*$/.test(g.text.slice(v.e, x.s)) && /^\s*(?:of [^)]{3,30}|من [^)]{3,30})?[)\]](?!\s*(?:vat|tax|discount|ضريبه|خصم))/.test(low(g.text.slice(x.e, x.e + 50))));
+        const role9 = behind && !each ? percentRole(g.text, a, b, behind, values)?.role : undefined;
+        if (behind && !each && !['vat', 'discount', 'penalty', 'retention', 'guarantee'].includes(role9) && !/vat|tax|discount|penalt|ضريبه|خصم|غرام/.test(low(g.text.slice(Math.max(a, v.s - 40), v.s)))) { f.role = 'part'; f.pct = behind.value; f.pctAt = [behind.s, behind.e]; f.partOf = role9 ?? 'stage'; f.strong = true; } else if (half) { f.role = 'part'; f.pct = half; f.pctAt = null; f.partOf = 'stage'; f.strong = true; } else if (shared > 0 && shared < 100 && !each) { f.role = 'part'; f.pct = shared; f.pctAt = null; f.partOf = 'stage'; f.strong = true; f.rest = true; } else if (cut) { f.role = each ? 'unit_price' : 'total'; f.strong = true; f.word = 'new'; f.cut = pctBefore.value; } else if (told) { f.role = type.type === 'invoice' ? null : 'contract_total'; f.strong = type.type !== 'invoice'; f.told = true; } else if (wholeOf) { f.role = 'total'; f.strong = true; f.word = 'of'; } else if ((part && pctBefore && !ownWord) || afterPart || (pctBefore && !ownWord && !(prev && prev.s > pctBefore.e && !/%\s*(?:of|from|من)\s*(?:[a-z ]{0,24})?$/.test(low(g.text.slice(a, prev.s)))) && v.s - pctBefore.e < 60 && !/vat|tax|ضريبه/.test(before.slice(-90)) && !/total|contract (?:price|value)|اجمالي/.test(low(g.text.slice(pctBefore.e, v.s)).replace(/(?:of|من) .*$/, '')))) {
           const pv = pctBefore && !afterPart ? pctBefore : values.slice(i + 1).find((x) => x.type === 'percent');
           const ctx = pv ? percentRole(g.text, a, b, pv, values) : nearest(PCT, low(g.text.slice(a, v.s)).replace(VAT_WORDS, ' '), low(g.text.slice(v.e, b)), 120);
           // "With VAT of 5% the monthly amount is AED 18,900": the sum with VAT, not the VAT
@@ -647,6 +652,9 @@ export function takeFacts(doc) {
     // "The Contractor trains the guards for AED 14,000 without VAT", and beside it only a limit or a price for one hour
     const work = facts.filter((f) => f.type === 'money' && !f.role && !f.limit && !f.inGrid && f.value >= 100 && (() => { const t = passageOf(doc, f.at).text; const [a, b] = sentenceAt(t, f.s, f.e); return /\b(?!is\b|was\b|has\b|this\b)[a-z]{3,}s\b[^.;%]{3,110}\bfor (?:the (?:price|sum|amount) of )?(?:[a-z]{3}\s*)?$/.test(low(t.slice(a, f.s))) && !/\bif\b|late|delay|penalt|deposit|advance|\b(?:first|second|each|every|per|extra|additional|insur\w*|liab\w*|damages?|option\w*)\b/.test(low(t.slice(a, b))); })());
     if (!full.length && type.type === 'contract' && !facts.some((f) => f.type === 'money' && f.role === 'total') && work.length && new Set(work.map((f) => f.value)).size === 1 && facts.every((f) => f.type !== 'money' || work.includes(f) || f.value === work[0].value || f.limit || ['unit_price', 'limit', 'penalty', 'guarantee', 'deposit', 'vat', 'part', 'stage', 'prepayment'].includes(f.role) || f.per)) for (const f of work) { f.role = 'total'; f.strong = true; f.guess = true; }
+    // "AED 38 per student and year, AED 34,200 for the first year": the sum of a year beside its price for one
+    const year1 = facts.filter((f) => f.type === 'money' && !f.role && !f.limit && !f.inGrid && f.value >= 100 && /^\s*\)?\s*(?:for|in) the (?:first |whole |full )?year\b/.test(low(passageOf(doc, f.at).text.slice(f.e, f.e + 40))));
+    if (!full.length && type.type === 'contract' && year1.length === 1 && !facts.some((f) => f.type === 'money' && (f.role === 'total' || (f !== year1[0] && f.value > year1[0].value))) && facts.some((f) => f.type === 'money' && f.role === 'unit_price')) { year1[0].role = 'total'; year1[0].strong = true; year1[0].guess = true; }
     // "6 printers at AED 4,150 each: AED 24,900": one amount is the number times another one
     if (!full.length && type.type === 'quote') {
       const M = facts.filter((f) => f.type === 'money' && !f.inGrid && !f.limit && !['vat', 'discount', 'penalty', 'guarantee'].includes(f.role));
@@ -748,13 +756,41 @@ export function takeFacts(doc) {
   const out = { ...doc, type: type.type, typeSure: type.sure, typeReason: type.reason, typeAt: type.at, label: type.label ?? null, currency, vatBasis, facts, sections, pairs, parties, refs, people, approvers, unread, blanks: blanksIn(D, parties), bilingual: Object.values(tableOf).some((t) => t.bilingual) || twoLanguages(doc) };
   // "within 4 weeks from the date of the contract, but not later than 12 July 2027": the last day, not the day of the paper
   for (const f of facts) if (f.type === 'date' && f.role === 'issue' && /(?:not later than|no later than|at the latest(?: on)?|\bby|\bbefore|\buntil|في موعد اقصاه|حتي|قبل)\s*$/.test(low(doc.passages.find((x) => x.id === f.at)?.text.slice(0, f.s) ?? ''))) { f.role = /deliver|install|assembl|complet|finish|ready|تسليم|يسلم|توريد|انجاز|تركيب/.test(low(doc.passages.find((x) => x.id === f.at).text.slice(0, f.s))) ? 'delivery' : null; f.strong = !!f.role; }
+  // "The cost must stay under AED 40,000 a year"
+  for (const f of facts) if (f.type === 'money' && !f.inGrid && !f.limit && /\b(?:must|may|should|shall|has to|have to) (?:only )?(?:stay|remain|be|keep) (?:under|below|within)(?: the limit of)?\s*(?:[a-z]{3}\s*)?$/.test(low(doc.passages.find((x) => x.id === f.at)?.text.slice(Math.max(0, f.s - 60), f.s) ?? ''))) { f.limit = 'max'; f.role = 'limit'; }
+  // "The price is AED 21,000 for six hours. Food is AED 6,660. All together AED 27,660": the last one is the total
+  const all9 = facts.filter((f) => f.type === 'money' && !f.inGrid && !f.limit && /\b(?:all together|altogether|in all|together)\s*(?:is|are|this is|it is|that is|:)?\s*(?:[a-z]{3}\s*)?$/.test(low(doc.passages.find((x) => x.id === f.at)?.text.slice(Math.max(0, f.s - 40), f.s) ?? '')));
+  if (all9.length === 1 && ['contract', 'purchase_order', 'order', 'quote'].includes(type.type)) {
+    const [t9, i9] = [all9[0], facts.indexOf(all9[0])];
+    const less = facts.slice(0, i9).filter((f) => f.type === 'money' && !f.inGrid && ['total', 'contract_total'].includes(f.role) && f.value < t9.value && (f.at !== t9.at || /[.;؛]\s/.test(doc.passages.find((x) => x.id === f.at).text.slice(f.e, t9.s))));
+    if (less.length && !facts.slice(i9 + 1).some((f) => f.type === 'money' && f.role === 'total')) { for (const f of less) { f.role = null; f.strong = false; f.partly = true; } t9.role = 'total'; t9.strong = true; }
+  }
+  // "You have 5 years of experience", "chairs that are 9 years old": not a time of the contract
+  for (const f of facts) if (f.type === 'duration' && /^\s*\)?\s*(?:years? |months? |سنوات |سنه )?(?:of (?:\w+ )?experience|(?:\w+ )?experience\b|old\b|of age\b|in (?:this |the )?(?:business|trade|market)|(?:من )?(?:ال)?خبره)/.test(low(doc.passages.find((x) => x.id === f.at)?.text.slice(f.e, f.e + 40) ?? ''))) { f.role = null; f.soft = true; f.whole = false; f.person = true; }
+  // "Hours | 48 per week" in a table of two columns
+  for (const t of doc.tables) for (const row of t.rows) {
+    if (row.length !== 2 || !row[0] || !row[1]) continue;
+    const [h, g] = row.map((id) => doc.passages.find((x) => x.id === id));
+    if (!h || !g || !/^(?:working |weekly |daily )?(?:hours|time)(?: of work)?$|^(?:ال)?ساعات(?: (?:ال)?عمل)?$/.test(low(h.text).trim())) continue;
+    const m = /^\s*(\d{1,2})\s*(?:(?:hours? )?(?:per|a|each) (?:week|day)|(?:ساعه )?(?:في )?(?:ال)?(?:اسبوع\p{L}*|يوم\p{L}*))\s*$/u.exec(low(g.text));
+    if (!m || facts.some((x) => x.at === g.id && x.type === 'duration')) continue;
+    const s1 = g.text.indexOf(m[1]);
+    if (s1 >= 0) facts.push({ type: 'duration', file: doc.file, at: g.id, s: s1, e: s1 + m[1].length, lang: g.lang, form: 'figures', value: Number(m[1]), unit: 'hour', role: null, strong: false, inGrid: false, part: g.part, core: [s1, s1 + m[1].length], id: `f${facts.length + 1}h` });
+  }
+  // "Article 4. Warranty" and under it "24 months for the chairs, 12 months for the lamps"
+  for (const f of facts) {
+    if (f.type !== 'duration' || (f.role && f.role !== 'term') || f.inGrid || !['month', 'year'].includes(f.unit)) continue;
+    const i = doc.passages.findIndex((x) => x.id === f.at);
+    const [top, g] = [doc.passages[i - 1], doc.passages[i]];
+    if (top && !top.table && !g.table && /^\s*(?:(?:article|clause|section|البند|الماده)?\s*\(?[\d.]{0,5}[.):]*\s*)?(?:the )?(?:warranty|guarantee|(?:ال)?(?:ضمان|كفاله))\s*[.:]?\s*$/.test(low(top.text)) && !/\bwithin\b|\bafter\b|خلال|بعد/.test(low(g.text.slice(Math.max(0, f.s - 14), f.s)))) { f.role = 'warranty'; f.whole = false; }
+  }
   // "3. Payment" and under it "40% in advance, 60% (AED 21,117) within 10 days after the delivery": the title says that the days are for the payment
   for (const f of facts) {
     if (f.type !== 'duration' || f.role || f.inGrid || !['day', 'week'].includes(f.unit)) continue;
     const i = doc.passages.findIndex((x) => x.id === f.at);
     const g = doc.passages[i];
     const top = doc.passages[i - 1];
-    if (!top || top.table || g.table || !/^\s*(?:\(?[\d.]{1,5}[.)]?\s*)?(?:(?:terms? of |the )?payments?(?: terms?)?|price and payment|(?:شروط |طريقه )?(?:ال)?(?:دفع|سداد)(?: و(?:ال)?سداد)?)\s*[.:]?\s*$/.test(low(top.text))) continue;
+    if (!top || top.table || g.table || !/^\s*(?:(?:article|clause|section|البند|الماده)?\s*\(?[\d.]{1,5}[.):]*\s*)?(?:(?:terms? of |the )?payments?(?: terms?)?|price and payment|(?:شروط |طريقه )?(?:ال)?(?:دفع|سداد)(?: و(?:ال)?سداد)?)\s*[.:]?\s*$/.test(low(top.text))) continue;
     const near1 = low(g.text.slice(Math.max(0, f.s - 90), f.s)).split(/[.;؛]\s/).pop();
     if (/(?:%|aed|usd|eur|sar|درهم|balance|\brest\b|remain\w*|باقي)[^;]{0,30}(?:within|in|after|خلال|بعد)?\s*$/.test(near1) && !/retention|retain|deposit|\blate\b|delay|refund|محتجز|تاخ/.test(near1) && /^\s*\)?\s*(?:after|from|of|following|من|بعد)(?!\p{L})/u.test(low(g.text.slice(f.e, f.e + 30)))) f.role = 'payment_days';
   }
@@ -786,6 +822,7 @@ export function limitOf(before, after) {
   if (/(?:not|no) later than\s*$|(?:في )?موعد اقصاه\s*$/.test(before)) return 'max';
   if (/\b(?:not|never|no)\b(?: [\p{L}-]+){0,3} (?:more|higher|greater|longer|bigger|larger|above|over|beyond)(?: than)?\s*$|\bno\b(?: [\p{L}-]+){1,4} (?:may|can|shall|must|will|should) (?:be (?:more|higher|greater|longer|larger) than|exceed|be (?:above|over))\s*$|(?:لا|الا|لن|عدم) (?:ي|ت)?(?:زيد|تجاوز|تعدي|زياده)\S*[^.%]{0,60}(?:عن|علي)\s*$|الحد الاعلي[^.%]{0,50}$/u.test(before)) return 'max';
   if (/\b(?:not|never|no)\b(?: [\p{L}-]+){0,3} (?:less|lower|shorter|smaller|below|under|fewer)(?: than)?\s*$|(?:لا|الا|لن|عدم) (?:ي|ت)قل\S*[^.%]{0,60}عن\s*$/u.test(before)) return 'min';
+  if (/\b(?:must|may|should|shall|has to|have to) (?:only )?(?:stay|remain|be|keep) (?:under|below|within)(?: the limit of)?\s*(?:[a-z]{3}\s*)?$|(?:^|\s)(?:يجب|علي) (?:ان )?[^.؛]{0,40}(?:دون|تحت)\s*$/.test(before)) return 'max';
   if (/(?:not (?:to )?exceed\w*|may not be (?:more|higher|greater|longer) than|not (?:be )?(?:more|higher|greater|longer|above|over) (?:than)?|no (?:more|longer|higher) than|at most|up to|\bmax(?:imum)?\b\.?(?: of)?|limited to|limit(?: is| of)?|لا يتجاوز|لا تتجاوز|الا (?:ي|ت)(?:تجاوز|زيد)|لا يجوز ان (?:ي|ت)(?:تجاوز|زيد)|لا يزيد علي|لا يزيد عن|لا تزيد عن|لا تزيد علي|بحد اقصي|الحد الاقصي|حد اقصي)[^.%]{0,40}$/.test(before)) return 'max';
   if (/(?:at least|not (?:be )?(?:less|shorter|lower|below|under) (?:than)?|no (?:less|shorter|lower) than|\bmin(?:imum)?\b\.?(?: of)?|لا يقل عن|لا تقل عن|الا (?:ي|ت)قل عن|بحد ادني|الحد الادني|حد ادني)[^.%]{0,40}$/.test(before)) return 'min';
   const no = /^[^.;]{0,60}?(?:(?:is|are) (?:not|never) (?:allowed|permitted|accepted|possible)|(?:is|are) (?:prohibited|forbidden|refused)|(?:must|may|shall|can) not|not allowed|غير (?:مسموح|جايز|مقبول)|(?:ممنوع|محظور))|^[^.;]{0,40}?(?:needs?|requires?|must be approved|يحتاج|تحتاج|يتطلب|تتطلب)/;

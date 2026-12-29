@@ -247,6 +247,7 @@ const OUTSIDE = new Set(['invoice', 'quote', 'delivery_note']);
 const SELF = { id: 'self', label: 'I will settle it myself', effect: { type: 'self' } };
 const fileOf = (docs, name) => docs.find((d) => d.file === name);
 
+const accept = (label, rule = null) => ({ id: 'accept', label, effect: { type: 'accept' }, rule });
 const letterTo = (doc) => (doc && OUTSIDE.has(doc.type) ? 'supplier' : 'author');
 const letter = (doc, text) => ({ type: 'letter', to: letterTo(doc), file: doc?.file ?? null, text });
 const place = (d) => (d.fig ? { form: 'both', at: d.at, fig: d.fig, twin: d.twin } : { form: 'words', at: d.at, s: d.twin.s, e: d.twin.e, core: d.twin.core });
@@ -279,7 +280,6 @@ export function questionFor(finding, docs, support = null) {
   const [e1, e2] = finding.evidence;
   const S = support?.lead ?? null;
   const also = (side, own = null) => { const l = [...new Set((support?.[side] ?? []).map((e) => e.doc))].filter((n) => n !== own); return l.length ? `, as in the ${l.slice(0, 2).join(' and the ')}` : ''; };
-  const accept = (label, rule = null) => ({ id: 'accept', label, effect: { type: 'accept' }, rule });
   const ask = (doc, label, text) => ({ id: 'letter', label, effect: letter(doc, text) });
   const supportRule = (side) => (S === side ? { kind: 'source', text: 'When two amounts in one contract differ, the one that also stands in the other documents is right.', data: { topic: 'amount', prefer: 'support' } } : null);
 
@@ -392,6 +392,10 @@ export function questionFor(finding, docs, support = null) {
       const b = d.qb ?? d.pb;
       if (a === undefined || !A || !B) return { text: `${finding.title}. Is this right?`, options: [accept('Yes, this is right'), { id: 'letter', label: 'No, write to the author', effect: letter(B, `Please check: ${finding.title}.`) }, SELF], suggest: null };
       const what = finding.kind === 'price' ? 'unit price' : 'quantity';
+      // No name of the goods is known: the title says it all.
+      if (!d.item) return { text: `${finding.title}. Which one is right?`, options: [
+        { id: 'a', label: `${sayNumber(a)}, the ${titleOf(A)}`, effect: letter(B, `Please check: ${finding.title}. The right number is ${sayNumber(a)}, as in the ${titleOf(A)}.`) },
+        { id: 'b', label: `${sayNumber(b)}, the ${titleOf(B)}`, effect: letter(A, `Please check: ${finding.title}. The right number is ${sayNumber(b)}, as in the ${titleOf(B)}.`) }, accept('Both are right'), SELF], suggest: null };
       return { text: `"${short(d.item)}": which ${what} is right?`, options: [
         { id: 'a', label: `${sayNumber(a)}, the ${titleOf(A)}`, effect: letter(B, `Please correct the ${what} of "${d.item}" to ${sayNumber(a)}, as in the ${titleOf(A)}.`) },
         { id: 'b', label: `${sayNumber(b)}, the ${titleOf(B)}`, effect: letter(A, `Please correct the ${what} of "${d.item}" to ${sayNumber(b)}, as in the ${titleOf(B)}.`) }, accept('Both are right'), SELF], suggest: null };
@@ -458,7 +462,7 @@ export function questionFor(finding, docs, support = null) {
         { id: 'mdy', label: 'Month first: 03/04 is 4 March', effect: { type: 'date-order', order: 'mdy' }, rule: { kind: 'date-order', text: 'Dates like 03/04/2027 are month/day/year.', data: { order: 'mdy' } } }, SELF], suggest: null };
     case 'reference': {
       const doc = fileOf(docs, d.a);
-      if (!doc || !e1) break;
+      if (!doc || !e1 || d.code === undefined || d.want === undefined) break;
       const own = d.a === d.b;
       return { text: own ? `Which number is right: ${d.want} or ${d.code}?` : `Which number is right in the ${titleOf(doc)}?`, options: [
         { id: 'a', label: `${d.want}`, effect: own ? correct(doc, [{ file: doc.file, at: e2.at, s: e2.s, e: e2.e, old: e2.mark, new: d.want, shown: [e2.mark, d.want], why: 'The number of the document.' }], `The ${titleOf(doc)} has two numbers: ${d.want} and ${e2.mark}. Please correct it.`) : OUTSIDE.has(doc.type) ? letter(doc, `The ${titleOf(doc)} names the number ${d.code}. The right number is ${d.want}. Please correct it.`) : correct(doc, [{ file: doc.file, at: d.at, s: d.s, e: d.e, old: e1.mark, new: d.want, shown: [e1.mark, d.want], why: 'The number of the document in the folder.' }], `Please correct the number ${d.code} to ${d.want}.`) },
@@ -471,7 +475,12 @@ export function questionFor(finding, docs, support = null) {
         : { text: `"${d.doc}" was not read. Did you check it yourself?`, options: [accept('Yes, I read it myself'), SELF], suggest: null };
     default:
   }
-  const doc = fileOf(docs, d.doc ?? d.b ?? d.docB ?? e1?.file);
+  return plainQuestion(finding, docs);
+}
+// The question for a finding that has no question of its own
+export function plainQuestion(finding, docs) {
+  const d = finding.data ?? {};
+  const doc = fileOf(docs, d.doc ?? d.b ?? d.docB ?? finding.evidence?.[0]?.file);
   return { text: `${finding.title}. What should happen?`, options: [{ id: 'letter', label: doc && OUTSIDE.has(doc.type) ? 'Write to the supplier' : 'Write to the author', effect: letter(doc, `${finding.title}. Please check and correct it.`) }, accept('This is right as it is'), SELF], suggest: null };
 }
 

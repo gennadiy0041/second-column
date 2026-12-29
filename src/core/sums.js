@@ -11,7 +11,7 @@ import { sentences } from './changes.js';
 import { STATUS as S, titleOf, ratesIn } from './checks.js';
 import { stayOf } from './trips.js';
 import { spanSums } from './spans.js';
-import { unitSums, partSums, rentSums, PARTLY } from './units.js';
+import { unitSums, partSums, rentSums, clauseSums, PARTLY } from './units.js';
 import { daySums } from './daily.js';
 import { thingsIn, bone } from './loose.js';
 import { dayDiff } from './dates.js';
@@ -418,6 +418,7 @@ export function textSums(doc) {
   if (doc.type !== 'invoice') out.push(...spanSums(doc, { rate, done: out, E }));
   if (doc.type !== 'invoice') out.push(...unitSums(doc, { rates: ratesIn(doc), things: thingsIn(doc), one: bone, done: out, rate, E }));
   if (['contract', 'purchase_order', 'order', 'quote'].includes(doc.type)) out.push(...rentSums(doc, { done: out, E }));
+  out.push(...clauseSums(doc, { done: out, rate: vatRate(doc), E }));
   if (['contract', 'purchase_order', 'order', 'quote'].includes(doc.type)) out.push(...daySums(doc, { done: out, rate, E }));
   if (['contract', 'purchase_order', 'order', 'quote'].includes(doc.type)) out.push(...partSums(doc, { done: out, rate, E }));
   // "Of this 5% VAT: AED 1,285.52": the tax inside the sum of the bill

@@ -185,7 +185,8 @@ function hoursOf(doc, sheet) {
 
 const live = (doc) => itemsOf(doc).filter((x) => x.qty && !x.cancelled && Number.isFinite(x.qty.value));
 // The month of a bill: "Period: January 2027"
-const monthOf = (doc) => { const m = [...new Set(doc.passages.filter((g) => !g.table && g.text.length < 90 && /period|month|for |الفتره|شهر|عن /.test(low(g.text))).flatMap((g) => monthsIn(g.text)))]; return m.length === 1 ? m[0] : null; };
+const monthOf = (doc) => monthNamed(doc) ?? (() => { const m = [...new Set(doc.passages.slice(0, 12).filter((g) => !g.table && g.text.length < 90 && /(?:^|[,،(–-]\s*)\p{L}{3,}\s+\d{4}\s*[).]?\s*$/u.test(low(g.text)) && !/\d\s+\p{L}+\s+\d{4}\s*[).]?\s*$/u.test(low(g.text))).flatMap((g) => monthsIn(/\p{L}{3,}\s+\d{4}\s*[).]?\s*$/u.exec(low(g.text))[0])))]; return m.length === 1 ? m[0] : null; })();
+const monthNamed = (doc) => { const m = [...new Set(doc.passages.filter((g) => !g.table && g.text.length < 90 && /period|month|for |الفتره|شهر|عن /.test(low(g.text))).flatMap((g) => monthsIn(g.text)))]; return m.length === 1 ? m[0] : null; };
 export const hasLog = (doc, sheet) => live(doc).length > 0 && (countsInLog(sheet, live(doc), monthOf(doc)).length > 0 || hoursOf(doc, sheet).length > 0);
 
 export function compareLog(doc, sheet) {
@@ -214,6 +215,13 @@ export function compareLog(doc, sheet) {
       const less = bill && h.sum < h.log.value;
       findings.push({ key: `log:${doc.file}|${sheet.file}:${h.unit}${h.over ? ':over' : ''}`, kind: 'quantity', status: less ? S.look : S.disagrees, soft: less, title: `The ${titleOf(doc)} is for ${sayNumber(h.sum)} ${h.sum === 1 ? `${h.unit}${h.over ? " of overtime" : ""}` : things}, "${sheet.file}" has ${sayNumber(h.log.value)}`, detail: less ? 'The bill has fewer units than the list. It may be for a part.' : `The ${h.unit}s in the list were added up.`, calc: `${h.log.calc ? `${h.log.calc}; ` : ''}${sayNumber(h.sum)} - ${sayNumber(h.log.value)} = ${sayNumber(round2(h.sum - h.log.value))}`, evidence: e, data: { a: sheet.file, b: doc.file, item: h.rows.length === 1 ? h.rows[0].desc : null, qa: h.log.value, qb: h.sum, effect: h.rows.length === 1 && h.rows[0].price ? round2((h.sum - h.log.value) * h.rows[0].price.value) : null } });
     }
+  }
+  // The bill is for February, and one row of the log is in March.
+  const month = monthOf(doc);
+  if (bill && month) for (const t of sheet.tables) {
+    const rows = t.rows.slice(1).map((r) => { const l = r.map((id) => (id ? passageOf(sheet, id) : null)).filter((g) => g && (g.date || /\d/.test(g.text)) && g.text.length < 24 && (g.date || sheet.facts.some((f) => f.type === 'date' && f.at === g.id))); return l.length ? { g: l[0], m: monthsOfCell(l[0]) } : null; }).filter((x) => x && x.m.length === 1);
+    const odd = rows.filter((x) => x.m[0] !== month);
+    if (rows.length >= 4 && odd.length && odd.length <= Math.max(1, rows.length * 0.2)) findings.push({ key: `log-month:${doc.file}|${sheet.file}`, kind: 'date', status: S.disagrees, title: `${plural(odd.length, 'row')} of "${sheet.file}" ${odd.length === 1 ? 'is' : 'are'} not in the month of the ${titleOf(doc)}: ${short(odd[0].g.text.trim(), 24)}`, detail: 'The other rows are in the month of the bill.', evidence: [evidence(sheet, odd[0].g.id), evidence(doc, doc.passages.find((g) => !g.table && g.text.length < 90 && monthsIn(g.text).includes(month))?.id ?? doc.passages[0].id)], data: { a: doc.file, b: sheet.file } });
   }
   const ok = good.length / 2;
   if (ok) findings.push({ key: `log-ok:${doc.file}|${sheet.file}`, kind: 'quantity', status: S.agrees, title: `${plural(ok, 'item')} ${ok === 1 ? 'has' : 'have'} the same quantity in the ${titleOf(doc)} and in "${sheet.file}"`, detail: '', evidence: good.slice(0, 6), data: { a: doc.file, b: sheet.file } });

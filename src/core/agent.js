@@ -34,7 +34,7 @@ import { compareMandate } from './mandate.js';
 import { compareLoads } from './loads.js';
 import { isInternal } from './doctype.js';
 import { needsPerson } from './notes.js';
-import { questionFor, decidedByRule } from './decide.js';
+import { questionFor, plainQuestion, decidedByRule } from './decide.js';
 import { correctedCopy } from './writer.js';
 import { letterOf, letterText, letterDocx, signSheet, sheetDocx } from './sheet.js';
 import { list, plural, sayMoney } from './say.js';
@@ -383,7 +383,8 @@ export function openDesk({ files = [], left = [], memory = null, encoder = null,
     s.asked.push(`${f.key}~${signOf(f)}`);
     const support = f.support ?? null;
     if (f.kind === 'total') { f.data.typeA = s.docs.find((d) => d.file === f.data.a)?.type; f.data.typeB = s.docs.find((d) => d.file === f.data.b)?.type; }
-    const q = questionFor(f, s.docs, support);
+    let q;
+    try { q = questionFor(f, s.docs, support); } catch { q = plainQuestion(f, s.docs); }
     const x = { id: `Q${s.questions.length + 1}`, finding: f.id, text: q.text, options: plain(q.options), suggest: q.suggest ?? null, evidence: f.evidence.slice(0, 2), support: support ? [...support.a, ...support.b].slice(0, 4) : [], status: 'asked', answer: null, rule: null };
     s.questions.push(x);
     const known = decidedByRule(f, x, mem.list(), support);

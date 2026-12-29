@@ -130,3 +130,19 @@ export function compareDates(a, b) {
   if (A[0] === C[0]) return 'day-first';
   return A.some((x) => C.includes(x)) ? 'unclear' : 'different';
 }
+
+// "by the end of April 2027", "نهاية أبريل": the last day of the month. Without a year: the next one after the day of the paper.
+const END_OF = new RegExp(`${B}(?:(?:the\\s+)?end\\s+of\\s+(${EN_ANY})|(?:نهايه|اخر|اواخر)\\s+(?:شهر\\s+)?(${AR_ANY}))(?:,?\\s+(\\d{4}))?${E}`, 'giu');
+export function monthEnds(text, from = null) {
+  const N = normal(text);
+  const out = [];
+  for (const m of N.n.matchAll(END_OF)) {
+    const k = m[1] ? monthEn(m[1]) : monthAr(m[2]);
+    const y0 = m[3] ? Number(m[3]) : from ? Number(from.slice(0, 4)) : 0;
+    if (!k || !y0) continue;
+    const y = m[3] || `${y0}-${pad(k)}-${daysIn(y0, k)}` >= from ? y0 : y0 + 1;
+    const [s, e] = N.span(m.index, m.index + m[0].length);
+    out.push({ s, e, iso: iso(y, k, daysIn(y, k)) });
+  }
+  return out;
+}

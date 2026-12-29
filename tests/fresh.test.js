@@ -41,6 +41,9 @@ const LATER = [
   ['h5', '220 درهما', '200 درهم'],
   ['i1', '14 visitor', '24 visitor'],
   ['i2', '18 مايو', '18 يونيو'],
+  ['k1', 'offer 88', 'offer 68'],
+  ['k3', 'within 30 days', 'within 60 days'],
+  ['l6', '4 مارس', '14 مارس'],
 ];
 
 const id = (f) => f.name.split(' ')[0];

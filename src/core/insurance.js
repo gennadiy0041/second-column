@@ -11,11 +11,12 @@ import { sayMoney } from './say.js';
 const INSURE = /\binsur|\bindemnity\b|تامين (?:ضد|علي|شامل|ال?مسووليه|ال?طبي|ال?صحي|سيار|مركب)|(?:وثيقه|بوليصه|شهاده) (?:ال)?تامين|(?:ت|ي)ومن علي/;
 const DEPOSIT = /deposit|refund|عربون|مسترد|يرد/;
 const SUM = /sum insured|insured (?:sum|amount|value)|limit|cover|liability|indemnity|(?:مبلغ|قيمه|حد|سقف) (?:ال)?(?:تامين|تغطيه|مسووليه)|(?:ال)?تغطيه/;
+const OFFER = /\binsurance (?:offer|quotation|quote|proposal)\b|\b(?:offer|quotation|quote|proposal) (?:for|of) (?:an? )?insurance\b|عرض (?:ال)?تامين/;
 const PAPER = /\binsurance (?:certificate|policy|cover)\b|\bcertificate of insurance\b|(?:وثيقه|بوليصه|شهاده) (?:ال)?تامين/;
 const LAST = /\b(?:to|until|till|expir\w*|ends?|valid)\b|(?:^|\s)(?:الي|حتي|ينتهي|تنتهي|انتهاء|لغايه)/;
 
 const heads = (d) => low(`${d.file.replace(/[_.-]+/g, ' ')}\n${d.passages.slice(0, 4).map((g) => g.text.slice(0, 90)).join('\n')}`);
-export const isInsurance = (d) => !['policy', 'invoice', 'quote', 'letter', 'price_schedule'].includes(d.type) && (d.label === 'insurance certificate' || PAPER.test(heads(d)));
+export const isInsurance = (d) => (!['policy', 'invoice', 'price_schedule'].includes(d.type) && OFFER.test(heads(d))) || !['policy', 'invoice', 'quote', 'letter', 'price_schedule'].includes(d.type) && (d.label === 'insurance certificate' || PAPER.test(heads(d)));
 
 const clause = (doc, f) => { const t = passageOf(doc, f.at).text; const a = Math.max(t.lastIndexOf('. ', f.s) + 1, t.lastIndexOf('\n', f.s) + 1, 0); return low(t.slice(Math.max(a, f.s - 160), Math.min(t.length, f.e + 80))); };
 function needed(deal) {
@@ -32,7 +33,7 @@ const lastDay = (doc, test) => { const l = doc.facts.filter((f) => f.type === 'd
 const ends = (cert) => lastDay(cert, (f) => !['issue', 'signed', 'ref_date'].includes(f.role) && (['end', 'valid'].includes(f.role) || LAST.test(low(passageOf(cert, f.at).text.slice(Math.max(0, f.s - 24), f.s)))));
 const works = (deal) => lastDay(deal, (f) => f.role === 'end' && !f.limit);
 
-export const hasInsurance = (deal, d) => isInsurance(d) && deal !== d && INSURE.test(low(deal.passages.map((g) => g.text).join('\n'))) && ((!!needed(deal) && !!given(d)) || (!!works(deal) && !!ends(d)));
+export const hasInsurance = (deal, d) => isInsurance(d) && !isInsurance(deal) && deal !== d && INSURE.test(low(deal.passages.map((g) => g.text).join('\n'))) && ((!!needed(deal) && !!given(d)) || (!!works(deal) && !!ends(d)));
 
 export function compareInsurance(deal, cert) {
   const findings = [];

@@ -325,3 +325,53 @@ folder('one year without the word one', 'sign', [D('عقد.docx', { b: 'عقد �
 folder('payment days under a title', 'sign', [firm('AGREEMENT', '1. Work', 'The Contractor paints the fence for AED 4,000 without VAT.', '2. Payment', '30% (AED 1,200) at the start, the rest (AED 2,800) within 14 days after the work.'), D('Offer.docx', { b: 'OFFER' }, 'Blue Ladder LLC', 'Date: 20 February 2027', 'For: Olive Court Owners Association', 'Painting of the fence: AED 4,000 without VAT.', 'Payment: 30% at the start, balance 14 days after the work.')], [[0, '14 days', '40 days', /40 days/]]);
 folder('the fee in a letter', 'sign', [firm('AGREEMENT', '1. The Contractor draws the plans of the garden.', '2. The fee is AED 12,500, without VAT.'), T('Letter.txt', 'From: Olive Court\nTo: Blue Ladder\nDate: 1 March 2027\n\nWe are glad that you draw our garden. The fee is AED 12,500 without VAT, and we pay the copies up to AED 300.')], [[1, '12,500', '15,200', /15,200/]]);
 folder('not before, in two languages', 'sign', [D('Agreement.docx', { b: 'AGREEMENT / اتفاقية' }, 'Date: 4 March 2027', [['English', 'العربية'], ['1. The Contractor takes photos of the houses for AED 3,000.', '1. يصور المقاول البيوت مقابل 3,000 درهم.'], ['2. The Contractor may not show the photos before the Client agrees.', '2. لا يجوز للمقاول عرض الصور قبل موافقة العميل.']])], [[0, 'عرض الصور قبل', 'عرض الصور بعد', /before/]]);
+
+// ---------- 23. Percents in brackets, parts by time, the day and its hours, highest numbers, the end of a month ----------
+
+const mail = (...l) => T('Mail.txt', ['From: Blue Ladder', 'To: Olive Court', 'Date: 1 March 2027', '', ...l].join('\n'));
+folder('the percent in brackets after its sum', 'sign', [firm('AGREEMENT', '1. The Contractor builds a pergola.', '2. The price is AED 12,000, without VAT. The Client pays AED 4,800 (40%) at the start and AED 7,200 (60%) after the work.')], [[0, '4,800', '8,400', /40%|4,800/], [0, '(60%)', '(50%)', /./]]);
+folder('one sum now, one sum on the day', 'sign', [firm('AGREEMENT', '1. The Contractor sets up the tent.', '2. The price is AED 5,400, without VAT.', '3. AED 1,400 is paid now, and AED 4,000 on the day of the party.')], [[0, 'AED 4,000', 'AED 4,600', /5,400/], [0, 'AED 1,400', 'AED 1,040', /5,400/]]);
+folder('the parts of the text and the sum at the end', 'sign', [firm('AGREEMENT', '1. The Contractor repairs the gate for AED 6,300.', '2. New lamps for the yard are AED 2,150.', '3. All together AED 8,450, without VAT.')], [[0, '8,450', '8,540', /8,450/], [0, '2,150', '2,510', /8,810|8,450/]]);
+folder('a price for some hours in both papers', 'sign', [firm('AGREEMENT', '1. The Contractor brings a lift for the lamps.', '2. The price is AED 2,600 for four hours, without VAT. Each additional hour costs AED 450.'), mail('The lift is AED 2,600 for four hours, additional hour AED 450.')], [[0, 'AED 2,600', 'AED 2,900', /2,900/], [1, 'AED 450', 'AED 540', /540/]]);
+folder('persons and a price each', 'sign', [firm('AGREEMENT', '1. The Contractor trains the guards for AED 9,000 without VAT.', '2. Lunch for 24 guards at AED 35 each, AED 840.')], [[0, 'AED 840', 'AED 480', /840/]]);
+folder('one day and its hours', 'sign', [firm('AGREEMENT', '1. The Contractor sets up lights for AED 3,900 without VAT.', '2. Day of the work: Monday 17 May 2027, 18:00 to 23:00.'), mail('We come on Monday 17 May from 6 pm to 11 pm with two people.')], [[0, '18:00', '19:00', /19:00 to 23:00/], [0, '17 May', '18 May', /18 May/], [1, '11 pm', '10 pm', /18:00 to 22:00/]]);
+folder('the programme has the day alone on a line', 'sign', [firm('AGREEMENT', '1. The Contractor lights the courtyard for AED 3,900 without VAT.', '2. When: Saturday 22 May 2027, 18:00 to 23:00.'), D('Programme.docx', { b: 'Programme of the summer evening' }, 'Saturday, 22 May 2027', [['Time', 'What'], ['18:30', 'Music'], ['21:00', 'Dinner']])], [[1, '22 May', '29 May', /29 May/]]);
+folder('a highest number in both papers', 'sign', [firm('AGREEMENT', '1. The Contractor hires out a hall for up to 90 visitors for AED 3,900 without VAT.'), mail('The hall is good for up to 90 visitors.')], [[0, '90 visitors', '70 visitors', /70 visitors/]]);
+folder('the last day of a month', 'sign', [firm('AGREEMENT', '1. The Contractor delivers 14 benches for AED 3,900 without VAT.', '2. The benches are delivered not later than 31 May 2027.'), mail('We deliver the benches by the end of May.')], [[0, '31 May', '30 June', /30 June/], [1, 'end of May', 'end of July', /31 July/]]);
+folder('a limit of the board, stay under', 'sign', [firm('AGREEMENT', '1. The Contractor repaints the wall.', '2. The price is AED 28,000, without VAT.'), D('Decision.docx', { b: 'DECISION OF THE BOARD' }, 'Olive Court Owners Association', 'Date: 1 March 2027', 'The board approves the painting of the wall. The price must stay under AED 30,000.')], [[1, '30,000', '25,000', /25,000/]]);
+folder('two warranties under one title', 'sign', [firm('AGREEMENT', '1. The Contractor installs pumps and pipes for AED 28,000 without VAT.', 'Article 2. Warranty', '36 months for the pumps, 12 months for the pipes.'), D('Offer.docx', { b: 'OFFER' }, 'Blue Ladder LLC', 'To: Olive Court Owners Association', 'Date: 1 March 2027', 'Pumps and pipes, installed: AED 28,000 without VAT.', 'Warranty: pumps 36 months, pipes 12 months.')], [[0, '36 months', '24 months', /24 months/]]);
+folder('years of experience and the notice of another job', 'sign', [
+  D('Work contract.docx', { b: 'EMPLOYMENT CONTRACT' }, 'Date: 4 March 2027', 'Employer: Olive Court LLC. Employee: Rana Aziz.', '1. The Employee works as a gardener for two years from 1 April 2027.', '2. The salary is AED 4,200 per month.', '3. The notice period is 60 days.'),
+  T('Letter of Rana.txt', 'From: Rana Aziz\nTo: Olive Court\nDate: 1 March 2027\n\nI have 9 years of experience in gardens. My current notice is 30 days. AED 4,200 per month is fine for me.'),
+], [[0, 'AED 4,200', 'AED 4,700', /4,700/]]);
+folder('a timetable inside the time of the contract', 'sign', [firm('AGREEMENT', '1. The Contractor trains three groups of guards for AED 9,000 without VAT.', '2. The training starts on 3 May 2027 and ends on 21 May 2027.'), D('Groups.docx', { b: 'Groups' }, [['Group', 'Start date', 'End date'], ['A', '3 May 2027', '7 May 2027'], ['B', '10 May 2027', '14 May 2027'], ['C', '17 May 2027', '21 May 2027']])], [[0, 'starts on 3 May', 'starts on 5 May', /3 May/], [1, '21 May', '28 May', /28 May/]]);
+folder('an offer of an insurance', 'sign', [firm('AGREEMENT', '1. The Contractor hires out a stage from 3 May 2027 to 21 May 2027 for AED 9,000 without VAT.', '2. The Client insures the stage for AED 60,000.'), D('Insurance quotation.docx', { b: 'Insurance quotation' }, 'Calm Bay Insurance', 'For: Olive Court Owners Association', 'Sum insured: AED 60,000', 'Period: 1 May 2027 to 31 May 2027', 'Premium: AED 410')], [[1, '31 May', '15 May', /15 May/], [1, '60,000', '40,000', /40,000/]]);
+const timesheet = [
+  D('Contract.docx', { b: 'SERVICE CONTRACT No. 44/27' }, 'Date: 4 January 2027', 'Client: Olive Court Owners Association', 'Contractor: Blue Ladder LLC', '1. The Contractor sends a guard for AED 300 per day, without VAT.'),
+  T('Guard log.csv', 'Date,Name,Days\n2027-04-01,Sami,1\n2027-04-05,Sami,1\n2027-04-06,Sami,1\n2027-04-12,Sami,1\n2027-04-19,Sami,1\nTotal,,5'),
+  D('Invoice.docx', { b: 'INVOICE No. 210' }, 'Blue Ladder LLC', 'To: Olive Court Owners Association', 'Date: 30 April 2027', 'Contract: 44/27, April 2027', [['Service', 'Days', 'Price', 'Amount'], ['Guard', '5', '300.00', '1,500.00'], ['VAT 5%', '', '', '75.00'], ['Total', '', '', '1,575.00']]),
+];
+folder('a log with a total and one month', 'pay', timesheet, [[1, 'Total,,5', 'Total,,6', /6/], [1, '2027-04-12', '2027-06-12', /not in the month|5/]]);
+folder('a work order in Arabic', 'pay', [
+  D('أمر عمل.docx', { b: 'أمر عمل رقم 31/2027' }, 'التاريخ: 4 مارس 2027', 'من: جمعية ملاك الزيتون', 'إلى: السلم الأزرق ذ.م.م', [['المادة', 'الكمية', 'سعر الوحدة', 'المجموع'], ['مصباح', '20', '45', '900'], ['لوحة إرشاد', '12', '60', '720'], ['المجموع', '', '', '1,620']]),
+  D('محضر تسليم.docx', { b: 'محضر استلام' }, 'التاريخ: 9 مارس 2027', 'أمر العمل: 31/2027', 'استلمنا 20 مصباح و12 لوحات بحالة سليمة.'),
+  D('فاتورة.docx', { b: 'فاتورة رقم 880' }, 'السلم الأزرق ذ.م.م', 'العميل: جمعية ملاك الزيتون', 'التاريخ: 10 مارس 2027', 'أمر العمل: 31/2027', [['المادة', 'الكمية', 'سعر الوحدة', 'المجموع'], ['مصباح', '20', '45', '900'], ['لوحة إرشاد', '12', '60', '720'], ['المجموع', '', '', '1,620']]),
+], [[2, '31/2027', '13/2027', /13\/2027/], [1, '12 لوحات', '10 لوحات', /10/]]);
+
+test('no question and no letter shows an empty value', async () => {
+  const walk = (x) => { if (typeof x === 'string') assert.doesNotMatch(x, /\b(?:undefined|NaN|null)\b|\[object/); else if (Array.isArray(x)) x.forEach(walk); else if (x && typeof x === 'object') Object.values(x).forEach(walk); };
+  // A price of a bill that the contract does not give, a number with two digits in another order, a slip with another number
+  const change = (l, i, a, b) => make(l, [i, a, b]);
+  const slips = [
+    D('Bill.docx', { b: 'INVOICE No. 77' }, 'Supplier: Blue Ladder LLC', 'Customer: Olive Court', 'Date: 30 April 2027', 'Reference: OCO-2027-083', [['Slip', 'Litres'], ['4401', '500'], ['4406', '700'], ['Total', '1,200']], 'Price: AED 0.50 per litre. To pay: AED 600.'),
+    D('Contract.docx', { b: 'CONTRACT No. OCO-2027-038' }, 'Date: 4 January 2027', 'Client: Olive Court. Contractor: Blue Ladder LLC.', '1. The Contractor brings water for AED 0.50 per litre.'),
+    D('Slip 1.docx', { b: 'Delivery slip 4401' }, '3 April 2027', '500 litres'), D('Slip 2.docx', { b: 'Delivery slip 4460' }, '17 April 2027', '700 litres'),
+  ];
+  for (const [files, goal] of [[make(slips), 'pay'], [change(timesheet, 2, '300.00', '340.00'), 'pay']]) for (const pick of [(q) => q.suggest ?? q.options[0].id, (q) => q.options.filter((o) => o.id !== 'self').pop().id]) {
+    const r = await go(files, goal, { pick });
+    assert.ok(r.s.questions.length, 'there must be a question');
+    walk(r.s.questions.map((q) => [q.text, q.options.map((o) => o.label), q.answer]));
+    walk(r.s.fixes.map((x) => x.letter));
+    walk(r.s.findings.map((f) => [f.title, f.detail, f.settled]));
+  }
+});

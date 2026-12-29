@@ -21,6 +21,8 @@ const PART = /\bpart(?:ial|ly)?\b|\bfirst (?:shipment|batch|delivery)|\bbatch\b|
 // unit -> { value, at, s, e }. A unit with several numbers that do not make one sum is left out.
 export function loadOf(doc) {
   const found = new Map();
+  const taken = new Map();
+  const also = new Map();
   const put = (unit, value, at, s, e, strong = false) => { if (!(value > 0)) return; if (!found.has(unit)) found.set(unit, []); found.get(unit).push({ value, at, s, e, strong }); };
   const inColumn = new Set();
   for (const t of doc.tables) {
@@ -59,7 +61,10 @@ export function loadOf(doc) {
         continue;
       }
       const unit = unitOf(low(m[2]));
+      if (unit) also.set(unit, [...(also.get(unit) ?? []), value]);
       if (unit && !/(?:^|\s)(?:of|per|each|every|x|max|than|to|من|لكل)\s*$/.test(before)) put(unit, value, g.id, s, e);
+      // "4 bags were wet and went back. Received: 596 bags."
+      if (unit && doc.type === 'delivery_note' && /\b(?:received|accepted|taken over|in good (?:order|condition))\s*:?\s*$|(?:^|\s)(?:ال)?(?:مستلم|مقبول|المقبوله)\s*:?\s*$/.test(before)) taken.set(unit, { value, at: g.id, s, e });
     }
   }
   const out = new Map();
@@ -69,6 +74,9 @@ export function loadOf(doc) {
     const all = v.length > 1 && Math.abs(v.slice(1).reduce((a, b) => a + b, 0) - v[0]) < 0.51;
     if (v.length === 1) out.set(unit, best);
     else if (all) out.set(unit, l.find((x) => x.value === v[0]));
+    const t1 = taken.get(unit);
+    if (t1 && out.has(unit) && t1.value < out.get(unit).value && (also.get(unit) ?? []).some((x) => Math.abs(x + t1.value - out.get(unit).value) < 0.51)) out.set(unit, t1);
+    if (out.has(unit)) out.set(unit, { ...out.get(unit), also: [...new Set([...(also.get(unit) ?? []), ...v])] });
   }
   return out;
 }
@@ -95,7 +103,9 @@ export function compareLoads(docs) {
     const [a, ...rest] = mine;
     for (const b of rest) {
       const [x, y] = [a.m.get(unit).value, b.m.get(unit).value];
-      if (Math.abs(x - y) < 0.51) { if (!good.has(unit)) good.set(unit, [E(a, unit)]); good.get(unit).push(E(b, unit)); continue; }
+      // "2,400 bags in loads of 600": the load is a part of the order
+      const part1 = ['contract', 'purchase_order', 'order'].includes(b.d.type) && y > x && b.m.get(unit).also.some((v) => v !== y && Math.abs(v - (a.m.get(unit).also.length > 1 ? Math.max(...a.m.get(unit).also) : x)) < 0.51);
+      if (Math.abs(x - y) < 0.51 || part1) { if (!good.has(unit)) good.set(unit, [E(a, unit)]); good.get(unit).push(E(b, unit)); continue; }
       findings.push({ key: `load:${unit}:${a.d.file}|${b.d.file}`, kind: 'quantity', status: S.disagrees, title: `The ${titleOf(a.d)} says ${sayNumber(x)} ${/weight/.test(unit) ? `kg ${unit}` : unit}, the ${titleOf(b.d)} says ${sayNumber(y)}`, detail: 'Both papers speak of one load.', calc: `${sayNumber(x)} - ${sayNumber(y)} = ${sayNumber(Math.round((x - y) * 100) / 100)}`, evidence: [E(a, unit), E(b, unit)], data: { a: a.d.file, b: b.d.file } });
     }
   }
