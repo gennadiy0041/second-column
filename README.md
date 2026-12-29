@@ -24,6 +24,7 @@ The agent works in a loop.
 3. **Plan.** It lists the facts that must agree in this folder for this goal.
 4. **Act.** It makes one check at a time. Each step shows its reason, its result and the exact words in the documents.
 5. **Re-plan.** A result adds or drops steps. When an invoice is higher than the contract, it looks for an amendment before it calls that a mistake.
+   When an advance is above the limit of the policy, it looks for a decision in the folder that allows it.
 6. **Ask.** When two documents disagree and nothing decides, it shows both passages and asks one question.
    A small doubt, for example an offer that is named but is not in the folder, asks nothing. It becomes a note, with its quotes, and you read it on the sign sheet.
 7. **Fix.** It writes a corrected copy with tracked changes, or a letter. You approve each one. The original file is not changed.
@@ -32,13 +33,25 @@ The agent works in a loop.
    Some rules change the plan as well, for example which document the totals are compared with. The plan names each rule that fits the folder. You can delete a rule.
 10. **Stop.** The sign sheet says what agrees, what is open, what is worth a look and what was not checked.
     A note does not stop the verdict, but the verdict names it: "Ready to sign. 1 note to read".
-    When a paper, a column or a value met nothing in another file, the sheet names it. If a whole paper met nothing, the verdict says so: "Ready to sign. 1 file to read yourself".
+    When a paper or a column of prices met nothing in another file, the sheet names it. Many single values that met nothing are named too, but not all of them.
+    If a whole paper met nothing, the verdict says so: "Ready to sign. 1 file to read yourself". If prices of an invoice met nothing, the verdict says that as well.
 
 ![The sign sheet: ready to sign, and one note under the heading "Worth a look"](docs/shots/6-note.png)
 
 Amounts, dates and names are compared by code, not by a language model. The same folder gives the same answer each time.
 
-In two languages it compares amounts, dates, periods and a few key words: who pays, must, may or must not, before or after, per week or per day.
+Between the files it compares, when both sides give the fact:
+
+- the price, the unit prices, the parts of the payment, the tax, surcharges and discounts;
+- quantities, the number of people against a list of names, days and hours against a log;
+- start, end, delivery and due dates, periods, days of the week, times and the day of an event;
+- document numbers, names, places, sizes and serial numbers;
+- limits: a policy, a decision, the right to sign, the cover and the last day of an insurance.
+
+It also makes the calculations in the text and in the tables again.
+
+In two languages it compares amounts, dates, periods, times and a few key words: who pays, must, may or must not, "not", before or after, at least or at most, per week or per day,
+and some words for meals, colours, directions and seasons.
 It does not compare the meaning of clauses, and the sign sheet says so. The core has a place for a sentence model (`setEncoder`), but this version has no model.
 
 ## Try it
@@ -88,8 +101,8 @@ All 64 are synthetic and were made by an AI agent. The first run was on 28 Decem
 | Folders where the program stopped with an error | 0 of 64 |
 
 The program was corrected after this run, more than once. All 64 folders were read for that, so the set is now a set for development.
-Another AI agent wrote 20 more folders to test the corrected version. They showed new mistakes, the program was corrected again, and these folders are now a set for development too.
-The numbers above describe the old version. These two sets cannot prove the corrected version: that needs new folders.
+Other AI agents wrote 20 more folders to test the corrected version, and then 24 more. Both sets showed new mistakes, and the program was corrected after each of them. These folders are now sets for development too.
+The numbers above describe the old version. These three sets cannot prove the corrected version: that needs new folders.
 The numbers say nothing about real contracts and real offices.
 
 ## Limits
@@ -97,7 +110,8 @@ The numbers say nothing about real contracts and real offices.
 - It reads .docx, .xlsx, .csv and .txt. It does not read PDF files, scans, pictures, or the old .doc and .xls formats. The sign sheet names each file that was not read. A table inside a .txt file is read as plain text, and the sheet says so.
 - It reads English and Arabic.
 - It does not compare the meaning of clauses.
-- In letters, minutes and e-mails it looks for dates, periods, percents, numbers of things and people, and the last agreed price. It does not understand the rest of the text. The sign sheet names those of their values that stand in no other file.
+- In letters, minutes and e-mails it looks for dates, times, periods, percents, limits, prices, places, and numbers of things and people. It finds them by words that it knows. It does not understand the rest of the text. The sign sheet names many of their values that stand in no other file, but not all of them.
+- A value that stands in one file only cannot be compared.
 - Policy rules without a number ("no suppliers from outside the country") are named on the sign sheet, not checked.
 - It writes corrected copies of .docx files. A mistake in a spreadsheet, or in a document from the other side, goes into a letter.
 - It can miss a mistake, and it can raise a false alarm. Read the documents yourself before you sign.
