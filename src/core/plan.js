@@ -13,6 +13,8 @@ import { agreedPrice as agreedPrice_, hasSaid as hasSaid_, isPaper } from './sai
 import { isLoose as isLoose_ } from './loose.js';
 import { hasAlike as hasAlike_ } from './alike.js';
 import { hasCloseNumbers as hasClose_ } from './typo.js';
+import { hasConditions as hasConditions_ } from './conditions.js';
+import { hasPersons as hasPersons_ } from './persons.js';
 import { missingPapers } from './annexes.js';
 import { exceptionFits } from './policy.js';
 import { whereOf } from './memory.js';
@@ -40,6 +42,8 @@ const [textSums, columnSums, plainSums] = [textSums_, columnSums_, plainSums_].m
 const worksPair = sure(worksPair_, null);
 const papersGone = sure(missingPapers, []);
 const hasClose = sure(hasClose_);
+const hasConditions = sure(hasConditions_);
+const hasPersons = sure(hasPersons_);
 
 // ---------- Goal ----------
 
@@ -59,10 +63,10 @@ const GOAL_WORDS = [
 // Parts of the check that a person can ask for or leave out in the text of the goal
 const PARTS = {
   languages: { say: 'both languages', re: /language|translat|arabic|english|لغ|ترجم/, tools: ['languages', 'meaning'] },
-  amounts: { say: 'the amounts', re: /amount|price|total|\bsums?\b|money|figures|مبلغ|مبالغ|سعر|اسعار/, tools: ['payments', 'words', 'own', 'totals', 'rates', 'priced', 'table', 'parts', 'shares', 'amendment', 'invoice-sum', 'sums', 'offers', 'works', 'named', 'insurance', 'price', 'progress'] },
-  dates: { say: 'the dates', re: /\bdates?\b|deadline|تاريخ|تواريخ/, tools: ['dates', 'said', 'trip', 'labels'] },
+  amounts: { say: 'the amounts', re: /amount|price|total|\bsums?\b|money|figures|مبلغ|مبالغ|سعر|اسعار/, tools: ['payments', 'words', 'own', 'totals', 'rates', 'priced', 'table', 'parts', 'shares', 'amendment', 'invoice-sum', 'sums', 'offers', 'works', 'named', 'insurance', 'price', 'progress', 'typo'] },
+  dates: { say: 'the dates', re: /\bdates?\b|deadline|تاريخ|تواريخ/, tools: ['dates', 'said', 'trip', 'labels', 'conditions'] },
   goods: { say: 'the quantities', re: /quantit|goods|deliver|كمي|بضاع|تسليم/, tools: ['quantities', 'textqty', 'counts', 'log', 'each', 'loads', 'labels'] },
-  names: { say: 'the names', re: /\bnames?\b|people|list of|اسم|اسماء/, tools: ['names', 'parties', 'headcount'] },
+  names: { say: 'the names', re: /\bnames?\b|people|list of|اسم|اسماء/, tools: ['names', 'parties', 'headcount', 'persons'] },
   policy: { say: 'the policy', re: /policy|policies|سياسه|لايحه/, tools: ['policy', 'mandate'] },
   blanks: { say: 'the blank places', re: /blank|empty|فراغ/, tools: ['blanks'] },
 };
@@ -152,8 +156,8 @@ export function mainDoc(docs, test = () => true, prefer = null) {
 // ---------- Tasks ----------
 
 const WEIGHT = {
-  sign: { annexes: 51.5, alike: 0.7, loose: 0.6, typo: 0.55, versions: 110, rates: 73.8, shares: 79, 'invoice-sum': 89, words: 100, languages: 96, own: 92, totals: 88, policy: 84, table: 80, sums: 79, offers: 77, named: 74, payments: 75, works: 75, terms: 76, said: 75.5, parts: 78, quantities: 74, textqty: 73, counts: 73, log: 73.5, loads: 72.5, each: 71, trip: 57, price: 76.5, progress: 87, mandate: 83, insurance: 58, labels: 51, headcount: 72, names: 70, parties: 60, dates: 56, references: 52, amendment: 50, blanks: 46, meaning: 20 },
-  pay: { annexes: 39, alike: 0.7, loose: 0.6, typo: 0.55, priced: 0.5, versions: 110, rates: 95, 'invoice-sum': 101, shares: 65, totals: 100, quantities: 96, table: 92, sums: 90, offers: 60, named: 62, payments: 93, works: 94, words: 88, references: 84, dates: 80, parties: 76, terms: 74, said: 73, amendment: 72, own: 70, parts: 66, languages: 62, policy: 58, textqty: 54, counts: 91, log: 95, loads: 91.5, each: 92.5, trip: 82, price: 73.5, progress: 99, mandate: 57, insurance: 44, labels: 45, headcount: 50, names: 46, blanks: 40, meaning: 10 },
+  sign: { annexes: 51.5, alike: 0.7, loose: 0.6, persons: 0.58, conditions: 0.57, typo: 0.55, versions: 110, rates: 73.8, shares: 79, 'invoice-sum': 89, words: 100, languages: 96, own: 92, totals: 88, policy: 84, table: 80, sums: 79, offers: 77, named: 74, payments: 75, works: 75, terms: 76, said: 75.5, parts: 78, quantities: 74, textqty: 73, counts: 73, log: 73.5, loads: 72.5, each: 71, trip: 57, price: 76.5, progress: 87, mandate: 83, insurance: 58, labels: 51, headcount: 72, names: 70, parties: 60, dates: 56, references: 52, amendment: 50, blanks: 46, meaning: 20 },
+  pay: { annexes: 39, alike: 0.7, loose: 0.6, persons: 0.58, conditions: 0.57, typo: 0.55, priced: 0.5, versions: 110, rates: 95, 'invoice-sum': 101, shares: 65, totals: 100, quantities: 96, table: 92, sums: 90, offers: 60, named: 62, payments: 93, works: 94, words: 88, references: 84, dates: 80, parties: 76, terms: 74, said: 73, amendment: 72, own: 70, parts: 66, languages: 62, policy: 58, textqty: 54, counts: 91, log: 95, loads: 91.5, each: 92.5, trip: 82, price: 73.5, progress: 99, mandate: 57, insurance: 44, labels: 45, headcount: 50, names: 46, blanks: 40, meaning: 10 },
   languages: { versions: 110, languages: 100, words: 90, meaning: 80 },
 };
 
@@ -244,6 +248,9 @@ export function makePlan(docs, preset, { encoder = false, rules = [], goal = {} 
   if (rest1.length) add('loose', [deal, ...rest1], `Look at the values that no other step has compared with the ${titleOf(deal)}`, 'Two papers can say one thing with other words.', { signed: inForce });
   // Two digits that changed their places in a number that stands in two papers
   if (hasClose(docs)) add('typo', docs, 'Look for numbers that are almost the same in two papers', 'A number that is typed by hand can have two digits in the wrong order.');
+  const talks = docs.filter((d) => !copies.includes(d) && !(d.type === 'quote' && deal && otherFirm(deal, d)) && !(d.type === 'contract' && deal && d !== deal));
+  if (hasPersons(docs.filter((d) => !copies.includes(d)))) add('persons', docs.filter((d) => !copies.includes(d)), 'Compare the people in the papers', 'Two names can be close and not the same.');
+  if (hasConditions(talks)) add('conditions', talks, 'Compare the conditions in the text of the papers', 'A letter or an offer can give another number of hours, another limit or another end than the contract.');
   // One label in two papers of the deal: "Transit time: 26 days"
   const near2 = hub ? docs.filter((d) => d !== hub && !copies.includes(d) && (!['policy', 'amendment', 'credit_note', 'people_list'].includes(d.type) || (d.type === 'people_list' && hub.facts.some((f) => f.event) && hasEventDay(hub, d))) && !(d.type === 'quote' && otherFirm(hub, d)) && (hasLabels(hub, d) || hasEventDay(hub, d) || hasSerials(hub, d) || hasAccounts(hub, d) || hasWeek(hub, d) || hasBreaks(hub, d) || hasMinutes(hub, d))) : [];
   if (near2.length) add('labels', [hub, ...near2], `Compare the values with the same name in the ${titleOf(hub)} and in ${near2.length === 1 ? `"${near2[0].file}"` : `${near2.length} other papers`}`, 'One name in two papers of one deal must have one value.');

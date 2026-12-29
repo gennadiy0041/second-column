@@ -21,14 +21,14 @@ const THE_DEAL = /contract|agreement|\blease|\bworks?\b|services?\b|\bproject\b|
 const NOT_ALL = /\b(?:first|second|third|fourth|partial|part|sample|samples|test|trial|proof|draft|drawings?|remaining|rest|batch|documents?|invoice|reply|answer|spare)\b|الاولي|الثانيه|الثالثه|جزء|جزيي|عينه|عينات|تجريبي|الباقي|المتبقي|المستندات|مسوده|الرد/;
 const PART_PAY = /\b(?:first|second|third|fourth|partial|part|remaining|rest|balance)\b|الاولي|الثانيه|الثالثه|جزء|الباقي|المتبقي/;
 // "cost AED 580 per pupil, now it is AED 620": the first number is the old one
-const NOW_AFTER = /^[^.;؛\n]{0,40}?(?:[,،;]| and| but)\s*(?:and |but )?(?:it is now|now|today|this (?:year|time|season)|والان|الان|اليوم|هذا العام)(?!\p{L})[^.;؛\n]{0,40}?\d/u;
-const BEFORE_OLD = /(?:instead of|rather than|\bnot|\bwas|\bwere|had been|previously|formerly|until now|earlier|\bold(?: \w+)?(?: is| was)?|\bfirst (?:offer|proposal|draft)[^.\d]{0,30}|\blast (?:year|time|season|summer|winter|spring|autumn|month)\b[^.;,:]{0,50}|(?:العام|السنه|الموسم|الشهر) (?:الماضي|السابق)ه?[^.;,،:]{0,40}|بدلا من|بدل|عوضا عن|وليس|(?:^|\s)(?:لا|كان|كانت)|سابقا)\s*(?:only )?(?:on |by |the |a |an |of |for |within |after |يوم |في |عن |خلال )*$/;
+export const NOW_AFTER = /^[^.;؛\n]{0,40}?(?:[,،;]| and| but)\s*(?:and |but )?(?:it is now|now|today|this (?:year|time|season)|والان|الان|اليوم|هذا العام)(?!\p{L})[^.;؛\n]{0,40}?\d/u;
+export const BEFORE_OLD = /(?:instead of|rather than|\bnot|\bwas|\bwere|had been|previously|formerly|until now|earlier|\bold(?: \w+)?(?: is| was)?|\bfirst (?:offer|proposal|draft)[^.\d]{0,30}|\blast (?:year|time|season|summer|winter|spring|autumn|month)\b[^.;,:]{0,50}|(?:العام|السنه|الموسم|الشهر) (?:الماضي|السابق)ه?[^.;,،:]{0,40}|بدلا من|بدل|عوضا عن|وليس|(?:^|\s)(?:لا|كان|كانت)|سابقا)\s*(?:only )?(?:on |by |the |a |an |of |for |within |after |يوم |في |عن |خلال )*$/;
 // "The course starts on ...", "We start on ..."
 const BEGINS = /\b(?:we|you|(?:the )?(?:course|training|lessons?|classes|rental|hire|maintenance|support|subscription|coverage|policy|campaign|tenancy|cleaning|catering|transport|duty)) (?:will |shall |can )?(?:start|begin|end)s?\b|(?:يبدا|تبدا|نبدا|بدايه|بدء|ينتهي|تنتهي)\S* (?:ال)?(?:دوره|تدريب|دروس|صيانه|دعم|اشتراك|حمله|تنظيف|نقل|تامين)/;
 const MOVES = /mov|chang|postpon|exten|shift|reschedul|bring|brought|increas|reduc|\bcut\b|rais|lower|\bgoes\b|\bgo\b|تاجيل|يوجل|نوجل|نقل|تغيير|تتغير|يتغير|تمديد|يمدد|تعديل|يعدل|تعدل|زياده|يزيد|رفع|يرفع|تخفيض|يخفض|خفض|تقديم/;
 const PAST = /\b(?:was|were|had been|has been|have been|already)\b[^.]{0,20}\b(?:delivered|received|sent|paid|supplied)\b|(?<!\b(?:are|is|be|being) )\bdelivered on\b|(?<!\b(?:are|is|be|being) )\breceived on\b|(?:^|\s)(?:تم|تمت|سبق)(?:\s|$)/;
 const IF = /^\s*(?:\d+[.)]\s*)?(?:but |and |و)?(?:if|unless|in case|should you|اذا|لو|في حال)(?!\p{L})/u;
-const QUESTION = /\?\s*$|؟\s*$|^\s*(?:hello|hi|dear)?[^.]{0,30}\b(?:can|could|would|will) (?:you|we|it)\b[^.]*\?|\bis it possible\b|\bwe (?:would like|ask|propose|suggest|hope|want|request)\b|\bplease (?:consider|check|tell|say)\b|(?:^|\s)(?:هل|نقترح|نامل|نود|نطلب|نرجو(?! (?:ال)?(?:دفع|سداد|تحويل|تسليم|التزام)))(?:\s|$)/;
+export const QUESTION = /\?\s*$|؟\s*$|^\s*(?:hello|hi|dear)?[^.]{0,30}\b(?:can|could|would|will) (?:you|we|it)\b[^.]*\?|\bis it possible\b|\bwe (?:would like|ask|propose|suggest|hope|want|request)\b|\bplease (?:consider|check|tell|say)\b|(?:^|\s)(?:هل|نقترح|نامل|نود|نطلب|نرجو(?! (?:ال)?(?:دفع|سداد|تحويل|تسليم|التزام)))(?:\s|$)/;
 const YES = /(?:^|\n|[.,!]\s*)\s*(?:yes|ok|okay|sure|fine|of course|agreed|نعم|حسنا|تمام|بالتاكيد)(?!\p{L})|\byes[,.]/u;
 const ABOUT_ME = /\bmy (?:(?:current|old|present|last) )?(?:notice|contract|job|employer)(?: period)? (?:here|there|now)\b|\bmy (?:current|old|present|last) (?:job|employer|contract|notice|company)|\b(?:i|my)\b[^.]{0,40}\b(?:leave|holiday|travel|flight|fly|return|back|arrive|trip)|سفري|عودتي|اجازتي|رحلتي/;
 
@@ -53,7 +53,7 @@ const STARTS = /\b(?:starts?|begins?|commences?|will (?:start|begin)|to (?:start
 const WITH = /\b(?:contract|agreement|lease|deal|order|subscription|policy)s?\s+with\s+((?:[A-Z][\p{L}&'-]*\s*){1,6})/u;
 const WITH_AR = /(?:عقد|اتفاقيه)\S*(?: \S+){0,2} مع ((?:\S+ ?){1,4})/;
 const orgWords = (n) => orgKey(n).split(' ').filter((w) => w.length > 2);
-function otherFirm(doc, deal, text) {
+export function otherFirm(doc, deal, text) {
   if (!deal?.parties?.length) return false;
   const own = new Set(deal.parties.flatMap((p) => orgWords(p.name)));
   if (!own.size) return false;
