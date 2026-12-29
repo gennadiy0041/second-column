@@ -3,6 +3,7 @@
 
 import { STATUS as S, itemsOf } from './checks.js';
 import { sentenceAt } from './facts.js';
+import { clocksIn, rangesIn, sizesIn } from './alike.js';
 import { passageOf } from './read.js';
 import { cellNumber, headKind } from './tables.js';
 import { low } from './normal.js';
@@ -67,25 +68,31 @@ const standsIn = (x, all) => (x.f.type === 'date' ? all.dates.has(x.f.iso) || al
 // "Kitchen ready on 4 May" and "The kitchen comes on 14 May". The agent cannot say if they mean one thing. The person must look.
 const UNIT = { hour: 'h', day: 'd', week: 'd', month: 'm', year: 'm' };
 const DULL = /^(?:contract|agreement|order|party|parties|supplier|buyer|client|customer|company|contractor|landlord|tenant|seller|owner|provider|this|that|with|from|will|shall|must|each|every|before|after|within|until|their|they|have|been|than|more|less|price|amount|total|days?|weeks?|months?|years?|date|time|january|february|march|april|june|july|august|september|october|november|december|monday|tuesday|wednesday|thursday|friday|saturday|sunday|dirhams?|without|include[sd]?|including|valid|validity|costs?|works?|worked|need(?:s|ed)?|gives?|takes?|comes?|offers?|quotations?|invoices?|paid|pays?|payment|signed|يناير|فبراير|مارس|ابريل|مايو|يونيو|يوليو|اغسطس|سبتمبر|اكتوبر|نوفمبر|ديسمبر|عرض|العرض|صالح|ساري|يوما|شهرا|درهما|يدفع|يوم|ايام|شهر|سنه|درهم|عقد|العقد|خلال|قبل|بعد|الطرف|المورد|المشتري)$/;
-const about = (doc, f) => { const g = passageOf(doc, f.at); const row = g.table ? doc.tables.find((t) => t.id === g.table)?.rows.find((r) => r.includes(g.id)) : null; const [a, b] = sentenceAt(g.text, f.s, f.e); return new Set(low(row && g.text.length < 60 ? row.filter(Boolean).map((id) => passageOf(doc, id).text).join(' ') : g.text.slice(a, b)).split(/[^\p{L}]+/u).filter((w) => w.length > 3 && !DULL.test(w)).map((w) => w.replace(/^(?:و|ب|ل)?ال/, '').replace(/(?:ing|ed|es|s)$/, '').slice(0, 7))); };
+// The cells above a cell: the words of its column
+const heads = (doc, g) => { const t = doc.tables.find((x) => x.id === g.table); const r = t.rows.findIndex((x) => x.includes(g.id)); const c = t.rows[r].indexOf(g.id); return t.rows.slice(0, Math.min(r, 5)).map((x) => x[c]).filter((id) => id && !/\d/.test(passageOf(doc, id).text)); };
+const about = (doc, f) => { const g = passageOf(doc, f.at); const row = g.table ? doc.tables.find((t) => t.id === g.table)?.rows.find((r) => r.includes(g.id)) : null; const [a, b] = sentenceAt(g.text, f.s, f.e); return new Set(low(row && g.text.length < 60 ? [...row, ...heads(doc, g)].filter(Boolean).map((id) => passageOf(doc, id).text).join(' ') : g.text.slice(a, b)).split(/[^\p{L}]+/u).filter((w) => w.length > 3 && !DULL.test(w)).map((w) => w.replace(/^(?:و|ب|ل)?ال/, '').replace(/(?:ing|ed|es|s)$/, '').slice(0, 7))); };
 export function nearPairs(docs, findings, main) {
   if (!main || docs.length < 2) return [];
   const all = new Map(docs.map((d) => [d, everything(d)]));
   const seen = (d, f) => findings.some((x) => !x.gone && done(x) && !LOOSE.has(x.key) && (x.evidence ?? []).some((e) => e.file === d.file && e.at === f.at && (e.s === undefined || e.s === null || (e.s < f.e && f.s < (e.e ?? 1e9)))));
   // The steps of a timetable have many days, and each of them is another day.
   const steps = (d, f) => { const g = passageOf(d, f.at); return !!g.table && f.type === 'date' && new Set(d.facts.filter((z) => z.type === 'date' && z.iso && passageOf(d, z.at).table === g.table).map((z) => z.iso)).size > 3; };
-  const plain = (d) => valuesOf(d).filter((x) => !steps(d, x.f) && x.f.type !== 'count' && x.f.type !== 'part_count' && !x.f.limit);
-  const alone = (d) => plain(d).filter((x) => !seen(d, x.f) && ![...all].some(([o, y]) => o !== d && standsIn(x, y)));
-  const kind = (x) => `${x.f.type}${UNIT[x.f.unit] ?? ''}`;
+  // A budget is no price. The price can be lower.
+  const budget = (d, f) => f.type === 'money' && /\bbudget|\bestimate|ميزاني|موازن|تقدير/.test(low(`${passageOf(d, f.at).text} ${d.passages.slice(0, 2).map((g) => g.text.slice(0, 80)).join(' ')}`));
+  const plain = (d) => [...valuesOf(d).filter((x) => !budget(d, x.f)), ...sizesIn(d), ...rangesIn(d), ...clocksIn(d)].filter((x, i, l) => l.findIndex((z) => z.key === x.key) === i).filter((x) => !steps(d, x.f) && x.f.type !== 'count' && x.f.type !== 'part_count' && !x.f.limit);
+  const alone = (d) => plain(d).filter((x) => !seen(d, x.f) && !docs.some((o) => o !== d && stands(x, o)));
+  const kind = (x) => `${x.f.type}${UNIT[x.f.unit] ?? x.f.unit ?? ''}`;
+  const stands = (x, d) => (['size', 'time', 'clock'].includes(x.f.type) ? plain(d).some((z) => z.key === x.key) : standsIn(x, all.get(d)));
   const firms = new Set(docs.flatMap((d) => (d.parties ?? []).flatMap((p) => low(p.name).split(/[^\p{L}]+/u))).map((w) => w.replace(/^(?:و|ب|ل)?ال/, '').replace(/(?:ing|ed|es|s)$/, '').slice(0, 7)));
   const mine = plain(main).map((x) => ({ ...x, w: about(main, x.f) }));
   const out = [];
   for (const d of docs) if (d !== main && d.type !== 'policy') for (const y of alone(d)) {
     const w = about(d, y.f);
-    const left = mine.filter((z) => kind(z) === kind(y) && !standsIn(z, all.get(d)));
+    // A day of the paper to sign that a third paper repeats is settled. A price or a period must be the same in every paper.
+    const left = mine.filter((z) => kind(z) === kind(y) && !stands(z, d) && (z.f.type !== 'date' || (!seen(main, z.f) && ![...all].some(([o, v]) => o !== main && standsIn(z, v)))));
     // "AED 3,200 without VAT" is the only price in the order, and "AED 3,600 without VAT" the only one in the mail.
-    const one = left.length === 1 && plain(d).filter((z) => kind(z) === kind(y)).length === 1;
-    const x = left.find((z) => (one || [...w].some((k) => z.w.has(k) && !firms.has(k))) && (z.f.type === 'date' ? Math.abs(Date.parse(z.f.iso) - Date.parse(y.f.iso)) < 60 * 864e5 : z.f.type === 'duration' ? UNIT[z.f.unit] === UNIT[y.f.unit] : z.f.value < y.f.value * 5 && y.f.value < z.f.value * 5));
+    const one = (['money', 'percent', 'size', 'time'].includes(y.f.type) || (y.f.type === 'clock' && d.type !== 'letter') || kind(y) === 'durationm') && left.length === 1 && plain(d).filter((z) => kind(z) === kind(y) && !stands(z, main)).length === 1;
+    const x = left.find((z) => (one || [...w].some((k) => z.w.has(k) && !firms.has(k))) && (z.f.type === 'date' ? Math.abs(Date.parse(z.f.iso) - Date.parse(y.f.iso)) < 60 * 864e5 : ['duration', 'time', 'clock'].includes(z.f.type) ? true : z.f.value < y.f.value * 5 && y.f.value < z.f.value * 5));
     if (x) out.push({ a: main.file, b: d.file, x, y });
   }
   return out.filter((p, i) => out.findIndex((q) => q.x.key === p.x.key && q.b === p.b) === i);
