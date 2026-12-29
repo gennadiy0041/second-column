@@ -463,3 +463,16 @@ test('26. two prices for one thing: a price of the wrong column or of no column 
     for (const p of [14, 15.5]) { const r = await go([con[lang], bill(lang, p)], 'pay'); assert.equal(r.verdict, 'not ready', `${lang} ${p}`); assert.ok(r.open.some((x) => x.includes(n(p)) && x.includes('12.50')), `${lang} ${p}: ${r.open.join(' / ')}`); }
   }
 });
+
+// 27. A short name in the bill and the same name with its condition in the contract are one row, and its price is compared
+for (const [contractRow, billRow] of [['Night work after 22:00 on site', 'Night work'], ['Waiting time over 30 minutes at the port', 'Waiting time'], ['Overtime outside the working hours', 'Overtime'], ['Cleaning before the opening', 'Cleaning']]) {
+  folder(`"${billRow}" and "${contractRow}"`, 'pay', [
+    D('Contract.docx', { b: 'HIRE CONTRACT TR-5' }, 'Date: 2 March 2027', 'Client: Olive Court LLC', 'Contractor: Blue Ladder LLC', [['Service', 'Unit', 'Rate, AED'], ['Truck with driver', 'day', '900'], [contractRow, 'hour', '110'], ['Permit for the port', 'once', '260']]),
+    D('Invoice.docx', { b: 'INVOICE 640' }, 'Blue Ladder LLC', 'To: Olive Court LLC', 'Date: 1 April 2027', 'Contract TR-5', [['Service', 'Qty', 'Rate, AED', 'Amount, AED'], ['Truck with driver', '8', '900', '7,200'], [billRow, '5', '110', '550'], ['Net', '', '', '7,750'], ['VAT 5%', '', '', '387.50'], ['Total', '', '', '8,137.50']]),
+  ], [[0, '110', '130', /130/]]);
+  test(`"${billRow}" is not called missing in the contract`, async () => {
+    const r = await go([DD('Contract.docx', { b: 'HIRE CONTRACT TR-5' }, 'Date: 2 March 2027', 'Client: Olive Court LLC', 'Contractor: Blue Ladder LLC', [['Service', 'Unit', 'Rate, AED'], ['Truck with driver', 'day', '900'], [contractRow, 'hour', '110'], ['Permit for the port', 'once', '260']]),
+      DD('Invoice.docx', { b: 'INVOICE 640' }, 'Blue Ladder LLC', 'To: Olive Court LLC', 'Date: 1 April 2027', 'Contract TR-5', [['Service', 'Qty', 'Rate, AED', 'Amount, AED'], ['Truck with driver', '8', '900', '7,200'], [billRow, '5', '110', '550'], ['Net', '', '', '7,750'], ['VAT 5%', '', '', '387.50'], ['Total', '', '', '8,137.50']])], 'pay');
+    assert.deepEqual(r.s.sheet.notes.map((x) => x.title), []);
+  });
+}

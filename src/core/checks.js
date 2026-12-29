@@ -1346,7 +1346,8 @@ export function matchItems(A, B) {
   take((x, y) => (x.alt && [y.desc, y.alt].some((d) => d && fold(d) === fold(x.alt))) || (y.alt && fold(y.alt) === fold(x.desc)));
   take((x, y) => Math.max(likeness(x.desc, y.desc), x.alt && y.alt ? likeness(x.alt, y.alt) : 0) >= 0.6);
   // "Overtime" in the bill and "Overtime after 10 hours on site" in the contract: the short name is the beginning of the long one, and no other row has it.
-  const starts = (x, y) => { const [p, q] = [words(x), words(y)]; return p.length > 0 && p.length < q.length && p.every((w) => q.includes(w)) && p.some((w) => w.length > 3 && /\p{L}{4}/u.test(w)) && headWords(x).some((h) => headWords(y).includes(h)); };
+  const goesOn = (x, y) => fold(y).startsWith(`${fold(x)} `) && /^(?:after|before|over|above|beyond|outside|on|at|per|during|between|if|when|بعد|قبل|فوق|خارج|خلال|عند|اكثر|في|علي)(?!\p{L})/u.test(fold(y).slice(fold(x).length + 1));
+  const starts = (x, y) => { const [p, q] = [words(x), words(y)]; return p.length > 0 && p.length < q.length && p.every((w) => q.includes(w)) && p.some((w) => w.length > 3 && /\p{L}{4}/u.test(w)) && (headWords(x).some((h) => headWords(y).includes(h)) || goesOn(x, y)); };
   const lone = (l, d) => l.filter((z) => words(d).every((w) => words(z.desc ?? '').includes(w))).length === 1;
   take((x, y) => x.desc && y.desc && ((starts(x.desc, y.desc) && lone(b, x.desc) && lone(a, x.desc)) || (starts(y.desc, x.desc) && lone(a, y.desc) && lone(b, y.desc))));
   // One left on each side, with the same number and at least one word in common
