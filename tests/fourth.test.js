@@ -252,7 +252,7 @@ test('one difference is asked once, also after a correction', async () => {
   ], 'sign', { pick: (q) => { asked.push(q.text); return /calculation/.test(q.text) ? 'a' : 'accept'; } });
   assert.equal(asked.length, 2, asked.join('\n'));
   assert.ok(r.copy.some((t) => t.includes('AED 54,000 for the 12 months')));
-  assert.equal(r.verdict, 'ready');
+  assert.equal(r.verdict, 'send back'); // the contractor has not seen the new amount
 });
 
 // ---------- 18. The word for the currency follows the number ----------

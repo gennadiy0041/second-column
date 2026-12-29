@@ -8,6 +8,8 @@ import { sentenceAt } from '../src/core/facts.js';
 import { go, contract, invoice, policy, two, D, T, createMemory } from './desk.js';
 
 const clean = (r) => { assert.deepEqual(r.open, []); assert.equal(r.verdict, 'ready'); };
+// The own copy of a contract is right, and the other side has not seen the change.
+const sent = (r) => { assert.deepEqual(r.open, []); assert.equal(r.verdict, 'send back'); assert.match(r.text, /The other side must agree to 1 change/); };
 
 test('the small contract has no open point', async () => clean(await go([contract()])));
 
@@ -56,7 +58,7 @@ test('a spelling mistake in the words of an amount', async (t) => {
   for (const [figures, bad, good] of [['25,000', 'twenty-fife thousand', 'twenty-five thousand'], ['25,000', 'twenty five thosand', 'twenty five thousand'], ['386,000', 'three hundred eigthy-six thousand', 'three hundred eighty-six thousand'], ['1,250,000', 'one million two hundred fifty thousnad', 'one million two hundred fifty thousand']]) await t.test(bad, async () => {
     const r = await go([contract({ price: `AED ${figures} (${bad} dirhams)` })], 'sign', { pick: () => 'a' });
     assert.ok(r.copy.some((x) => x.includes(`AED ${figures} (${good} dirhams)`)), r.copy.join('\n'));
-    clean(r);
+    sent(r);
     assert.ok(r.s.questions.every((q) => q.options.every((o) => !/null|20\.00/.test(o.label))), 'no invented value in the question');
   });
   clean(await go([contract({ price: 'AED 25,000 (twenty-five thousand and no/100 dirhams)' })]));
@@ -69,7 +71,7 @@ test('the corrected advance: the rest, the amounts and the refund clause follow'
   await t.test('three stages, one option for each', async () => {
     const pay = ['3. The Buyer pays 40% in advance, 40% on delivery and 20% after acceptance.'];
     const r = await fix(pay);
-    clean(r);
+    sent(r);
     assert.ok(r.copy.includes('3. The Buyer pays 30% in advance, 50% on delivery and 20% after acceptance.'), r.copy.join('\n'));
     const q = r.s.questions.find((x) => x.options.some((o) => o.id === 'edit'));
     assert.equal(q.options.filter((o) => o.effect.type === 'edit').length, 2);
@@ -77,12 +79,12 @@ test('the corrected advance: the rest, the amounts and the refund clause follow'
   });
   await t.test('the rest in another clause, and a refund clause', async () => {
     const r = await fix(['3. The Buyer pays an advance of 40%, AED 10,000.', '4. The remaining 60%, AED 15,000, is paid after the delivery.', '5. If the Supplier cancels, it returns the advance of AED 10,000 in 5 days.']);
-    clean(r);
+    sent(r);
     for (const x of ['3. The Buyer pays an advance of 30%, AED 7,500.', '4. The remaining 70%, AED 17,500, is paid after the delivery.', '5. If the Supplier cancels, it returns the advance of AED 7,500 in 5 days.']) assert.ok(r.copy.includes(x), `${x}\n${r.copy.join('\n')}`);
   });
   await t.test('lines (a) and (b)', async () => {
     const r = await fix(['3. Payment:', '(a) advance payment 40%: AED 10,000;', '(b) balance 60%: AED 15,000 on delivery.']);
-    clean(r);
+    sent(r);
     assert.ok(r.copy.includes('(a) advance payment 30%: AED 7,500;') && r.copy.includes('(b) balance 70%: AED 17,500 on delivery.'), r.copy.join('\n'));
   });
 });
@@ -135,7 +137,7 @@ test('a corrected period keeps its unit, and the Arabic noun follows the number'
   ]) await t.test(want, async () => {
     const r = await go([two([`2.1 ${en}`, `٢-١ ${ar}`])], 'languages', { pick: () => 'a' });
     assert.ok(r.copy.includes(`٢-١ ${want}`), r.copy.join('\n'));
-    clean(r);
+    sent(r);
   });
   const r = await go([two(['2.1 The warranty is 24 months.', '٢-١ مدة الضمان ثلاث سنوات.'])], 'languages');
   assert.match(r.s.questions[0].text, /24 months.*3 years/);

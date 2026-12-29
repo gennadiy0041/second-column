@@ -61,6 +61,12 @@ export function isInternal(doc) {
   return doc.type === 'order' && !doc.parties.some((p) => ['supplier', 'party2'].includes(p.role));
 }
 
+// A paper between two sides: a change in it means nothing until the other side agrees.
+export function isShared(doc) {
+  if (isInternal(doc)) return false;
+  return ['contract', 'amendment', 'purchase_order', 'order', 'price_schedule', 'quote', 'annex'].includes(doc.type) || new Set(doc.parties.map((p) => low(p.name ?? ''))).size > 1;
+}
+
 // No paper of the folder calls itself a contract or an order. "Berth licence", "Studio booking", "Terms of the sale":
 // the one paper with two sides, a price and a duty to pay is the deal, and the others are compared with it.
 const DEAL_WORD = /\b(?:licen[cs]e|booking|reservation|membership|subscription|engagement|charter|hire|hiring|rental|commission|assignment|undertaking|mandate|deal|order|terms|appointment|sponsorship|sale|arrangement|tenancy|letting)\b|طلبيه|حجز|ترخيص|اشتراك|تكليف|تعهد|التزام|استيجار|تاجير|تفاهم|شروط|رعايه|بيع/;

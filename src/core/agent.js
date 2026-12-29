@@ -254,7 +254,7 @@ export function openDesk({ files = [], left = [], memory = null, encoder = null,
     switch (t.tool) {
       case 'words': return C.compareFiguresWords(d[0]);
       case 'languages': return C.compareLanguages(d[0], d[1], { model: model(), order: s.dateOrder });
-      case 'meaning': return C.compareMeaning(d[0], d[1], { model: model() });
+      case 'meaning': return C.compareMeaning(d[0], d[1], { model: model(), order: s.dateOrder });
       case 'table': return C.recomputeTable(d[0]);
       case 'parts': return C.recomputeParts(d[0], s.docs.find((x) => x.file === t.args.base) ?? null);
       case 'own': return C.compareOwnTotals(d[0], live(s));
@@ -449,7 +449,7 @@ export function openDesk({ files = [], left = [], memory = null, encoder = null,
       groups.get(k).push({ q, f, o });
     }
     for (const [k, l] of [...groups].sort(([a], [b]) => a.localeCompare(b))) {
-      const fix = { id: `X${s.fixes.length + 1}`, type: k.startsWith('copy') ? 'copy' : 'letter', status: 'proposed', findings: l.map((x) => x.f.id), questions: l.map((x) => x.q.id), output: null };
+      const fix = { id: `X${s.fixes.length + 1}`, type: k.startsWith('copy') ? 'copy' : 'letter', status: 'proposed', findings: l.map((x) => x.f.id), titles: l.map((x) => x.f.title), questions: l.map((x) => x.q.id), output: null };
       if (fix.type === 'copy') {
         fix.file = l[0].o.effect.file;
         fix.name = correctedName(fix.file);
@@ -546,7 +546,7 @@ export function openDesk({ files = [], left = [], memory = null, encoder = null,
     const o = save(s, 'sheet', 'Sign sheet.docx', data);
     s.done = true;
     const x = s.sheet;
-    return { type: 'stop', tool: 'write the sign sheet', title: x.verdictText, why: s.stopped === 'limit' ? `The agent stops after ${s.limit} steps.` : x.open.length ? 'The open points need a person or an answer from outside.' : 'There is nothing left to check, and no question is open.', input: `${plural(x.checked.length, 'checked point')}, ${plural(x.open.length, 'open point')}, ${x.notes.length ? `${plural(x.notes.length, 'note')}, ` : ''}${plural(x.notChecked.length, 'point')} not checked`, result: x.summary, evidence: x.open.flatMap((l) => l.evidence).slice(0, 6), findings: x.open.map((l) => l.id), output: o.id };
+    return { type: 'stop', tool: 'write the sign sheet', title: x.verdictText, why: s.stopped === 'limit' ? `The agent stops after ${s.limit} steps.` : x.open.length ? 'The open points need a person or an answer from outside.' : x.verdict === 'send back' ? 'No question is open. The other side has not seen the changes yet.' : 'There is nothing left to check, and no question is open.', input: `${plural(x.checked.length, 'checked point')}, ${plural(x.open.length, 'open point')}, ${x.notes.length ? `${plural(x.notes.length, 'note')}, ` : ''}${plural(x.notChecked.length, 'point')} not checked`, result: x.summary, evidence: x.open.flatMap((l) => l.evidence).slice(0, 6), findings: x.open.map((l) => l.id), output: o.id };
   }
 
   // ---------- What a person does ----------
@@ -634,7 +634,7 @@ export function docOf(state, e) {
 }
 
 const TOOL = {
-  words: 'compare figures and words', languages: 'compare both languages', meaning: 'compare the meaning', table: 'recompute a table', parts: 'recompute parts of the price', own: 'compare totals inside a document', totals: 'compare totals between documents', terms: 'compare the terms', 'invoice-sum': 'add up the invoices',
+  words: 'compare figures and words', languages: 'compare both languages', meaning: 'pair the clauses with the language model', table: 'recompute a table', parts: 'recompute parts of the price', own: 'compare totals inside a document', totals: 'compare totals between documents', terms: 'compare the terms', 'invoice-sum': 'add up the invoices',
   shares: 'add up the payment parts', versions: 'compare two versions', 'find-letter': 'look for a letter', said: 'compare letters with the contract',
   'find-amendment': 'look for an amendment', amendment: 'check the amendment', quantities: 'compare quantities', rates: 'compare prices in the text', priced: 'look for prices that met nothing', loose: 'compare values that met nothing', alike: 'compare one thing with two names', annexes: 'look for the annexes', textqty: 'compare text with a table', counts: 'compare counted things', log: 'add up a log', trip: 'compare the days of a trip', each: 'compare rows with the number of people', loads: 'compare a load', headcount: 'compare headcount with the list', names: 'compare names', parties: 'compare names of the parties', dates: 'check dates', references: 'compare references', policy: 'check against the policy', blanks: 'find blanks', support: 'look for a third place',
 };
