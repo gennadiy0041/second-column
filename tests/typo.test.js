@@ -17,6 +17,11 @@ const deal = (...l) => D('Contract.docx', { b: 'CONTRACT No. TR-12' }, 'Date: 3 
 const عقد = (...l) => D('عقد.docx', { b: 'عقد رقم TR-12' }, 'التاريخ: 3 مايو 2028', 'بين شركة النخلة العالية للتجارة ذ.م.م (المشتري) وشركة الحبر والورق ذ.م.م (البائع)', ...l, 'الثمن 25,000 درهم دون ضريبة القيمة المضافة.');
 // [name, files, number of the file, right, wrong]: quiet with the right number, a mistake with the wrong one
 const WRONG = [
+  ['the number of meals', [deal('1. The Seller brings 260 lunch boxes on every school day.'), T('Offer.txt', 'OFFER 71', 'Ink and Paper LLC', 'We bring 260 lunch boxes a day.')], 1, '260', '206'],
+  ['the number of meals, Arabic', [عقد('1. يورد البائع 260 وجبة غداء كل يوم دراسي.'), T('ملاحظة.txt', 'ملاحظة من المطبخ', 'نجهز 260 وجبة كل صباح.')], 1, '260', '620'],
+  ['how much an aquarium holds', [deal('1. The Seller cleans three tanks of 900 litres, 1,400 litres and 350 litres.'), T('Offer.txt', 'OFFER 71', 'Ink and Paper LLC', 'Three tanks: 900 litres, 1,400 litres and 350 litres.')], 1, '350', '530'],
+  ['how much an aquarium holds, in short', [deal('1. The Seller cleans three tanks of 900 litres, 1,400 litres and 350 litres.'), T('Offer.txt', 'OFFER 71', 'Ink and Paper LLC', 'Three tanks: 900 l, 1,400 l and 350 l.')], 1, '350', '530'],
+  ['solar panels, with a thousands comma', [deal('1. The Seller washes 1,240 panels on the roof.'), T('Offer.txt', 'OFFER 71', 'Ink and Paper LLC', 'We wash 1240 panels.')], 1, '1240', '1420'],
   ['the frame of a car', [deal('1. The Seller sells one used van, chassis number WDB9634031L774512.'), T('Inspection.txt', 'INSPECTION REPORT', 'Van, chassis WDB9634031L774512', 'Brakes: good', 'Tyres: good')], 1, 'L774512', 'L774152'],
   ['a plate with a letter', [deal('1. The Seller sells the delivery van with the plate Sharjah 3 48231.'), T('Service book.txt', 'SERVICE BOOK', 'Van, plate Sharjah 3 48231', 'Last service: 2 April 2028')], 1, '48231', '48213'],
   ['the chip of a horse, Arabic', [عقد('1. يبيع البائع حصاناً عمره أربع سنوات، رقم الشريحة 784010002219.'), T('شهادة.txt', 'شهادة بيطرية', 'الحصان سليم وخالٍ من الأمراض.', 'رقم الشريحة: 784010002219')], 1, '2219', '2291'],
@@ -51,6 +56,10 @@ test('one of four equal payments has two digits in another order', async () => {
 });
 
 const QUIET = [
+  ['two numbers of boxes in one paper', [deal('1. The Seller brings 260 boxes in May and 206 boxes in June.'), T('Plan.txt', 'PLAN FOR JUNE', 'Ink and Paper LLC', '206 boxes')]],
+  ['other things with the same digits', [deal('1. The Seller brings 260 boxes.'), T('Plan.txt', 'ROOM', 'Ink and Paper LLC', 'The store has 206 shelves and 620 lamps.')]],
+  ['a year and a number', [deal('1. The Seller brings 2,082 boxes in May 2028.'), T('Plan.txt', 'PLAN', 'Ink and Paper LLC', 'The boxes come in 2028 boxes trucks. 2,082 boxes are ordered.')]],
+  ['far from each other', [deal('1. The Seller brings 260 boxes.'), T('Plan.txt', 'STORE', 'Ink and Paper LLC', 'The store has room for 900 boxes.')]],
   ['two invoices one after the other', [deal('1. The Seller sells paper. He sends invoices.'), T('Invoice 20410.txt', 'INVOICE No. 20410', 'Date: 5 May 2028', 'Contract TR-12'), T('Invoice 20401.txt', 'INVOICE No. 20401', 'Date: 2 May 2028', 'Contract TR-12')]],
   ['two machines that both papers have', [deal('1. The Seller sells two presses, serial numbers 88214067 and 88214076.'), T('Test report.txt', 'TEST REPORT', 'Press 1, serial number 88214067', 'Press 2, serial number 88214076')]],
   ['one of two machines in a mail', [deal('1. The Seller sells two presses, serial numbers 88214067 and 88214076.'), T('Mail.txt', 'From: a@b.example', 'To: c@d.example', 'Date: 1 May 2028', 'Subject: press', 'The press with the serial number 88214076 is ready.')]],

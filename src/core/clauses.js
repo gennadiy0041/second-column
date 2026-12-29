@@ -16,7 +16,7 @@ export function clauseNumber(line) {
   if (!m) return null;
   // "30 days after ..." is not clause 30.
   if (!/[.\-/)]/.test(m[0]) && !/^\s*(?:clause|article|section|البند|الماده|بند|ماده)/i.test(n)) return null;
-  if (/^\s*(?:%|per ?cent|days?|months?|years?|يوم|ايام|شهر|سنه)/.test(n.slice(m[0].length))) return null;
+  if (/^\s*(?:%|(?:per ?cent|days?|months?|years?|يوم(?:ا|ان|ين)?|ايام|شهر(?:ا|ان|ين)?|سنه)(?!\p{L}))/u.test(n.slice(m[0].length))) return null; // the whole word: يؤمن begins like يوم
   return m[1].replace(/\s/g, '').replace(/[-/]/g, '.');
 }
 
@@ -323,7 +323,11 @@ function span(v) {
 const numbers = (v) => [v.value, ...(v.alts && v.type !== 'date' ? v.alts : []), ...(v.twin && !v.twin.odd ? [v.twin.value] : [])].filter((x) => typeof x === 'number');
 const codeKey = (c) => normal(c).n.toUpperCase().replace(/[^A-Z0-9\u0621-\u064A]/g, '');
 
+// "from 3 October to 19 December 2027": the first day has no year in both languages. Then the day and the month are compared.
+const dayOf = (x) => (x.partial ? `${x.d}.${x.m}` : x.iso && !x.hijri ? `${Number(x.iso.slice(8))}.${Number(x.iso.slice(5, 7))}` : null);
+const bothDays = (a, b) => (a.partial || b.partial) && dayOf(a) && dayOf(b);
 function match(a, b) {
+  if (bothDays(a, b)) return dayOf(a) === dayOf(b);
   if (a.type === 'date' || b.type === 'date') return a.type === b.type && !a.partial && !b.partial && ['same', 'day-first'].includes(compareDates(a, b));
   if (a.type === 'code' || b.type === 'code') return a.type === b.type && codeKey(a.code) === codeKey(b.code);
   if (a.type === 'duration' && b.type === 'duration') { const [u, x] = span(a); const [w, y] = span(b); return u === w && Math.abs(x - y) < 1e-9 && !!a.working === !!b.working; }
@@ -408,7 +412,7 @@ export function compareValues(en, ar, { order = null } = {}) {
       const a = x[i];
       const b = y[i];
       let why = 'value';
-      if (cls === 'date' && compareDates(a, b) === 'unclear') why = 'unclear';
+      if (cls === 'date' && !bothDays(a, b) && compareDates(a, b) === 'unclear') why = 'unclear';
       if (cls === 'money' && Math.abs(a.value - b.value) < 0.005) why = 'currency';
       if (cls === 'duration' && a.type === b.type) { const [u, p] = span(a); const [w, q] = span(b); if (u === w && p === q) why = 'working'; else if (u !== w && Math.abs((u === 'm' ? p * 30 : p) - (w === 'm' ? q * 30 : q)) <= 2 + p / 6) why = 'unit'; }
       differ.push({ a, b, cls, why, sure: x.length === y.length });

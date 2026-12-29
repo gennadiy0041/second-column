@@ -48,6 +48,9 @@ const VERBS = [
   ['stop', 'stops?', 'stopped', 'وقف|توقف', 'وقف|ايقاف'],
 ];
 
+const ONLY = /\bonly\b|(?<!\p{L})(?:و|ف)?(?:فقط|حصرا)(?!\p{L})/u;
+// "uses only water, and may use soap": the "only" of an earlier part says nothing about this verb
+const exceptIn = (re, line, at) => re.test(line) && (re.test(line.replace(new RegExp(ONLY.source, 'gu'), ' ')) || ONLY.test(line.slice(Math.max(0, line.slice(0, at).search(/[^,،]*$/)))));
 const EXC = /\b(?:unless|except|until|only|before|without|other than|as long as|provided|save|instead)\b/;
 const EVEN = /\b(?:even (?:if|when|though)|whether or not|regardless|in any case)\b/;
 const EXC_AR = /(?<!\p{L})(?:و|ف)?(?:الا|ما لم|سوي|حتي|قبل|فقط|حصرا|دون|بدون|باستثناء|بشرط|شرط|شريطه|طالما|بدلا)(?!\p{L})/u;
@@ -104,7 +107,7 @@ function english(n, [, present, done]) {
     if (!['no', 'not', 'free'].includes(is) && /^\s+(?:back\s+)?(?:no(?! (?:later|more|less) than)|nothing|nobody|none)\b/.test(n.slice(e))) is = 'not';
     if (!['no', 'not', 'free'].includes(is) && negatedBefore(n, last && far <= 5 ? a + last.s : s)) is = is === 'must' || is === 'may' ? 'no' : 'not';
     const line = n.slice(a, endOf(n, e));
-    out.push({ is, s: part || (last && far <= 4 && !/s$/.test(m[0])) ? a + last.s : s, e, exc: EXC.test(line), even: EVEN.test(line) });
+    out.push({ is, s: part || (last && far <= 4 && !/s$/.test(m[0])) ? a + last.s : s, e, exc: exceptIn(EXC, line, s - a), even: EVEN.test(line) });
   }
   return out;
 }
@@ -132,7 +135,7 @@ function modalAr(lead) {
 const SKIP = /(?<!\p{L})(?:و|ف)?(?:التي|الذي|الذين|اللتين|اللذين|ما|من|اذا|متي|عندما|لو|حيث|كلما|لانه|لانها|مما|لم|لما|كي|لكي|حتي|كما)\s+(?:(?:قد|كان|كانت|لا|لم)\s+)?$/u;
 function arabic(n, [name, , , present, noun]) {
   const out = [];
-  const put = (is, s, e, a, own = false) => { const line = n.slice(a, endOf(n, e)); const t = own ? line.replace(/(?<!\p{L})الا(?=\s+(?:ي|ت))/u, '') : line; out.push({ is, s, e, exc: EXC_AR.test(t), even: EVEN_AR.test(line) }); };
+  const put = (is, s, e, a, own = false) => { const line = n.slice(a, endOf(n, e)); const t = own ? line.replace(/(?<!\p{L})الا(?=\s+(?:ي|ت))/u, '') : line; out.push({ is, s, e, exc: exceptIn(EXC_AR, t, own ? Math.max(0, s - a - 4) : s - a), even: EVEN_AR.test(line) }); };
   for (const m of n.matchAll(new RegExp(`${L}(?:و|ف)?س?(?:ي|ت|ن)(?:${present})(?:ه|ها|هم|هما|ون|ان)?${NOT_L}`, 'gu'))) {
     const [s, e] = [m.index, m.index + m[0].length];
     const a = startOf(n, s);
@@ -231,6 +234,17 @@ function clash(a, b) {
   return ['may must', 'free must', 'may yes'].includes(pair) && !a.exc && !b.exc;
 }
 
+// "even if the panel was old" and "إلا إذا كان اللوح قديماً": one text keeps the rule in this case, the other one gives it up
+const UNLESS = /\bunless\b|\bexcept (?:if|when|where)\b/;
+const UNLESS_AR = /(?<!\p{L})(?:و|ف)?(?:ما لم|الا\s+(?:اذا|ان|في حال\p{L}*))(?!\p{L})/u;
+function even(e, a) {
+  const [p, q, r, t] = [EVEN.exec(e), EVEN_AR.exec(a), UNLESS.exec(e), UNLESS_AR.exec(a)];
+  const bare = a.replace(new RegExp(EVEN_AR.source, 'gu'), ' ').replace(/(?<!\p{L})(?:حتي|قبل)(?!\p{L})/gu, ' ');
+  if (p && t && !q && !EXC.test(e.replace(/\bbefore\b|\buntil\b|\bonly (?=(?:an?|one|two|three|\d+)\b)/g, ' '))) return [p, t];
+  if (r && q && !p && !t && !EXC_AR.test(bare)) return [r, q];
+  return null;
+}
+
 // -> { differ: [{ kind: 'verb', verb, a: { s, e }, b: { s, e }, say }] }
 export function compareVerbs(en, ar) {
   const [E, A] = [normal(en), normal(ar)];
@@ -251,6 +265,11 @@ export function compareVerbs(en, ar) {
     if (!hit) continue;
     const [s, t] = [E.span(hit[0].s, hit[0].e), A.span(hit[1].s, hit[1].e)];
     differ.push({ kind: 'verb', verb: v ? v[0] : ANSWERS.name, a: { s: s[0], e: s[1] }, b: { s: t[0], e: t[1] }, say: `English says "${en.slice(...s).trim()}", Arabic says "${ar.slice(...t).trim()}"` });
+  }
+  const z = !differ.length && even(e, a);
+  if (z) {
+    const [s, t] = [E.span(z[0].index, z[0].index + z[0][0].length), A.span(z[1].index, z[1].index + z[1][0].length)];
+    differ.push({ kind: 'verb', verb: 'even', a: { s: s[0], e: s[1] }, b: { s: t[0], e: t[1] }, say: `English says "${en.slice(...s).trim()}", Arabic says "${ar.slice(...t).trim()}"` });
   }
   return { differ };
 }

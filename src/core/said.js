@@ -67,7 +67,15 @@ export function otherFirm(doc, deal, text) {
     const here = (n) => text.includes(n);
     if (l.some((n) => here(n) && !orgWords(n).some((w) => own.has(w))) && !l.some((n) => here(n) && orgWords(n).some((w) => own.has(w)))) return true;
   }
-  // A letter to another firm: "We end our contract with you."
+  // "Hot Cup is cheaper, but its guarantee is only 12 months": a firm from another row of the table with the offers
+  for (const t of doc.tables ?? []) {
+    const l = t.rows.slice(1).map((r) => (r[0] ? passageOf(doc, r[0]).text.trim() : '')).filter((x) => /\b(?:LLC|L\.L\.C|FZE|FZCO|Ltd|Inc|Trading|Services|Group)\b|ذ\s?\.\s?م|شركة|مؤسسة/.test(x));
+    const ours = (n) => orgWords(n).some((w) => own.has(w) && !/^(?:trading|general|services?|group|contracting|company|تجاره|للتجاره|خدمات|للخدمات|مقاولات|للمقاولات|شركه|موسسه)$/.test(w));
+    if (l.length < 2 || !l.some(ours)) continue;
+    const here = l.filter((n) => text.includes(n.split(/\s+/).slice(0, 2).join(' ')));
+    if (here.length && !here.some(ours)) return true;
+  }
+  // A letter to another firm: "We end our contract with you.
   const to = doc.type === 'letter' && doc.passages.slice(0, 12).map((g) => /^\s*(?:to|الي)\s*[:：]\s*(.{4,80})$/im.exec(g.text)?.[1]).find(Boolean);
   if (to && /\b(?:with you|your (?:contract|work|company|last day))\b|معكم|عقدكم|عملكم/.test(low(doc.passages.map((g) => g.text).join('\n')))) { const w = orgWords(to); if (w.length >= 2 && !w.some((x) => own.has(x))) return true; }
   return false;
@@ -191,7 +199,7 @@ export function saidIn(doc, deal = null) {
     if (f.timed && doc.facts.filter((y) => y !== f && y.type === 'money' && y.at === f.at && y.s >= x.s && y.e <= x.e + 1 && y.value > f.value / 2 && y.value < f.value * 2).length > 1) continue;
     let key = f.timed ? (/\b(?:overtime|extra|additional|fine|penalt|delay|late|salary|allowance|budget|limit|up to|insurance|old|last year)\b|اضافي|غرامه|تاخير|راتب|بدل |ميزاني|تامين|الماضي/.test(t) ? null : `time:${f.per}`) : f.rateUnit ? `rate:${f.rateUnit}` : f.people ? `people:${stemOf(f.noun)}` : f.type === 'count' ? (f.told || COMMERCE.test(t) || MONEY.test(t) || !deal || /\b(?:number|quantity|total) of [^.\d]{0,40}$|(?:^|\s)عدد (?:ال)?[\u0621-\u064A]+(?: \S+)?\s*:?\s*$/.test(t.slice(0, pos)) ? `units:${f.head}` : null) : topic(f, t, pos, low(passageOf(doc, f.at)?.text ?? ''), deal, !deal);
     if (!key && alone && spans.some((y) => y.at === f.at && y.s === f.s) && !NOT_SPAN.test(t.slice(0, pos).slice(-110)) && !CLOSED.test(t)) key = f.role;
-    if (key && deal && ['start', 'end', 'notice', 'contract_term', 'payment_days'].includes(key) && otherFirm(doc, deal, x.text)) continue;
+    if (key && deal && ['start', 'end', 'notice', 'contract_term', 'payment_days', 'warranty', 'delivery_days'].includes(key) && otherFirm(doc, deal, x.text)) continue;
     if (!key || (f.type === 'date' && PAST.test(t))) continue;
     // "The first delivery is on 1 March": a part has its own date.
     if (['delivery', 'delivery_days', 'payment_days'].includes(key) && (key === 'payment_days' ? PART_PAY : NOT_ALL).test(t.slice(Math.max(0, t.slice(0, pos).search(/[^,،;]*$/)), pos)) || (f.type === 'count' && NOT_ALL.test(t))) continue;

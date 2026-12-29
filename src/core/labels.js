@@ -2,7 +2,7 @@
 // label. The agent does not have to know what the label means: the same words stand for the same thing.
 // Also the day of an event in its programme, and the serial numbers of goods in two lists.
 
-import { evidence, round2 } from './facts.js';
+import { evidence, round2, sentenceAt } from './facts.js';
 import { fold, low } from './normal.js';
 import { factsAt, passageOf } from './read.js';
 import { cellNumber, plainSums } from './tables.js';
@@ -165,6 +165,7 @@ const bone = (w) => low(w).replace(/^ال(?=\p{L}{3})/u, '').replace(/ies$/, 'y'
 const LISTED = /\b(?:list(?:ed)?|annex|appendix|schedule|attach(?:ed|ment)|enclosed)\b|(?:^|\s)(?:ال)?(?:قايمه|كشف|ملحق|مرفق|جدول)/;
 // "The list is in Annex A" and the file "Annex A units.xlsx": the one number of this clause is the number of the things in the list, whatever they are called.
 const ANNEX_NO = /(?:\b(?:annex|appendix|schedule|attachment)|(?:^|\s)(?:ال|لل|بال)?(?:ملحق|مرفق|جدول))\s*(?:(?:no\.?|number|رقم)\s*)?\(?([a-z]|\d{1,2}|[\u0621-\u064A])\)?(?![\p{L}\d])/u;
+const EACH_TIME = /\b(?:every|each|per|a) (?:\p{L}+ )?(?:day|night|week|month|visit|trip|shift|time)\b|\b(?:daily|nightly|weekly|monthly)\b|(?<!\p{L})(?:كل|في ال|لكل) ?(?:يوم|ليله|اسبوع|شهر|زياره|رحله|ورديه)(?!\p{L})|يوميا|اسبوعيا|شهريا/u;
 function listRows(deal, d) {
   if (!['annex', 'unknown', 'other', 'record'].includes(d.type)) return [];
   const out = [];
@@ -177,6 +178,9 @@ function listRows(deal, d) {
   for (const x of mine) {
     // "45 named users", and "Department | Users ... Total | 45"
     const y = plain.filter((p) => p.head.split(/\s+/).some((w) => bone(w) === bone(x.head)));
+    // "empties six bins every day", and a list with one row for each day: the sum of the column is not this number.
+    if (y.length === 1 && y[0].values.every((v) => v === x.value)) { out.push({ x, n: x.value, at: y[0].last, sum: true }); continue; }
+    if (y.length === 1 && EACH_TIME.test(low(passageOf(deal, x.at).text.slice(...sentenceAt(passageOf(deal, x.at).text, x.s, x.e))))) continue;
     if (y.length === 1) { out.push({ x, n: y[0].total, at: y[0].at, sum: true }); continue; }
     if (!aList || !LISTED.test(low(passageOf(deal, x.at).text))) continue;
     for (const t of d.tables) {

@@ -2,7 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { readFile } from '../src/core/read.js';
 import { takeFacts } from '../src/core/facts.js';
-import { pairClauses } from '../src/core/clauses.js';
+import { clauseNumber, pairClauses } from '../src/core/clauses.js';
 import { compareLanguages, compareMeaning } from '../src/core/checks.js';
 import { setEncoder, getEncoder, hasEncoder, pairByMeaning, NOT_LOADED } from '../src/core/meaning.js';
 import { openDesk } from '../src/core/index.js';
@@ -92,4 +92,22 @@ test('with a model the agent compares the meaning and says it in the sheet', asy
   assert.equal(good.sheet.verdict, 'ready');
   assert.ok(good.sheet.checked.some((x) => x.kind === 'meaning'));
   assert.ok(!good.sheet.notChecked.some((x) => /meaning/i.test(x.title)));
+});
+
+test('"3. يؤمّن" is clause 3: the word begins like "day", and it is another word', async () => {
+  assert.equal(clauseNumber('3. يؤمّن المتحف اللوحات بمبلغ 2,350,000 درهم.'), '3');
+  assert.equal(clauseNumber('4) شهرياً يرسل المورد تقريراً.'), '4');
+  assert.equal(clauseNumber('5. Daylight must not fall on the paintings.'), '5');
+  for (const x of ['3.5 days after the delivery', '30) يوم بعد التسليم', '1.5 شهر', '2.5% of the price', '1.5 months']) assert.equal(clauseNumber(x), null, x);
+  const d = await doc({ b: 'LOAN / إعارة' }, '1. The Lender gives eleven paintings to the Museum.', '1. يعير المعير المتحف إحدى عشرة لوحة.', '2. The Museum insures the paintings for AED 2,350,000.', '2. يؤمّن المتحف على اللوحات بمبلغ 2,350,000 درهم.', '3. The Museum pays the transport.', '3. يدفع المتحف تكاليف النقل.');
+  const p = pairClauses(d);
+  assert.deepEqual([p.pairs.map((x) => [x.en.num, x.ar.num]), p.enAlone.length, p.arAlone.length], [[['1', '1'], ['2', '2'], ['3', '3']], 0, 0]);
+});
+
+test('"from 3 October to 19 December 2027": the first day has no year, and it is compared too', async () => {
+  const run = async (en, ar) => (await compareLanguages(await doc({ b: 'LOAN / إعارة' }, `1. The paintings hang in the Museum ${en}.`, `1. تعرض اللوحات في المتحف ${ar}.`, '2. The Museum pays the transport in both directions.', '2. يدفع المتحف تكاليف النقل ذهاباً وإياباً.', '3. The light must not be stronger than 50 lux.', '3. يجب ألا تزيد الإضاءة على 50 لوكس.', '4. The Lender may visit the paintings at any time.', '4. يجوز للمعير زيارة اللوحات في أي وقت.'))).findings.filter((f) => f.kind === 'language-value' && f.status !== 'agrees').map((f) => [f.status, f.title]);
+  assert.deepEqual(await run('from 3 October to 19 December 2027', 'من 3 أكتوبر إلى 19 ديسمبر 2027'), []);
+  assert.deepEqual(await run('from 3 October 2027 to 19 December 2027', 'من 3 أكتوبر إلى 19 ديسمبر 2027'), []);
+  assert.deepEqual(await run('from 3 October to 19 December 2027', 'من 8 أكتوبر إلى 19 ديسمبر 2027'), [['disagrees', 'Clause 1: English says 3 October, Arabic says 8 October']]);
+  assert.deepEqual(await run('from 3 October to 19 December 2027', 'من 3 نوفمبر إلى 19 ديسمبر 2027'), [['disagrees', 'Clause 1: English says 3 October, Arabic says 3 November']]);
 });

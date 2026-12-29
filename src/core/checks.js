@@ -228,7 +228,7 @@ async function compareTwoLanguages(doc, other, { model, order = null } = {}) {
     const where = x.en.num ? `Clause ${x.en.num}` : x.row ? `Row ${x.row}` : 'One paragraph';
     for (const [a, b] of c.same.slice(0, 1)) if (a.type !== 'code') good.push(E(x.en, a), E(x.ar, b));
     for (const d of c.differ) {
-      const say = (v) => (v.type === 'money' ? sayMoney(v.value, v.currency) : v.type === 'percent' ? sayPct(v.value) : v.type === 'date' ? sayDate(v.iso) || docOf(x.en).passages && short(v.alts ? v.alts.map(sayDate).join(' or ') : 'a date', 40) : v.type === 'duration' ? `${sayNumber(v.value)} ${v.working ? 'working ' : ''}${v.unit}${v.value === 1 ? '' : 's'}` : v.type === 'code' ? v.code : sayNumber(v.value));
+      const say = (v) => (v.type === 'money' ? sayMoney(v.value, v.currency) : v.type === 'percent' ? sayPct(v.value) : v.type === 'date' ? sayDate(v.iso) || (v.partial ? sayDate(`2000-${String(v.m).padStart(2, '0')}-${String(v.d).padStart(2, '0')}`).slice(0, -5) : '') || docOf(x.en).passages && short(v.alts ? v.alts.map(sayDate).join(' or ') : 'a date', 40) : v.type === 'duration' ? `${sayNumber(v.value)} ${v.working ? 'working ' : ''}${v.unit}${v.value === 1 ? '' : 's'}` : v.type === 'code' ? v.code : sayNumber(v.value));
       const hard = d.why === 'value' && d.sure;
       const title = d.why === 'currency' ? `${where}: English says ${d.a.currency}, Arabic says ${d.b.currency}` : `${where}: English says ${say(d.a)}, Arabic says ${say(d.b)}`;
       findings.push({
@@ -338,7 +338,7 @@ export async function compareMeaning(doc, other, { model, order = null } = {}) {
     const why = P.failed ?? (model ? 'The clauses are too few or too short for the language model.' : NOT_LOADED);
     // The next step says already that the two languages of this file could not be compared.
     if (R.how === 'none' && !model) return { result: why, findings: [] };
-    return { result: `${why} The clauses are paired by table row, by number and by order.`, findings: [{ key, kind: 'meaning', status: S.unchecked, title: `The meaning of the clauses in "${doc.file}" was not compared`, detail: `${why} Amounts, dates, percents and clause numbers were compared by code.`, evidence: [], data: { doc: doc.file } }] };
+    return { result: `${why} The clauses are paired by table row, by number and by order.`, findings: [{ key, kind: 'meaning', status: S.unchecked, title: `The meaning of the clauses in "${doc.file}" was not compared`, detail: `${model ? `${why} ` : ''}Amounts, dates, percents and clause numbers were compared by code.${model ? '' : ' The agent did not compare what the sentences say. Read both texts.'}`, evidence: [], data: { doc: doc.file } }] };
   }
   const docOf = (p) => (other && p.file === other.file ? other : doc);
   const E = (p, v = null) => evidence(docOf(p), v?.at ?? p.at, v ? v.s : p.s, v ? v.e : p.e);
@@ -1372,6 +1372,7 @@ const DAY_LIST = [['sun', 'احد', 'Sunday'], ['mon', 'اثنين', 'Monday'], 
 const DAY_WORD = '(?:sunday|monday|tuesday|wednesday|thursday|friday|saturday|sun|mon|tues?|wed|thurs?|fri|sat)|ال(?:[أا]حد|[إا]ثنين|ثلاثاء|[أا]ربعاء|خميس|جمعة|سبت)';
 const MONTH_NAMES = [['jan', 'يناير'], ['feb', 'فبراير'], ['mar', 'مارس'], ['apr', 'ابريل'], ['may', 'مايو'], ['jun', 'يونيو'], ['jul', 'يوليو'], ['aug', 'اغسطس'], ['sep', 'سبتمبر'], ['oct', 'اكتوبر'], ['nov', 'نوفمبر'], ['dec', 'ديسمبر']];
 const MONTH_WORD = '(january|february|march|april|may|june|july|august|september|october|november|december|يناير|فبراير|مارس|ابريل|مايو|يونيو|يوليو|اغسطس|سبتمبر|اكتوبر|نوفمبر|ديسمبر)';
+const DAY_NO_YEAR = new RegExp(`(?<!\\p{L})(${DAY_WORD})\\s*[,،]?\\s*(?:the\\s+)?(?:(\\d{1,2})(?:st|nd|rd|th)?\\s+(?:of\\s+)?${MONTH_WORD}|${MONTH_WORD}\\s+(\\d{1,2})(?:st|nd|rd|th)?)(?![\\p{L}\\d])(?!\\s*,?\\s*\\d{4})`, 'gu');
 const MONTHS_FROM = new RegExp(`(?:\\bfrom|(?:^|\\s)من(?: شهر)?)\\s+${MONTH_WORD}(?:\\s+(20\\d\\d))?\\s+(?:to|until|till|up to|الي|حتي)(?: (?:the end of|شهر|نهايه))?\\s+${MONTH_WORD}\\s+(20\\d\\d)`, 'gu');
 function deliverBy(d, q) {
   if (q.type !== 'quote' || !['contract', 'order', 'purchase_order'].includes(d.type) || !d.issued?.iso || termsOf(d).delivery_days || q.facts.some((f) => f.type === 'date' && f.role === 'delivery')) return null; // two days are compared with the other dates
@@ -2643,6 +2644,23 @@ export function checkDates(docs, { order = null } = {}) {
       if (n < 0 || n === real) continue;
       const own = x.role === 'issue' && d.type === 'letter'; // the day on which a letter was written changes nothing in the deal
       findings.push({ key: `date-weekday:${d.file}:${x.at}:${x.s}`, kind: 'date', status: own ? S.look : S.disagrees, soft: own, title: `"${t.slice(a, b).replace('(', '').trim()}": this day is a ${DAY_LIST[real][2]}`, detail: `The name of the day and the date do not fit. They stand in the ${titleOf(d)}.`, evidence: [evidence(d, x.at, a, b, { value: x.iso })], data: { doc: d.file } });
+    }
+    // "on Wednesday, 21 October": no year stands there, so the year next to the date of the paper counts
+    const born = f.find((x) => x.role === 'issue' && x.iso)?.iso;
+    if (born) for (const g of d.passages) {
+      const t = low(g.text);
+      if (t.length !== g.text.length) continue;
+      for (const m of t.matchAll(DAY_NO_YEAR)) {
+        const n = DAY_LIST.findIndex(([en, ar]) => fold(m[1]).startsWith(en) || fold(m[1]).endsWith(ar));
+        const mo = MONTH_NAMES.findIndex((l) => l.some((w) => fold(m[3] ?? m[4]).startsWith(w)));
+        const day = Number(m[2] ?? m[5]);
+        const all = [-1, 0, 1].map((k) => new Date(Date.UTC(Number(born.slice(0, 4)) + k, mo, day))).filter((x) => x.getUTCDate() === day);
+        const real = all.sort((x, y) => Math.abs(x - new Date(`${born}T00:00:00Z`)) - Math.abs(y - new Date(`${born}T00:00:00Z`)))[0];
+        if (n < 0 || mo < 0 || !real || real.getUTCDay() === n || f.some((x) => x.at === g.id && x.s < m.index + m[0].length && m.index < x.e)) continue;
+        // Half a year away it can be the day of another year.
+        if (Math.abs(real - new Date(`${born}T00:00:00Z`)) > 150 * 864e5) continue;
+        findings.push({ key: `date-weekday:${d.file}:${g.id}:${m.index}`, kind: 'date', status: S.disagrees, title: `"${g.text.slice(m.index, m.index + m[0].length).trim()}": this day is a ${DAY_LIST[real.getUTCDay()][2]} in ${real.getUTCFullYear()}`, detail: `The name of the day and the date do not fit. They stand in the ${titleOf(d)}.`, evidence: [evidence(d, g.id, m.index, m.index + m[0].length)], data: { doc: d.file } });
+      }
     }
     // "from October 2027 to January 2028, that is 4 months"
     for (const g of d.passages) for (const m of normal(g.text).n.toLowerCase().matchAll(MONTHS_FROM)) {

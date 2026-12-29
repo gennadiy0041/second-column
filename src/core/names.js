@@ -221,6 +221,9 @@ export function partiesIn(text, labelFromTable = '', extra = null) {
     if (src[from - 1] === ')' && /^\s*و\p{L}{2}/u.test(seg)) { const n = seg.indexOf('و') + 1; from += n; seg = seg.slice(n); }
     const lead = /^[\s,.]*(?:and\s+|&\s*|\(?\d\)?[.)]?\s+|و(?=\s|شركه|موسسه|معهد|جامعه|مدرسه|مركز|السيد|ال|(?!زار|كال|ادي|احه|حد|قف|طن|رش|سط|سيط|لاي|جه|رد)\p{L}{4,}\s))/iu.exec(seg);
     if (lead) { from += lead[0].length; seg = seg.slice(lead[0].length); }
+    // "moves one piano for the Rimal Music Centre (the Customer)": the name begins after the preposition
+    const told = /^\s*(?!van\b|von\b|de\b|al-?\b)[a-z]{3,}\s[^.;]*?\b(?:for|to|from|of|with|by|at)\s+(?:the\s+)?(?=\p{Lu})/u.exec(seg);
+    if (told) { from += told[0].length; seg = seg.slice(told[0].length); }
     // "X LLC, a company registered in ..., (the Buyer)": the name ends at the comma.
     // 'Production: "The Last Ferry", Slow River Films LLC (the Producer)': the name is the last part
     const cutAt = Math.max(seg.lastIndexOf(','), seg.lastIndexOf('،'));

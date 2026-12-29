@@ -113,3 +113,39 @@ folder('a discount on the sum of the lines', 'pay', [
   D('Order.docx', { b: 'PURCHASE ORDER PO-19' }, 'Date: 3 May 2028', 'Buyer: Tall Palm Trading LLC', 'Supplier: Clear Day LLC', [['Item', 'Qty', 'Unit price', 'Amount'], ['Work trousers', '200', '50.00', '10,000.00'], ['Work jacket', '100', '80.00', '8,000.00'], ['Total before the discount', '', '', '18,000.00']], 'We get 5% off for this order.'),
   D('Invoice.docx', { b: 'INVOICE No. 5521' }, 'Date: 2 July 2028', 'Order PO-19', 'Supplier: Clear Day LLC', 'Buyer: Tall Palm Trading LLC', [['Item', 'Qty', 'Unit price', 'Amount'], ['Work trousers', '200', '50.00', '10,000.00'], ['Work jacket', '100', '80.00', '8,000.00'], ['5% discount on 18,000.00', '', '', '-900.00'], ['', '', 'Net', '17,100.00'], ['', '', 'VAT 5%', '855.00'], ['', '', 'Total AED', '17,955.00']]),
 ], [[1, '-900.00', '-990.00', /9[09]0|17,/]]);
+
+// 14. A number for each day is not the sum of the month
+const days = (head, word, n) => T('Log July.csv', head, ...Array.from({ length: 20 }, (_, i) => `${String(i + 1).padStart(2, '0')}/07/2028,${n},team ${i % 2 ? 'B' : 'A'}`), `${word},${n * 20},`);
+folder('eight rooms every day, and the sum of the month in the log', 'pay', [
+  deal('1. The Contractor cleans eight rooms every day.', '2. The price is AED 15.00 for each room that was cleaned, without VAT.'),
+  days('Date,Rooms cleaned,Team', 'Total', 8),
+  D('Bill.docx', { b: 'INVOICE No. 5521' }, 'Date: 31 July 2028', 'Contract No. HL-71', 'Supplier: Clear Day LLC', 'Buyer: Tall Palm Trading LLC', [['Service', 'Qty', 'Rate', 'Amount'], ['Rooms cleaned in July', '160', '15.00', '2,400.00'], ['Total without VAT', '', '', '2,400.00']]),
+], [[2, ['Rooms cleaned in July', '160', '15.00', '2,400.00'], ['Rooms cleaned in July', '170', '15.00', '2,550.00'], /1[67]0/]]);
+
+// 15. Seats are not people, and the days for the return of a deposit are not the days that are paid
+folder('five vans with nine seats, and five drivers', 'sign', [
+  D('Hire.docx', { b: 'HIRE CONTRACT No. HL-71' }, 'Date: 3 May 2028', 'Owner: Clear Day LLC', 'Client: Tall Palm Trading LLC', '1. The Owner gives the Client five vans with a capacity of 9 passengers from 5 June to 16 June 2028.', '2. The price is AED 250 for each van per day, that is AED 15,000 for the whole time, without VAT.', '3. The deposit of AED 3,000 is paid back within 10 days after the return of the vans.'),
+  T('Vans.csv', 'Plate,Driver', 'D 44120,Rafiq Miah', 'D 44121,Samir Bishara', 'D 44137,Yasir Halabi', 'D 44150,Lars Holt', 'D 44162,Hugo Marsh'),
+], []);
+folder('five vans with nine seats, and five drivers, Arabic', 'sign', [
+  D('عقد.docx', { b: 'عقد إيجار مركبات رقم HL-71' }, 'التاريخ: 3 مايو 2028', 'المؤجر: شركة اليوم الصافي ذ.م.م', 'المستأجر: شركة النخلة العالية للتجارة ذ.م.م', '1. يؤجر المؤجر للمستأجر خمس مركبات سعة 9 ركاب من 5 يونيو إلى 16 يونيو 2028.', '2. الإيجار 250 درهماً للمركبة في اليوم، أي 15,000 درهم للمدة كلها دون الضريبة.', '3. يُرد التأمين وقدره 3,000 درهم خلال عشرة أيام من إعادة المركبات.'),
+  D('جدول.docx', { b: 'جدول المركبات' }, [['رقم اللوحة', 'السائق'], ['D 44120', 'رفيق مياه'], ['D 44121', 'سمير بشارة'], ['D 44137', 'ياسر حلبي'], ['D 44150', 'ماجد عيسى'], ['D 44162', 'جمال ناصر']]),
+], []);
+
+// 16. The new version names the old one by its day
+const flyers = (v, day, more, qty, price) => D(`Order ${v}.docx`, { b: `ORDER 512${v > 1 ? `, version ${v}` : ''}` }, `Date: ${day}`, 'Buyer: Tall Palm Trading LLC', 'Supplier: Clear Day LLC', ...more, `${qty} flyers for AED ${price} without VAT.`, 'Delivery: 25 June 2028.');
+folder('the new order replaces the order of a day', 'sign', [
+  flyers(1, '2 May 2028', [], '3,000', '900.00'), flyers(2, '9 May 2028', ['This version replaces the order of 2 May 2028.'], '5,000', '1,300.00'),
+  T('Mail.txt', 'From: sales@clearday.example', 'To: office@tallpalm.example', 'Date: 10 May 2028', 'Subject: order 512', 'We print 5,000 flyers for AED 1,300.00 and bring them on 25 June 2028.'),
+], [[2, '25 June 2028', '29 June 2028', /2[59] June/]]);
+
+// 17. What a firm offers that was not chosen
+const rows = [['Offer', 'Model', 'Pieces', 'Price each', 'Total'], ['Clear Day LLC', 'Kite 4', '6', '700.00', '4,200.00'], ['Blue Fern Trading LLC', 'Swan S', '6', '650.00', '3,900.00'], ['Old Mill LLC', 'Rook 2', '6', '810.00', '4,860.00']];
+folder('the guarantee of another firm in the comparison', 'sign', [
+  deal('1. The Contractor delivers six fans of the type Kite 4.', '2. The price is AED 700.00 for each fan, AED 4,200.00 in total, without VAT.', '3. The guarantee is 24 months.'),
+  D('Comparison.docx', { b: 'COMPARISON OF OFFERS: fans' }, 'Date: 20 April 2028', rows, 'We choose Clear Day LLC. Blue Fern is cheaper, but it gives a guarantee of only 12 months.'),
+], []);
+folder('the guarantee of the chosen firm in the comparison', 'sign', [
+  deal('1. The Contractor delivers six fans of the type Kite 4.', '2. The price is AED 700.00 for each fan, AED 4,200.00 in total, without VAT.', '3. The guarantee is 24 months.'),
+  D('Comparison.docx', { b: 'COMPARISON OF OFFERS: fans' }, 'Date: 20 April 2028', rows, 'We choose Clear Day. Clear Day gives a guarantee of 24 months.'),
+], [[1, 'guarantee of 24 months', 'guarantee of 12 months', /12 months/]]);

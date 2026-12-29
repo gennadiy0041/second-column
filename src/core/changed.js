@@ -75,9 +75,11 @@ export function oldVersions(docs) {
     const later = ra !== null && rb !== null ? rank(rb) > rank(ra) : ra === null && rb !== null ? rank(rb) > 1 : false;
     const newer = !(a.issued?.iso && b.issued?.iso) || a.issued.iso <= b.issued.iso;
     if (!later || !newer) return;
-    const say = (d, test) => { for (const g of d.passages) { const t = low(g.text); if (g.text.length < 900 && test(t)) return { doc: d, at: g.id }; } return null; };
+    const say = (d, test) => { for (const g of d.passages) { const t = low(g.text); if (g.text.length < 900 && test(t, g)) return { doc: d, at: g.id }; } return null; };
     const names = (t, r) => [...t.matchAll(new RegExp(REV.source, 'gu'))].some((m) => (m[1] ?? m[2] ?? m[3]) === r);
-    const said = say(b, (t) => PLACE.test(t) && (names(t.slice(t.search(PLACE)), ra ?? '1') || EARLIER.test(t)));
+    // "This version replaces the order of 2 June 2027": the old one is named by its day
+    const byDay = (t, g) => !!a.issued?.iso && a.issued.iso !== b.issued?.iso && b.facts.some((f) => f.type === 'date' && f.at === g.id && f.s > t.search(PLACE) && (f.iso === a.issued.iso || (f.partial && a.issued.iso.endsWith(`-${String(f.pm).padStart(2, '0')}-${String(f.pd).padStart(2, '0')}`))));
+    const said = say(b, (t, g) => PLACE.test(t) && (names(t.slice(t.search(PLACE)), ra ?? '1') || EARLIER.test(t) || byDay(t, g)));
     const code = b.number && codeKey(b.number.code);
     const cited = !said && code ? docs.filter((d) => d !== a && d !== b && ['order', 'purchase_order', 'contract'].includes(d.type)).map((d) => say(d, (t) => fold(t).replace(/ /g, '').includes(code.toLowerCase().replace(/[^\p{L}\p{N}]/gu, '')) && names(t, rb) && !names(t, ra ?? ''))).find(Boolean) : null;
     const hit = said ?? cited;

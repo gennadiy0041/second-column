@@ -128,6 +128,39 @@ function amounts(docs) {
   }
   return out;
 }
+// ---------- How many ----------
+// "260 lunch boxes" and "206 lunch boxes": the same digits in another order, and the same word behind them
+const THING = /(?<![\p{L}\d.,:/-])(\d{1,3}(?:,\d{3})+|\d{3,7})\s+(\p{L}{3,}|l|kg|km|pcs)(?!\p{L})/gu;
+const UNIT = { l: 'litre', liter: 'litre', لتر: 'litre', kg: 'kilogram', kilo: 'kilogram', kilogramme: 'kilogram', km: 'kilometre', kilometer: 'kilometre', pcs: 'piece' };
+const NO_THING = /^(?:and|the|for|per|from|with|are|was|aed|usd|eur|sar|kzt|dirhams?|dollars?|درهم\p{L}*|دولار\p{L}*|ريال\p{L}*|jan\p{L}*|feb\p{L}*|mar|march|apr\p{L}*|may|june?|july?|aug\p{L}*|sep\p{L}*|oct\p{L}*|nov\p{L}*|dec\p{L}*|يناير|فبراير|مارس|ابريل|مايو|يونيو|يوليو|اغسطس|سبتمبر|اكتوبر|نوفمبر|ديسمبر|في|من|الي|علي|عن|او)$/u;
+function countsIn(doc) {
+  const out = [];
+  for (const g of doc.passages) {
+    if ((g.part && g.part !== 'body') || g.date) continue;
+    const x = normal(g.text);
+    for (const m of low(x.n).matchAll(THING)) {
+      const word = m[2].replace(/(?<=[a-z]{3})s$/, '').replace(/(?<=\p{L}{3})(?:ا|ه)$/u, '');
+      const v = Number(m[1].replace(/,/g, ''));
+      if (NO_THING.test(m[2]) || v < 100) continue;
+      const [s, e] = x.span(m.index, m.index + m[1].length);
+      if (doc.facts.some((f) => f.at === g.id && f.s < e && s < f.e && ['date', 'money', 'percent'].includes(f.type))) continue;
+      out.push({ at: g.id, s, e: x.span(m.index, m.index + m[0].length)[1], v, word: UNIT[word] ?? word });
+    }
+  }
+  return out;
+}
+function counts(docs) {
+  const N = docs.map((d) => countsIn(d));
+  const all = docs.map((d) => new Set(d.passages.flatMap((g) => [...normal(g.text).n.matchAll(/(?<![\d.,])\d{1,3}(?:,\d{3})+(?![\d])|(?<![\d.,])\d{3,7}(?![\d])/g)].map((m) => Number(m[0].replace(/,/g, ''))))));
+  const out = [];
+  for (let i = 0; i < docs.length; i++) for (let j = i + 1; j < docs.length; j++) for (const f of N[i]) for (const h of N[j]) {
+    if (f.word !== h.word || slip(String(f.v), String(h.v)) !== 'swap') continue;
+    // Somebody has both numbers, so they are two things.
+    if (all.some((l) => l.has(f.v) && l.has(h.v))) continue;
+    out.push({ f, h, d: docs[i], o: docs[j] });
+  }
+  return out;
+}
 // "First payment 35% of AED 25,960.00" and in the next line "To pay now: AED 9,806.00"
 function sharesOf(docs) {
   const out = [];
@@ -178,6 +211,12 @@ export function compareNumbers(docs, { findings: before = [] } = {}) {
     said.add(id);
     findings.push({ key: `slip:${p.d.file}|${p.o.file}:${p.f.value}`, kind: 'price', status: S.disagrees, title: `${sayMoney(p.f.value, p.f.currency ?? p.d.currency)} in ${named(p.d)}, ${sayMoney(p.h.value, p.h.currency ?? p.o.currency)} in ${named(p.o)}`, detail: WHY.swap, evidence: [evidence(p.d, p.f.at, p.f.s, p.f.e, { value: p.f.value }), evidence(p.o, p.h.at, p.h.s, p.h.e, { value: p.h.value })], data: { a: p.d.file, b: p.o.file, pa: p.f.value, pb: p.h.value } });
   }
+  for (const p of counts(docs)) {
+    const id = [p.f.v, p.h.v].sort().join('|');
+    if (said.has(id) || asked(p.d.file, p.f) || asked(p.o.file, p.h)) continue;
+    said.add(id);
+    findings.push({ key: `slip:${p.d.file}|${p.o.file}:${p.f.v}`, kind: 'quantity', status: S.disagrees, title: `"${passageOf(p.d, p.f.at).text.slice(p.f.s, p.f.e)}" in ${named(p.d)}, "${passageOf(p.o, p.h.at).text.slice(p.h.s, p.h.e)}" in ${named(p.o)}`, detail: WHY.swap, evidence: [evidence(p.d, p.f.at, p.f.s, p.f.e, { value: p.f.v }), evidence(p.o, p.h.at, p.h.s, p.h.e, { value: p.h.v })], data: { a: p.d.file, b: p.o.file } });
+  }
   for (const p of sharesOf(docs)) {
     if (asked(p.d.file, p.f)) continue;
     findings.push({ key: `slip:${p.d.file}:${p.f.at}:${p.f.s}`, kind: 'arithmetic', status: S.disagrees, title: `${sayPct(p.p.value)} of ${sayMoney(p.base.value, p.base.currency ?? p.d.currency)} is ${sayMoney(p.v, p.d.currency)}, and ${named(p.d)} says ${sayMoney(p.f.value, p.f.currency ?? p.d.currency)}`, detail: WHY.swap, evidence: [evidence(p.d, p.f.at, p.f.s, p.f.e, { value: p.f.value }), evidence(p.d, p.p.at, p.p.s, p.base.e)], data: { a: p.d.file, b: p.d.file, was: p.f.value, want: p.v } });
@@ -188,4 +227,4 @@ export function compareNumbers(docs, { findings: before = [] } = {}) {
   }
   return { result: findings.length ? `${findings.map((f) => f.title).join('; ')}.` : 'No two numbers look like a typing mistake.', findings, none: !findings.length };
 }
-export const hasCloseNumbers = (docs) => docs.length > 0 && (closePairs(docs).length > 0 || amounts(docs).length > 0 || sharesOf(docs).length > 0 || columns(docs).length > 0);
+export const hasCloseNumbers = (docs) => docs.length > 0 && (closePairs(docs).length > 0 || amounts(docs).length > 0 || counts(docs).length > 0 || sharesOf(docs).length > 0 || columns(docs).length > 0);

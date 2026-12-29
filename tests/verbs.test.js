@@ -30,6 +30,10 @@ const WRONG = [
   ['The Office may correct the text one time.', 'يصحح المكتب النص مرة واحدة.', 'correct'],
   ['The Cleaner cleans the windows every month.', 'يجوز لعاملة النظافة تنظيف النوافذ كل شهر.', 'clean'],
   ['The School does not publish the pictures of the children.', 'تنشر المدرسة صور الأطفال.', 'advertise'],
+  ['The Contractor uses only cold water. He must not use soap.', 'يستخدم المقاول الماء البارد فقط، ويجوز له استخدام الصابون.', 'use'],
+  ['The Guest pays for each glass that he breaks, even if the glass was old.', 'يدفع الضيف ثمن كل كأس يكسره إلا إذا كان الكأس قديماً.', 'even'],
+  ['The Mover pays for damage up to AED 90,000, unless the damage was there before.', 'تتحمل شركة النقل الأضرار حتى 90,000 درهم، حتى لو كان الضرر موجوداً من قبل.', 'even'],
+  ['The lesson takes place even if only one pupil comes.', 'يُعقد الدرس ما لم يحضر تلميذ واحد فقط.', 'even'],
 ];
 for (const [en, ar, what] of WRONG) test(`differs: ${en}`, () => {
   const d = compareVerbs(en, ar).differ;
@@ -39,6 +43,13 @@ for (const [en, ar, what] of WRONG) test(`differs: ${en}`, () => {
 });
 
 const SAME = [
+  ['The Contractor uses only cold water. He must not use soap.', 'يستخدم المقاول الماء البارد فقط، ولا يجوز له استخدام الصابون.'],
+  ['He may use the pool, but only after a shower.', 'لا يجوز له استخدام المسبح، إلا بعد الاستحمام.'],
+  ['The Guest pays for each glass that he breaks, even if the glass was old.', 'يدفع الضيف ثمن كل كأس يكسره حتى لو كان الكأس قديماً.'],
+  ['The Mover pays for damage up to AED 90,000, unless the damage was there before.', 'تتحمل شركة النقل الأضرار حتى 90,000 درهم، ما لم يكن الضرر موجوداً من قبل.'],
+  ['The Mover pays for damage up to AED 90,000, unless the damage was there before.', 'تتحمل شركة النقل الأضرار حتى 90,000 درهم، إلا إذا كان الضرر موجوداً من قبل.'],
+  ['The lesson takes place even if only one pupil comes. It is moved only when the teacher is ill.', 'يُعقد الدرس ولو حضر تلميذ واحد فقط، ولا يؤجل إلا إذا مرض المعلم.'],
+  ['The rent is paid even if the shop is closed, unless the Landlord closed it.', 'يُدفع الإيجار حتى لو كان المحل مغلقاً، إلا إذا أغلقه المؤجر.'],
   ['The deposit is returned to the Guest after the last day.', 'يُرد التأمين إلى الضيف بعد اليوم الأخير.'],
   ['The deposit is not returned if the Guest cancels in the last week.', 'يُرد التأمين إلا إذا ألغى الضيف في الأسبوع الأخير.'],
   ['The deposit is returned only when the room is clean.', 'لا يُرد التأمين إلا بعد تنظيف الغرفة.'],

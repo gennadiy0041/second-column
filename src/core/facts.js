@@ -636,7 +636,7 @@ export function takeFacts(doc) {
       if (v.type === 'number') {
         if (v.noun === 'person') {
           f.type = 'count'; f.role = 'headcount'; f.noun = v.nounText;
-          f.limit = PEOPLE_LIMIT.test(low(g.text.slice(a, v.s))) || /^\s*(?:(?:or|and) (?:more|fewer|less|above|over|up)|maximum|minimum|per\b|each\b|in each|لكل|(?:ف|او |و)(?:اكثر|اقل|ما فوق))/.test(after) || /(?:^|[^\d])\d{1,3}\s*(?:to|-|–|الي|حتي)\s*$/.test(low(g.text.slice(a, v.s))) || /\bquorum|capacity|maximum|يتسع/.test(low(g.text.slice(a, v.s)).slice(-40));
+          f.limit = PEOPLE_LIMIT.test(low(g.text.slice(a, v.s))) || /^\s*(?:(?:or|and) (?:more|fewer|less|above|over|up)|maximum|minimum|per\b|each\b|in each|لكل|(?:ف|او |و)(?:اكثر|اقل|ما فوق))/.test(after) || /(?:^|[^\d])\d{1,3}\s*(?:to|-|–|الي|حتي)\s*$/.test(low(g.text.slice(a, v.s))) || /\bquorum|capacity|maximum|(?:ي|ت)تسع|(?<!\p{L})(?:ال|ب)?سعه(?!\p{L})/u.test(low(g.text.slice(a, v.s)).slice(-40));
           f.group = f.limit && /(?<!price |cost |fee |rate |charge )\bfor\s*$/.test(low(g.text.slice(a, v.s))) && !/^\s*(?:or more|or fewer|maximum|minimum|per\b|each\b|in each)/.test(after); // "the dinner for 300 guests"
           // "The tour is for five students": this is the number of people.
           if (f.limit && /\b(?:tour|trip|training|course|visit|programme|program|workshop|seminar|internship|travel|excursion|camp) (?:is|are|was|takes place|is (?:organi[sz]ed|planned|held)) for\s*$/.test(low(g.text.slice(a, v.s)))) f.limit = false;
