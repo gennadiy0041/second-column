@@ -24,7 +24,7 @@ const MEANS = {
     ['paid leave', /(?:annual|yearly|paid|vacation|calendar days of|working days of|days of) (?:leave|holiday)|\bleave\s*(?::|is\b|of\b|per\b|-)|\bvacation|اجازه/],
     ['warranty', /warrant|guarantee|\bdefects?\b|\bfaults?\b|repairs?\b[^.]{0,60}\bfree\b|\bfree\b[^.]{0,30}\brepair|ضمان|كفاله|عيوب|(?:ي|ت)صلح|(?<!\p{L})(?:ي|ت)ضمن(?!\p{L})/],
     ['time for a repair', /\brepair|\bfix(?:es|ed)?\b|\bbroken\b|\bbreakdown|(?:ي|ت)صلح|اصلاح|عطل|اعطال/],
-    ['time to replace', /\breplac|\bexchang|(?:ي|ت)ستبدل|استبدال/], ['time to answer', /\brespon[ds]|\breact|\breaches the|\bcomes? (?:to the|within)|استجابه|(?:ي|ت)حضر|(?:ي|ت)صل الفني/],
+    ['time to replace', /\breplac|\bexchang|(?:ي|ت)ستبدل|استبدال/], ['time to answer', /\brespon[ds]|\banswers?\b|\brepl(?:y|ies)\b|(?<!\p{L})(?:ي|ت)رد(?!\p{L})|(?<!\p{L})(?:ال)?رد علي|\breact|\breaches the|\bcomes? (?:to the|within)|استجابه|(?:ي|ت)حضر|(?:ي|ت)صل الفني/u],
     ['payment term', /\bpa(?:y|ys|id|yable|yments?)\b|\binvoices?\b|\bsettle|\bbills?\b|(?:ي|ت|ن)دفع|دفع|سداد|(?:ي|ت)سدد|فاتوره|فواتير/],
     ['delivery time', /deliver|\barriv|hand(?:ed|s)? over|lead time|\bready\b|\bship|تسليم|توريد|(?:ي|ت|ن)سلم|(?:ي|ت|ن)ورد|وصول/],
     ['length of the contract', /\bterm\b|\bruns?\b|\blasts?\b|\bin force\b|\bvalid\b|made for|signed for|مده|(?:ي|ت)سري|ساري/],
@@ -245,7 +245,7 @@ function spanOf(doc) {
   return { months, dates: true, facts: [one('start'), one('end')] };
 }
 const PAPERS = ['quote', 'letter', 'record', 'purchase_request', 'other', 'unknown', 'order', 'price_schedule', 'annex'];
-export const isLoose = (deal, d) => hasPlaces(deal, [d]) || hasDaily(deal, d) || (PAPERS.includes(d.type) && d.type !== 'other' && [spanOf(deal), spanOf(d)].every(Boolean)) || (PAPERS.includes(d.type) || d.type === 'people_list') && (columnsOf(d).length > 0 || thingsIn(d).length > 0) && thingsIn(deal).length > 0 || PAPERS.includes(d.type) && ((priceRows(d).length > 0 && saidPrices(deal).length > 0) || (priceRows(deal).length > 0 && (saidPrices(d).length > 0 || d.facts.some((f) => f.type === 'money' && !f.inGrid)))) || PAPERS.includes(d.type) && valuesOf(d).some((f) => !has(deal, f)) && valuesOf(deal).some((f) => !has(d, f));
+export const isLoose = (deal, d) => hasPlaces(deal, [d]) || hasDaily(deal, d) || (PAPERS.includes(d.type) && d.type !== 'other' && [spanOf(deal), spanOf(d)].every(Boolean)) || (PAPERS.includes(d.type) || d.type === 'people_list') && (columnsOf(d).length > 0 || thingsIn(d).length > 0) && thingsIn(deal).length > 0 || PAPERS.includes(d.type) && ((priceRows(d).length > 0 && saidPrices(deal).length > 0) || (saidPrices(d).length > 0 && saidPrices(deal).length > 0) || (priceRows(deal).length > 0 && (saidPrices(d).length > 0 || d.facts.some((f) => f.type === 'money' && !f.inGrid)))) || PAPERS.includes(d.type) && valuesOf(d).some((f) => !has(deal, f)) && valuesOf(deal).some((f) => !has(d, f));
 export function compareLoose(deal, docs, { findings = [], signed = false, all = docs } = {}) {
   const out = [...comparePlaces(deal, docs), ...compareNames(deal, docs, { findings }), ...compareDaily(deal, docs)];
   const good = [];
@@ -340,6 +340,20 @@ export function compareLoose(deal, docs, { findings = [], signed = false, all = 
         if (met(q, { at: l[0].at, s: 0, e: 1 }) || priceRows(q).some((r) => near(r.value, x.f.value)) || has(q, x.f)) continue;
         out.push({ key: `loose:${deal.file}|${d.file}:p:${x.unit}`, kind: 'price', status: S.disagrees, title: `The price for one ${/[a-z]/.test(x.word) ? x.word : `unit (${x.word})`} is ${sayMoney(x.f.value, x.f.currency ?? p.currency)} in the ${titleOf(p)} and ${sayMoney(l[0].value, l[0].currency)} in the ${titleOf(q)}`, detail: 'The text gives one price and the table another one.', evidence: p === deal ? [A1, B1] : [B1, A1], data: { a: deal.file, b: d.file } });
       }
+    }
+  }
+  // "AED 3,600 per metre" in the text of both papers
+  for (const d of docs) {
+    if (d === deal || !['quote', 'letter', 'record', 'order', 'annex', 'unknown', 'other', 'purchase_request'].includes(d.type)) continue;
+    const alone1 = (l, x) => !l.some((y) => y.unit === x.unit && y.f.value !== x.f.value);
+    const [A, B] = [saidPrices(deal), saidPrices(d)].map((l) => l.filter((x) => x.unit.length > 1 && !/^(?:hour|day|night|week|month|year|quarter|minute|time|percent|party|annex|clause|phase|stage|part|payment|instal?ment|ساعه|يوم|ليله|اسبوع|شهر|سنه|ربع|مره|بند|ملحق|دفعه|مرحله)s?$/.test(low(x.word)) && alone1(l, x)));
+    for (const x of A.filter((z, i) => A.findIndex((q) => q.unit === z.unit) === i)) {
+      const y = B.find((z) => z.unit === x.unit);
+      if (!y || met(deal, x.f) || met(d, y.f) || notNow(d, deal, y.f, clauseOf(d, y.f)) || (x.f.currency && y.f.currency && x.f.currency !== y.f.currency)) continue;
+      const E2 = [evidence(deal, x.f.at, x.f.s, x.f.e, { value: x.f.value }), evidence(d, y.f.at, y.f.s, y.f.e, { value: y.f.value })];
+      if (near(x.f.value, y.f.value)) { good.push(...E2); continue; }
+      if (!close(x.f.value, y.f.value) || has(deal, y.f) || has(d, x.f) || out.some((f) => f.key.endsWith(`${d.file}:p:${x.unit}`))) continue;
+      out.push({ key: `loose:${deal.file}|${d.file}:p:${x.unit}`, kind: 'price', status: S.disagrees, title: `The price for one ${/[a-z]/.test(x.word) ? x.word : `unit (${x.word})`} is ${sayMoney(x.f.value, x.f.currency ?? deal.currency)} in the ${titleOf(deal)} and ${sayMoney(y.f.value, y.f.currency ?? d.currency)} in ${['letter', 'unknown', 'other'].includes(d.type) ? `"${d.file}"` : `the ${titleOf(d)}`}`, detail: 'Both papers speak of one deal.', evidence: E2, data: { a: deal.file, b: d.file, item: x.word, pa: x.f.value, pb: y.f.value } });
     }
   }
   // "from 15 May 2027 to 14 May 2028" in the contract and "for one year" in the decision

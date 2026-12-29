@@ -35,7 +35,7 @@ export function vatIn(text) {
 const HEAD = [
   ['no', /^(?:№|no|n|#|s ?n|s ?no|sr|sr no|ser|serial|serial no|item no|line|line no|item|pos|م|ت|رقم|الرقم|رقم البند|التسلسل|مسلسل|تسلسل)$/],
   ['pid', /^(?:student|employee|participant|staff|person|university|emirates|national|passport|registration)(?: s)? (?:id|no|number|code)(?: no| number)?$|^id(?: no| number)?$|^(?:passport|iin|emirates id|national id|student id|staff id)$|^(?:رقم )?(?:جواز السفر|الجواز)$|^(?:الرقم الجامعي|رقم الطالب|رقم الموظف|رقم الهويه|الهويه|رقم القيد)$/],
-  ['code', /^(?:(?:item|product|part|material|article|catalogue) (?:code|no|number|ref)|code|sku|ref|reference|model|كود|الكود|رمز|الرمز|رقم الصنف|رمز الصنف|الموديل)$/],
+  ['code', /^(?:(?:item|product|part|material|article|catalogue) (?:code|no|number|ref)|code|sku|ref|reference|model|كود|الكود|رمز|الرمز|(?:رقم|رمز|كود) (?:ال)?(?:صنف|قطعه|منتج|ماده|جزء|سلعه|موديل|طراز)|الموديل)$/],
   ['approver', /approv|authori[sz]|sign(?:ed|s|ature)? by|responsible|signatory|المعتمد|اعتماد|موافقه|الصلاحيه|صاحب التوقيع|الموقع/],
   ['qtyOld', /(?:old|previous|original|current|before)\b.*(?:qty|quantity)|(?:qty|quantity) (?:before|in contract)|الكميه (?:السابقه|القديمه|الاصليه|الحاليه)/],
   ['qtyNew', /(?:new|revised|amended|updated|changed|after)\b.*(?:qty|quantity)|الكميه (?:الجديده|المعدله|بعد)/],
@@ -68,7 +68,7 @@ const HEAD = [
   ['name', /^(?:sur ?name|last name|family name|first name|given names?|fore ?name|اسم العائله|اللقب|الاسم الاول)$|^(?:technician|teacher|lecturer|trainer|coach|driver|nurse|doctor|engineer|worker|guard|operator|cleaner|cook|volunteer|researcher|inspector|speaker|player|musician|artist|intern|الفني|المعلم|المدرب|السايق|الممرض|الطبيب|المهندس|العامل|الحارس|المتطوع|الباحث)s?$/],
   ['share', /^(?:share|percent|percentage|portion|%|pct|part of (?:the )?price|النسبه|نسبه|النسبه المئويه)$/],
   ['info', /^(?:group|supervisor|faculty|department|nationality|country|e ?mail|phone|mobile|gender|sex|date of birth|birth date|course year|year of study|gpa|speciality|specialty|major|programme|program|city|address|signature|job title|section|class|المجموعه|المشرف|الكليه|القسم|الجنسيه|التخصص|البلد|الهاتف|التوقيع)$/],
-  ['desc', /descri|^items?$|goods|products?|services?|particulars|specification|materials?|works?$|equipment|details|^item name$|^name of|^(?:article|articles|position|stage|phase|milestone|activity|activities|task|commodity|scope|category|expense|course|book|title|part|component|model name|room|location|zone)$|المرحله|النشاط|الوصف|وصف|البيان|بيان|الصنف|الاصناف|المنتج|السلعه|البضاعه|البند|التفاصيل|الخدمه|المواد/],
+  ['desc', /descri|^items?$|goods|products?|services?|particulars|specification|materials?|works?$|equipment|details|^item name$|^name of|^(?:article|articles|position|stage|phase|milestone|activity|activities|task|commodity|scope|category|expense|course|book|title|part|component|model name|room|location|zone)$|المرحله|النشاط|الوصف|وصف|البيان|بيان|الصنف|الاصناف|المنتج|السلعه|البضاعه|البند|التفاصيل|الخدمه|المواد|^اسم (?:ال)?(?:قطعه|ماده|جهاز|جزء|كتاب|نبات|نبته|دواء|عمل|نشاط)$|^(?:ال)?(?:قطعه|قطع|جهاز|اجهزه|معدات|معده|ادوات|اداه|كتب|كتاب|ماده|اعمال|نوع|انواع|اثاث|ادويه|دواء|نباتات|شتلات|مستلزمات|ماكولات|اطباق|وجبات|اصناف الطعام)$/],
   ['date', /^date|date$|^التاريخ|تاريخ/],
   ['status', /status|remarks?|notes?|comments?|condition|الحاله|ملاحظات|ملاحظه/],
   ['amount', /^pay$|amount|total|\bsums?\b|value|^net|extended|\bup to\b|\blimit\b|threshold|الحد (?:الاقصي|الاعلي|المالي)|^السقف|\bcosts?\b|\bfees?\b|scholarship|stipend|salary|\bgrants?\b|allowance|budget|payment|المبلغ|الاجمالي|اجمالي|القيمه|المجموع|المنحه|المكافاه|الراتب|التكلفه/],
@@ -212,6 +212,12 @@ export function cellNumber(g) {
   const other = (g.text.slice(0, x.s) + g.text.slice(x.e)).replace(/[^\p{L}]/gu, '').length;
   if (other > 8) return null;
   return { value: neg && x.value > 0 ? -x.value : x.value, alts: x.alts, percent: x.type === 'percent', currency: x.currency ?? null, s: x.s, e: x.e };
+}
+
+// "2 days" and "6 hours" in the column of quantities
+function timedNumber(g) {
+  const m = g && /^\s*(\d+(?:[.,]\d+)?)\s*(?:hours?|hrs?|days?|nights?|weeks?|months?|minutes?|ساعه|ساعات|يوم|يوما|ايام|ليله|ليالي|اسبوع|اسابيع|شهر|اشهر|شهور)\.?\s*$/.exec(norm(g.text));
+  return m ? { value: Number(m[1].replace(',', '.')), alts: undefined, percent: false, currency: null, s: 0, e: g.text.length } : null;
 }
 
 // A cell with words besides a number, its currency and its unit: "VAT 5%" yes, "AED 500" and "20 units" no.
@@ -451,6 +457,8 @@ export function analyseTable(doc, t) {
       const k = kindAt('unitPrice');
       if (!/unit|per |each|\bone\b|الوحده|لكل/.test(fold(cols[k].label)) && [...Array(end - h.r - 1).keys()].map((i) => h.r + 1 + i).some((r) => cellNumber(cell(r, k)) && ['total', 'subtotal', 'grand'].includes(sumKind(t.rows[r].map((_, c) => (c === k ? '' : text(r, c))).find((x) => x) ?? '')))) cols[k].kind = 'amount';
     }
+    // "Works | Price with VAT, AED": the only column of money is the amount of the row.
+    if (kindAt('amountIncl') >= 0 && !Object.values(cols).some((x) => ['amount', 'unitPrice', 'vatAmt', 'qty', 'qtyTime', 'qtyOrdered', 'qtyDelivered', 'qtyNew', 'name'].includes(x.kind)) && Object.values(cols).filter((x) => x.kind === 'amountIncl').length === 1 && kindAt('desc') >= 0) { const k = kindAt('amountIncl'); cols[k].kind = 'amount'; cols[k].vat = 'incl'; }
     // "Item | Unit | AED" without a quantity and without a total: a list of prices for one unit
     if (kindAt('unit') >= 0 && kindAt('amount') >= 0 && !Object.values(cols).some((x) => ['unitPrice', 'amountIncl', 'qty', 'qtyTime', 'qtyOrdered', 'qtyDelivered', 'qtyNew', 'approver', 'name'].includes(x.kind)) && Object.values(cols).filter((x) => x.kind === 'amount').length === 1 && !t.rows.slice(h.r + 1, end).some((row) => row.some((id) => id && sumKind(passageOf(doc, id).text)))) cols[kindAt('amount')].kind = 'unitPrice';
     // "Order qty" with no other quantity in the table is the quantity.
@@ -510,7 +518,7 @@ export function analyseTable(doc, t) {
       const full = cells.filter((g) => g && g.text.trim());
       if (!full.length) continue;
       if (heads.some((x) => x.r === r)) continue;
-      const num = (c) => (c >= 0 ? cellNumber(cells[c]) : null);
+      const num = (c) => (c >= 0 ? cellNumber(cells[c]) ?? (c === at.qty || c === at.qtyDelivered ? timedNumber(cells[c]) : null) : null);
       const label = cells.filter((g, c) => g && g.text.trim() && wordy(g) && !g.date && c !== at.status).map((g) => g.text.trim()).join(' / ');
       const q = num(at.qty) || num(at.qtyDelivered) || num(at.qtyNew);
       const p = num(at.price);
@@ -560,7 +568,7 @@ export function analyseTable(doc, t) {
       else if (back?.value > 0) line.backed = back;
       if (at.part >= 0) { line.part = val(at.part); line.rest = cells.map((g, c) => (c > at.price && c < at.amount && c !== at.part ? num(c) : null)).filter((n) => n && !n.percent).map((n) => n.value); }
       if (others.length && line.qty) line.qtys = [[at.qty, line.qty], ...others.map((c) => [c, val(c)])].filter(([, v]) => v).map(([c, v]) => ({ ...v, col: c, label: cols[c].label }));
-      if (line.qty) { line.qtyLabel = cols[at.qty]?.label ?? ''; line.unit = cells[kindAt('unit')]?.text.trim() ?? ''; }
+      if (line.qty) { line.qtyLabel = cols[at.qty]?.label ?? ''; line.unit = cells[kindAt('unit')]?.text.trim() || (cellNumber(cells[at.qty]) ? '' : cells[at.qty].text.replace(/[\d.,٠-٩]+/g, '').trim()); }
       if (NO_VAT.test(low(said))) line.noVat = true;
       // Columns with other-language descriptions
       const alt = Object.keys(cols).map(Number).filter((c) => cols[c].kind === 'desc' && c !== at.desc).map((c) => cells[c]?.text.trim()).filter(Boolean);

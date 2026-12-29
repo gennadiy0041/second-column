@@ -86,7 +86,11 @@ export function unitSums(doc, { rates, things, one, done = [], rate = null, E })
     if (rest.length && !/\btotal|\bin all|altogether|together|اجمال|مجموع/.test(low(g.text.slice(a, b)))) continue;
     // "AED 540 per user, AED 24,300 per year"
     const beside = p.s < big.s && /^\s*(?:per|for (?:each|one|every)|each|لكل|عن كل)\s+\p{L}+\s*[,،]\s*(?:[a-z]{3}\s*)?$/u.test(low(g.text.slice(p.e, big.s))) && !rest.length;
-    if (!beside && !LINK.test(low(g.text.slice(Math.min(p.e, big.e), Math.max(p.s, big.s)))) && !LINK.test(low(g.text.slice(big.e, Math.min(b, big.e + 14)))) || done.concat(out).some((d) => d.at === big.at && d.s < big.e && d.e > big.s)) continue;
+    // "7,200 dirhams for one bus, and the rent of the five buses 36,000 dirhams": the words before the sum count the same things
+    const lead = p.e <= big.s ? low(g.text.slice(p.e, big.s)).replace(/[^\p{L}\d ]/gu, ' ').trim().split(/\s+/).slice(-6) : [];
+    const word = rates.find((r) => r.f === p)?.unit;
+    const counted = !!word && !rest.length && lead.some((w) => { const x = w.replace(/^و?(?:ال)?(?=[\u0621-\u064A]{3})/, ''); return [x, x.replace(/ات$/, 'ه'), x.replace(/ات$/, '')].some((y) => one(y) === one(word)); }) && lead.some((w) => (WORD[w.replace(/^(?:و|ب|ل)?(?:ال)?/, '')] ?? Number(w)) === n[0]);
+    if (!beside && !counted && !LINK.test(low(g.text.slice(Math.min(p.e, big.e), Math.max(p.s, big.s)))) && !LINK.test(low(g.text.slice(big.e, Math.min(b, big.e + 14)))) || done.concat(out).some((d) => d.at === big.at && d.s < big.e && d.e > big.s)) continue;
     const own = round2(n[0] * p.value);
     const want = round2(own + rest.reduce((z, x) => z + x.value, 0));
     const ks = [1, 1 + (rate ?? 5) / 100];
@@ -169,8 +173,8 @@ export function partSums(doc, { done = [], rate = null, E }) {
 
 // ---------- Places ----------
 
-const PLACE = /(?<!\p{L})(office|flat|apartment|villa|shop|showroom|warehouse|plot|unit|kiosk|hall|room|studio|(?:ال)?مكتب|(?:ال)?شقه|(?:ال)?فيلا|(?:ال)?محل|(?:ال)?مستودع|(?:ال)?قطعه|(?:ال)?وحده|(?:ال)?قاعه)\s*(?:no\.?|number|nr\.?|#|رقم)?\s*[:#]?\s*((?:[a-z]{1,2}-?)?\d{1,5}(?:-?[a-z]{1,2})?|[a-z]\d{0,4})(?![\p{L}\d]|[.,]\d|\s*%)/gu;
-const KIND = { مكتب: 'office', شقه: 'flat', apartment: 'flat', فيلا: 'villa', محل: 'shop', مستودع: 'warehouse', قطعه: 'plot', وحده: 'unit', قاعه: 'hall' };
+const PLACE = /(?<!\p{L})(berth|booth|stand|stall|bay|slot|pitch|classroom|suite|cabin|locker|gate|jetty|pier|mooring|lot|site|court|(?:ال)?مرسي|(?:ال)?رصيف|(?:ال)?موقف|(?:ال)?جناح|(?:ال)?كشك|(?:ال)?غرفه|(?:ال)?فصل|(?:ال)?ملعب|office|flat|apartment|villa|shop|showroom|warehouse|plot|unit|kiosk|hall|room|studio|(?:ال)?مكتب|(?:ال)?شقه|(?:ال)?فيلا|(?:ال)?محل|(?:ال)?مستودع|(?:ال)?قطعه|(?:ال)?وحده|(?:ال)?قاعه)\s*(?:no\.?|number|nr\.?|#|رقم)?\s*[:#]?\s*((?:[a-z]{1,2}-?)?\d{1,5}(?:-?[a-z]{1,2})?|[a-z]\d{0,4})(?![\p{L}\d]|[.,]\d|\s*%)/gu;
+const KIND = { مكتب: 'office', شقه: 'flat', apartment: 'flat', فيلا: 'villa', محل: 'shop', مستودع: 'warehouse', قطعه: 'plot', وحده: 'unit', قاعه: 'hall', غرفه: 'room', كشك: 'kiosk', جناح: 'stand', booth: 'stand', stall: 'stand', موقف: 'bay', رصيف: 'berth', مرسي: 'berth', mooring: 'berth' };
 const NOT_AFTER = /^\s*(?:x\b|×|square|sq\b|m2|people|guests|persons|seats|days|months|years|aed|dirham|متر|شخص|درهم)/;
 export function placesOf(doc) {
   const out = [];
@@ -184,10 +188,73 @@ export function placesOf(doc) {
       out.push({ at: g.id, s: m.index, e: m.index + m[0].length, kind: KIND[w] ?? w, no: m[2].replace(/-/g, ''), text: g.text.slice(m.index, m.index + m[0].length) });
     }
   }
+  // "Berth | C-17": the word and the number in two cells
+  for (const t of doc.tables ?? []) for (const r of t.rows) {
+    const c = r.filter(Boolean).map((id) => passageOf(doc, id));
+    if (c.length !== 2 || c[0].text.length > 30) continue;
+    const m = [...low(`${c[0].text.trim()} ${c[1].text.trim()}`).matchAll(PLACE)][0];
+    if (m && m.index + m[0].length === `${c[0].text.trim()} ${c[1].text.trim()}`.length && c[1].text.trim().length <= 8) { const w = m[1].replace(/^ال/, ''); out.push({ at: c[1].id, s: 0, e: c[1].text.length, kind: KIND[w] ?? w, no: m[2].replace(/-/g, ''), text: `${c[0].text.trim()} ${c[1].text.trim()}` }); }
+  }
   return out;
 }
+// "length 14.6 m", "Length of the boat | 14.6 m", "14.6 m long": one measure of one thing
+const DIM = /(?<!\p{L})(length|width|height|depth|diameter|thickness|draught|capacity|(?:ال)?طول|(?:ال)?ارتفاع|(?:ال)?عمق|(?:ال)?قطر|(?:ال)?سماكه|(?:ال)?سعه)(?:\s+(?:of|ال)(?:\s?(?:the|each))?\s?\p{L}+){0,2}\s*(?:[:|,]|is|of)?\s*(\d+(?:\.\d+)?)\s*(m|cm|mm|km|ft|litres?|l|kw|hp|kg|tons?|tonnes?|met(?:er|re)s?|متر\p{L}*|سم|ملم|لتر|طن)(?![\p{L}\d²])/gu;
+const LONG = /(?<![\d.,])(\d+(?:\.\d+)?)\s*(m|cm|mm|met(?:er|re)s?)\s+(?:in\s+)?(long|wide|high|deep|thick|length|width|height)(?!\p{L})/gu;
+const DIMS = { long: 'length', wide: 'width', high: 'height', deep: 'depth', thick: 'thickness', طول: 'length', ارتفاع: 'height', عمق: 'depth', قطر: 'diameter', سماكه: 'thickness', سعه: 'capacity' };
+const TO_M = { cm: 0.01, mm: 0.001, سم: 0.01, ملم: 0.001 };
+const thingsNear = (t) => new Set(fold(t).split(' ').filter((w) => w.length > 3 && !/\d/.test(w) && !DIMS[w] && !/^(?:length|width|height|depth|diameter|thickness|capacity|with|from|this|that|than|metres?|meters?|details|item|value)$/.test(w)).map((w) => w.replace(/^ال/, '').replace(/s$/, '')));
+export function dimsOf(doc) {
+  const out = [];
+  const read = (t, at, off, end) => {
+    const put = (m, d, n, u) => { const w = d.replace(/^ال/, ''); const s = m.index + m[0].lastIndexOf(n); out.push({ at, s: Math.max(0, s - off), e: Math.min(end, s - off + n.length + (m[0].slice(m[0].lastIndexOf(n) + n.length).startsWith(' ') ? 1 : 0) + u.length), kind: DIMS[w] ?? w, value: Number(n) * (TO_M[u] ?? 1), text: `${n} ${u}`, near: thingsNear(t) }); };
+    for (const m of t.matchAll(DIM)) put(m, m[1], m[2], m[3]);
+    for (const m of t.matchAll(LONG)) put(m, m[3], m[1], m[2]);
+  };
+  const cells = new Set();
+  for (const t of doc.tables ?? []) for (const r of t.rows) { const c = r.filter(Boolean).map((id) => passageOf(doc, id)); c.forEach((g) => cells.add(g.id)); if (c.length === 2 && c[0].text.length < 50 && c[1].text.length < 40) read(low(`${c[0].text} | ${c[1].text}`), c[1].id, c[0].text.length + 3, c[1].text.length); }
+  for (const g of doc.passages) if (!cells.has(g.id) && (!g.part || g.part === 'body') && low(g.text).length === g.text.length) read(low(g.text), g.id, 0, g.text.length);
+  return out;
+}
+function compareDims(deal, d, E, where, out, good) {
+  const [A, B] = [dimsOf(deal), dimsOf(d)];
+  for (const kind of new Set(A.map((x) => x.kind))) {
+    const [a, b] = [A, B].map((l) => l.filter((x) => x.kind === kind));
+    if (!b.length || new Set(a.map((x) => x.value)).size !== 1 || new Set(b.map((x) => x.value)).size !== 1 || ![...a[0].near].some((w) => b[0].near.has(w))) continue;
+    if (Math.abs(a[0].value - b[0].value) < 1e-9) { good.push(E(deal, a[0]), E(d, b[0])); continue; }
+    if (Math.max(a[0].value, b[0].value) > 3 * Math.min(a[0].value, b[0].value)) continue;
+    out.push({ key: `place:${deal.file}|${d.file}:size:${kind}`, kind: 'place', status: S.disagrees, title: `The ${kind} is ${a[0].text} in the ${titleOf(deal)} and ${b[0].text} in ${where}`, detail: 'The two papers must give the same size.', evidence: [E(deal, a[0]), E(d, b[0])], data: { a: deal.file, b: d.file, what: 'size' } });
+  }
+}
+// "the drawings A-01 to A-06", and a list with A-01 ... A-07
+function codeRanges(doc) {
+  const out = [];
+  for (const g of doc.passages) {
+    if (g.part && g.part !== 'body') continue;
+    for (const m of g.text.matchAll(/(?<![\p{L}\d])([A-Z]{1,4}-?)(\d{1,3})\s*(?:to|until|through|-|–|إلى|الى|حتى)\s*\1(\d{1,3})(?![\p{L}\d])/gu)) if (Number(m[3]) > Number(m[2])) out.push({ at: g.id, s: m.index, e: m.index + m[0].length, head: m[1], from: Number(m[2]), to: Number(m[3]), text: m[0] });
+  }
+  return out;
+}
+function codeList(doc, head) {
+  for (const t of doc.tables ?? []) for (let c = 0; c < 3; c++) {
+    const l = t.rows.map((r) => (r[c] ? { id: r[c], m: new RegExp(`^\\s*${head}(\\d{1,3})\\s*$`).exec(passageOf(doc, r[c]).text) } : null)).filter((x) => x?.m).map((x) => ({ id: x.id, n: Number(x.m[1]) }));
+    if (l.length >= 2 && l.length >= t.rows.length - 2) return l;
+  }
+  return null;
+}
+function compareRanges(deal, d, E, where, out, good) {
+  for (const x of codeRanges(deal)) {
+    const l = codeList(d, x.head);
+    if (!l) continue;
+    const miss = Array.from({ length: x.to - x.from + 1 }, (_, i) => x.from + i).filter((n) => !l.some((y) => y.n === n));
+    const more = l.filter((y) => y.n > x.to || y.n < x.from);
+    const say = (n) => `${x.head}${String(n).padStart(String(x.to).length > 1 || /0/.test(x.text) ? 2 : 1, '0')}`;
+    const last = l[l.length - 1];
+    if (!miss.length && !more.length) { good.push(E(deal, x), evidence(d, last.id)); continue; }
+    out.push({ key: `range:${deal.file}|${d.file}:${x.head}`, kind: 'place', status: S.disagrees, title: `The ${titleOf(deal)} names ${x.text}, ${where} has ${say(Math.min(...l.map((y) => y.n)))} to ${say(Math.max(...l.map((y) => y.n)))}${miss.length && miss.length < 4 && !(miss.includes(x.to)) ? ` without ${miss.map(say).join(', ')}` : ''}`, detail: 'The two papers must name the same numbers.', evidence: [E(deal, x), evidence(d, (more[0] ?? last).id)], data: { a: deal.file, b: d.file, what: 'numbers' } });
+  }
+}
 const PAPERS = ['quote', 'letter', 'record', 'purchase_request', 'other', 'unknown', 'order', 'purchase_order', 'annex', 'invoice', 'amendment', 'delivery_note'];
-export const hasPlaces = (deal, docs) => docs.some((d) => d !== deal && PAPERS.includes(d.type) && ((placesOf(d).length > 0 && placesOf(deal).length > 0) || (areasOf(d).length > 0 && areasOf(deal).length > 0)));
+export const hasPlaces = (deal, docs) => docs.some((d) => d !== deal && PAPERS.includes(d.type) && ((placesOf(d).length > 0 && placesOf(deal).length > 0) || (dimsOf(d).length > 0 && dimsOf(deal).length > 0) || codeRanges(deal).some((x) => codeList(d, x.head)) || (areasOf(d).length > 0 && areasOf(deal).length > 0)));
 export function comparePlaces(deal, docs) {
   const out = [];
   const good = [];
@@ -197,6 +264,8 @@ export function comparePlaces(deal, docs) {
     if (d === deal || !PAPERS.includes(d.type)) continue;
     const where = ['letter', 'unknown', 'other'].includes(d.type) ? `"${d.file}"` : `the ${titleOf(d)}`;
     const yours = { place: placesOf(d), area: areasOf(d) };
+    compareDims(deal, d, E, where, out, good);
+    compareRanges(deal, d, E, where, out, good);
     for (const what of ['place', 'area']) for (const kind of new Set(mine[what].map((x) => x.kind))) {
       const val = (x) => (what === 'place' ? x.no : x.value);
       const A = mine[what].filter((x) => x.kind === kind);
@@ -207,7 +276,7 @@ export function comparePlaces(deal, docs) {
       // One place on each side: then both papers speak of the same one
       if (new Set(A.map(val)).size !== 1 || new Set(B.map(val)).size !== 1) continue;
       if (what === 'area' && !(Math.max(A[0].value, B[0].value) <= 2 * Math.min(A[0].value, B[0].value))) continue;
-      out.push({ key: `place:${deal.file}|${d.file}:${what}:${kind}`, kind: 'place', status: S.disagrees, title: what === 'place' ? `The ${titleOf(deal)} is for ${A[0].text}, ${where} is about ${B[0].text}` : `The size is ${A[0].text} in the ${titleOf(deal)} and ${B[0].text} in ${where}`, detail: what === 'place' ? 'The two papers must name the same place.' : 'The two papers must give the same size.', evidence: [E(deal, A[0]), E(d, B[0])], data: { a: deal.file, b: d.file, what } });
+      out.push({ key: `place:${deal.file}|${d.file}:${what}:${kind}`, kind: 'place', status: S.disagrees, title: what === 'place' ? `The ${titleOf(deal)} is for ${A[0].text.replace(/\s*:\s*/, ' ')}, ${where} is about ${B[0].text.replace(/\s*:\s*/, ' ')}` : `The size is ${A[0].text} in the ${titleOf(deal)} and ${B[0].text} in ${where}`, detail: what === 'place' ? 'The two papers must name the same place.' : 'The two papers must give the same size.', evidence: [E(deal, A[0]), E(d, B[0])], data: { a: deal.file, b: d.file, what } });
     }
   }
   if (good.length) out.push({ key: `place-ok:${deal.file}`, kind: 'place', status: S.agrees, title: `The place and its size are the same in the ${titleOf(deal)} and in the other papers`, detail: '', evidence: good.slice(0, 6), data: { a: deal.file } });

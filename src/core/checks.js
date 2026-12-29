@@ -842,10 +842,26 @@ export function monthEnd(text) {
   const k = MONTHS_.findIndex((l) => l.includes(m[1])) + 1;
   return `${m[2]}-${String(k).padStart(2, '0')}-${daysIn(Number(m[2]), k)}`;
 }
+// The contract gives a yearly fee of AED 30,000 and AED 8,500 once, the quotation adds them up: AED 38,500.
+function addedUp(docA, docB, r) {
+  const bad = r.findings.find((f) => f.kind === 'total' && [S.disagrees, S.look].includes(f.status) && typeof f.data?.vb === 'number');
+  if (!bad || docB.type === 'invoice') return r;
+  const L = [...new Map(docA.facts.filter((f) => f.type === 'money' && !f.inGrid && !f.limit && !f.soft && f.value > 0 && ['total', 'contract_total', 'unit_price', null].includes(f.role)).map((f) => [f.value, f])).values()];
+  const theirs = [...docB.facts.filter((f) => f.type === 'money').map((f) => f.value), ...itemsOf(docB).flatMap((x) => [x.amount?.value, x.price?.value])];
+  const mine = L.filter((f) => theirs.some((v) => typeof v === 'number' && same(v, f.value)));
+  if (mine.length < 2 || mine.length > 8) return r;
+  for (let bits = 3; bits < 1 << mine.length; bits++) {
+    const l = mine.filter((_, i) => bits & (1 << i));
+    if (l.length < 2 || l.length > 4 || !same(round2(l.reduce((x, f) => x + f.value, 0)), bad.data.vb)) continue;
+    const calc = `${l.map((f) => sayNumber(f.value, 2)).join(' + ')} = ${sayNumber(bad.data.vb, 2)}`;
+    return { ...r, higher: false, lower: false, agree: true, result: `The ${titleOf(docB)} adds up the amounts of the ${titleOf(docA)}.`, findings: r.findings.map((f) => (f === bad ? { ...f, status: S.agrees, soft: undefined, title: `The ${titleOf(docB)} adds up the amounts of the ${titleOf(docA)}: ${sayMoney(bad.data.vb, cur(l[0], l[1]))}`, detail: '', calc, evidence: [...l.map((x) => ev(docA, x, { value: x.value })), ...f.evidence.filter((e) => e.file === docB.file)] } : f)) };
+  }
+  return r;
+}
 export function compareTotals(docA, docB, amendments = [], lists = []) {
   const m = newMonthly(docA, docB, amendments);
   if (m) return m;
-  const r = wholeTotals(docA, docB, lists);
+  const r = addedUp(docA, docB, wholeTotals(docA, docB, lists));
   const x = compareRates(docA, docB, amendments);
   if (!x) return months(docA, docB, r);
   // The bill has the agreed price for one unit, and its total is lower: it is a bill for a part of the work.
@@ -1051,8 +1067,8 @@ export function bareTable(doc) {
 // Two different totals inside one document
 export function compareOwnTotals(doc) {
   // "The total amount is AED 11,400" in an order, over a table with a total
-  const said = (t) => ['order', 'purchase_order', 'purchase_request', 'contract'].includes(doc.type) && t.kind === 'total' && !t.table && t.strong && (/\b(?:takes?|buys?|purchases?|orders?|sells?|books?|hires?|acquires?)\b[^.;]{3,110}\bfor (?:the (?:price|sum|amount) of )?(?:[a-z]{3}\s*)?$/.test(low(passageOf(doc, t.at).text.slice(0, t.s))) || /(?:^|[.\d]\s*)(?:the )?(?:(?:contract|total|agreed|full|whole|fixed) )?(?:price|value|fee|cost|sum)(?: of (?:the|this) (?:contract|agreement|order|works?|goods|services?|project))?\s*(?:is|:|=|amounts to)\s*(?:[a-z]{3}\s*)?$/.test(low(passageOf(doc, t.at).text.slice(0, t.s))) || /\btotal\b|اجمالي|المجموع/.test(low(passageOf(doc, t.at).text.slice(0, t.s)).slice(-40)) || /^\s*\)?\s*in total\b/.test(low(passageOf(doc, t.at).text.slice(t.e)))) && !/\b(?:per|an?|each|every|one|single) (?:month|week|quarter|day)\b|monthly|weekly|quarterly|\bper\b|\beach\b|شهري|اسبوعي|لكل|(?:كل|في|عن|لل?)\s?(?:ال)?(?:شهر|اسبوع)(?!\s(?:يناير|فبراير|مارس|ابريل|مايو|يونيو|يوليو|اغسطس|سبتمبر|اكتوبر|نوفمبر|ديسمبر))/.test(low(passageOf(doc, t.at).text.slice(Math.max(0, t.s - 60), t.e + 30)));
-  const T = totalsOf(doc).filter((t) => t.exact || t.kind === 'contract' || said(t)).map((t) => (t.kind === 'total' && !t.table && !t.exact ? { ...t, kind: 'contract', said: true } : t));
+  const said = (t) => ['order', 'purchase_order', 'purchase_request', 'contract'].includes(doc.type) && (t.kind === 'total' || t.kind === 'grand') && !t.table && t.strong && (/\b(?:takes?|buys?|purchases?|orders?|sells?|books?|hires?|acquires?)\b[^.;]{3,110}\bfor (?:the (?:price|sum|amount) of )?(?:[a-z]{3}\s*)?$/.test(low(passageOf(doc, t.at).text.slice(0, t.s))) || /(?:^|[.\d]\s*)(?:the )?(?:(?:contract|total|agreed|full|whole|fixed) )?(?:price|value|fee|cost|sum)(?: of (?:the|this) (?:contract|agreement|order|works?|goods|services?|project))?\s*(?:is|:|=|amounts to)(?: (?:fixed|firm|a lump sum|a fixed price))?(?: (?:at|of))?\s*:?\s*(?:[a-z]{3}\s*)?$/.test(low(passageOf(doc, t.at).text.slice(0, t.s))) || /\btotal\b|اجمالي|المجموع/.test(low(passageOf(doc, t.at).text.slice(0, t.s)).slice(-40)) || /^\s*\)?\s*in total\b/.test(low(passageOf(doc, t.at).text.slice(t.e)))) && !/\b(?:per|an?|each|every|one|single) (?:month|week|quarter|day)\b|monthly|weekly|quarterly|\bper\b|\beach\b|شهري|اسبوعي|لكل|(?:كل|في|عن|لل?)\s?(?:ال)?(?:شهر|اسبوع)(?!\s(?:يناير|فبراير|مارس|ابريل|مايو|يونيو|يوليو|اغسطس|سبتمبر|اكتوبر|نوفمبر|ديسمبر))/.test(low(passageOf(doc, t.at).text.slice(Math.max(0, t.s - 60), t.e + 30)));
+  const T = totalsOf(doc).filter((t) => t.exact || t.kind === 'contract' || said(t)).map((t) => (['total', 'grand'].includes(t.kind) && !t.table && !t.exact ? { ...t, kind: 'contract', said: true } : t));
   const rate = vatRate(doc) ?? 5;
   const findings = [];
   const seen = [];

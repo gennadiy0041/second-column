@@ -42,8 +42,49 @@ export function spokenRates(doc) {
   return out;
 }
 
-const rowsOf = (bill) => bill.sections.filter((s) => s.kind === 'items' && s.at.price >= 0).flatMap((s) => s.lines.filter((l) => l.price && !l.cancelled && !l.optional && l.price.value > 0).map((l) => ({ l, words: wordsOf(`${l.desc ?? ''} ${l.about ?? ''}`), times: timesOf(`${l.unit ?? ''} ${l.desc ?? ''} ${s.cols[s.at.price]?.label ?? ''} ${s.at.qty >= 0 ? s.cols[s.at.qty]?.label ?? '' : ''}`) })));
+const rowsOf = (bill) => bill.sections.filter((s) => s.kind === 'items' && s.at.price >= 0).flatMap((s) => s.lines.filter((l) => l.price && !l.cancelled && !l.optional && l.price.value > 0).map((l) => ({ l, words: wordsOf(`${l.desc ?? ''} ${l.about ?? ''}`), times: timesOf(`${l.unit ?? ''} ${l.qty?.at ? passageOf(bill, l.qty.at).text : ''} ${l.desc ?? ''} ${s.cols[s.at.price]?.label ?? ''} ${s.at.qty >= 0 ? s.cols[s.at.qty]?.label ?? '' : ''}`) })));
 export const hasRates = (deal, bill, changes = []) => !itemsOf(deal).some((x) => x.price) && rowsOf(bill).length > 0 && [deal, ...changes].some((d) => spokenRates(d).length > 0);
+
+// "You chose 52 pictures" in a mail, "for not more than 60 pictures" in the order, and the row "Editing of pictures | 52"
+const CAP = /(?:(?:no|not) more than|up to|at most|max(?:imum)?\.?(?: of)?|not exceed(?:ing)?|(?:لا|الا) (?:ي|ت)(?:زيد|تجاوز)(?: \p{L}+){0,2}(?: (?:عن|علي))?|بحد اقصي)\s*$/u;
+const OPEN = /\b(?:if|extra|additional|another|remaining|rest|first|last year|per|each|every|about|around|almost|at least)\b|\bmore\b(?! than)|\?|؟|اذا|اضافي|اخري|الباقي|المتبقي|لكل|حوالي|نحو/;
+function countsFor(doc, row) {
+  const out = [];
+  for (const g of doc.passages) {
+    if (g.part && g.part !== 'body') continue;
+    const t = low(g.text);
+    if (t.length !== g.text.length || (g.table && t.length < 30)) continue;
+    for (const m of t.matchAll(/(?<![\d.,/-])(\d[\d,]*)\s+(\p{L}{3,})/gu)) {
+      if (!row.words.includes(stemOf(m[2])) || TIME.some(([, re]) => re.test(m[2]))) continue;
+      const from = Math.max(0, ...[...t.slice(0, m.index).matchAll(/[.;؛\n](?=\s|$)/g)].map((x) => x.index + 1));
+      const cut = t.slice(m.index).search(/[.;؛\n](?=\s|$)/);
+      const cap = CAP.test(t.slice(from, m.index));
+      out.push({ value: Number(m[1].replace(/,/g, '')), cap, open: !cap && OPEN.test(t.slice(from, cut < 0 ? t.length : m.index + cut)), at: g.id, s: m.index, e: m.index + m[1].length, noun: m[2] });
+    }
+  }
+  return out;
+}
+export function saidCounts(deal, bill, others = []) {
+  const all = rowsOf(bill);
+  const findings = [];
+  for (const row of all) {
+    const q = row.l.qty;
+    if (!(q?.value > 1) || !q.at || row.times.size && !row.words.length) continue;
+    const mine = evidence(bill, q.at, 0, null, { value: q.value, item: short(row.l.desc ?? '', 80) });
+    const own = (d) => countsFor(d, row).filter((x) => all.filter((y) => y.words.includes(stemOf(x.noun))).length === 1);
+    const cap = own(deal).filter((x) => x.cap);
+    if (cap.length && new Set(cap.map((x) => x.value)).size === 1 && q.value > cap[0].value && !others.some((d) => d.type === 'amendment' && own(d).length)) {
+      findings.push({ key: `cap:${deal.file}|${bill.file}:${row.l.r}`, kind: 'quantity', status: S.disagrees, title: `"${short(row.l.desc ?? '', 60)}": ${sayNumber(q.value)} in the ${titleOf(bill)}, the ${titleOf(deal)} allows not more than ${sayNumber(cap[0].value)}`, detail: 'The bill goes over the limit.', evidence: [evidence(deal, cap[0].at, cap[0].s, cap[0].e, { value: cap[0].value }), mine], data: { a: deal.file, b: bill.file, item: row.l.desc } });
+      continue;
+    }
+    const L = others.filter((d) => ['letter', 'record'].includes(d.type) && !itemsOf(d).some((x) => x.qty) && !(d.issued?.iso && bill.issued?.iso && d.issued.iso > bill.issued.iso)).map((d) => ({ d, l: own(d).filter((x) => !x.open && !x.cap) })).filter((x) => x.l.length && new Set(x.l.map((y) => y.value)).size === 1).sort((a, b) => (a.d.issued?.iso ?? '').localeCompare(b.d.issued?.iso ?? ''));
+    const last = L.pop();
+    if (!last || same(last.l[0].value, q.value) || [deal, ...others].some((d) => own(d).some((x) => same(x.value, q.value))) || Math.max(last.l[0].value, q.value) > 3 * Math.min(last.l[0].value, q.value)) continue;
+    const x = last.l[0];
+    findings.push({ key: `said-count:${last.d.file}|${bill.file}:${row.l.r}`, kind: 'quantity', status: S.disagrees, title: `"${short(row.l.desc ?? '', 60)}": ${sayNumber(q.value)} in the ${titleOf(bill)}, ${sayNumber(x.value)} in ${last.d.type === 'letter' ? `"${last.d.file}"` : `the ${titleOf(last.d)}`}`, detail: 'No other paper gives the number of the bill.', evidence: [evidence(last.d, x.at, x.s, x.e, { value: x.value }), mine], data: { a: last.d.file, b: bill.file, item: row.l.desc } });
+  }
+  return findings;
+}
 
 // others: letters and amendments of the folder, where a new price can stand. done: prices of the bill that another check has seen.
 export function compareRowRates(deal, bill, others = [], done = []) {
@@ -53,10 +94,13 @@ export function compareRowRates(deal, bill, others = [], done = []) {
   const findings = [];
   const c0 = (f, l) => l.price.currency ?? f.currency ?? bill.currency ?? deal.currency;
   let met = 0;
-  for (const row of rowsOf(bill)) {
+  const all = rowsOf(bill);
+  // "Fee: AED 2,800 per day", and only one row of the bill counts days
+  const alone = (r, row) => !r.words.length || r.times.size === 0 ? !r.words.length && r.times.size > 0 && [...r.times].every((t) => row.times.has(t) && all.filter((x) => x.times.has(t)).length === 1 && new Set(R.filter((x) => x.times.has(t) && !x.words.length).map((x) => x.f.value)).size === 1) : false;
+  for (const row of all) {
     const { l } = row;
     if (done.some((v) => same(v, l.price.value))) continue;
-    const score = (r) => r.words.filter((w) => row.words.includes(w)).length + (r.times.size && [...r.times].some((t) => row.times.has(t)) ? 0.5 : 0);
+    const score = (r) => r.words.filter((w) => row.words.includes(w)).length + (r.times.size && [...r.times].some((t) => row.times.has(t)) ? 0.5 : 0) + (alone(r, row) ? 1 : 0);
     const S1 = R.map((r) => ({ r, n: score(r) })).filter((x) => x.n >= 1).sort((a, b) => b.n - a.n);
     if (!S1.length) continue;
     const top = S1.filter((x) => x.n === S1[0].n);
@@ -85,6 +129,7 @@ export function compareRowRates(deal, bill, others = [], done = []) {
     else findings.push({ ...base, status: S.disagrees, title, detail: by ? `"${by.d.file}" has the price of the ${titleOf(bill)}, too.` : 'The two prices must be the same.', calc: `${sayNumber(l.price.value, 2)} - ${sayNumber(f.value, 2)} = ${sayNumber(Math.round((l.price.value - f.value) * 100) / 100, 2)}`, evidence: [E(f, src), ...(by ? [E(by.x, by.d)] : []), mine] });
   }
   if (good.length) findings.push({ key: `price:${deal.file}|${bill.file}:rows-ok`, kind: 'price', status: S.agrees, title: `${plural(good.length / 2, 'unit price')} ${good.length === 2 ? 'is' : 'are'} the same in the ${titleOf(deal)} and the ${titleOf(bill)}`, detail: '', evidence: good.slice(0, 6), data: { a: deal.file, b: bill.file } });
+  findings.push(...saidCounts(deal, bill, others));
   const bad = findings.filter((f) => f.status !== S.agrees);
   return { result: bad.length ? `${list(bad.map((f) => f.title))}.` : met ? `${plural(met, 'price')} for one compared. They agree.` : 'No row of the bill has the words of a price in the text.', findings, none: !findings.length };
 }

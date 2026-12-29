@@ -188,7 +188,7 @@ export function notNow(doc, deal, f, c) {
   if (IF.test(t) || (doc.type === 'letter' && ABOUT_ME.test(t)) || BEFORE_OLD.test(c.before.slice(-60)) || (f.type === 'date' && PAST.test(t))) return true;
   if (otherFirm(doc, deal, passageOf(doc, f.at).text.slice(c.a, c.b))) return true;
   if (MOVES.test(t) && doc.facts.some((x) => x !== f && x.at === f.at && x.type === f.type && x.s >= c.a && x.e <= c.b)) return true;
-  if (['date', 'duration', 'percent'].includes(f.type) && NOT_ALL.test(t)) return true;
+  if (['date', 'duration', 'percent'].includes(f.type) && NOT_ALL.test(f.unit === 'hour' ? t.replace(/\b(?:reply|answer)\b|الرد/g, ' ') : t)) return true;
   if (QUESTION.test(t) && !isFirm(t.replace(QUESTION, ' '))) return true;
   return !['quote', 'order', 'price_schedule', 'annex'].includes(doc.type) && doc.type === 'letter' && !agreed(doc);
 }

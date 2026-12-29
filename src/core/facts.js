@@ -422,6 +422,8 @@ export function takeFacts(doc) {
             f.strong = !n.after || n.dist < 30;
             if (n.role === 'contract_total' && /(?:up to|not exceed\w*|limit\w*|below|above|لا يتجاوز|سقف)[^.]{0,30}$/.test(before.slice(0, n.end))) { f.role = 'limit'; }
             if (['total', 'contract_total', 'subtotal', 'grand'].includes(n.role) && PER.test(after) && !YEARLY.test(after)) f.role = 'unit_price';
+            // "AED 45 per picture, for not more than 60 pictures": the limit is about the pictures
+            if (n.role === 'limit' && n.after && PER.test(after)) f.role = 'unit_price';
             if (n.role === 'total' && /\bprice\b|السعر/.test(n.word) && PER.test(after)) f.role = YEARLY.test(after) ? 'total' : 'unit_price';
           } else if (PER.test(after)) { f.role = 'unit_price'; f.strong = true; }
           // A price for each month is not the price of the contract.
@@ -1002,6 +1004,8 @@ export function totalsOf(doc) {
   }
   // A statement for the whole document ("prices do not include VAT") holds for amounts without their own words.
   for (const x of out) if (!x.vat && doc.vatBasis && x.kind !== 'grand') { x.vat = doc.vatBasis; x.vatFromDoc = true; }
+  // "The price is AED 142,000 without VAT", and a table of payments with the total 142,000: the same sum has the same basis.
+  for (const x of out) if (!x.vat) { const v = new Set(out.filter((y) => y !== x && y.vat && y.value === x.value).map((y) => y.vat)); if (v.size === 1) { x.vat = [...v][0]; x.vatFromDoc = true; } }
   return out;
 }
 

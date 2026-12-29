@@ -22,7 +22,7 @@ const TITLE = [
   ['policy', /\b(?:(?<!\b(?:insurance|insured|motor|medical|travel) )policy|policies|regulations?|rules|guidelines|manual|procedures?|delegation of authority|authority matrix|approval matrix|(?:approval|signing|signature|authority|purchas\w+|spending|financial) limits?|limits of (?:authority|approval))\b|حدود (?:ال)?(?:صلاحيات|اعتماد|موافقه|شراء|صرف)|(?:ال)?صلاحيات (?:ال)?(?:ماليه|شراء)|سياسه|لايحه|^نظام (?:ال)?(?:مشتريات|شراء|صلاحيات|اعتماد|توقيع)|(?:ال)?ضوابط|قواعد|دليل (?:ال)?(?:مشتريات|اجراءات)|مصفوفه (?:ال)?صلاحيات/],
   ['payment_table', /\b(?:interim )?payment certificates?\b|شهاده (?:ال)?دفع|^(?:ال)?مستخلص(?!\p{L})|\b(?:list|table|schedule|plan) of (?:the )?(?:post-?dated )?(?:cheques|checks|payments|instal?lments)\b|\b(?:cheque|check|instal?lment|payment) (?:list|plan|table)s?\b|(?:كشف|جدول|قايمه|بيان) (?:ال|ب?ال)?(?:شيكات|دفعات|اقساط)|\b(?:scholarship|stipend|payroll|salary|allowance|grant|payment)s? (?:table|list|schedule|sheet|register)\b|جدول (?:ال)?(?:منح|مكافات|رواتب|مخصصات|بدلات)|كشف (?:ال)?(?:رواتب|مكافات|منح)/u],
   ['people_list', /\b(?:list|register|roster) of (?:the )?(?:students?|participants?|employees?|names|trainees?|attendees?|staff|delegates?|candidates?|persons)\b|\b(?:students?|participants?|employees?|staff|names?|trainees?|attend(?:ees?|ance)|delegates?|candidates?|passengers?) (?:list|register|roster|sheet)\b|(?:قايمه|كشف|جدول|بيان) (?:ب?(?:ال)?)?(?:اسماء|طلاب|طلبه|طالبات|مشاركين|موظفين|متدربين)|قايمه باسماء/],
-  ['order', /^confirmation of (?:the |your |our )?order\b|^(?:our|your) order\b|^(?:transport(?:ation)? |carriage |freight |shipping |shipment |loading |collection |haulage |production |print(?:ing)? |repair |maintenance |cleaning |installation |media |advertising |room |group |hotel |university |rector'?s |dean'?s |internal |administrative |service |work |job |task |sales |banquet |catering |conference |event |booking |supply |rental |hire |travel |trip |mission |duty |business |assignment |training |event |licen[cs]e |subscription )*(?:order|decision|decree|directive|resolution)\b|\b(?:order|decision) (?:no|number|#)|^(?:قرار|امر)(?: اداري| جامعي)?(?:$|\s)|^طلب (?:(?:توريد|خدم\S+|تنفيذ|عمل|نقل|طباعه|حجز|تركيب|صيانه|تشغيل|انتاج|تاجير|استيجار|ضيافه|ترجمه|تنظيف|اصلاح) )?(?:رقم(?:\s|$|:)|\S*\d)|قرار رقم|امر رقم|امر اداري/],
+  ['order', /^confirmation of (?:the |your |our )?order\b|^(?:our|your) order\b|^(?:transport(?:ation)? |carriage |freight |shipping |shipment |loading |collection |haulage |production |print(?:ing)? |repair |maintenance |cleaning |installation |media |advertising |room |group |hotel |university |rector'?s |dean'?s |internal |administrative |service |work |job |task |sales |banquet |catering |conference |event |booking |supply |rental |hire |travel |trip |mission |duty |business |assignment |training |event |licen[cs]e |subscription )*(?:order|decision|decree|directive|resolution)\b|\b(?:order|decision) (?:no|number|#)|^(?:قرار|امر)(?: اداري| جامعي)?(?:$|\s)|^طلبيه(?:\s|$)|^طلب (?:(?:توريد|خدم\S+|تنفيذ|عمل|نقل|طباعه|حجز|تركيب|صيانه|تشغيل|انتاج|تاجير|استيجار|ضيافه|ترجمه|تنظيف|اصلاح) )?(?:رقم(?:\s|$|:)|\S*\d)|قرار رقم|امر رقم|امر اداري/],
   ['letter', /^(?:dear\b|subject:|re:|(?:letter|invitation|reminder)\b|(?:job|employment) offer\b|offer of (?:employment|a job|a post|work)\b|(?:cover|official|guarantee) letter)|^(?:الموضوع\s*:|تحيه طيبه|السيد|عرض (?:عمل|وظيفه|توظيف)(?!\p{L})|خطاب (?:ترسيه|موافقه|قبول|نوايا|تعيين)|تذكير)/u],
   ['contract', /\bengagement letter\b|^licen[cs]e (?:to (?:use|occupy|run|operate)|for the use)\b|^(?:terms of engagement|heads of terms)\b|^ترخيص (?:ب|ل)(?:استخدام|استعمال|اشغال|انتفاع)|\b(?:letter of )?appointment (?:letter|of an? )|\bletter of appointment\b|\bletter of engagement\b|خطاب (?:ال)?ارتباط|\b(?:(?:sub-?)?contract|agreement|memorandum of understanding|terms and conditions|lease)\b|^(?:rental|hire) of\b|\b(?:insurance|motor|medical|travel) policy\b|(?:^|\s)(?:ال)?(?:عقد|اتفاقيه|مذكره تفاهم)|(?:وثيقه|بوليصه) (?:ال)?تامين/],
 ];
@@ -58,6 +58,34 @@ export function isInternal(doc) {
   const top = low(doc.passages.filter((g) => g.text.trim()).slice(0, 5).map((g) => g.text).join('\n'));
   if (doc.type === 'record') return /committee|\bboard\b|\binternal\b|head office|management meeting|staff meeting|لجنه|مجلس|داخلي/.test(`${top} ${low(doc.file)}`);
   return doc.type === 'order' && !doc.parties.some((p) => ['supplier', 'party2'].includes(p.role));
+}
+
+// No paper of the folder calls itself a contract or an order. "Berth licence", "Studio booking", "Terms of the sale":
+// the one paper with two sides, a price and a duty to pay is the deal, and the others are compared with it.
+const DEAL_WORD = /\b(?:licen[cs]e|booking|reservation|membership|subscription|engagement|charter|hire|hiring|rental|commission|assignment|undertaking|mandate|deal|order|terms|appointment|sponsorship|sale|arrangement|tenancy|letting)\b|طلبيه|حجز|ترخيص|اشتراك|تكليف|تعهد|التزام|استيجار|تاجير|تفاهم|شروط|رعايه|بيع/;
+const PAY_DUTY = /\b(?:pays?|payable|payments?|fees?|rent|deposit|price)\b|(?:ي|ت)دفع|الدفع|اجره|رسوم|السعر|الثمن/;
+const NOT_DEAL = /insurance|certificate|receipt|statement|programme|bill of lading|authority|notice|minutes|تامين|شهاده|ايصال|برنامج|وكاله|تفويض|اعلان|محضر|تقرير|\breport\b|\bpermit\b|تصريح|trade licen[cs]e|commercial licen[cs]e|رخصه/;
+export function dealAmong(docs) {
+  if (docs.some((d) => ['contract', 'purchase_order', 'order', 'amendment'].includes(d.type))) return null;
+  const L = docs.filter((d) => ['unknown', 'other'].includes(d.type) && !['csv', 'xlsx'].includes(d.kind)).map((d) => {
+    const body = d.passages.filter((g) => g.part === 'body' && g.text.trim());
+    const top = low(body.slice(0, 2).map((g) => g.text.split('\n')[0]).join('\n'));
+    const name = fold(d.file.replace(/^.*[\\/]/, '').replace(/\.[a-z0-9]+$/i, ''));
+    const text = low(body.slice(0, 80).map((g) => g.text).join('\n'));
+    if (NOT_DEAL.test(top) || NOT_DEAL.test(name) || !d.facts.some((f) => f.type === 'money') || !PAY_DUTY.test(text)) return null;
+    const word = DEAL_WORD.exec(top) ?? DEAL_WORD.exec(name);
+    const sides = Math.max(d.parties.length, body.slice(0, 12).flatMap((g) => g.text.split(/\n|(?<=\.)\s+/)).filter((x) => /^\s*(?:the )?\p{L}[\p{L} ]{2,24}:\s*\p{L}.{3,}/iu.test(x) && !/^\s*(?:date|subject|work|place|item|period|payment|fee|goods|التاريخ|الموضوع|المكان|المده|الدفع|العمل)/i.test(low(x))).length);
+    return { d, word: word?.[0], score: (word ? 3 : 0) + (sides >= 2 ? 2 : 0) + (body.length >= 6 ? 1 : 0) };
+  }).filter((x) => x && x.score >= 4).sort((a, b) => b.score - a.score);
+  if (!L.length || (L[1] && L[1].score === L[0].score)) return null;
+  // The hotel booking of a trip request with flights and allowances is a part of the plan, not the deal.
+  const sums = (x) => [...(x.sections ?? []).flatMap((s) => s.sums.filter((y) => ['total', 'subtotal', 'grand'].includes(y.kind) && y.value).map((y) => y.value)), ...x.facts.filter((f) => f.type === 'money' && ['total', 'grand', 'subtotal', 'contract_total'].includes(f.role)).map((f) => f.value)];
+  const mine = [...sums(L[0].d), ...L[0].d.facts.filter((f) => f.type === 'money').map((f) => f.value)];
+  for (const r of docs.filter((d) => d.type === 'purchase_request')) { const want = sums(r); if (want.length && !want.some((v) => mine.some((m) => [1, 1.05, 1 / 1.05].some((k) => Math.abs(m * k - v) < 1)))) return null; }
+  const { d, word } = L[0];
+  const booked = /booking|reservation|order|حجز|طلبيه/.test(word ?? '');
+  const label = /booking|reservation|حجز/.test(word ?? '') ? 'booking' : /licen[cs]e|ترخيص/.test(word ?? '') ? 'licence' : undefined;
+  return { d, forced: { type: booked ? 'order' : 'contract', ...(label ? { label } : {}), sure: false, reason: 'No paper in the folder is called a contract or an order. This one has the sides, a price and a duty to pay, so the agent takes it as the deal.', at: d.passages.find((g) => g.text.trim())?.id ?? null } };
 }
 export const nameOf = (doc) => doc.label ?? TYPES[doc.type] ?? 'document';
 function labelFor(type, ...texts) {
@@ -95,6 +123,7 @@ const LISTING = /^(?:the |monthly |annual )?(?:\p{L}[\p{L}'-]* ){0,3}?(?:list|ta
 const PAYS = /\b(?:payments?|stipends?|scholarships?|salar(?:y|ies)|wages|overtime|allowances?|grants?|remunerations?|fees)\b|مدفوعات|مكافات|منح|رواتب|اجور|بدلات|مخصصات/;
 
 export function documentType(doc) {
+  if (doc.forced) return doc.forced;
   const out = typeOf(doc);
   const line = out.at ? low(doc.passages.find((g) => g.id === out.at)?.text ?? '').trim().split('\n')[0] : '';
   const label = out.label ?? labelFor(out.type, line, fold(doc.file.replace(/^.*[\\/]/, '').replace(/\.[a-z0-9]+$/i, '')), ...(out.type === 'purchase_request' ? doc.passages.filter((g) => g.text.trim() && g.text.length < 60).slice(0, 4).map((g) => low(g.text)) : []));

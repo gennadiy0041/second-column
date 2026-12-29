@@ -72,7 +72,24 @@ const dated = (doc) => doc.facts.filter((f) => f.type === 'date' && f.iso && !f.
 const deadlines = (doc) => dated(doc).filter((f) => { const c = clause(doc, f); return LAST.test(c.before) && FINISH.test(c.before) && !/\bpay|دفع|سدد/.test(c.before); });
 const openings = (doc) => dated(doc).filter((f) => { const c = clause(doc, f); return OPENS.test(c.all) && !LAST.test(c.before) && !/\bbid|\btender|\benvelope|\baccount|عطاء|مظروف|مظاريف|حساب/.test(c.all); });
 
-export const hasDaily = (deal, d) => PAPERS.includes(d.type) && (deadlines(deal).length > 0 && openings(d).length > 0 || (daysIn(deal).length > 0 && (spansIn(d).length > 0 || !!rowsOfDays(d) || daysIn(d).length > 0)) || (mostOf(deal).length > 0 && (mostOf(d).length > 0 || !!rowsOfDays(d))) || dayRates(d).length > 0 && daysIn(deal).length > 0);
+// "You may carry out works from 14 June to 31 August": the time in which somebody else allows the work
+const ALLOWS = /\bmay\b|\bpermit\w*|\ballow\w*|\bauthori[sz]\w*|\bpermission\b|\bconsent\w*|\baccess\b|\bavailable\b|\bfree\b|(?:ي|ت)سمح|مسموح|(?:ي|ت)جوز|تصريح|(?:ي|ت)حق|(?:ي|ت)صرح|متاح/;
+function windowsIn(doc) {
+  if (doc.type === 'quote') return [];
+  const out = [];
+  for (const f of doc.facts) {
+    if (f.type !== 'date' || !f.iso || f.partial || f.inGrid) continue;
+    const t = passageOf(doc, f.at).text;
+    const p = doc.facts.filter((x) => x.type === 'date' && x.iso && !x.partial && x.at === f.at && x.e <= f.s).pop();
+    if (!p || !/^\s*(?:to|until|till|and|-|–|الي|حتي|و)\s*(?:the\s+)?$/.test(low(t.slice(p.e, f.s))) || dayDiff(p.iso, f.iso) < 1 || !/(?:from|between|within|من|بين|خلال)\s*(?:the |يوم |تاريخ )*$/.test(low(t.slice(0, p.s)))) continue;
+    const c = clause(doc, f);
+    if (ALLOWS.test(c.all) || doc.label === 'permit') out.push({ value: `${p.iso}|${f.iso}`, from: p.iso, to: f.iso, f, s: p.s });
+  }
+  return out;
+}
+const workDays = (deal) => ({ start: one(deal.facts.filter((f) => f.type === 'date' && f.role === 'start' && f.iso && !f.partial && !f.inGrid).map((f) => ({ value: f.iso, f })))?.f, end: one(deadlines(deal).map((f) => ({ value: f.iso, f })))?.f });
+
+export const hasDaily = (deal, d) => PAPERS.includes(d.type) && (windowsIn(d).length > 0 && !!workDays(deal).end || deadlines(deal).length > 0 && openings(d).length > 0 || (daysIn(deal).length > 0 && (spansIn(d).length > 0 || !!rowsOfDays(d) || daysIn(d).length > 0)) || (mostOf(deal).length > 0 && (mostOf(d).length > 0 || !!rowsOfDays(d))) || dayRates(d).length > 0 && daysIn(deal).length > 0);
 
 export function compareDaily(deal, docs) {
   const out = [];
@@ -88,6 +105,14 @@ export function compareDaily(deal, docs) {
     if (day) {
       const bad = last.iso > day.iso;
       out.push({ key: `${bad ? 'opening' : 'opening-ok'}:${deal.file}|${d.file}`, kind: 'date', status: bad ? S.disagrees : S.agrees, title: bad ? `The ${titleOf(deal)} gives time until ${sayDate(last.iso)}. The opening in ${nameOf(d)} is on ${sayDate(day.iso)}` : `The last day in the ${titleOf(deal)} is before the opening in ${nameOf(d)}`, detail: bad ? 'The work can come too late.' : '', evidence: [E(deal, last), E(d, day)], data: { a: deal.file, b: d.file } });
+    }
+    const free = one(windowsIn(d));
+    const work = workDays(deal);
+    if (free && work.end && dayDiff(free.from, work.end.iso) > -400) {
+      const late = work.end.iso > free.to;
+      const early = !late && work.start && work.start.iso < free.from;
+      const x = early ? work.start : work.end;
+      out.push({ key: `${late || early ? 'window' : 'window-ok'}:${deal.file}|${d.file}`, kind: 'date', status: late || early ? S.disagrees : S.agrees, title: late ? `The ${titleOf(deal)} gives time until ${sayDate(work.end.iso)}, ${nameOf(d)} allows the work only until ${sayDate(free.to)}` : early ? `The work starts on ${sayDate(work.start.iso)} in the ${titleOf(deal)}, ${nameOf(d)} allows it only from ${sayDate(free.from)}` : `The days of the work in the ${titleOf(deal)} are inside the days that ${nameOf(d)} allows`, detail: late || early ? 'A part of the work is outside the allowed time.' : '', evidence: [E(deal, x), evidence(d, free.f.at, free.s, free.f.e, { value: late ? free.to : free.from })], data: { a: deal.file, b: d.file } });
     }
     if (my) {
       const spans = spansIn(d).filter((x) => !PART_OF.test(low(passageOf(d, x.f.at).text)));

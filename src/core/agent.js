@@ -9,7 +9,7 @@ import { takeFacts, evidence, totalsOf } from './facts.js';
 import { crc32 } from './zip.js';
 import * as C from './checks.js';
 import { checkPolicy } from './policy.js';
-import { nameOf } from './doctype.js';
+import { nameOf, dealAmong } from './doctype.js';
 import { getEncoder } from './meaning.js';
 import { createMemory, signOf, placesOf } from './memory.js';
 import { GOALS, readGoal, goalLimits, makePlan, react, planText } from './plan.js';
@@ -165,6 +165,13 @@ export function openDesk({ files = [], left = [], memory = null, encoder = null,
 
   function planStep(s) {
     s.phase = 'act';
+    const lead = ['sign', 'pay'].includes(s.goal.preset) ? dealAmong(live(s)) : null;
+    if (lead) {
+      const i = s.docs.indexOf(lead.d);
+      s.docs[i] = plain(takeFacts({ ...lead.d, forced: lead.forced }));
+      const f = s.files.find((x) => x.name === lead.d.file);
+      if (f) f.type = s.docs[i].type;
+    }
     s.docs = C.markPeople(C.markTwins(s.docs));
     const p = planOf(s);
     s.outside = p.outside;
