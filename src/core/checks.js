@@ -1480,6 +1480,19 @@ function tierPrice(x, y) {
 // "Taken back: 22 empty salt tubs", "أعيدت 22 عبوة فارغة": goods that the driver took with him
 const BACK_N = /\b(?:taken back|took back|picked up|returned|sent back|went back|collected|empties|empty)\b|(?:^|\s)(?:(?:ا|ت)?(?:عيد|عيدت)|استرد\S*|استرجع\S*|مرتجع\S*|مسترجع\S*|مرجع\S*|فارغ\S*)(?!\p{L})/u;
 const backCounts = (doc) => doc.passages.filter((g) => !g.table).flatMap((g) => g.text.split('\n').length > 6 ? [] : BACK_N.test(low(g.text)) ? doc.facts.filter((f) => f.at === g.id && ['count', 'number'].includes(f.type) && f.value > 0 && !f.inGrid) : []);
+// "Gloves | 400 | 14.50" and "Gloves, free | 40 | 0.00": the free ones are the same goods. They came with the others, and nobody pays for them.
+const FREE_ROW = /(?:^|[^\p{L}])(?:free(?: of charge)?|gratis|no charge|complimentary|bonus|foc|مجان\p{L}*|هديه|(?:بدون|دون|بلا) مقابل)(?!\p{L})/u;
+const unfree = (t) => fold((t ?? '').replace(/(?:و|ب)?(?:free of charge|free|gratis|no charge|complimentary|bonus|foc|مجان\p{L}*|هدي[ةه]|(?:بدون|دون|بلا) مقابل)(?: (?:goods|units|pieces|boxes|packs))?/giu, ' '));
+function joinFree(L, other, add) {
+  for (const x of [...L]) {
+    if (x.cancelled || !x.qty || (x.price?.value ?? 0) > 0 || (x.amount?.value ?? 0) > 0 || !(FREE_ROW.test(low(x.desc ?? '')) || x.price?.value === 0 || x.amount?.value === 0)) continue;
+    const name = unfree(x.desc);
+    const y = L.filter((z) => z !== x && !z.cancelled && z.qty && !FREE_ROW.test(low(z.desc ?? '')) && fold(z.desc) === name && ((z.price?.value ?? 0) > 0 || !x.price));
+    if (y.length !== 1 || other.some((z) => !z.cancelled && FREE_ROW.test(low(z.desc ?? '')) && unfree(z.desc) === name)) continue;
+    if (add) L[L.indexOf(y[0])] = { ...y[0], free: x.qty.value, qty: { ...y[0].qty, value: round2(y[0].qty.value + x.qty.value) } };
+    L.splice(L.indexOf(x), 1);
+  }
+}
 const qtyHeads = (doc) => doc.sections.filter((s) => s.kind === 'items' && s.at.qty >= 0).map((s) => low(s.cols[s.at.qty]?.label ?? ''));
 const VISITS = /\bvisits?\b|\btimes\b|\bfrequency\b|(?:^|\s)(?:ال)?(?:زيارات|زياره|مرات)(?!\p{L})/u;
 const visitsOnly = (doc) => { const h = qtyHeads(doc); return h.length > 0 && h.every((x) => VISITS.test(x)); };
@@ -1499,6 +1512,7 @@ export function compareQuantities(docA, docB, { amendments = [], mode = 'equal',
     l[i] = { ...l[i], qty: { ...l[i].qty, value: round2(same1.reduce((s, x) => s + x.qty.value, l[i].qty.value)) } };
     for (const x of same1) l.splice(l.indexOf(x), 1);
   }
+  if (delivery || ['within', 'equal'].includes(mode)) { joinFree(A, B, delivery); joinFree(B, A, delivery); }
   // A plan with three deliveries of one thing: the rows are added up.
   if (!notes && !delivery && !['invoice', 'delivery_note'].includes(docB.type)) for (let i = 0; i < B.length; i++) {
     const more = B.filter((x, j) => j > i && !x.cancelled && x.qty && B[i].qty && !x.price && !B[i].price && fold(x.desc) === fold(B[i].desc) && (x.code ?? '') === (B[i].code ?? ''));
@@ -1516,6 +1530,8 @@ export function compareQuantities(docA, docB, { amendments = [], mode = 'equal',
   if (!notes) { const [x, y] = [visitsOnly(docA), visitsOnly(docB)]; if (x !== y && [x ? docB : docA].every((d) => countsUnits(d))) return none(`The ${titleOf(x ? docA : docB)} counts visits, the ${titleOf(x ? docB : docA)} counts units.`); }
   const m = matchItems(A, B);
   if (!notes) sameUnit(m.pairs);
+  // The summary at the end of the delivery notes repeats them.
+  const summed = delivery ? (notes ?? [note]).flatMap((d) => d.sections.flatMap((s) => (s.summary ?? []).map((x) => ({ ...x, d })))) : [];
   if (!m.pairs.length) {
     const w = wholeQuantity(docA, docB);
     if (w) return w;
@@ -1534,6 +1550,8 @@ export function compareQuantities(docA, docB, { amendments = [], mode = 'equal',
   const findings = [];
   const good = [];
   let pairsOk = 0;
+  if (summed.length && summed.every((x) => same(x.value, x.want))) good.push(...summed.slice(0, 2).map((x) => evidence(x.d, x.at, 0, null, { value: x.value, item: short(x.desc, 80) })));
+  findings.push(...summed.filter((x) => !same(x.value, x.want)).map((x) => ({ key: `summary:${x.d.file}:${x.at}`, kind: 'quantity', status: S.disagrees, title: `"${short(x.desc)}": the ${x.across ? 'total' : 'summary'} of the ${titleOf(x.d)} says ${sayNumber(x.value)}, the deliveries add up to ${sayNumber(x.want)}`, detail: x.across ? 'The last column must be the sum of the row.' : 'The summary must be the sum of the deliveries.', calc: `${x.parts.map((v) => sayNumber(v)).join(' + ')} = ${sayNumber(x.want)}`, evidence: [evidence(x.d, x.at, 0, null, { value: x.value, item: short(x.desc, 80) })], data: { doc: x.d.file, item: x.desc } })));
   const prices = [];
   const back = []; // units of a credit note
   const offs = [];
@@ -1550,7 +1568,7 @@ export function compareQuantities(docA, docB, { amendments = [], mode = 'equal',
       const sum = `${y.parts.map((p) => sayNumber(p.value)).join(' + ')} = ${sayNumber(y.qty.value)}`;
       if (full || same(y.qty.value, x.qty.value)) { good.push(E(docA, x, 'qty'), ...(full ? [evidence(full.d, full.at)] : from)); pairsOk++; continue; }
       const d = round2(x.qty.value - y.qty.value);
-      const money = x.price ? round2(d * x.price.value) : null;
+      const money = x.price && !x.free ? round2(d * x.price.value) : null;
       // More than ordered: somebody must decide whether the rest is kept. More than billed can be a bill for a part.
       findings.push({ key: `${key}:${fold(x.desc)}`, kind: 'delivery', status: d > 0 ? S.disagrees : S.look, soft: docA.type === 'invoice', title: d > 0 ? `"${short(x.desc || x.code)}": ${sayNumber(x.qty.value)} in the ${titleOf(docA)}, ${sayNumber(y.qty.value)} delivered. ${plural(d, 'unit')} fewer` : `"${short(x.desc || x.code)}": ${sayNumber(y.qty.value)} delivered, ${sayNumber(x.qty.value)} in the ${titleOf(docA)}`, detail: `${plural(y.parts.length, 'delivery note')} added up.${d > 0 && money ? ` The ${plural(d, 'unit')} not delivered cost ${sayMoney(money, x.price.currency ?? docA.currency)} without VAT.` : ''}`, calc: `${sum}; ${sayNumber(x.qty.value)} - ${sayNumber(y.qty.value)} = ${sayNumber(d)}`, evidence: [E(docA, x, 'qty'), ...from], data: { a: docA.file, b: docB.file, item: x.desc, billed: x.qty.value, got: y.qty.value, short: d, money, currency: x.price?.currency ?? docA.currency } });
       continue;
@@ -1615,7 +1633,7 @@ export function compareQuantities(docA, docB, { amendments = [], mode = 'equal',
       const billed = i.qty.value;
       const p = i.price ?? null;
       const d = round2(billed - got);
-      const money = p ? round2(d * p.value) : null;
+      const money = p && !x.free && !y.free ? round2(d * p.value) : null;
       // The units that went back stand in a credit note.
       const paidBack = d > 0 ? credits.flatMap((c) => itemsOf(c).map((z) => ({ c, z }))).find(({ z }) => z.qty && same(z.qty.value, d) && (fold(z.code) && fold(z.code) === fold(i.code) || likeness(z.desc, i.desc) >= 0.5)) : null;
       if (paidBack) { findings.push({ key: `${key}:${fold(x.desc)}`, kind: 'delivery', status: S.explained, title: `"${short(i.desc || i.code)}": ${sayNumber(billed)} in the ${titleOf(bill)}, ${sayNumber(got)} kept`, detail: `Explained by the ${titleOf(paidBack.c)}: ${plural(d, 'unit')} went back.`, calc: `${sayNumber(billed)} - ${sayNumber(got)} = ${sayNumber(d)}`, explainedBy: [paidBack.c.file], evidence: [E(bill, i, 'qty'), E(note, n, 'qty'), evidence(paidBack.c, paidBack.z.qty.at, 0, null, { value: d })], data: { a: bill.file, b: note.file, item: i.desc } }); continue; }

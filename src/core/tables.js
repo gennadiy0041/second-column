@@ -58,12 +58,12 @@ const HEAD = [
   ['amountIncl', /(?:total|amount|price|sum|value).*(?:incl|with|including|inclusive).*(?:vat|tax)|^(?:with|incl\w*) (?:vat|tax)$|gross|(?:السعر|القيمه|المبلغ|المجموع) (?:مع|شامل\S*) (?:ال)?ضريبه|الاجمالي (?:شامل|مع)|المبلغ شامل/],
   ['vatAmt', /^(?:vat|tax|value added tax)(?: \d+)?(?: amount)?$|^(?:amount of )?vat$|^(?:ضريبه القيمه المضافه|الضريبه|مبلغ الضريبه|قيمه الضريبه)(?: \d+)?$/],
   ['discount', /discount|rebate|^disc$|خصم/],
-  ['unitPrice', /^per (?!cent$|centage$|annum$)[a-z]{2,}$/],
+  ['unitPrice', /^per (?!cent$|centage$|annum$)[a-z]{2,}$|^(?:لكل|عن كل|للـ?) (?!سنه$|مشروع$)\p{L}{2,}$/u],
   ['qty', /^(?:qty|quantity|number|units?|pcs|pieces|packs?|packages|boxes|cartons|crates|bags|bottles|rolls|sheets|pairs|sets|pallets|trays|cases|drums|tins|cans|jars|tubes|kits|copies) (?:per|a|each|every|for (?:the|one|a)|in (?:the|one|a)) (?:year|month|week|day|quarter|term|season|school year|order|delivery|contract)$|^(?:ال)?(?:كميه|عدد|قطع|علب|صناديق|كراتين|اكياس|عبوات) (?:في |ل|لل|ال)?(?:ال)?(?:سنه|سنويه|شهر|شهريه|اسبوع|اسبوعيه|يوم|يوميه|سنويا|شهريا|اسبوعيا|يوميا|دفعه|طلبيه)$/],
   ['qty', /^(?:q ty|qty|quantity|quantities|qnty|units?|pcs|pieces|packs?|packages|packets|boxes|cartons|crates|bags|bottles|rolls|sheets|pairs|sets|pallets|litres|liters|kg|kgs|tons|tonnes|metres|meters|count|number of units|no of units|الكميه|كميه|العدد|عدد|عدد الوحدات)$|^(?:qty|quantity)\b|^الكميه|^total (?:number|pcs|pieces|units|qty|quantity)$|^(?:pcs|pieces|units) (?:in )?total$/],
   ['qtyTime', /^(?:(?:number|no) of |total )?(?:hours?|days?|nights?|weeks?|months?|visits?|sessions?|copies|seats|licen[cs]es|trips?|pages)(?: worked)?$|^(?:عدد )?(?:ال)?(?:ساعات|ايام|ليالي|اسابيع|اشهر|شهور|زيارات|جلسات|نسخ|تراخيص|مقاعد)$/],
   ['qtyTime', /^(?:number|no) of (?!(?:items|lines|rows|positions|products|pages)$)[a-z]{3,}(?: [a-z]+)?$|^عدد (?!(?:الاصناف|البنود|الاسطر)$)\p{L}{3,}(?: \p{L}+)?$/u],
-  ['unit', /^(?:unit of measure|uom|measure|u o m|الوحده|وحده القياس)$/],
+  ['unit', /^(?:unit of measure|uom|measure|u o m|الوحده|وحده القياس)$|^pack(?:ing|aging)?(?: size| unit| type)?$|^packages? size$|^size of (?:the |one )?pack$|^(?:(?:حجم|نوع|سعه) )?(?:ال)?(?:عبوه|تعبيه|تغليف)$/],
   ['name', /^(?:full |student s? ?|employee |participant |family and |surname and |first and last )?names?(?: of (?:the )?(?:student|employee|participant|trainee)s?)?(?: (?:in )?(?:english|arabic|as in passport))?$|^(?:students?|participants?|employees?|trainees?|attendees?|persons?|candidates?|members?|delegates?|travell?ers?|passengers?|guests?|visitors?|insured(?: persons?)?|card ?holders?|bearer|applicants?|person insured)$|^(?:اسم (?:ال)?(?:طالب|موظف|مشارك|متدرب|مرشح)\S*|الاسم(?: الكامل| الثلاثي| الرباعي| بالعربيه| بالانجليزيه)?|اسم|الطالب|الطلاب|المشارك|المشاركون|الموظف)$/],
   ['name', /^(?:sur ?name|last name|family name|first name|given names?|fore ?name|اسم العائله|اللقب|الاسم الاول)$|^(?:technician|teacher|lecturer|trainer|coach|driver|nurse|doctor|engineer|worker|guard|operator|cleaner|cook|volunteer|researcher|inspector|speaker|player|musician|artist|intern|الفني|المعلم|المدرب|السايق|الممرض|الطبيب|المهندس|العامل|الحارس|المتطوع|الباحث)s?$/],
   ['share', /^(?:share|percent|percentage|portion|%|pct|part of (?:the )?price|النسبه|نسبه|النسبه المئويه)$/],
@@ -81,6 +81,9 @@ export function headKind(text) {
   let bare = null; // a heading that is only the name of a currency stands over amounts
   // "ما وصل", "ما أعيد": what arrived, what went back
   text = text.replace(/^\s*ما\s+(?=[\u0621-\u064A]{3,}\s*$)/, '');
+  // "سعر العبوة (د.إ)": the short sign of the currency
+  const short0 = text.replace(/\(?\s*(?<!\p{L})(?:د\s?\.\s?[إاأك]|ر\s?\.\s?[سعق])\s?\.?(?!\p{L})\s*\)?/gu, ' ').trim();
+  if (short0) text = short0;
   for (const part of text.split(/\s*[/|\n]\s*/).concat(text)) {
     const bareText = part.replace(/\((?:[^()]*)\)/g, (m) => (/aed|usd|eur|sar|kzt|dhs|درهم|دولار|vat|tax|ضريب|%|000|in |٪/i.test(m) ? (vatIn(m) ? ' ' + m : ' ') : m));
     if (/^\s*[№#%]\s*$/.test(part)) return part.includes('%') ? 'share' : 'no';
@@ -428,6 +431,8 @@ export function analyseTable(doc, t) {
     }
     // "Pack" with "box of 100", "pack of 20" below: the size of one pack, never the number of packs
     for (const c of Object.keys(cols).map(Number)) if (['qty', 'qtyTime'].includes(cols[c].kind)) { const v = values(c).map((g) => low(g.text)); const sized = v.filter((s) => PACKED.test(s)).length; if (sized && sized >= v.length * 0.5 && v.every((s) => PACKED.test(s) || !/^\s*\d+\s*$/.test(s))) cols[c].kind = 'unit'; }
+    // "Pack" with "bag 20 kg", "can 18 l" below: a word stands before the number, so it is the kind of pack
+    for (const c of Object.keys(cols).map(Number)) if (cols[c].kind === 'qty' && /^(?:packs?|packages?|packets?|packing|packaging)$/.test(fold(cols[c].label))) { const v = values(c); if (v.length && v.filter((g) => /^\s*\p{L}{2,}/u.test(g.text)).length >= v.length * 0.5) cols[c].kind = 'unit'; }
     // "Pack: 5 l" next to "Number of packs: 12": the first column is a size of the goods.
     const qAll = Object.keys(cols).map(Number).filter((c) => ['qty', 'qtyTime'].includes(cols[c].kind) && numeric(c));
     const units = (c) => values(c).every((g) => /\p{L}/u.test(g.text));

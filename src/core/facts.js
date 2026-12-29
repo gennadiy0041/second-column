@@ -1,6 +1,7 @@
 // takeFacts(document) adds what the checks need: document type, typed facts with their role and exact quote,
 // table lines and totals, people, parties, document numbers, references and blanks.
 
+import { markSummaries } from './deliveries.js';
 import { normal, low, fold } from './normal.js';
 import { findValues, cents, round2 } from './values.js';
 import { compareDates } from './dates.js';
@@ -275,6 +276,7 @@ export function takeFacts(doc) {
   }
   const D = { ...doc, sections };
   const type = documentType(D);
+  if (type.type === 'delivery_note') markSummaries(doc, sections);
   const bodyText = low(doc.passages.map((g) => g.text).join('\n'));
 
   // VAT and currency said for the whole document

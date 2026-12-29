@@ -40,7 +40,7 @@ export function countsInLog(sheet, items, month = null) {
     const R = t.rows.length;
     const wide = Math.max(...t.rows.map((x) => x.length));
     const sec = sheet.sections.find((s) => s.table === t.id && s.kind === 'items' && (s.at.price >= 0 || s.at.qty >= 0 || s.at.qtyDelivered >= 0 || s.at.qtyNew >= 0));
-    if (sec) continue;
+    if (sec || sheet.sections.some((s) => s.table === t.id && s.summary)) continue;
     const top = t.rows.slice(0, 3).flatMap((_, r) => [...Array(wide).keys()].map((c) => text(r, c))).join('\n');
     if (currencyIn(top) || MONEY.test(low(`${top}\n${loose}\n${sheet.file}`))) continue;
     const whole = (r, c) => { const n = cellNumber(cell(r, c)); return n && !n.percent && !n.currency && n.value >= 0 && !cell(r, c).date ? n.value : null; };

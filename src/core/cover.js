@@ -85,6 +85,7 @@ export function notCompared(docs, findings, main = null) {
     const lines = [];
     // 2. Columns with numbers that the agent does not understand
     for (const t of d.tables) {
+      if (d.sections.some((s) => s.table === t.id && s.summary)) continue;
       const secs = d.sections.filter((s) => s.table === t.id && s.kind !== 'other');
       const head = secs[0]?.head ?? 0;
       const wide = Math.max(0, ...t.rows.map((r) => r.length));

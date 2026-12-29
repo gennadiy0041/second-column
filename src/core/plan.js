@@ -276,7 +276,9 @@ export function makePlan(docs, preset, { encoder = false, rules = [], goal = {} 
   if (rest.length && (bills.length || gBase)) for (const d of bills.length ? bills : [gBase]) add('quantities', [d, n1, ...rest], `Compare the ${titleOf(d)} with ${notes.length} delivery notes`, 'The units of all delivery notes are added up.', { notes: true });
   else for (const n of notes) {
     const other = bills.length ? bills : gBase ? [gBase] : [];
-    for (const d of other) add('quantities', [d, n], `Compare the ${titleOf(d)} with what was delivered`, d.type === 'invoice' ? 'Pay for the units that came.' : 'The delivery must match the deal.');
+    // "Date | Rice | Oil": the articles stand across, and the rows are added up like a log.
+    const readable = itemsOf(n, (l) => l.kept ?? l.qtyDelivered ?? l.qty).some((x) => x.qty);
+    for (const d of other) if (readable || !hasLog(d, n)) add('quantities', [d, n], `Compare the ${titleOf(d)} with what was delivered`, d.type === 'invoice' ? 'Pay for the units that came.' : 'The delivery must match the deal.');
     if (!other.length) outside.push({ title: `The quantities in the ${titleOf(n)}`, why: 'No list of goods was read in the other documents, so there was nothing to compare with.' });
   }
   // A log that counts the things of the bill: tests for each week, visits for each building
