@@ -12,7 +12,7 @@ import { stemOf } from './rates.js';
 import { monthEnds, sayDate } from './dates.js';
 import { saySaid, notNow } from './said.js';
 import { countsAt, noun } from './counts.js';
-import { sayMoney, sayNumber } from './say.js';
+import { plural, sayMoney, sayNumber } from './say.js';
 import { termMonths } from './spans.js';
 import { comparePlaces, compareNames, hasPlaces } from './units.js';
 import { compareDaily, hasDaily } from './daily.js';
@@ -566,7 +566,7 @@ export function compareLoose(deal, docs, { findings = [], signed = false, all = 
     const say1 = (z) => (z.months % 12 === 0 ? `${z.months / 12} year${z.months === 12 ? '' : 's'}` : `${z.months} month${z.months === 1 ? '' : 's'}`);
     out.push({ key: `loose:${deal.file}|${d.file}:length`, kind: 'term', status: S.disagrees, title: `The time is ${say1(x)} in the ${titleOf(deal)}${x.dates ? ' by its dates' : ''} and ${say1(y)} in ${['letter', 'unknown', 'other'].includes(d.type) ? `"${d.file}"` : `the ${titleOf(d)}`}${y.dates ? ' by its dates' : ''}`, detail: 'Both papers must give the same time.', evidence: E2, data: { a: deal.file, b: d.file, said: 'length' } });
   }
-  if (good.length) out.push({ key: `loose-ok:${deal.file}`, kind: 'quantity', status: S.agrees, title: `The numbers in the text of the ${titleOf(deal)} are the numbers in the tables of the other papers`, detail: '', evidence: good.slice(0, 6), data: { a: deal.file } });
+  if (good.length) out.push({ key: `loose-ok:${deal.file}`, kind: 'quantity', status: S.agrees, title: `${plural(Math.ceil(good.length / 2), 'value')} in the text of the ${titleOf(deal)} ${good.length < 3 ? 'is' : 'are'} the same in the other papers`, detail: '', evidence: good.slice(0, 6), data: { a: deal.file } });
   for (const d of docs) {
     if (d === deal || !PAPERS.includes(d.type)) continue;
     const A = read(deal, d);

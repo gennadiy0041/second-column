@@ -2241,6 +2241,8 @@ export function compareParties(docs, main, rules = []) {
   const findings = [];
   const good = [];
   const known = main.parties.filter((p) => ['buyer', 'supplier', 'party1', 'party2'].includes(p.role));
+  // "Buyer: Hafeet Consulting LLC" at the top and "Buyer: Maha Al Kaabi" at the end: the person signs for the company.
+  const signs = (p) => !isCompany(p.name) && /^[\p{L}.'’ -]{5,40}$/u.test(p.name) && known.some((o) => o !== p && o.role === p.role && o.lang === p.lang && isCompany(o.name) && o.at !== p.at && main.passages.findIndex((g) => g.id === o.at) < main.passages.findIndex((g) => g.id === p.at));
   if (!known.length && !titledNames(main).length) return { result: `No party names were found in the ${titleOf(main)}.`, findings: [], none: true };
   const sameBy = (a, b) => rules.some((r) => r.kind === 'same-name' && ((r.data.a === a && r.data.b === b) || (r.data.a === b && r.data.b === a)));
   for (const d of docs) {
@@ -2278,6 +2280,7 @@ export function compareParties(docs, main, rules = []) {
         findings.push({ key: `party:${d.file}:${k.role}`, kind: 'party', status: S.look, title: `The ${sideOf(main, k.role)} is written in two ways: "${k.name}" and "${odd.name}"`, detail: 'It may be one company with a typing mistake, or two companies.', evidence: [ev(main, k), ev(d, odd)], data: { a: k.name, b: odd.name, docA: main.file, docB: d.file, role: k.role } });
         continue;
       }
+      if (signs(k)) continue;
       // "Client: Mira Santos    Contractor: Fadi Khoury" at the end: the people who sign for the two sides
       const cand = (bySide[k.role] ?? []).filter((p) => !(isCompany(k.name) && signsFor(d, p))).map((p) => ({ p, c: compareOrgs(k.name, p.name) }));
       const hit = cand.find((x) => x.c === 'same');

@@ -304,5 +304,11 @@ function typeOf(doc) {
   if (/^(?:notes?|messages?|e-?mails?|memos?|sms|chat|whatsapp|call(?! sheet))\b|^(?:رساله|رسايل|مذكره|ملاحظه|ملاحظات|بريد)(?!\p{L})/u.test(name) && !goods && !people) return { type: 'letter', sure: false, reason: `The file name says "${name}".`, at: null };
   const annex = first.slice(0, 4).find((g) => (ANNEX.test(low(g.text).trim()) || (goods?.at.price >= 0 && /^(?:specification|spec|(?:ال)?مواصفات|(?:ال)?مواصفه)(?!\p{L})/u.test(low(g.text).trim()))) && g.text.length < 130);
   if (annex) return { type: goods?.at.price >= 0 ? 'price_schedule' : 'annex', sure: false, reason: `The title says "${annex.text.trim().split('\n')[0].slice(0, 90)}".`, at: annex.id };
+  // "Scope Sheet to agreement ITS-2027-05" is a title, and the agent does not know this kind of paper.
+  // The first cell of a table is a heading of its column. A row with one cell is a title.
+  const lead1 = first.find((g) => g.text.trim());
+  const row = lead1?.table ? doc.tables.find((t) => t.id === lead1.table)?.rows.find((r) => r.includes(lead1.id)) : null;
+  const line = !lead1 || (row && row.filter(Boolean).length > 1) ? '' : lead1.text.trim().split('\n')[0];
+  if (line.length > 5 && line.length < 90 && /\p{L}{4}/u.test(line) && !/[.;!?]$/.test(line)) return { type: 'unknown', sure: false, reason: `The first line says "${line}". The agent does not know this kind of paper.`, at: null };
   return { type: 'unknown', sure: false, reason: 'No title and no known structure was found.', at: null };
 }

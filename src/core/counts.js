@@ -110,13 +110,14 @@ export function compareCounts(deal, note, amendments = []) {
   const [a, b] = [countsIn(deal), countsIn(note)];
   const findings = [];
   const good = [];
+  const same = new Set();
   for (const [n, x] of a) {
     const y = b.get(n);
     if (!y || amendments.some((d) => countsIn(d).has(n))) continue;
     const e = [evidence(deal, x.at, x.s, x.e, { value: x.value }), evidence(note, y.at, y.s, y.e, { value: y.value })];
-    if (x.value === y.value) { good.push(...e); continue; }
+    if (x.value === y.value) { good.push(...e); same.add(x.word.toLowerCase()); continue; }
     findings.push({ key: `count:${deal.file}|${note.file}:${n}`, kind: 'quantity', status: S.disagrees, title: `The ${titleOf(deal)} says ${sayNumber(x.value)}, the ${titleOf(note)} says ${sayNumber(y.value)}: "${y.word}"`, detail: 'Both papers count the same things.', calc: `${sayNumber(x.value)} - ${sayNumber(y.value)} = ${sayNumber(x.value - y.value)}`, evidence: e, data: { a: deal.file, b: note.file } });
   }
-  if (good.length) findings.push({ key: `count-ok:${deal.file}|${note.file}`, kind: 'quantity', status: S.agrees, title: `The number of units is the same in the ${titleOf(deal)} and the ${titleOf(note)}`, detail: '', evidence: good.slice(0, 6), data: { a: deal.file, b: note.file } });
+  if (good.length) findings.push({ key: `count-ok:${deal.file}|${note.file}`, kind: 'quantity', status: S.agrees, title: `The number of ${same.size === 1 && !/^(?:item|good|piece|pc)/.test([...same][0]) ? `"${[...same][0]}"` : 'units'} is the same in the ${titleOf(deal)} and the ${titleOf(note)}`, detail: '', evidence: good.slice(0, 6), data: { a: deal.file, b: note.file } });
   return { result: findings.length ? `${findings.map((f) => f.title).join('; ')}.` : 'The two papers do not count the same things.', findings, none: !findings.length };
 }

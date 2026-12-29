@@ -45,7 +45,7 @@ async function openFolder(f) {
   } catch (e) { notice(`The folder was not opened. ${e.message}`); }
 }
 async function openOwn(list) {
-  if (!list.length) return;
+  if (!list.length) { notice('There are no files to read.'); return; }
   const turn = ++app.turn;
   notice('Reading the files.');
   try {

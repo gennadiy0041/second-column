@@ -210,8 +210,16 @@ export function plainSums(doc) {
 }
 
 // The number in a cell, or null. Takes the currency from the cell itself.
+const NUMBERS = new WeakMap(); // one cell is asked many times
 export function cellNumber(g) {
   if (!g || !g.text) return null;
+  const old = NUMBERS.get(g);
+  if (old && old.text === g.text && old.value === g.value) return old.out && { ...old.out };
+  const out = numberOf(g);
+  NUMBERS.set(g, { text: g.text, value: g.value, out });
+  return out && { ...out };
+}
+function numberOf(g) {
   if (typeof g.value === 'number') return !(Math.abs(g.value) < 1e15) ? null : { value: g.percent ? g.value * 100 : g.value, percent: !!g.percent, currency: currencyIn(g.text), s: 0, e: g.text.length };
   if (g.date) return null;
   const t = norm(g.text).trim();

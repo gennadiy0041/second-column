@@ -470,6 +470,10 @@ export function questionFor(finding, docs, support = null) {
     }
     case 'blank':
       return { text: `${finding.title}. What should happen?`, options: [{ id: 'letter', label: 'Ask the author to fill it in', effect: letter(fileOf(docs, d.doc), `A place in "${d.doc}" is not filled in: "${short(e1.quote, 160)}". Please fill it in.`) }, accept('It is empty on purpose'), SELF], suggest: null };
+    case 'annex': {
+      const doc = fileOf(docs, d.doc);
+      return { text: `"${d.what}" is not in the folder. Did you read it yourself?`, options: [accept('Yes, I have it and I read it myself'), ...(doc ? [{ id: 'letter', label: 'Ask the other side for it', effect: letter(doc, `The ${titleOf(doc)} names "${d.what}". This paper did not come with it. Please send it.`) }] : []), SELF], suggest: null };
+    }
     case 'file':
       return d.many ? { text: `${finding.title}. Did you check ${d.many === 1 ? 'it' : 'them'} yourself?`, options: [accept(`Yes, I read ${d.many === 1 ? 'it' : 'them'} myself`), SELF], suggest: null }
         : { text: `"${d.doc}" was not read. Did you check it yourself?`, options: [accept('Yes, I read it myself'), SELF], suggest: null };

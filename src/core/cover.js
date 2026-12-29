@@ -2,6 +2,7 @@
 // Every line here follows from the findings and from the facts, so it cannot promise a check that was not made.
 
 import { STATUS as S, itemsOf } from './checks.js';
+import { sentenceAt } from './facts.js';
 import { passageOf } from './read.js';
 import { cellNumber, headKind } from './tables.js';
 import { low } from './normal.js';
@@ -53,13 +54,42 @@ function everything(doc) {
   const nums = [];
   const dates = new Set();
   const terms = [];
+  const days = new Set(); // "keys on 28 January": a day without its year
   for (const f of doc.facts) {
-    if (f.type === 'date') { if (f.iso) dates.add(f.iso); for (const a of f.alts ?? []) dates.add(a); } else if (f.type === 'duration') terms.push(f.value * (unitDays[f.unit] ?? 0)); else if (Number.isFinite(f.value)) nums.push(f.value);
+    if (f.type === 'date') { if (f.iso) dates.add(f.iso); if (f.partial && f.pd && f.pm) days.add(`${String(f.pm).padStart(2, '0')}-${String(f.pd).padStart(2, '0')}`); for (const a of f.alts ?? []) dates.add(a); } else if (f.type === 'duration') terms.push(f.value * (unitDays[f.unit] ?? 0)); else if (Number.isFinite(f.value)) nums.push(f.value);
   }
   for (const g of doc.passages) if (g.table) { const n = cellNumber(g); if (n && Number.isFinite(n.value)) nums.push(n.value); if (g.date) dates.add(String(g.date).slice(0, 10)); }
-  return { nums, dates, terms };
+  return { nums, dates, terms, days };
 }
-const standsIn = (x, all) => (x.f.type === 'date' ? all.dates.has(x.f.iso) : x.f.type === 'duration' ? all.terms.some((t) => t === x.f.value * unitDays[x.f.unit]) || all.nums.includes(x.f.value) : all.nums.some((n) => near(n, x.f.value)));
+const standsIn = (x, all) => (x.f.type === 'date' ? all.dates.has(x.f.iso) || all.days.has(String(x.f.iso).slice(5)) : x.f.type === 'duration' ? all.terms.some((t) => t === x.f.value * unitDays[x.f.unit]) || all.nums.includes(x.f.value) : all.nums.some((n) => near(n, x.f.value)));
+
+// Two values of one kind that stand near each other, one in the paper to sign and one in another paper, and nothing was compared with either of them:
+// "Kitchen ready on 4 May" and "The kitchen comes on 14 May". The agent cannot say if they mean one thing. The person must look.
+const UNIT = { hour: 'h', day: 'd', week: 'd', month: 'm', year: 'm' };
+const DULL = /^(?:contract|agreement|order|party|parties|supplier|buyer|client|customer|company|contractor|landlord|tenant|seller|owner|provider|this|that|with|from|will|shall|must|each|every|before|after|within|until|their|they|have|been|than|more|less|price|amount|total|days?|weeks?|months?|years?|date|time|january|february|march|april|june|july|august|september|october|november|december|monday|tuesday|wednesday|thursday|friday|saturday|sunday|dirhams?|without|include[sd]?|including|valid|validity|costs?|works?|worked|need(?:s|ed)?|gives?|takes?|comes?|offers?|quotations?|invoices?|paid|pays?|payment|signed|يناير|فبراير|مارس|ابريل|مايو|يونيو|يوليو|اغسطس|سبتمبر|اكتوبر|نوفمبر|ديسمبر|عرض|العرض|صالح|ساري|يوما|شهرا|درهما|يدفع|يوم|ايام|شهر|سنه|درهم|عقد|العقد|خلال|قبل|بعد|الطرف|المورد|المشتري)$/;
+const about = (doc, f) => { const g = passageOf(doc, f.at); const row = g.table ? doc.tables.find((t) => t.id === g.table)?.rows.find((r) => r.includes(g.id)) : null; const [a, b] = sentenceAt(g.text, f.s, f.e); return new Set(low(row && g.text.length < 60 ? row.filter(Boolean).map((id) => passageOf(doc, id).text).join(' ') : g.text.slice(a, b)).split(/[^\p{L}]+/u).filter((w) => w.length > 3 && !DULL.test(w)).map((w) => w.replace(/^(?:و|ب|ل)?ال/, '').replace(/(?:ing|ed|es|s)$/, '').slice(0, 7))); };
+export function nearPairs(docs, findings, main) {
+  if (!main || docs.length < 2) return [];
+  const all = new Map(docs.map((d) => [d, everything(d)]));
+  const seen = (d, f) => findings.some((x) => !x.gone && done(x) && !LOOSE.has(x.key) && (x.evidence ?? []).some((e) => e.file === d.file && e.at === f.at && (e.s === undefined || e.s === null || (e.s < f.e && f.s < (e.e ?? 1e9)))));
+  // The steps of a timetable have many days, and each of them is another day.
+  const steps = (d, f) => { const g = passageOf(d, f.at); return !!g.table && f.type === 'date' && new Set(d.facts.filter((z) => z.type === 'date' && z.iso && passageOf(d, z.at).table === g.table).map((z) => z.iso)).size > 3; };
+  const plain = (d) => valuesOf(d).filter((x) => !steps(d, x.f) && x.f.type !== 'count' && x.f.type !== 'part_count' && !x.f.limit);
+  const alone = (d) => plain(d).filter((x) => !seen(d, x.f) && ![...all].some(([o, y]) => o !== d && standsIn(x, y)));
+  const kind = (x) => `${x.f.type}${UNIT[x.f.unit] ?? ''}`;
+  const firms = new Set(docs.flatMap((d) => (d.parties ?? []).flatMap((p) => low(p.name).split(/[^\p{L}]+/u))).map((w) => w.replace(/^(?:و|ب|ل)?ال/, '').replace(/(?:ing|ed|es|s)$/, '').slice(0, 7)));
+  const mine = plain(main).map((x) => ({ ...x, w: about(main, x.f) }));
+  const out = [];
+  for (const d of docs) if (d !== main && d.type !== 'policy') for (const y of alone(d)) {
+    const w = about(d, y.f);
+    const left = mine.filter((z) => kind(z) === kind(y) && !standsIn(z, all.get(d)));
+    // "AED 3,200 without VAT" is the only price in the order, and "AED 3,600 without VAT" the only one in the mail.
+    const one = left.length === 1 && plain(d).filter((z) => kind(z) === kind(y)).length === 1;
+    const x = left.find((z) => (one || [...w].some((k) => z.w.has(k) && !firms.has(k))) && (z.f.type === 'date' ? Math.abs(Date.parse(z.f.iso) - Date.parse(y.f.iso)) < 60 * 864e5 : z.f.type === 'duration' ? UNIT[z.f.unit] === UNIT[y.f.unit] : z.f.value < y.f.value * 5 && y.f.value < z.f.value * 5));
+    if (x) out.push({ a: main.file, b: d.file, x, y });
+  }
+  return out.filter((p, i) => out.findIndex((q) => q.x.key === p.x.key && q.b === p.b) === i);
+}
 
 export function notCompared(docs, findings, main = null) {
   const out = [];
@@ -111,7 +141,7 @@ export function notCompared(docs, findings, main = null) {
     if (d === main) {
       out.push(...lines);
       // A day without a known meaning, in no other paper: "the final match on 20 February"
-      const days = d.facts.filter((f) => f.type === 'date' && f.iso && !f.role && !f.inGrid && !f.partial && !f.invalid && !f.hijri && f.part !== 'footer' && !met.at.has(`${d.file}|${f.at}`) && ![...all].some(([o, y]) => o !== d && y.dates.has(f.iso)));
+      const days = d.facts.filter((f) => f.type === 'date' && f.iso && !f.role && !f.inGrid && !f.partial && !f.invalid && !f.hijri && f.part !== 'footer' && !met.at.has(`${d.file}|${f.at}`) && ![...all].some(([o, y]) => o !== d && standsIn({ f }, y)));
       const said1 = [...new Set(days.map((f) => sayDate(f.iso)))];
       // The price and the days of the paper to sign: no other file has them, and no check put them beside another file
       const ROLES = ['total', 'contract_total', 'grand', 'new_total', 'subtotal'];

@@ -11,6 +11,8 @@ import { hasNamed as hasNamed_, hasFinal as hasFinal_, finalCount } from './name
 import { explainRow, turned } from './changes.js';
 import { agreedPrice as agreedPrice_, hasSaid as hasSaid_, isPaper } from './said.js';
 import { isLoose as isLoose_ } from './loose.js';
+import { hasAlike as hasAlike_ } from './alike.js';
+import { missingPapers } from './annexes.js';
 import { exceptionFits } from './policy.js';
 import { whereOf } from './memory.js';
 import { columnSums as columnSums_, plainSums as plainSums_ } from './tables.js';
@@ -32,9 +34,10 @@ import { list, plural } from './say.js';
 
 // A look at the papers must not stop the plan. When it fails, the check goes into the plan, and the check itself says that it could not be made.
 const sure = (f, or = true) => (...a) => { try { return f(...a); } catch { return or; } };
-const [hasShares, hasNamed, hasFinal, hasSaid, isLoose, hasPayments, hasRates, hasCounts, hasLog, hasTrip, hasEach, hasInsurance, hasMandate, hasLabels, hasAccounts, hasEventDay, hasSerials, hasWeek, hasBreaks, hasMinutes, hasLoads, agreedPrice] = [hasShares_, hasNamed_, hasFinal_, hasSaid_, isLoose_, hasPayments_, hasRates_, hasCounts_, hasLog_, hasTrip_, hasEach_, hasInsurance_, hasMandate_, hasLabels_, hasAccounts_, hasEventDay_, hasSerials_, hasWeek_, hasBreaks_, hasMinutes_, hasLoads_, agreedPrice_].map((f) => sure(f));
+const [hasShares, hasNamed, hasFinal, hasSaid, isLoose, hasAlike, hasPayments, hasRates, hasCounts, hasLog, hasTrip, hasEach, hasInsurance, hasMandate, hasLabels, hasAccounts, hasEventDay, hasSerials, hasWeek, hasBreaks, hasMinutes, hasLoads, agreedPrice] = [hasShares_, hasNamed_, hasFinal_, hasSaid_, isLoose_, hasAlike_, hasPayments_, hasRates_, hasCounts_, hasLog_, hasTrip_, hasEach_, hasInsurance_, hasMandate_, hasLabels_, hasAccounts_, hasEventDay_, hasSerials_, hasWeek_, hasBreaks_, hasMinutes_, hasLoads_, agreedPrice_].map((f) => sure(f));
 const [textSums, columnSums, plainSums] = [textSums_, columnSums_, plainSums_].map((f) => sure(f, [true]));
 const worksPair = sure(worksPair_, null);
+const papersGone = sure(missingPapers, []);
 
 // ---------- Goal ----------
 
@@ -147,8 +150,8 @@ export function mainDoc(docs, test = () => true, prefer = null) {
 // ---------- Tasks ----------
 
 const WEIGHT = {
-  sign: { loose: 0.6, versions: 110, rates: 73.8, shares: 79, 'invoice-sum': 89, words: 100, languages: 96, own: 92, totals: 88, policy: 84, table: 80, sums: 79, offers: 77, named: 74, payments: 75, works: 75, terms: 76, said: 75.5, parts: 78, quantities: 74, textqty: 73, counts: 73, log: 73.5, loads: 72.5, each: 71, trip: 57, price: 76.5, progress: 87, mandate: 83, insurance: 58, labels: 51, headcount: 72, names: 70, parties: 60, dates: 56, references: 52, amendment: 50, blanks: 46, meaning: 20 },
-  pay: { loose: 0.6, priced: 0.5, versions: 110, rates: 95, 'invoice-sum': 101, shares: 65, totals: 100, quantities: 96, table: 92, sums: 90, offers: 60, named: 62, payments: 93, works: 94, words: 88, references: 84, dates: 80, parties: 76, terms: 74, said: 73, amendment: 72, own: 70, parts: 66, languages: 62, policy: 58, textqty: 54, counts: 91, log: 95, loads: 91.5, each: 92.5, trip: 82, price: 73.5, progress: 99, mandate: 57, insurance: 44, labels: 45, headcount: 50, names: 46, blanks: 40, meaning: 10 },
+  sign: { annexes: 51.5, alike: 0.7, loose: 0.6, versions: 110, rates: 73.8, shares: 79, 'invoice-sum': 89, words: 100, languages: 96, own: 92, totals: 88, policy: 84, table: 80, sums: 79, offers: 77, named: 74, payments: 75, works: 75, terms: 76, said: 75.5, parts: 78, quantities: 74, textqty: 73, counts: 73, log: 73.5, loads: 72.5, each: 71, trip: 57, price: 76.5, progress: 87, mandate: 83, insurance: 58, labels: 51, headcount: 72, names: 70, parties: 60, dates: 56, references: 52, amendment: 50, blanks: 46, meaning: 20 },
+  pay: { annexes: 39, alike: 0.7, loose: 0.6, priced: 0.5, versions: 110, rates: 95, 'invoice-sum': 101, shares: 65, totals: 100, quantities: 96, table: 92, sums: 90, offers: 60, named: 62, payments: 93, works: 94, words: 88, references: 84, dates: 80, parties: 76, terms: 74, said: 73, amendment: 72, own: 70, parts: 66, languages: 62, policy: 58, textqty: 54, counts: 91, log: 95, loads: 91.5, each: 92.5, trip: 82, price: 73.5, progress: 99, mandate: 57, insurance: 44, labels: 45, headcount: 50, names: 46, blanks: 40, meaning: 10 },
   languages: { versions: 110, languages: 100, words: 90, meaning: 80 },
 };
 
@@ -233,10 +236,12 @@ export function makePlan(docs, preset, { encoder = false, rules = [], goal = {} 
   if (deal) for (const d of docs) if (!copies.includes(d) && ['invoice', 'payment_table', 'purchase_request'].includes(d.type) && hasProgress(deal, d)) add('progress', [deal, d, ...docs.filter((x) => x !== deal && x !== d && !copies.includes(x))], `Compare the finished work in "${d.file}" with the ${titleOf(deal)}`, 'Only the finished share of the price is paid.');
   if (deal) for (const d of docs) if (!copies.includes(d) && hasInsurance(deal, d)) add('insurance', [deal, d], `Compare the insurance in "${d.file}" with the ${titleOf(deal)}`, 'The insured sum must be high enough, and the insurance must last to the end.');
   // At the end: a value that no check has met, against the value of the contract with the same meaning
+  const like = deal && ['contract', 'purchase_order', 'order', 'quote'].includes(deal.type) ? docs.filter((d) => d !== deal && !copies.includes(d) && !['policy', 'amendment', 'quote', 'contract'].includes(d.type) && hasAlike(deal, [d])) : [];
+  if (like.length) add('alike', [deal, ...like], `Compare the values that ${like.length === 1 ? `"${like[0].file}" names` : `${like.length} papers name`} with other words than the ${titleOf(deal)}`, 'The mileage of a car can stand under "Odometer", and the time for an answer can stand in a table.');
   const rest1 = deal && (['contract', 'purchase_order', 'order'].includes(deal.type) || (deal.type === 'quote' && preset === 'pay')) ? docs.filter((d) => d !== deal && !copies.includes(d) && isLoose(deal, d) && !(d.type === 'quote' && otherFirm(deal, d))) : [];
   if (rest1.length) add('loose', [deal, ...rest1], `Look at the values that no other step has compared with the ${titleOf(deal)}`, 'Two papers can say one thing with other words.', { signed: inForce });
   // One label in two papers of the deal: "Transit time: 26 days"
-  const near2 = hub ? docs.filter((d) => d !== hub && !copies.includes(d) && !['policy', 'amendment', 'credit_note', 'people_list'].includes(d.type) && !(d.type === 'quote' && otherFirm(hub, d)) && (hasLabels(hub, d) || hasEventDay(hub, d) || hasSerials(hub, d) || hasAccounts(hub, d) || hasWeek(hub, d) || hasBreaks(hub, d) || hasMinutes(hub, d))) : [];
+  const near2 = hub ? docs.filter((d) => d !== hub && !copies.includes(d) && (!['policy', 'amendment', 'credit_note', 'people_list'].includes(d.type) || (d.type === 'people_list' && hub.facts.some((f) => f.event) && hasEventDay(hub, d))) && !(d.type === 'quote' && otherFirm(hub, d)) && (hasLabels(hub, d) || hasEventDay(hub, d) || hasSerials(hub, d) || hasAccounts(hub, d) || hasWeek(hub, d) || hasBreaks(hub, d) || hasMinutes(hub, d))) : [];
   if (near2.length) add('labels', [hub, ...near2], `Compare the values with the same name in the ${titleOf(hub)} and in ${near2.length === 1 ? `"${near2[0].file}"` : `${near2.length} other papers`}`, 'One name in two papers of one deal must have one value.');
 
   const mails = deal ? docs.filter((d) => d !== deal && !copies.includes(d)) : [];
@@ -311,6 +316,7 @@ export function makePlan(docs, preset, { encoder = false, rules = [], goal = {} 
 
   if (main && docs.length > 1 && (main.parties.length || titledNames(main).length)) add('parties', [main, ...docs.filter((d) => d !== main && d.type !== 'policy')], 'Compare the names of the parties', 'A wrong company name makes a document useless.');
   if (docs.some((d) => d.facts.some((f) => f.type === 'date'))) add('dates', docs.filter((d) => d.type !== 'policy' && d.facts.some((f) => f.type === 'date' || f.type === 'duration')), 'Check the dates', 'The start, the end, the delivery and the due date must fit together.');
+  if (preset === 'sign' && papersGone(main, docs).length) add('annexes', [main, ...docs.filter((d) => d !== main)], `Look for the papers that the ${titleOf(main)} names`, 'An annex belongs to the contract. The person signs it, too.');
   if (docs.some((d) => d.refs.some((r) => r.strong)) && docs.filter((d) => d.number).length) add('references', docs.filter((d) => d.refs.length), 'Compare the document numbers', 'Every document must name the right contract or order.');
   for (const p of of('policy')) if (deal) add('policy', [p, deal, ...of('quote')].filter((d, i, l) => l.indexOf(d) === i), `Check the ${titleOf(deal)} against "${p.file}"`, 'The folder has a policy with limits.'); else outside.push({ title: `The rules in "${p.file}"`, why: 'There is no contract or order to check.' });
   for (const a of of('amendment')) if (base) add('amendment', [base, a], `Check that the amendment "${a.file}" fits the ${titleOf(base)}`, 'A change must start from the price in the contract.');

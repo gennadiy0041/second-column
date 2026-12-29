@@ -160,6 +160,13 @@ export function readCsv(text, L = LIMITS) {
 }
 
 const INDEX = new WeakMap();
+// The facts of one passage. A list of prices has thousands of rows, so nobody may walk through all facts for each cell.
+const FACTS = new WeakMap();
+export function factsAt(doc, id) {
+  let m = FACTS.get(doc.facts);
+  if (!m || m.size0 !== doc.facts.length) { m = Object.assign(new Map(), { size0: doc.facts.length }); for (const f of doc.facts) if (m.has(f.at)) m.get(f.at).push(f); else m.set(f.at, [f]); FACTS.set(doc.facts, m); }
+  return m.get(id) ?? [];
+}
 export function passageOf(doc, id) {
   let m = INDEX.get(doc);
   if (!m || m.size !== doc.passages.length) { m = new Map(doc.passages.map((g) => [g.id, g])); INDEX.set(doc, m); }

@@ -4,7 +4,7 @@
 
 import { evidence, round2 } from './facts.js';
 import { fold, low } from './normal.js';
-import { passageOf } from './read.js';
+import { factsAt, passageOf } from './read.js';
 import { cellNumber, plainSums } from './tables.js';
 import { STATUS as S, itemsOf, titleOf } from './checks.js';
 import { takeCheques } from './cheques.js';
@@ -94,7 +94,7 @@ function dayRows(doc) {
   const out = new Map();
   for (const t of doc.tables) {
     const cell = (r, c) => (t.rows[r]?.[c] ? passageOf(doc, t.rows[r][c]) : null);
-    const dateIn = (g) => { const l = g && g.text.length < 40 ? doc.facts.filter((f) => f.at === g.id && f.type === 'date' && f.iso && !f.partial && !f.ambiguous && !f.invalid) : []; return l.length === 1 ? l[0] : null; };
+    const dateIn = (g) => { const l = g && g.text.length < 40 ? factsAt(doc, g.id).filter((f) => f.type === 'date' && f.iso && !f.partial && !f.ambiguous && !f.invalid) : []; return l.length === 1 ? l[0] : null; };
     const wide = Math.max(0, ...t.rows.map((r) => r.length));
     const cols = [...Array(wide).keys()].filter((c) => t.rows.filter((_, r) => r && dateIn(cell(r, c))).length >= Math.max(2, (t.rows.length - 1) * 0.5));
     if (cols.length !== 1 || DAY_OUT.test(low(cell(0, cols[0])?.text ?? ''))) continue;

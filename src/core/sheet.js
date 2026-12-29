@@ -4,9 +4,10 @@ import { makeDocx } from './writer.js';
 import { STATUS, datesOk } from './checks.js';
 import { nameOf } from './doctype.js';
 import { sayDate } from './dates.js';
-import { cap, plural } from './say.js';
-import { notCompared, meets } from './cover.js';
-import { mainDoc } from './plan.js';
+import { low } from './normal.js';
+import { cap, plural, short } from './say.js';
+import { notCompared, nearPairs, meets } from './cover.js';
+import { GOALS, mainDoc } from './plan.js';
 
 const place = (e) => `${e.file}, ${e.label}`;
 const quote = (e) => [{ style: 'quote', dir: e.dir, text: e.quote }, { style: 'small', text: place(e) }];
@@ -14,7 +15,7 @@ const quote = (e) => [{ style: 'quote', dir: e.dir, text: e.quote }, { style: 's
 // ---------- Letter ----------
 
 // points: [{ finding, text, calc, evidence }]
-export function letterOf({ to, about, points, today, hidden = [], goal = 'sign' }) {
+export function letterOf({ to, about, points, today, hidden = [], goal = 'sign', account = false }) {
   const n = points.length;
   const when = goal === 'pay' ? 'the payment' : 'the signature';
   return {
@@ -24,7 +25,7 @@ export function letterOf({ to, about, points, today, hidden = [], goal = 'sign' 
     points: points.map((p, i) => ({ n: i + 1, finding: p.finding, text: p.text, calc: p.calc ?? null, evidence: p.evidence })),
     closing: 'Please send the corrected document, or tell us if we read something wrong.',
     sign: 'Kind regards,\n[your name]',
-    hidden, note: `Draft prepared by Before You Sign. It was not sent.${hidden.length ? ` Quotes from your own papers were left out: ${hidden.map((n) => `"${n}"`).join(', ')}. Delete this line and read the text again before you send it.` : ''}`,
+    hidden, note: `Draft prepared by Before You Sign. It was not sent.${account ? ' It speaks of a changed bank account, and such a change can be a fraud. Do not use an address or a phone number from the new paper. Call a number that you already know first.' : ''}${hidden.length ? ` Quotes from your own papers were left out: ${hidden.map((n) => `"${n}"`).join(', ')}. Delete this line and read the text again before you send it.` : ''}`,
   };
 }
 export function letterText(l) {
@@ -102,7 +103,14 @@ export function signSheet(state) {
   // A person must hear at once that a paper met nothing: "ready" does not speak of it.
   const unmet = bare.filter((x) => x.paper).length;
   const open2 = live.filter((f) => typeof f.data?.prices === 'number' && f.status === STATUS.unchecked).reduce((n, f) => n + (f.data?.prices ?? 1), 0);
-  const read = [notes.length ? `${plural(notes.length, 'note')} to read` : '', unmet ? `${plural(unmet, 'file')} to read yourself` : '', open2 ? `${plural(open2, 'price')} of the invoice to compare yourself` : ''].filter(Boolean).join('. ');
+  // Two values that can mean one thing, and no check could say so: the first line of the sheet must speak of them.
+  const near2 = verdict === 'ready' && (state.done || state.phase === 'stop') && preset !== 'languages' && !part ? nearPairs(known, live, mainDoc(known)) : [];
+  // One paper alone: its own numbers were checked, and nothing stands beside it.
+  const single = !bare.length && (state.done || state.phase === 'stop') && preset === 'sign' && !part && state.files.length === 1 && known.length === 1;
+  // "Is the amount of the third cheque right?": the agent did not understand the question, so the sheet is no answer to it.
+  const asks = state.goal.how === 'default' ? state.goal.text ?? '' : '';
+  const unknownGoal = asks && asks !== GOALS.sign.text && !/\b(?:check|papers?|folders?|files?|documents?|everything|all|mistakes?|errors?|wrong|problems?|differences?|review|look|help)\b|(?:افحص|راجع|تحقق|اوراق|مستندات|ملفات|اخطاء|مشاكل)/.test(low(asks)) ? (/[?؟]/.test(asks) ? 'Your own question was not answered' : 'Your own goal was not understood') : '';
+  const read = [unknownGoal, single ? 'Only one paper was read' : '', near2.length ? `${plural(near2.length, 'value')} to compare yourself` : '', notes.length ? `${plural(notes.length, 'note')} to read` : '', unmet ? `${plural(unmet, 'file')} to read yourself` : '', open2 ? `${plural(open2, 'price')} of the invoice to compare yourself` : ''].filter(Boolean).join('. ');
   const verdictText = verdict === 'ready' && read ? `${said}. ${read}` : said;
   const letters = state.fixes.filter((x) => x.type === 'letter' && x.status === 'written').length;
   const aside = state.aside ?? [];
@@ -116,6 +124,9 @@ export function signSheet(state) {
     ...state.plan.filter((t) => t.state === 'waiting').map((t) => ({ title: t.title, why: 'The agent stopped before this step.' })),
     ...state.docs.flatMap((d) => d.notes.filter((n) => /picture|hidden|not read|left out/i.test(n)).map((n) => ({ title: `A part of "${d.file}"`, why: n }))),
     ...state.outside.filter((x) => !bare.some((y) => x.title === y.title.replace(/^What stands in (.*)$/, 'What $1 is'))).map((x) => ({ title: x.title, why: x.why })),
+    ...(unknownGoal ? [{ title: /question/.test(unknownGoal) ? 'Your own question' : 'Your own goal', why: `The agent did not understand "${short(state.goal.text, 120)}". It checked if the folder is ready to sign.${/question/.test(unknownGoal) ? ' Look for the answer in the papers yourself.' : ''}` }] : []),
+    ...near2.map((p) => ({ title: `${p.x.say} and ${p.y.say}`, why: `The first stands in "${p.a}", the second in "${p.b}". The words around them are alike, and the agent does not know if they mean one thing. Compare them yourself.` })),
+    ...(single ? [{ title: `The other papers of the deal`, why: `Only "${known[0].file}" was read. Its own numbers and dates were checked. No price, name or date was compared with another paper.` }] : []),
     // Papers, columns and values that met nothing in another file. When a person asked for a part of the check, the parts left out are named already.
     ...bare,
   ];
