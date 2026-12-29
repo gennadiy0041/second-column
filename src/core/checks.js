@@ -176,6 +176,28 @@ export async function compareLanguages(doc, other, more = {}) {
 // The rows of a table with English in one cell and Arabic in the next one
 const langRows = (doc) => doc.tables.flatMap((t) => t.rows.map((r) => r.filter(Boolean).map((id) => passageOf(doc, id)?.text ?? '')).map((l) => ({ en: l.find((x) => /[a-z]{3}/i.test(x) && !/[\u0621-\u064A]/.test(x)), ar: l.find((x) => /[\u0621-\u064A]{3}/.test(x) && !/[a-z]{3}/i.test(x)) })).filter((x) => x.en && x.ar));
 
+// One table in an English and in an Arabic file: the same row has the same numbers.
+function compareGrids(en, ar, good) {
+  const T = [en, ar].map((d) => d.tables.filter((t) => t.rows.some((r) => r.filter(Boolean).length > 1)));
+  const out = [];
+  if (T[0].length !== T[1].length) return out;
+  T[0].forEach((t, i) => {
+    const u = T[1][i];
+    if (t.rows.length !== u.rows.length) return;
+    const nums = (d, r) => r.map((id) => (id ? passageOf(d, id) : null)).map((g) => ({ g, v: g ? cellNumber(g) : null })).filter((x) => x.v && !x.g.date);
+    const rows = t.rows.map((r, k) => [nums(en, r), nums(ar, u.rows[k]), k]);
+    // Most rows must fit, or these are two tables.
+    const fits = rows.filter(([x, y]) => x.length && x.length === y.length && x.every((p) => y.some((q) => same(p.v.value, q.v.value))));
+    if (rows.filter(([x, y]) => x.length !== y.length).length || fits.length < rows.filter(([x]) => x.length).length * 0.5) return;
+    for (const [x, y, k] of rows) {
+      const [p, q] = [x.filter((a) => !y.some((b) => same(a.v.value, b.v.value))), y.filter((b) => !x.some((a) => same(a.v.value, b.v.value)))];
+      if (!p.length && !q.length) { if (x.length && good.length < 6) good.push(evidence(en, x[0].g.id), evidence(ar, y[0].g.id)); continue; }
+      p.forEach((a, n) => { const b = q[n]; if (b) out.push({ key: `lang-cell:${en.file}:${a.g.id}`, kind: 'language-amount', status: S.disagrees, title: `Table ${i + 1}, row ${k + 1}: the English file says ${sayNumber(a.v.value)}, the Arabic file says ${sayNumber(b.v.value)}`, detail: 'The two files say different things in the same place.', calc: `${sayNumber(a.v.value)} - ${sayNumber(b.v.value)} = ${sayNumber(round2(a.v.value - b.v.value))}`, evidence: [evidence(en, a.g.id), evidence(ar, b.g.id)], data: { doc: en.file, cls: 'money', a: a.v.value, b: b.v.value } }); });
+    }
+  });
+  return out;
+}
+
 async function compareTwoLanguages(doc, other, { model, order = null } = {}) {
   const P = pairClauses(doc, other);
   const docOf = (p) => (other && p.file === other.file ? other : doc);
@@ -203,7 +225,7 @@ async function compareTwoLanguages(doc, other, { model, order = null } = {}) {
       const title = d.why === 'currency' ? `${where}: English says ${d.a.currency}, Arabic says ${d.b.currency}` : `${where}: English says ${say(d.a)}, Arabic says ${say(d.b)}`;
       findings.push({
         key: `lang:${doc.file}:${d.a.at ?? x.en.at}:${x.en.num ?? x.en.s}:${d.cls}:${d.a.s}`, kind: d.cls === 'money' ? 'language-amount' : 'language-value', status: hard || d.why === 'currency' ? S.disagrees : S.look, soft: d.why === 'unit', title,
-        detail: d.why === 'unclear' ? 'One of the dates can be read in two ways.' : d.why === 'working' ? 'One language says working days, the other says days.' : d.why === 'unit' ? 'The two periods are close but not the same.' : d.sure ? 'The two columns of the same clause give different values.' : 'The two languages have different values here, and it is not certain which belong together.',
+        detail: d.why === 'unclear' ? 'One of the dates can be read in two ways.' : d.why === 'working' ? 'One language says working days, the other says days.' : d.why === 'unit' ? 'The two periods are close but not the same.' : d.sure ? (other ? 'The two files say different things in the same place.' : 'The two columns of the same clause give different values.') : 'The two languages have different values here, and it is not certain which belong together.',
         calc: d.cls === 'money' && d.why === 'value' ? `${sayNumber(d.a.value)} - ${sayNumber(d.b.value)} = ${sayNumber(round2(d.a.value - d.b.value))}` : null,
         evidence: [E(x.en, d.a), E(x.ar, d.b)],
         data: { doc: doc.file, clause: x.en.num, cls: d.cls, currency: cur(d.a, d.b), a: d.a.value ?? d.a.iso, b: d.b.value ?? d.b.iso, sideA: side(d.a, x.en, docOf), sideB: side(d.b, x.ar, docOf), total: totalRole(docOf(x.en), d.a.at ?? x.en.at, d.a) || totalRole(docOf(x.ar), d.b.at ?? x.ar.at, d.b) },
@@ -233,6 +255,8 @@ async function compareTwoLanguages(doc, other, { model, order = null } = {}) {
       findings.push({ key: `lang-one:${doc.file}:${p.at}:${o.v.s}`, kind: 'language-value', status: S.look, soft: !['money', 'percent'].includes(o.cls), title: `${where}: "${passageOf(docOf(p), o.v.at ?? p.at).text.slice(o.v.s, o.v.e)}" was found in the ${o.side === 'en' ? 'English' : 'Arabic'} text and not in the ${o.side === 'en' ? 'Arabic' : 'English'} text`, detail: 'The other text may say it in another way. Read the two side by side.', evidence: [E(p, o.v), E(q)], data: { doc: doc.file, clause: x.en.num, cls: o.cls } });
     }
   }
+  // The tables of two files: row after row
+  if (other) findings.push(...compareGrids(doc, other, good));
   // Clauses without a pair
   const alone = [...P.enAlone.map((p) => ({ p, from: 'English', to: 'Arabic', rest: P.pairs.map((x) => x.ar) })), ...P.arAlone.map((p) => ({ p, from: 'Arabic', to: 'English', rest: P.pairs.map((x) => x.en) }))];
   for (const { p, from, to, rest } of alone) {
@@ -246,6 +270,7 @@ async function compareTwoLanguages(doc, other, { model, order = null } = {}) {
     const e = [E(p)];
     let status = S.disagrees;
     let detail = `The ${from} text has this clause. ${p.empty ? `The cell for the ${to} text is empty.` : `No ${to} text with this number stands next to it.`}`;
+    if (other && !p.num) detail = `The ${to} file does not have this text.`;
     if (moved || (same2 && !p.empty)) { status = S.look; detail = `No ${to} clause has this number, but ${to} text elsewhere speaks of the same thing. It may be a part of another clause.`; e.push(E(moved || same2)); } else {
       const n = near.filter((q) => q.num).pop();
       if (n) e.push(E(n, { s: n.s, e: n.e }));
@@ -257,7 +282,7 @@ async function compareTwoLanguages(doc, other, { model, order = null } = {}) {
   if (unread.length) findings.push({ key: `lang-payer:${doc.file}`, kind: 'clauses', status: S.unchecked, title: `Who pays was not compared in ${unread.length === 1 ? 'one place' : `${unread.length} places`} in "${doc.file}"`, detail: `${unread.length === 1 ? (unread[0].en.num ? `Clause ${unread[0].en.num} says` : 'One paragraph says') : `Clauses ${unread.map((x) => x.en.num ?? 'without a number').join(', ')} say`} who pays, and the agent could not tell which Arabic name stands for which English name. Read both languages there.`, evidence: unread.slice(0, 2).flatMap((x) => [E(x.en), E(x.ar)]), data: { doc: doc.file } });
 
   const clauses = P.pairs.filter((x) => x.en.text.length > 30).length;
-  const how = { table: 'by table row and clause number', number: 'by clause number', order: 'by order of paragraphs' }[P.how];
+  const how = { table: 'by table row and clause number', number: 'by clause number', order: 'by order of paragraphs', line: 'line by line' }[P.how];
   const bad = findings.filter((f) => [S.disagrees, S.look].includes(f.status));
   const points = [values && plural(values, 'value'), wording && plural(wording, 'key word')].filter(Boolean).join(' and ');
   if (good.length) findings.push({ key: `lang-ok:${doc.file}`, kind: 'language-value', status: S.agrees, title: `${points} ${values + wording === 1 ? 'is' : 'are'} the same in both languages`, detail: `${plural(clauses, 'clause was', 'clauses were')} paired ${how}.${wording ? ` Key words that were compared: ${Object.keys(KEY_WORDS).filter((k) => kinds.has(k)).map((k) => KEY_WORDS[k]).join(', ')}.` : ''}`, evidence: good.slice(0, 8), data: { doc: doc.file, count: values, wording, clauses } });
@@ -1508,14 +1533,14 @@ export function compareQuantities(docA, docB, { amendments = [], mode = 'equal',
       const d = round2(x.qty.value - y.qty.value);
       const money = x.price ? round2(d * x.price.value) : null;
       // More than ordered: somebody must decide whether the rest is kept. More than billed can be a bill for a part.
-      findings.push({ key: `${key}:${fold(x.desc)}`, kind: 'delivery', status: d > 0 ? S.disagrees : S.look, soft: docA.type === 'invoice', title: d > 0 ? `"${short(x.desc)}": ${sayNumber(x.qty.value)} in the ${titleOf(docA)}, ${sayNumber(y.qty.value)} delivered. ${plural(d, 'unit')} fewer` : `"${short(x.desc)}": ${sayNumber(y.qty.value)} delivered, ${sayNumber(x.qty.value)} in the ${titleOf(docA)}`, detail: `${plural(y.parts.length, 'delivery note')} added up.${d > 0 && money ? ` The ${plural(d, 'unit')} not delivered cost ${sayMoney(money, x.price.currency ?? docA.currency)} without VAT.` : ''}`, calc: `${sum}; ${sayNumber(x.qty.value)} - ${sayNumber(y.qty.value)} = ${sayNumber(d)}`, evidence: [E(docA, x, 'qty'), ...from], data: { a: docA.file, b: docB.file, item: x.desc, billed: x.qty.value, got: y.qty.value, short: d, money, currency: x.price?.currency ?? docA.currency } });
+      findings.push({ key: `${key}:${fold(x.desc)}`, kind: 'delivery', status: d > 0 ? S.disagrees : S.look, soft: docA.type === 'invoice', title: d > 0 ? `"${short(x.desc || x.code)}": ${sayNumber(x.qty.value)} in the ${titleOf(docA)}, ${sayNumber(y.qty.value)} delivered. ${plural(d, 'unit')} fewer` : `"${short(x.desc || x.code)}": ${sayNumber(y.qty.value)} delivered, ${sayNumber(x.qty.value)} in the ${titleOf(docA)}`, detail: `${plural(y.parts.length, 'delivery note')} added up.${d > 0 && money ? ` The ${plural(d, 'unit')} not delivered cost ${sayMoney(money, x.price.currency ?? docA.currency)} without VAT.` : ''}`, calc: `${sum}; ${sayNumber(x.qty.value)} - ${sayNumber(y.qty.value)} = ${sayNumber(d)}`, evidence: [E(docA, x, 'qty'), ...from], data: { a: docA.file, b: docB.file, item: x.desc, billed: x.qty.value, got: y.qty.value, short: d, money, currency: x.price?.currency ?? docA.currency } });
       continue;
     }
     // "Exercise bike B5" and "Exercise bike B6": all words are the same, and the model is another one
     const [mx, my] = [x, y].map((z) => [...(z.desc ?? '').matchAll(/(?<![\p{L}\d])\p{Lu}{1,4}[- ]?\d{1,5}\p{Lu}?(?![\p{L}\d])/gu)].map((m) => m[0].replace(/[- ]/g, '')));
     if (mx.length === 1 && my.length === 1 && mx[0] !== my[0] && mx[0].replace(/\d+/g, '9') === my[0].replace(/\d+/g, '9')) {
       const rest = (z) => fold((z.desc ?? '').replace(/(?<![\p{L}\d])\p{Lu}{1,4}[- ]?\d{1,5}\p{Lu}?(?![\p{L}\d])/gu, ' ')).split(' ').filter(Boolean).join(' ');
-      if (rest(x).length > 3 && rest(x) === rest(y)) findings.push({ key: `model:${docA.file}|${docB.file}:${fold(x.desc)}`, kind: 'quantity', status: S.disagrees, title: `"${short(x.desc)}" in the ${titleOf(docA)} is "${short(y.desc)}" in the ${titleOf(docB)}`, detail: 'The two papers name two different goods, or one of the numbers is wrong.', evidence: [E(docA, x, x.qty ? 'qty' : 'price'), E(docB, y, y.qty ? 'qty' : 'price')], data: { a: docA.file, b: docB.file, item: x.desc, what: 'model' } });
+      if (rest(x).length > 3 && rest(x) === rest(y)) findings.push({ key: `model:${docA.file}|${docB.file}:${fold(x.desc)}`, kind: 'quantity', status: S.disagrees, title: `"${short(x.desc || x.code)}" in the ${titleOf(docA)} is "${short(y.desc || y.code)}" in the ${titleOf(docB)}`, detail: 'The two papers name two different goods, or one of the numbers is wrong.', evidence: [E(docA, x, x.qty ? 'qty' : 'price'), E(docB, y, y.qty ? 'qty' : 'price')], data: { a: docA.file, b: docB.file, item: x.desc, what: 'model' } });
     }
     if (notes) { const one = y.parts?.[0]; if (one) { docB = one.d; note = one.d; } }
     // One name, two models: "Air conditioner AC-240" and "Air conditioner AC-180". Two firms can number their goods in two ways: then no code is the same.
@@ -1523,14 +1548,14 @@ export function compareQuantities(docA, docB, { amendments = [], mode = 'equal',
       const plan = (s) => s.toUpperCase().replace(/[^\p{L}\p{N}]/gu, '').replace(/\d+/g, '9');
       const label = (z) => fold(z.line?.codeLabel ?? '');
       const kin = label(x) === label(y) && plan(x.code) === plan(y.code) && /\d/.test(x.code) && !/^\d{1,3}$/.test(x.code);
-      if (kin && (/model|موديل|طراز/.test(label(x)) || m.pairs.some(([p, q]) => p !== x && p.code && fold(p.code) === fold(q.code)) || (m.pairs.length === 1 && x.code.replace(/\d/g, '') === y.code.replace(/\d/g, '')))) findings.push({ key: `model:${docA.file}|${docB.file}:${fold(x.desc)}`, kind: 'quantity', status: S.disagrees, title: `"${short(x.desc)}" is ${x.code} in the ${titleOf(docA)} and ${y.code} in the ${titleOf(docB)}`, detail: 'The two papers name two different goods, or one of the numbers is wrong.', evidence: [evidence(docA, x.line.codeAt ?? x.at, 0, null, { item: short(x.desc, 80) }), evidence(docB, y.line.codeAt ?? y.at, 0, null, { item: short(y.desc, 80) })], data: { a: docA.file, b: docB.file, item: x.desc } });
+      if (kin && (/model|موديل|طراز/.test(label(x)) || m.pairs.some(([p, q]) => p !== x && p.code && fold(p.code) === fold(q.code)) || (m.pairs.length === 1 && x.code.replace(/\d/g, '') === y.code.replace(/\d/g, '')))) findings.push({ key: `model:${docA.file}|${docB.file}:${fold(x.desc)}`, kind: 'quantity', status: S.disagrees, title: `"${short(x.desc || x.code)}" is ${x.code} in the ${titleOf(docA)} and ${y.code} in the ${titleOf(docB)}`, detail: 'The two papers name two different goods, or one of the numbers is wrong.', evidence: [evidence(docA, x.line.codeAt ?? x.at, 0, null, { item: short(x.desc, 80) }), evidence(docB, y.line.codeAt ?? y.at, 0, null, { item: short(y.desc, 80) })], data: { a: docA.file, b: docB.file, item: x.desc } });
     }
     // The contract gives 10% off the price list, and the bill must have the price after it.
     if (off && x.price && y.price && !y.discount) {
       const want1 = round2(x.price.value * (1 - off.value / 100));
       const E3 = [E(docA, x, 'price'), E(docB, y, 'price'), evidence(off.doc, off.at, off.s, off.e)];
       if (near(y.price.value, want1, 0.011)) { offs.push(...E3); offs.first ??= `${sayNumber(x.price.value, 2)} - ${sayPct(off.value)} = ${sayNumber(want1, 2)}`; }
-      else findings.push({ key: `price:${docA.file}|${docB.file}:${fold(x.desc)}`, kind: 'price', status: S.disagrees, title: `"${short(x.desc)}": the price must be ${sayMoney(want1, x.price.currency ?? docA.currency)}, and the ${titleOf(docB)} has ${sayMoney(y.price.value, y.price.currency ?? docB.currency)}`, detail: `The ${titleOf(off.doc)} gives ${sayPct(off.value)} off the price list.`, calc: `${sayNumber(x.price.value, 2)} - ${sayPct(off.value)} = ${sayNumber(want1, 2)}`, evidence: E3, data: { a: docA.file, b: docB.file, item: x.desc, pa: want1, pb: y.price.value, off: true } });
+      else findings.push({ key: `price:${docA.file}|${docB.file}:${fold(x.desc)}`, kind: 'price', status: S.disagrees, title: `"${short(x.desc || x.code)}": the price must be ${sayMoney(want1, x.price.currency ?? docA.currency)}, and the ${titleOf(docB)} has ${sayMoney(y.price.value, y.price.currency ?? docB.currency)}`, detail: `The ${titleOf(off.doc)} gives ${sayPct(off.value)} off the price list.`, calc: `${sayNumber(x.price.value, 2)} - ${sayPct(off.value)} = ${sayNumber(want1, 2)}`, evidence: E3, data: { a: docA.file, b: docB.file, item: x.desc, pa: want1, pb: y.price.value, off: true } });
       continue;
     }
     // "120.00 less 10%" in the order and "Price after discount 108.00" in the invoice is one price.
@@ -1540,15 +1565,15 @@ export function compareQuantities(docA, docB, { amendments = [], mode = 'equal',
     else if (x.price && y.price && !eq(x.price, y.price) && (guess(docA, x) || guess(docB, y))) {
       // "Estimated price" in a request: the real price can be lower. A higher one is worth a look.
       const [est, real, dE, dR] = guess(docA, x) ? [x, y, docA, docB] : [y, x, docB, docA];
-      if (real.price.value > est.price.value * 1.001) findings.push({ key: `price:${docA.file}|${docB.file}:${fold(x.desc)}`, kind: 'price', status: S.look, soft: true, title: `"${short(x.desc)}": the price is ${sayNumber(real.price.value, 2)} in the ${titleOf(dR)}, the estimate in the ${titleOf(dE)} was ${sayNumber(est.price.value, 2)}`, detail: 'The request gives only an estimate.', evidence: [E(docA, x, 'price'), E(docB, y, 'price')], data: { a: docA.file, b: docB.file } });
+      if (real.price.value > est.price.value * 1.001) findings.push({ key: `price:${docA.file}|${docB.file}:${fold(x.desc)}`, kind: 'price', status: S.look, soft: true, title: `"${short(x.desc || x.code)}": the price is ${sayNumber(real.price.value, 2)} in the ${titleOf(dR)}, the estimate in the ${titleOf(dE)} was ${sayNumber(est.price.value, 2)}`, detail: 'The request gives only an estimate.', evidence: [E(docA, x, 'price'), E(docB, y, 'price')], data: { a: docA.file, b: docB.file } });
     } else if (x.price && y.price && !eq(x.price, y.price)) {
-      findings.push({ key: `price:${docA.file}|${docB.file}:${fold(x.desc)}`, kind: 'price', status: S.disagrees, title: `"${short(x.desc)}": the unit price is ${sayMoney(x.price.value, x.price.currency ?? docA.currency)} in the ${titleOf(docA)} and ${sayMoney(y.price.value, y.price.currency ?? docB.currency)} in the ${titleOf(docB)}`, detail: tier ? `The ${titleOf(docA)} has ${tier.all.length} prices for it: ${list(tier.all.map((p) => sayNumber(p.value, 2)))}.${tier.fit ? ` For ${sayNumber(y.qty.value)} units it is ${sayNumber(tier.price.value, 2)}.` : ''}` : 'The two unit prices must be the same.', calc: `${sayNumber(y.price.value, 2)} - ${sayNumber(x.price.value, 2)} = ${sayNumber(round2(y.price.value - x.price.value), 2)}`, evidence: [E(docA, x, 'price'), E(docB, y, 'price')], data: { a: docA.file, b: docB.file, item: x.desc, pa: x.price.value, pb: y.price.value, effect: y.qty ? round2((y.price.value - x.price.value) * y.qty.value) : null } });
+      findings.push({ key: `price:${docA.file}|${docB.file}:${fold(x.desc)}`, kind: 'price', status: S.disagrees, title: `"${short(x.desc || x.code)}": the unit price is ${sayMoney(x.price.value, x.price.currency ?? docA.currency)} in the ${titleOf(docA)} and ${sayMoney(y.price.value, y.price.currency ?? docB.currency)} in the ${titleOf(docB)}`, detail: tier ? `The ${titleOf(docA)} has ${tier.all.length} prices for it: ${list(tier.all.map((p) => sayNumber(p.value, 2)))}.${tier.fit ? ` For ${sayNumber(y.qty.value)} units it is ${sayNumber(tier.price.value, 2)}.` : ''}` : 'The two unit prices must be the same.', calc: `${sayNumber(y.price.value, 2)} - ${sayNumber(x.price.value, 2)} = ${sayNumber(round2(y.price.value - x.price.value), 2)}`, evidence: [E(docA, x, 'price'), E(docB, y, 'price')], data: { a: docA.file, b: docB.file, item: x.desc, pa: x.price.value, pb: y.price.value, effect: y.qty ? round2((y.price.value - x.price.value) * y.qty.value) : null } });
     } else if (x.price && y.price) prices.push(E(docA, x, 'price'), E(docB, y, 'price'));
     // The delivery note also tells how many units were ordered.
     const told0 = docB.type === 'delivery_note' && docA.type !== 'delivery_note' && !(notes?.length > 1) ? y.line?.qtyOrdered : null;
     // A bill for the 56 that came out of 60 is right. A bill for 36 when 30 were ordered is not.
     const told = told0 && docA.type === 'invoice' && x.qty && told0.value > x.qty.value ? null : told0;
-    if (told && x.qty && !same(told.value, x.qty.value) && y.qty && !same(told.value, y.qty.value)) findings.push({ key: `${key}:ordered:${fold(x.desc)}`, kind: 'quantity', status: S.disagrees, title: `"${short(x.desc)}": ${sayNumber(x.qty.value)} in the ${titleOf(docA)}, and the ${titleOf(docB)} says that ${sayNumber(told.value)} were ordered`, detail: 'The delivery note speaks of the same order.', calc: null, evidence: [E(docA, x, 'qty'), evidence(docB, told.at, 0, null, { value: told.value, item: short(y.desc, 80) })], data: { a: docA.file, b: docB.file, item: x.desc } });
+    if (told && x.qty && !same(told.value, x.qty.value) && y.qty && !same(told.value, y.qty.value)) findings.push({ key: `${key}:ordered:${fold(x.desc)}`, kind: 'quantity', status: S.disagrees, title: `"${short(x.desc || x.code)}": ${sayNumber(x.qty.value)} in the ${titleOf(docA)}, and the ${titleOf(docB)} says that ${sayNumber(told.value)} were ordered`, detail: 'The delivery note speaks of the same order.', calc: null, evidence: [E(docA, x, 'qty'), evidence(docB, told.at, 0, null, { value: told.value, item: short(y.desc, 80) })], data: { a: docA.file, b: docB.file, item: x.desc } });
     if (!x.qty || !y.qty) continue;
     let want = x.qty.value;
     let by = null;
@@ -1564,7 +1589,7 @@ export function compareQuantities(docA, docB, { amendments = [], mode = 'equal',
       }
     }
     if (same(x.qty.value, y.qty.value)) { good.push(E(docA, x, 'qty'), E(docB, y, 'qty')); pairsOk++; } else if (by?.hit) {
-      findings.push({ key: `${key}:${fold(x.desc)}`, kind: 'quantity', status: S.explained, title: `"${short(x.desc)}": ${sayNumber(x.qty.value)} in the ${titleOf(docA)}, ${sayNumber(y.qty.value)} in the ${titleOf(docB)}`, detail: `Explained by the ${titleOf(by.am)} ("${by.am.file}").`, explainedBy: [by.am.file], evidence: [E(docA, x, 'qty'), evidence(by.am, by.it.qty.at, 0, null, { value: by.it.qty.value, item: short(by.it.desc, 80) }), E(docB, y, 'qty')], data: { a: docA.file, b: docB.file, item: x.desc, effect: x.price ? round2((y.qty.value - x.qty.value) * x.price.value) : null } });
+      findings.push({ key: `${key}:${fold(x.desc)}`, kind: 'quantity', status: S.explained, title: `"${short(x.desc || x.code)}": ${sayNumber(x.qty.value)} in the ${titleOf(docA)}, ${sayNumber(y.qty.value)} in the ${titleOf(docB)}`, detail: `Explained by the ${titleOf(by.am)} ("${by.am.file}").`, explainedBy: [by.am.file], evidence: [E(docA, x, 'qty'), evidence(by.am, by.it.qty.at, 0, null, { value: by.it.qty.value, item: short(by.it.desc, 80) }), E(docB, y, 'qty')], data: { a: docA.file, b: docB.file, item: x.desc, effect: x.price ? round2((y.qty.value - x.qty.value) * x.price.value) : null } });
     } else if (note) {
       const [n, i] = note === docB ? [y, x] : [x, y];
       const got = n.qty.value;
@@ -1574,16 +1599,16 @@ export function compareQuantities(docA, docB, { amendments = [], mode = 'equal',
       const money = p ? round2(d * p.value) : null;
       // The units that went back stand in a credit note.
       const paidBack = d > 0 ? credits.flatMap((c) => itemsOf(c).map((z) => ({ c, z }))).find(({ z }) => z.qty && same(z.qty.value, d) && (fold(z.code) && fold(z.code) === fold(i.code) || likeness(z.desc, i.desc) >= 0.5)) : null;
-      if (paidBack) { findings.push({ key: `${key}:${fold(x.desc)}`, kind: 'delivery', status: S.explained, title: `"${short(i.desc)}": ${sayNumber(billed)} in the ${titleOf(bill)}, ${sayNumber(got)} kept`, detail: `Explained by the ${titleOf(paidBack.c)}: ${plural(d, 'unit')} went back.`, calc: `${sayNumber(billed)} - ${sayNumber(got)} = ${sayNumber(d)}`, explainedBy: [paidBack.c.file], evidence: [E(bill, i, 'qty'), E(note, n, 'qty'), evidence(paidBack.c, paidBack.z.qty.at, 0, null, { value: d })], data: { a: bill.file, b: note.file, item: i.desc } }); continue; }
+      if (paidBack) { findings.push({ key: `${key}:${fold(x.desc)}`, kind: 'delivery', status: S.explained, title: `"${short(i.desc || i.code)}": ${sayNumber(billed)} in the ${titleOf(bill)}, ${sayNumber(got)} kept`, detail: `Explained by the ${titleOf(paidBack.c)}: ${plural(d, 'unit')} went back.`, calc: `${sayNumber(billed)} - ${sayNumber(got)} = ${sayNumber(d)}`, explainedBy: [paidBack.c.file], evidence: [E(bill, i, 'qty'), E(note, n, 'qty'), evidence(paidBack.c, paidBack.z.qty.at, 0, null, { value: d })], data: { a: bill.file, b: note.file, item: i.desc } }); continue; }
       findings.push({
-        key: `${key}:${fold(x.desc)}`, kind: 'delivery', status: d > 0 ? S.disagrees : S.look, soft: bill.type === 'invoice', title: d > 0 ? `"${short(i.desc)}": ${sayNumber(billed)} in the ${titleOf(bill)}, ${sayNumber(got)} delivered. ${plural(d, 'unit')} fewer` : `"${short(i.desc)}": ${sayNumber(got)} delivered, ${sayNumber(billed)} in the ${titleOf(bill)}`,
+        key: `${key}:${fold(x.desc)}`, kind: 'delivery', status: d > 0 ? S.disagrees : S.look, soft: bill.type === 'invoice', title: d > 0 ? `"${short(i.desc || i.code)}": ${sayNumber(billed)} in the ${titleOf(bill)}, ${sayNumber(got)} delivered. ${plural(d, 'unit')} fewer` : `"${short(i.desc || i.code)}": ${sayNumber(got)} delivered, ${sayNumber(billed)} in the ${titleOf(bill)}`,
         detail: d > 0 && money ? `The ${plural(d, 'unit')} not delivered cost ${sayMoney(money, p.currency ?? bill.currency)} without VAT.` : 'The delivery note and the other document give different quantities.',
         calc: `${sayNumber(billed)} - ${sayNumber(got)} = ${sayNumber(d)}${money && d > 0 ? `; ${sayNumber(d)} x ${sayNumber(p.value, 2)} = ${sayNumber(money, 2)}` : ''}`, evidence: [E(bill, i, 'qty'), E(note, n, 'qty')], data: { a: bill.file, b: note.file, item: i.desc, billed, got, short: d, money, currency: p?.currency ?? bill.currency },
       });
     } else {
       if (mode === 'credit' && y.qty.value < want) { back.push(E(docA, x, 'qty'), E(docB, y, 'qty')); continue; }
       const lower = mode === 'within' && y.qty.value < want;
-      findings.push({ key: `${key}:${fold(x.desc)}`, kind: 'quantity', status: lower ? S.look : S.disagrees, soft: lower, title: `"${short(x.desc)}": ${sayNumber(want)} in the ${titleOf(docA)}${by ? ' with the amendment' : ''}, ${sayNumber(y.qty.value)} in the ${titleOf(docB)}`, detail: lower ? 'The invoice has fewer units. It may be for a part of the goods.' : y.summed ? `${y.summed} rows with this name were added up. The two quantities must be the same.` : 'The two quantities must be the same.', calc: `${sayNumber(y.qty.value)} - ${sayNumber(want)} = ${sayNumber(round2(y.qty.value - want))}`, evidence: [E(docA, x, 'qty'), E(docB, y, 'qty')], data: { a: docA.file, b: docB.file, item: x.desc, qa: want, qb: y.qty.value, effect: x.price ? round2((y.qty.value - want) * x.price.value) : null } });
+      findings.push({ key: `${key}:${fold(x.desc)}`, kind: 'quantity', status: lower ? S.look : S.disagrees, soft: lower, title: `"${short(x.desc || x.code)}": ${sayNumber(want)} in the ${titleOf(docA)}${by ? ' with the amendment' : ''}, ${sayNumber(y.qty.value)} in the ${titleOf(docB)}`, detail: lower ? 'The invoice has fewer units. It may be for a part of the goods.' : y.summed ? `${y.summed} rows with this name were added up. The two quantities must be the same.` : 'The two quantities must be the same.', calc: `${sayNumber(y.qty.value)} - ${sayNumber(want)} = ${sayNumber(round2(y.qty.value - want))}`, evidence: [E(docA, x, 'qty'), E(docB, y, 'qty')], data: { a: docA.file, b: docB.file, item: x.desc, qa: want, qb: y.qty.value, effect: x.price ? round2((y.qty.value - want) * x.price.value) : null } });
     }
   }
   // Goods that stand in one list only
@@ -1600,7 +1625,7 @@ export function compareQuantities(docA, docB, { amendments = [], mode = 'equal',
     if (p.length !== q.length || at.length !== 1) continue;
     m.onlyA.splice(m.onlyA.indexOf(x), 1); m.onlyB.splice(m.onlyB.indexOf(y[0]), 1);
     const [d1, d2] = [own(x, docA), own(y[0], docB)];
-    findings.push({ key: `${key}:other:${fold(x.desc)}`, kind: 'quantity', status: S.disagrees, title: `"${short(x.desc)}" in the ${titleOf(d1)} is "${short(y[0].desc)}" in the ${titleOf(d2)}`, detail: 'The names differ in one number, so these can be two different things.', evidence: [evidence(d1, x.at), evidence(d2, y[0].at)], data: { a: docA.file, b: docB.file, item: x.desc, alt: y[0].desc, other: true, sizeA: p[at[0]].join(' '), sizeB: q[at[0]].join(' '), va: x.desc, vb: y[0].desc } });
+    findings.push({ key: `${key}:other:${fold(x.desc)}`, kind: 'quantity', status: S.disagrees, title: `"${short(x.desc || x.code)}" in the ${titleOf(d1)} is "${short(y[0].desc)}" in the ${titleOf(d2)}`, detail: 'The names differ in one number, so these can be two different things.', evidence: [evidence(d1, x.at), evidence(d2, y[0].at)], data: { a: docA.file, b: docB.file, item: x.desc, alt: y[0].desc, other: true, sizeA: p[at[0]].join(' '), sizeB: q[at[0]].join(' '), va: x.desc, vb: y[0].desc } });
   }
   for (const [x, inDoc, notIn] of [...m.onlyA.map((x) => [x, docA, docB]), ...m.onlyB.map((x) => [x, docB, docA])]) {
     if (delivery && service(x)) continue;
@@ -1614,12 +1639,12 @@ export function compareQuantities(docA, docB, { amendments = [], mode = 'equal',
     const sum = x.amount?.value ?? (x.price ? round2(x.price.value * (x.qty?.value ?? 1)) : null);
     if (charge && sum !== null) {
       if (near(sum, charge.value, 0.011)) { prices.push(evidence(inDoc, x.at, 0, null, { value: sum }), evidence(notIn, charge.at, 0, null, { value: charge.value })); continue; }
-      findings.push({ key: `price:${docA.file}|${docB.file}:${fold(x.desc)}`, kind: 'price', status: S.disagrees, title: `"${short(x.desc)}": ${sayMoney(sum, inDoc.currency)} in the ${titleOf(own(x, inDoc))} and ${sayMoney(charge.value, notIn.currency)} in the ${titleOf(notIn)}`, detail: 'The charge must be the same in the two papers.', evidence: [evidence(own(x, inDoc), (x.amount ?? x.price).at, 0, null, { value: sum }), evidence(notIn, charge.at, 0, null, { value: charge.value })], data: { a: inDoc.file, b: notIn.file, item: x.desc, pa: sum, pb: charge.value } });
+      findings.push({ key: `price:${docA.file}|${docB.file}:${fold(x.desc)}`, kind: 'price', status: S.disagrees, title: `"${short(x.desc || x.code)}": ${sayMoney(sum, inDoc.currency)} in the ${titleOf(own(x, inDoc))} and ${sayMoney(charge.value, notIn.currency)} in the ${titleOf(notIn)}`, detail: 'The charge must be the same in the two papers.', evidence: [evidence(own(x, inDoc), (x.amount ?? x.price).at, 0, null, { value: sum }), evidence(notIn, charge.at, 0, null, { value: charge.value })], data: { a: inDoc.file, b: notIn.file, item: x.desc, pa: sum, pb: charge.value } });
       continue;
     }
     // Rows without a pair on both sides can be one thing with two names. When only one side has such a row, nobody ordered it or it was forgotten.
     const twin = (notIn === docB ? m.onlyB : m.onlyA).some((y) => !y.optional);
-    findings.push({ key: `${key}:only:${fold(x.desc)}`, kind: 'quantity', status: S.look, soft: twin, title: `"${short(x.desc)}" is in the ${titleOf(own(x, inDoc))} and was not found in the ${notIn === docB ? nameB : titleOf(notIn)}`, detail: twin ? 'It may have another name there.' : 'Every other row has its pair, so this row stands in one of the two lists only.', evidence: [evidence(own(x, inDoc), x.at)], data: { a: docA.file, b: docB.file, item: x.desc, alt: x.alt, only: true, qty: x.qty?.value ?? null, price: x.price?.value ?? null, amount: x.amount?.value ?? (x.qty && x.price ? round2(x.qty.value * x.price.value) : null), effect: x.amount || (x.qty && x.price) ? (inDoc === docB ? 1 : -1) * (x.amount?.value ?? round2(x.qty.value * x.price.value)) : null } });
+    findings.push({ key: `${key}:only:${fold(x.desc)}`, kind: 'quantity', status: S.look, soft: twin, title: `"${short(x.desc || x.code)}" is in the ${titleOf(own(x, inDoc))} and was not found in the ${notIn === docB ? nameB : titleOf(notIn)}`, detail: twin ? 'It may have another name there.' : 'Every other row has its pair, so this row stands in one of the two lists only.', evidence: [evidence(own(x, inDoc), x.at)], data: { a: docA.file, b: docB.file, item: x.desc, alt: x.alt, only: true, qty: x.qty?.value ?? null, price: x.price?.value ?? null, amount: x.amount?.value ?? (x.qty && x.price ? round2(x.qty.value * x.price.value) : null), effect: x.amount || (x.qty && x.price) ? (inDoc === docB ? 1 : -1) * (x.amount?.value ?? round2(x.qty.value * x.price.value)) : null } });
   }
   // The amendment has a table with this row, or a sentence about it.
   if (amendments.length) findings.forEach((f, i) => {
@@ -1762,7 +1787,7 @@ export function compareTextQuantities(doc, tableDoc) {
   if (doc.type !== 'letter') for (const { f, x, ok } of textPrices(doc, tableDoc, items)) {
     const E2 = [evidence(doc, f.at, f.s, f.e, { value: f.value }), evidence(tableDoc, x.price.at, 0, null, { value: x.price.value, item: short(x.desc, 80) })];
     if (ok) { good.push(...E2); continue; }
-    findings.push({ key: `textprice:${doc.file}:${f.at}:${f.s}|${tableDoc.file}`, kind: 'price', status: S.disagrees, title: `"${short(x.desc)}": the text of the ${titleOf(doc)} gives the price ${sayNumber(f.value, 2)}, the ${titleOf(tableDoc)} gives ${sayNumber(x.price.value, 2)}`, detail: '', evidence: E2, data: { doc: doc.file, b: tableDoc.file } });
+    findings.push({ key: `textprice:${doc.file}:${f.at}:${f.s}|${tableDoc.file}`, kind: 'price', status: S.disagrees, title: `"${short(x.desc || x.code)}": the text of the ${titleOf(doc)} gives the price ${sayNumber(f.value, 2)}, the ${titleOf(tableDoc)} gives ${sayNumber(x.price.value, 2)}`, detail: '', evidence: E2, data: { doc: doc.file, b: tableDoc.file } });
   }
   if (good.length) findings.push({ key: `textqty-ok:${doc.file}|${tableDoc.file}`, kind: 'quantity', status: S.agrees, title: `${plural(good.length / 2, 'number')} in the text of the ${titleOf(doc)} ${good.length === 2 ? 'agrees' : 'agree'} with the table`, detail: '', evidence: good.slice(0, 6), data: { a: doc.file, b: tableDoc.file } });
   return { result: findings.length ? findings.map((f) => f.title).join('; ') + '.' : 'No quantity in the text matches a row of the table.', findings, none: !findings.length };

@@ -126,7 +126,9 @@ export function pairClauses(doc, other = null) {
     // Two files, one in each language
     const E = doc.passages.filter((g) => g.part === 'body' && !gridCell(doc, g)).flatMap(partsOf).filter((p) => p.lang === 'en').map((p) => ({ ...p, file: doc.file }));
     const A = other.passages.filter((g) => g.part === 'body' && !gridCell(other, g)).flatMap(partsOf).filter((p) => p.lang === 'ar').map((p) => ({ ...p, file: other.file }));
-    return loose(E, A, out);
+    const got = loose(E, A, out);
+    if (got.how === 'none') { const line = inOrder(E, A); if (line) return { ...got, ...line }; }
+    return got;
   }
   let tables = 0;
   const inTable = new Set();
@@ -170,6 +172,41 @@ export function pairClauses(doc, other = null) {
   if (tables) { out.how = 'table'; return out; }
   const P = doc.passages.filter((g) => g.part === 'body' && !gridCell(doc, g)).flatMap(partsOf).map((p) => ({ ...p, file: doc.file }));
   return loose(P.filter((p) => p.lang === 'en'), P.filter((p) => p.lang === 'ar'), out, P);
+}
+
+// Two files of one paper without clause numbers: line after line. A line that only one file has moves the rest, so the content decides.
+function inOrder(E, A) {
+  const real = (p) => normal(p.text).n.replace(/[^\p{L}\d]/gu, '').length >= 3;
+  const e = E.filter(real);
+  const a = A.filter(real);
+  const [n, m] = [e.length, a.length];
+  if (Math.min(n, m) < 3 || n > 250 || m > 250 || Math.min(n, m) < Math.max(n, m) * 0.6) return null;
+  const fe = e.map(features);
+  const fa = a.map(features);
+  const size = (p) => p.text.length;
+  const near = (i, j) => { const [x, y] = [size(e[i]), size(a[j])]; return Math.min(x, y) / Math.max(x, y) < 0.3 ? -0.8 : 0; };
+  // Lines with the same kinds of values belong together, also when one value is typed wrong.
+  const kinds = (f) => f.vals.map((v) => v.type).sort().join();
+  const score = (i, j) => alike(fe[i], fa[j]) + near(i, j) + (fe[i].vals.length && kinds(fe[i]) === kinds(fa[j]) ? 0.8 : 0) + 0.6;
+  const T = Array.from({ length: n + 1 }, () => new Array(m + 1).fill(0));
+  const W = Array.from({ length: n + 1 }, () => new Array(m + 1).fill(0));
+  for (let i = 1; i <= n; i++) W[i][0] = 1;
+  for (let j = 1; j <= m; j++) W[0][j] = 2;
+  for (let i = 1; i <= n; i++) for (let j = 1; j <= m; j++) {
+    const d = T[i - 1][j - 1] + score(i - 1, j - 1);
+    const best = Math.max(d, T[i - 1][j], T[i][j - 1]);
+    T[i][j] = best;
+    W[i][j] = best === d ? 0 : best === T[i - 1][j] ? 1 : 2;
+  }
+  let pairs = [];
+  if (n === m && e.every((_, i) => score(i, i) > -1.2)) pairs = e.map((x, i) => ({ en: x, ar: a[i], how: 'order' }));
+  else for (let i = n, j = m; i || j;) { if (W[i][j] === 0 && i && j) pairs.unshift({ en: e[--i], ar: a[--j], how: 'order' }); else if (W[i][j] === 1) i--; else j--; }
+  // The two files must really be one paper: most values are the same.
+  const with1 = pairs.filter((x) => features(x.en).vals.length && features(x.ar).vals.length);
+  const good = with1.filter((x) => { const [f, g] = [features(x.en).vals, features(x.ar).vals]; return f.some((v) => g.some((w) => match(v, w))); });
+  if (pairs.length < Math.min(n, m) * 0.7 || good.length < 2 || good.length < with1.length * 0.6) return null;
+  const said = (p) => normal(p.text).n.replace(/[^\p{L}]/gu, '').length >= 30 && /[.؛;]\s*$/.test(p.text);
+  return { pairs, enAlone: e.filter((p) => said(p) && !pairs.some((x) => x.en === p)), arAlone: a.filter((p) => said(p) && !pairs.some((x) => x.ar === p)), how: 'line' };
 }
 
 function gridCell(doc, g) {

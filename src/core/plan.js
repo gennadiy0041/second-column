@@ -111,11 +111,16 @@ export function paperOf(docs, text) {
 const BASE = ['contract', 'purchase_order', 'order', 'quote', 'purchase_request', 'price_schedule'];
 const langOfDoc = (d) => { const n = { en: 0, ar: 0 }; for (const g of d.passages) if (n[g.lang] !== undefined) n[g.lang] += g.text.length; return n.ar > n.en * 3 ? 'ar' : n.en > n.ar * 3 ? 'en' : 'both'; };
 
+// "Lease_EN.docx" and "Lease_AR.docx" -> "lease"
+const stem = (d) => { const n = low(d.file.replace(/\.[^.]+$/, '')); const s = n.replace(/[\s_.(\[-]+(?:en|eng|english|ar|ara|arabic|عربي|العربيه|بالعربيه|انجليزي|الانجليزيه|بالانجليزيه)[)\]]?\s*$/, ''); return s !== n && s.length > 1 ? s : null; };
 export function translationPairs(docs) {
   const out = [];
   for (const a of docs) for (const b of docs) {
     if (a === b || a.type !== b.type || a.type === 'unknown' || langOfDoc(a) !== 'en' || langOfDoc(b) !== 'ar') continue;
-    if (a.number && b.number && a.number.code !== b.number.code) continue;
+    const one = stem(a) !== null && stem(a) === stem(b);
+    if (!one && a.number && b.number && a.number.code !== b.number.code) continue;
+    // Two offers or two letters are two papers, when nothing else says that they are one.
+    if (!one && ['quote', 'invoice', 'letter', 'delivery_note', 'other', 'record'].includes(a.type) && !(a.number && b.number)) continue;
     if (!out.some(([x, y]) => x === a || y === b)) out.push([a, b]);
   }
   return out;
@@ -246,7 +251,7 @@ export function makePlan(docs, preset, { encoder = false, rules = [], goal = {} 
   const works = worksPair(docs);
   if (works) add('works', works, `Compare the ${titleOf(works[0])} with the accepted work in "${works[1].file}"`, 'The invoice must have the amount of the work that was accepted.');
 
-  const invoices = of('invoice');
+  const invoices = of('invoice').filter((d) => !copies.includes(d));
   if (invoices.length > 1) add('invoice-sum', [...(base && base.type !== 'invoice' ? [base] : []), ...invoices], `Add up the ${invoices.length} invoices`, 'One bill can come twice, and all bills together must not be higher than the price.', { alone: !(base && base.type !== 'invoice') });
 
   // Quantities: goods against goods, and the invoice against the delivery

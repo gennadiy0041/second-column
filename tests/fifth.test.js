@@ -156,3 +156,21 @@ folder('the last line is called the final value', 'sign', [
   D('أمر شراء 12.docx', { b: 'أمر شراء رقم 12' }, 'التاريخ: 4 مارس 2027', 'المورد: شركة ركن الضوء', [['البيان', 'العدد', 'سعر الوحدة', 'القيمة بالدرهم'], ['تركيب إنارة', '8', '300.00', '2,400.00'], ['لوحة كهرباء', '1', '1,600.00', '1,600.00'], ['يُخصم 10% حسب العرض', '', '', '-400.00'], ['الصافي', '', '', '3,600.00'], ['ضريبة القيمة المضافة 5%', '', '', '180.00'], ['القيمة النهائية', '', '', '3,780.00']]),
   D('عرض 31.docx', { b: 'عرض سعر رقم 31' }, 'المورد: شركة ركن الضوء', 'التاريخ: 1 مارس 2027', [['البيان', 'العدد', 'السعر', 'المجموع'], ['تركيب إنارة', '8', '300.00', '2,400.00'], ['لوحة كهرباء', '1', '1,600.00', '1,600.00'], ['خصم 10%', '', '', '-400.00'], ['الصافي دون ضريبة', '', '', '3,600.00']]),
 ], [[0, '3,780.00', '3,870.00', /3,780/], [0, '-400.00', '-40.00', /./]]);
+
+// ---------- 6. One paper in two files, English and Arabic ----------
+
+const cleanEn = D('CL-52 Cleaning order_EN.docx', { b: 'Purchase order CL-52' }, 'Date: 2027-03-04', 'Supplier: Clear Bay Services LLC', 'Buyer: Tern Hotel LLC', [['Ref', 'Work', 'Visits', 'AED per visit', 'AED'], ['C1', 'Windows', '12', '310.00', '3,720.00'], ['C2', 'Carpets', '4', '540.00', '2,160.00'], ['', 'Total without VAT', '', '', '5,880.00']], 'Payment within 30 days after the invoice.', 'For each late visit the Supplier pays AED 75.', 'The Supplier brings its own machines and cleaning liquids.', 'Tern Hotel LLC');
+const cleanAr = D('CL-52 Cleaning order_AR.docx', { b: 'أمر شراء CL-52' }, 'التاريخ: ٤ مارس ٢٠٢٧', 'المورد: شركة الخليج الصافي للخدمات', 'المشتري: فندق تيرن', [['الرمز', 'العمل', 'الزيارات', 'درهم لكل زيارة', 'درهم'], ['C1', 'النوافذ', '١٢', '٣١٠٫٠٠', '٣٬٧٢٠٫٠٠'], ['C2', 'السجاد', '٤', '٥٤٠٫٠٠', '٢٬١٦٠٫٠٠'], ['', 'المجموع دون ضريبة', '', '', '٥٬٨٨٠٫٠٠']], 'السداد خلال ٣٠ يوماً من الفاتورة.', 'يدفع المورد ٧٥ درهماً عن كل زيارة متأخرة.', 'يحضر المورد آلاته ومواد التنظيف الخاصة به.', 'فندق تيرن');
+folder('an order in two files', 'sign', [cleanEn, cleanAr], [
+  [1, '٧٥ درهماً', '٥٧ درهماً', /75.*57/], [1, '٣٠ يوماً', '٦٠ يوماً', /30.*60/], [1, '٤ مارس', '٤ مايو', /March.*May/], [1, '٣١٠٫٠٠', '٣٠١٫٠٠', /310.*301/],
+  [1, 'يحضر المورد آلاته ومواد التنظيف الخاصة به.', '', /in English and not in Arabic/], [0, 'The Supplier brings its own machines and cleaning liquids.', '', /in Arabic and not in English/],
+]);
+const billEn = (n = 'B-901') => D('B-901 invoice (English).docx', { b: 'Tax invoice' }, `Invoice no.: ${n}`, 'Invoice date: 2027-04-01', 'Order: CL-52', 'Customer: Tern Hotel LLC', [['Ref', 'Work', 'Visits', 'AED per visit', 'AED'], ['C1', 'Windows', '12', '310.00', '3,720.00'], ['C2', 'Carpets', '4', '540.00', '2,160.00'], ['', 'Taxable amount', '', '', '5,880.00'], ['', 'VAT 5%', '', '', '294.00'], ['', 'Total due', '', '', '6,174.00']], 'Please pay by 2027-05-01.');
+const billAr = D('B-901 invoice (عربي).docx', { b: 'فاتورة ضريبية' }, 'رقم الفاتورة: B-901', 'تاريخ الفاتورة: ١ أبريل ٢٠٢٧', 'الأمر: CL-52', 'العميل: فندق تيرن', [['الرمز', 'العمل', 'الزيارات', 'درهم لكل زيارة', 'درهم'], ['C1', 'النوافذ', '١٢', '٣١٠٫٠٠', '٣٬٧٢٠٫٠٠'], ['C2', 'السجاد', '٤', '٥٤٠٫٠٠', '٢٬١٦٠٫٠٠'], ['', 'المبلغ الخاضع للضريبة', '', '', '٥٬٨٨٠٫٠٠'], ['', 'ضريبة القيمة المضافة ٥٪', '', '', '٢٩٤٫٠٠'], ['', 'الإجمالي المستحق', '', '', '٦٬١٧٤٫٠٠']], 'يرجى السداد قبل ١ مايو ٢٠٢٧.');
+folder('an invoice in two files is one invoice', 'pay', [cleanEn, billEn(), billAr], [[2, '٦٬١٧٤٫٠٠', '٦٬٤١٧٫٠٠', /6,174.*6,417/], [2, '١ مايو', '١١ مايو', /1 May.*11 May/], [1, '310.00', '330.00', /310/]], { never: /same number/ });
+test('two English files with one invoice number are two invoices', async () => {
+  const again = billEn();
+  const r = await go(make([cleanEn, billEn(), { ...again, n: 'B-901 invoice April.docx' }]), 'pay');
+  assert.ok(r.has(/Two invoices have the same number B-901/), r.open.join('\n'));
+});
+folder('an English and an Arabic offer of two suppliers', 'sign', [pumpOrder, finch, D('عرض النخلة.docx', { b: 'عرض سعر' }, 'المورد: مؤسسة النخلة للري', 'التاريخ: 5 مايو 2027', [['الصنف', 'العدد', 'السعر', 'المبلغ'], ['مضخة حديقة', '6', '1,300.00', '7,800.00'], ['بكرة خرطوم', '10', '95.00', '950.00'], ['المجموع دون ضريبة', '', '', '8,750.00']], 'التسليم خلال شهر.')], [], { never: /Arabic says|one document in two languages/ });
