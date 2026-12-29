@@ -171,7 +171,18 @@ export function pairClauses(doc, other = null) {
   }
   if (tables) { out.how = 'table'; return out; }
   const P = doc.passages.filter((g) => g.part === 'body' && !gridCell(doc, g)).flatMap(partsOf).map((p) => ({ ...p, file: doc.file }));
-  return loose(P.filter((p) => p.lang === 'en'), P.filter((p) => p.lang === 'ar'), out, P);
+  const [E, A] = [P.filter((p) => p.lang === 'en'), P.filter((p) => p.lang === 'ar')];
+  // "3. The rent is AED 126,000 a year." and under it, in the same paragraph, the Arabic text
+  const under = [];
+  P.forEach((p, i) => { const q = P[i + 1]; if (q && q.at === p.at && p.lang !== q.lang && [p, q].every((x) => ['en', 'ar'].includes(x.lang)) && !under.some((x) => x.en === p || x.ar === p)) under.push({ en: p.lang === 'en' ? p : q, ar: p.lang === 'ar' ? p : q, how: 'row' }); });
+  if (under.length > 1) {
+    const free = P.filter((p) => !under.some((x) => x.en === p || x.ar === p));
+    const got = loose(free.filter((p) => p.lang === 'en'), free.filter((p) => p.lang === 'ar'), out, free);
+    return { ...got, pairs: [...under, ...got.pairs], how: got.how === 'none' ? 'line' : got.how };
+  }
+  const got = loose(E, A, out, P);
+  if (got.how === 'none') { const line = inOrder(E, A); if (line) return { ...got, ...line }; }
+  return got;
 }
 
 // Two files of one paper without clause numbers: line after line. A line that only one file has moves the rest, so the content decides.

@@ -94,3 +94,44 @@ export function compareReturns(bill, docs) {
   }
   return out;
 }
+
+// "Hours without a guard | -12 | 25.00 | -300.00": work that was not done, or a fault, is taken off the bill.
+// The contract says how much for one, and a report says how many.
+const TAKES = /\b(?:taken off|takes? off|deduct\w*|credit\w*|reduc\w*|less|penalt\w*|lowers?|comes? off|not paid)\b|(?:^|\s)(?:و)?(?:(?:ي|ت)?خصم|(?:ي|ت)?حسم|غرامه|(?:ي|ت)نقص|تخفيض)(?!\p{L})/u;
+const LESS = new Set('less deduction deductions deducted minus discount rebate retention advance paid payment april may june july august september october november december january february march خصم حسم ناقص دفعه مقدم'.split(' ').map((w) => stemOf(fold(w))));
+const plain = (t) => [...new Set(fold(t ?? '').split(' ').filter((w) => w.length > 2 && !/\d/.test(w)).map(stemOf))].filter((w) => !LESS.has(w) && !['the', 'and', 'for', 'per', 'each', 'from', 'total'].includes(w));
+export function compareTakenOff(bill, docs) {
+  const out = [];
+  for (const s of bill.sections.filter((x) => x.kind === 'items' && x.at.price >= 0)) for (const l of s.lines) {
+    if (l.cancelled || !l.price || !l.qty || !((l.qty.value < 0) !== (l.price.value < 0) || (l.amount?.value ?? 0) < 0) || isBackRow(l)) continue;
+    const words = plain(l.desc);
+    if (words.length < 2) continue;
+    const speaks = (t) => { const w = new Set(plain(t)); return words.filter((x) => w.has(x)).length >= Math.max(2, words.length * 0.6); };
+    const [p, n] = [Math.abs(l.price.value), Math.abs(l.qty.value)];
+    const name = short(l.desc ?? '', 60);
+    const E = (c) => evidence(bill, c.at, 0, null, { value: Math.abs(c.value), item: short(l.desc ?? '', 80) });
+    const parts = (d) => d.passages.filter((g) => !g.table && g.part !== 'footer').flatMap((g) => [...g.text.matchAll(/[^.;؛\n]+(?:\.(?=\S)[^.;؛\n]*)*/gu)].map((m) => ({ g, t: low(m[0]), s: m.index, e: m.index + m[0].length })));
+    const inside = (d, x, types) => d.facts.filter((f) => f.at === x.g.id && !f.inGrid && types.includes(f.type) && f.value > 0 && f.s >= x.s && f.e <= x.e);
+    const rates = docs.filter((d) => ['contract', 'order', 'purchase_order', 'amendment'].includes(d.type)).flatMap((d) => parts(d).filter((x) => TAKES.test(x.t) && speaks(x.t)).flatMap((x) => { const m = inside(d, x, ['money']); return m.length === 1 ? [{ d, f: m[0] }] : []; }));
+    if (rates.length && new Set(rates.map((r) => r.f.value)).size === 1) {
+      const { d, f } = rates[0];
+      const ok = same(f.value, p);
+      out.push({ key: `off-price:${bill.file}:${l.price.at}`, kind: 'price', status: ok ? S.agrees : S.disagrees, title: ok ? `"${name}": the ${titleOf(bill)} takes off the sum of the ${titleOf(d)} for each` : `"${name}": the ${titleOf(d)} takes off ${sayNumber(f.value, 2)} for each, the ${titleOf(bill)} ${sayNumber(p, 2)}`, detail: '', evidence: [E(l.price), evidence(d, f.at, f.s, f.e, { value: f.value })], data: { a: d.file, b: bill.file, item: l.desc, pa: f.value, pb: p } });
+    }
+    for (const d of docs) {
+      if (!['record', 'letter', 'unknown', 'other', 'annex'].includes(d.type)) continue;
+      const hits = parts(d).filter((x) => speaks(x.t)).flatMap((x) => { const m = inside(d, x, ['count', 'number', 'duration']).filter((f) => f.type !== 'duration' || words.includes(stemOf(f.unit))); return m.length === 1 ? [{ f: m[0], total: /\btotals?\b|\bin all\b|\baltogether\b|(?:^|\s)(?:ال)?(?:مجموع|اجمالي)(?!\p{L})/u.test(x.t) }] : []; });
+      if (!hits.length) continue;
+      const T = hits.filter((h) => h.total);
+      const single = hits.filter((h) => !h.total);
+      const sum = round2(single.reduce((a, h) => a + h.f.value, 0));
+      if (T.length > 1) continue;
+      const q = (f) => evidence(d, f.at, f.s, f.e, { value: f.value });
+      if (T.length && single.length > 1 && !same(sum, T[0].f.value)) out.push({ key: `off-sum:${d.file}:${T[0].f.at}`, kind: 'arithmetic', status: S.disagrees, title: `"${name}": the numbers in "${d.file}" add up to ${sayNumber(sum)}, its total is ${sayNumber(T[0].f.value)}`, detail: '', calc: `${single.map((h) => sayNumber(h.f.value)).join(' + ')} = ${sayNumber(sum)}`, evidence: [q(T[0].f), ...single.slice(0, 3).map((h) => q(h.f))], data: { doc: d.file } });
+      const want = T.length ? T[0].f.value : sum;
+      const ok = same(want, n);
+      out.push({ key: `off-count:${bill.file}:${l.qty.at}:${d.file}`, kind: 'quantity', status: ok ? S.agrees : S.disagrees, title: ok ? `"${name}": ${sayNumber(n)} in the ${titleOf(bill)} and in "${d.file}"` : `"${name}": the ${titleOf(bill)} takes off ${sayNumber(n)}, "${d.file}" has ${sayNumber(want)}`, detail: ok ? '' : 'The two numbers must be the same.', calc: T.length || single.length < 2 ? null : `${single.map((h) => sayNumber(h.f.value)).join(' + ')} = ${sayNumber(sum)}`, evidence: [E(l.qty), q((T[0] ?? single[0]).f)], data: { a: bill.file, b: d.file, item: l.desc, qa: n, qb: want } });
+    }
+  }
+  return out;
+}

@@ -66,7 +66,7 @@ export function namedAmounts(doc) {
 }
 
 // "Your start date is 1 June 2027": the first day of work. One day in each paper, or nothing.
-const START = /\b(?:start(?:ing)?|joining) date\b[^.\n]{0,25}$|\bfirst (?:working )?day\b[^.\n]{0,25}$|\b(?:starts?|begins?|joins?|works?|employed)\b[^.\n]{0,70}\b(?:from|on|as of)\s*$|(?:المباشره|اعتبارا من|يبدا العمل(?: في)?|تاريخ البدء)[^.\n]{0,15}$/;
+const START = /\b(?:start(?:ing)?|joining) date\b[^.\n]{0,25}$|\bfirst (?:working )?day\b[^.\n]{0,25}$|\b(?:starts?|begins?|joins?|works?|employed)\b[^.\n]{0,70}\b(?:from|on|as of)\s*$|\b(?:position|post|job|role)\b[^.\n]{0,120}\b(?:from|as of|starting(?: on)?)\s*$|(?:المباشره|اعتبارا من|يبدا العمل(?: في)?|تاريخ البدء)[^.\n]{0,15}$/;
 function firstDay(doc) {
   if (!SALARY.test(low(doc.passages.map((g) => g.text).join('\n')))) return null;
   const l = doc.facts.filter((f) => f.type === 'date' && f.iso && !f.invalid && START.test(low(passageOf(doc, f.at).text.slice(0, f.s))));

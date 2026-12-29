@@ -152,7 +152,7 @@ const REF_LABEL = REF_TYPES.map(([t, r]) => [t, new RegExp(`^(?:رقم )?(?:our 
 
 // "delivery notes 7001 and 7016", "سندات التسليم رقم 12 و15": one word for several papers
 const MANY = [['delivery_note', 'delivery notes|goods (?:received|delivery) notes|سندات (?:ال)?(?:تسليم|استلام)'], ['invoice', '(?:tax )?invoices|(?:ال)?فواتير'], ['quote', 'quotations|quotes|offers|عروض (?:ال)?(?:سعر|اسعار)|(?:ال)?عروض'], ['contract', 'contracts|agreements|(?:ال)?عقود'], ['purchase_order', 'purchase orders|pos|اوامر (?:ال)?شراء']]
-  .map(([t, r]) => [t, new RegExp(`(?<![\\p{L}])(?:${r})\\s*(?:(?:nos?|numbers|رقم|ارقام)\\s*[.:]?)?\\s*((?:[a-z]{0,5}[-/]?\\d[\\p{L}\\d/-]*)(?:\\s*(?:,|and|&|و|,\\s*and)\\s*(?:no\\.?\\s*|رقم\\s*)?(?:[a-z]{0,5}[-/]?\\d[\\p{L}\\d/-]*))+)(?!\\s*(?:%|days?|aed|usd|sar|ايام|يوم))`, 'giu')]);
+  .map(([t, r]) => [t, new RegExp(`(?<![\\p{L}])(?:${r})\\s*(?:(?:nos?|numbers|رقم|ارقام)\\s*)?[.:]?\\s*((?:[a-z]{0,5}[-/]?\\d[\\p{L}\\d/-]*)(?:\\s*(?:,|and|&|و|,\\s*and)\\s*(?:no\\.?\\s*|رقم\\s*)?(?:[a-z]{0,5}[-/]?\\d[\\p{L}\\d/-]*))+)(?!\\s*(?:%|days?|aed|usd|sar|ايام|يوم))`, 'giu')]);
 function listed(text) {
   const N = normal(text);
   const out = [];
@@ -1093,14 +1093,14 @@ function peopleList(doc) {
     }
     done();
   }
-  // "Allergies: | Name | Allergy | Chitra Pillai | nuts": a table with one person, under the list of everybody
+  // "Allergies: | Name | Allergy | Chitra Pillai | nuts": a table with one or two people, under the list of everybody
   if (lists.some((l) => l.rows.length > 2)) for (const t of doc.tables) {
-    if (t.rows.length !== 2 || lists.some((l) => l.table === t.id)) continue;
+    if (t.rows.length < 2 || t.rows.length > 3 || lists.some((l) => l.table === t.id)) continue;
     const cell = (r, c) => (t.rows[r]?.[c] ? passageOf(doc, t.rows[r][c]) : null);
     const c = t.rows[0].findIndex((_, i) => cell(0, i) && /^(?:(?:full|guest|student|participant) )?names?$|^(?:guest|participant|student|pupil|person|who)$|^(?:ال)?(?:اسم|مشارك|ضيف|طالب|متدرب)(?: (?:ال)?كامل)?$/.test(fold(cell(0, i).text)));
-    const g = c >= 0 ? cell(1, c) : null;
-    if (!g || !looksLikeName(g.text.trim())) continue;
-    const l = { table: t.id, rows: [{ name: g.text.trim(), id: '', at: g.id, r: 1, cancelled: false }], sums: [] };
+    const G = c >= 0 ? t.rows.slice(1).map((_, i) => ({ g: cell(i + 1, c), r: i + 1 })).filter((x) => x.g?.text.trim()) : [];
+    if (!G.length || !G.every((x) => looksLikeName(x.g.text.trim()))) continue;
+    const l = { table: t.id, rows: G.map((x) => ({ name: x.g.text.trim(), id: '', at: x.g.id, r: x.r, cancelled: false })), sums: [] };
     if (SOME.test(low(`${titleOfList(doc, l)} / ${t.rows[0].map((_, i) => cell(0, i)?.text ?? '').join(' / ')}`))) lists.push(l);
   }
   if (!lists.length) { const rows = namesInText(doc); if (rows.length >= 3) lists.push({ table: null, rows, sums: [], text: true }); }

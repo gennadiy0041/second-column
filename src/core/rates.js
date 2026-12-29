@@ -2,7 +2,7 @@
 // The words of the sentence say which row it is about.
 
 import { daysCharged } from './trips.js';
-import { compareReturns } from './returns.js';
+import { compareReturns, compareTakenOff } from './returns.js';
 import { STATUS as S, itemsOf, titleOf, same } from './checks.js';
 import { evidence, PER, totalsOf } from './facts.js';
 import { asksPayment } from './doctype.js';
@@ -174,7 +174,7 @@ export function comparePriced(bills, docs, findings) {
   const out = [];
   for (const bill of bills) {
     const all = unpriced(bill, docs, findings).total && findings.some((f) => !f.gone && f.kind === 'total' && [S.agrees, S.explained].includes(f.status) && (f.evidence ?? []).some((e) => e.file === bill.file));
-    out.push(...compareReturns(bill, docs), ...daysCharged(bill, docs), ...hoursAllowed(bill, docs), ...listedSlips(bill, docs));
+    out.push(...compareReturns(bill, docs), ...compareTakenOff(bill, docs), ...daysCharged(bill, docs), ...hoursAllowed(bill, docs), ...listedSlips(bill, docs));
     // The whole sum is the agreed one: then the charges in it are agreed, too.
     out.push(...compareExtras(bill, docs).filter((f) => !all || f.status !== S.look));
     out.push(...namedRows(bill, docs, unpriced(bill, docs, findings).rows));

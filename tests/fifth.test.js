@@ -400,3 +400,41 @@ test('a later day than the offer needs is a note', async () => {
   assert.deepEqual(r.open, []);
   assert.ok(r.s.findings.some((f) => /4 weeks after the order, that is 17 June 2027/.test(f.title)));
 });
+
+// ---------- 14. Two languages in one paragraph, an order for one day, work that is taken off, a list of delivery notes ----------
+
+folder('a lease with English and Arabic in one paragraph', 'sign', [
+  D('Lease W-9.docx', { b: 'LEASE CONTRACT W-9 / عقد إيجار W-9' }, 'Date: 1 March 2027 / التاريخ: 1 مارس 2027', 'Landlord: Harbour Estates LLC / المؤجر: هاربور للعقارات ذ.م.م', 'Tenant: Mango Trading FZE / المستأجر: مانجو للتجارة م.م.ح', '1. The Landlord rents out warehouse W-9 with an area of 420 square metres.\nيؤجر المؤجر المستودع W-9 بمساحة 420 متراً مربعاً.', '2. The lease runs from 1 April 2027 to 31 March 2028.\nتسري الإجارة من 1 أبريل 2027 إلى 31 مارس 2028.', '3. The rent is AED 126,000 a year, paid in 4 cheques of AED 31,500.\nالأجرة 126,000 درهم في السنة، وتدفع بأربعة شيكات قيمة كل منها 31,500 درهم.', '4. The deposit is AED 12,600.\nالتأمين 12,600 درهم.', 'Landlord: ____________  Tenant: ____________'),
+  T('Agent mail.txt', 'From: Rana, Harbour Estates\nTo: Mango Trading\nDate: 22 February 2027\n\nDear Omar,\nas agreed: warehouse W-9, 420 square metres, AED 126,000 a year in 4 cheques, from 1 April 2027 for one year.\nRegards, Rana'),
+], [[0, 'بأربعة شيكات', 'بستة شيكات', /English says 4, Arabic says 6/], [0, 'بمساحة 420', 'بمساحة 402', /English says 420, Arabic says 402/], [0, 'deposit is AED 12,600', 'deposit is AED 16,200', /English says AED 16,200/], [0, '31 مارس 2028', '30 أبريل 2028', /English says 31 March 2028/], [1, '1 April 2027', '1 May 2027', /1 May 2027/], [1, '420 square', '440 square', /440/]]);
+
+const tripOrder = (extra = []) => D('Trip order.docx', { b: 'ORDER FOR A SCHOOL TRIP No. 31' }, 'Date: 6 October 2027', 'School: Coral Primary School', 'Operator: Dune Trails LLC', '1. The Operator takes 8 pupils to the Wadi farm on 21 October 2027.', '2. The price is AED 140 for each pupil. The total is AED 1,120 with VAT.', '3. The bus leaves at 7:30 and is back at 15:00.', '4. The names are in the file "Pupils.xlsx".', ...extra, 'School: ____________  Operator: ____________');
+const pupils = ['Adam Farouk', 'Bella Novak', 'Celine Aziz', 'Danyal Shah', 'Elsa Morin', 'Fadi Haddad', 'Grace Lim', 'Hamad Saif'];
+folder('a trip on one day', 'sign', [tripOrder(), X('Pupils.xlsx', { Pupils: [['No', 'Pupil', 'Class'], ...pupils.map((n, k) => [k + 1, n, k % 2 ? '4B' : '4A'])], Allergies: [['Pupil', 'Allergy'], ['Elsa Morin', 'nuts'], ['Hamad Saif', 'milk']] }), T('Mail.txt', 'From: Office\nTo: Class teachers\nDate: 5 October 2027\nSubject: Farm trip\n\nThe trip is on Thursday 21 October 2027.\nThe bus leaves at 7:30 and comes back at 15:00.')],
+  [[0, 'on 21 October', 'on 22 October', /22 October 2027.*21 October 2027/], [0, '7:30', '8:30', /08:30.*07:30/], [2, '15:00', '14:00', /15:00.*14:00/], [1, ['Elsa Morin', 'nuts'], ['Elsa Moran', 'nuts'], /Elsa Mor[ia]n.*Elsa Mor[ia]n/], [1, ['Hamad Saif', 'milk'], ['Rashid Omar', 'milk'], /Rashid Omar/]]);
+folder('a trip on one day, in Arabic', 'sign', [
+  D('أمر رحلة.docx', { b: 'أمر رحلة مدرسية رقم 31' }, 'التاريخ: 6 أكتوبر 2027', 'المدرسة: مدرسة المرجان', 'المشغل: شركة الكثبان للرحلات', '1. تنقل الشركة 8 طلاب إلى المزرعة يوم 21 أكتوبر 2027.', '2. المبلغ الإجمالي 1,120 درهم شامل الضريبة.', '3. تنطلق الحافلة الساعة 7:30 وتعود الساعة 15:00.', 'المدرسة: ____________  المشغل: ____________'),
+  T('رسالة.txt', 'من: الإدارة\nإلى: المعلمين\nالتاريخ: 5 أكتوبر 2027\n\nالرحلة يوم 21 أكتوبر 2027.\nتنطلق الحافلة الساعة 7:30 وتعود الساعة 15:00.'),
+], [[1, 'الرحلة يوم 21', 'الرحلة يوم 22', /21 October 2027.*22 October 2027/], [1, '7:30', '8:30', /07:30.*08:30/]]);
+folder('the first day of a job', 'sign', [
+  D('Offer letter Noor.docx', { b: 'Offer of employment' }, 'Date: 3 June 2027', 'Dear Noor Haddad,', 'we offer you the position of Laboratory Assistant at Crescent Labs LLC from 1 August 2027.', 'Basic salary: AED 6,500 a month.', 'Crescent Labs LLC'),
+  D('Employment contract Noor.docx', { b: 'EMPLOYMENT CONTRACT' }, 'Date: 15 June 2027', 'Employer: Crescent Labs LLC', 'Employee: Noor Haddad', '1. The Employee works as Laboratory Assistant from 1 August 2027.', '2. The basic salary is AED 6,500 a month.', 'Employer: ____________  Employee: ____________'),
+], [[1, '1 August 2027', '1 September 2027', /1 September 2027.*1 August 2027/]]);
+
+const guardBill = (n, p) => D('Invoice FG-4.docx', { b: 'TAX INVOICE FG-4' }, 'Falcon Guard LLC', 'To: Palm Residence Owners', 'Date: 2 May 2027', 'Contract: SG-12', [['Description', 'Quantity', 'Price (AED)', 'Amount (AED)'], ['Guards, April 2027', '6', '5,200.00', '31,200.00'], ['Hours without a guard', String(-n), p.toFixed(2), (-n * p).toFixed(2)], ['Total', '', '', (31200 - n * p).toFixed(2)]]);
+folder('hours without a guard', 'pay', [
+  D('Contract SG-12.docx', { b: 'SECURITY SERVICES CONTRACT SG-12' }, 'Date: 20 December 2026', 'Client: Palm Residence Owners', 'Contractor: Falcon Guard LLC', '1. The Client pays AED 5,200 for each guard per month, that is AED 31,200 a month for 6 guards, without VAT.', '2. For each hour without a guard AED 25 is taken off the invoice.', 'Signed by both sides'),
+  T('Shift report April.txt', 'Palm Residence, report for April 2027\nMissing: 12 April, 8 hours without a guard at the north gate.\nMissing: 23 April, 4 hours without a guard at the garage.\nTotal hours without a guard: 12\nOffice manager: S. Roy'),
+  guardBill(12, 25),
+], [[2, null, guardBill(8, 25), /takes off 8, "Shift report April.txt" has 12/], [2, null, guardBill(12, 20), /takes off 25\.00 for each, the invoice FG-4 20\.00/], [1, '4 hours', '6 hours', /add up to 14, its total is 12/]]);
+
+const glovesDn = (no, q) => D(`DN ${no}.docx`, { b: `DELIVERY NOTE No. ${no}` }, 'Mada Medical LLC', 'Date: 10 March 2027', 'Order: 88', [['Item', 'Quantity'], ['Gloves', String(q)]], 'Received: signed');
+const gloves = [
+  D('PO 88.docx', { b: 'PURCHASE ORDER 88' }, 'Date: 4 March 2027', 'Buyer: Hope Hospital', 'Supplier: Mada Medical LLC', [['Item', 'Quantity', 'Price', 'Amount'], ['Gloves', '500', '18.00', '9,000.00'], ['Total', '', '', '9,000.00']]), glovesDn(771, 300), glovesDn(802, 200),
+  D('Invoice 5541.docx', { b: 'TAX INVOICE 5541' }, 'Mada Medical LLC', 'Customer: Hope Hospital', 'Date: 25 March 2027', 'Order: 88', 'Delivery notes: 771 and 802', [['Item', 'Quantity', 'Price', 'Amount'], ['Gloves', '500', '18.00', '9,000.00'], ['Total', '', '', '9,000.00']]),
+];
+folder('the numbers of two delivery notes', 'pay', gloves, [[3, '771 and 802', '771 and 820', /names delivery note 820, the delivery note in the folder is 802/]]);
+test('a delivery note that is not in the folder is named', async () => {
+  const r = await go(make(gloves, [3, '771 and 802', '771, 802 and 815']), 'pay');
+  assert.ok(r.not.some((x) => /delivery note 815, and it is not in the folder/.test(x)), r.not.join('\n'));
+});

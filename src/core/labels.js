@@ -266,8 +266,30 @@ function bookedDays(deal, paper) {
   const theirs = paper.facts.filter((f) => f.type === 'date' && f.iso && !f.partial && !f.ambiguous && !f.inGrid && f.part !== 'footer' && HOURS.test(low(passageOf(paper, f.at).text.slice(f.e, f.e + 40))));
   return new Set(mine.map((f) => f.iso)).size === 1 && new Set(theirs.map((f) => f.iso)).size === 1 ? { mine, all: new Set(deal.facts.filter((f) => f.type === 'date' && f.iso && f.role !== 'issue').map((f) => f.iso)), theirs } : null;
 }
+// An order for one day, and a mail with one day: "The trip is on Thursday 21 October". The noun stands in both papers.
+const OUTING = /\b(trip|excursion|outing|tour|visit|journey|cruise|hike|camp|event|conference|workshop|ceremony|wedding|dinner|lunch|gala|exhibition|seminar|training|course|match|tournament|race|concert|party|fair|festival|celebration|shoot|move|transfer|ride)s?\b|(?:^|\s)(?:و|ل|لل|ب)?(?:ال)?(رحله|جوله|زياره|نزهه|مخيم|حفل|حفله|فعاليه|ورشه|موتمر|ندوه|معرض|دوره|تدريب|مباراه|بطوله|سباق|مهرجان|تصوير|عشاء|غداء)(?!\p{L})/gu;
+function oneDay(deal, d) {
+  const free = (p) => daysOf(p, (f) => !['issue', 'start', 'end', 'delivery', 'due', 'valid', 'signed'].includes(f.role) && !NOT_EVENT.test(sentence(p, f)));
+  const [mine, theirs] = [free(deal), free(d)];
+  if (new Set(mine.map((f) => f.iso)).size !== 1 || new Set(theirs.map((f) => f.iso)).size !== 1) return null;
+  const nouns = (t) => new Set([...t.matchAll(OUTING)].map((m) => m[1] ?? m[2]));
+  const own = nouns(low(deal.passages.filter((g) => g.part !== 'footer').map((g) => g.text).join('\n')));
+  if (!theirs.some((f) => [...nouns(sentence(d, f))].some((n) => own.has(n)))) return null;
+  return { mine, all: new Set(deal.facts.filter((f) => f.type === 'date' && f.iso).map((f) => f.iso)), theirs };
+}
+// "The bus leaves at 7:30 and is back at 15:00": one time for each act, or nothing
+const ACTS = [['start', 'starts?|begins?', 'يبدا|تبدا|بدايه|البدايه'], ['departure', 'leaves?|departs?|departure(?: time)?|sets? off', 'تنطلق|ينطلق|(?:ال)?انطلاق|تغادر|يغادر|(?:ال)?مغادره'], ['return', '(?:is |comes? |gets? )?back|returns?', 'تعود|يعود|(?:ال)?عوده'], ['end', 'ends?|finish(?:es)?', 'تنتهي|ينتهي|(?:ال)?نهايه'], ['arrival', 'arrives?|arrival(?: time)?', 'تصل|يصل|(?:ال)?وصول']];
+function actTimes(p) {
+  const out = new Map();
+  const G = p.passages.filter((g) => (!g.part || g.part === 'body') && !g.table);
+  for (const [name, en, ar] of ACTS) {
+    const l = G.flatMap((g) => [...low(g.text).matchAll(new RegExp(`(?:\\b(?:${en})\\b(?: (?:is|will be|to|from) ?(?:the )?[a-z]{0,12})?(?: at|:)?|(?:^|\\s)(?:${ar})(?!\\p{L})(?: \\p{L}+)?(?: (?:في|عند))?(?: (?:ال)?ساعه)?:?)\\s+(\\d{1,2}[:.]\\d{2})(?!\\d)(?!\\s*%)`, 'gu'))].map((m) => ({ g, v: m[1].replace('.', ':').padStart(5, '0'), s: m.index + m[0].length - m[1].length, e: m.index + m[0].length })));
+    if (new Set(l.map((x) => x.v)).size === 1) out.set(name, l[0]);
+  }
+  return out;
+}
 const TALKS = ['other', 'unknown', 'letter', 'annex', 'record', 'order', 'purchase_request'];
-const eventOf = (deal, d) => (isProgramme(d) ? eventDays(deal, d) : null) ?? (TALKS.includes(d.type) ? namedDays(deal, d) ?? rowDays(deal, d) ?? timedDays(deal, d) : null) ?? bookedDays(deal, d);
+const eventOf = (deal, d) => (isProgramme(d) ? eventDays(deal, d) : null) ?? (TALKS.includes(d.type) ? namedDays(deal, d) ?? rowDays(deal, d) ?? timedDays(deal, d) ?? oneDay(deal, d) : null) ?? bookedDays(deal, d);
 export const hasEventDay = (deal, d) => !!eventOf(deal, d);
 
 // ---------- Serial numbers ----------
@@ -489,6 +511,13 @@ export function compareLabels(deal, papers, { amendments = [], findings: seen = 
     // "start at 19:30" in both papers about one day
     const [s1, s2] = [deal, o.d].map((p) => { const l = p.passages.filter((g) => !g.part || g.part === 'body').flatMap((g) => [...low(g.text).matchAll(/\b(?:starts?|begins?)\b(?: is| will be)?(?: at|:)?\s+(\d{1,2}[:.]\d{2})(?!\d)/g)].map((m) => ({ g, v: m[1].replace('.', ':').padStart(5, '0'), s: m.index + m[0].length - m[1].length, e: m.index + m[0].length }))); return new Set(l.map((x) => x.v)).size === 1 ? l[0] : null; });
     if (!bad.length && s1 && s2 && s1.v !== s2.v) { findings.push({ key: `start-of-day:${deal.file}|${o.d.file}`, kind: 'date', status: S.disagrees, title: `The start is at ${s1.v} in the ${titleOf(deal)} and at ${s2.v} in "${o.d.file}"`, detail: 'Both papers speak of one day.', evidence: [evidence(deal, s1.g.id, s1.s, s1.e, { value: s1.v }), evidence(o.d, s2.g.id, s2.s, s2.e, { value: s2.v })], data: { a: deal.file, b: o.d.file, what: 'start', va: s1.v, vb: s2.v } }); continue; }
+    if (!bad.length && !(s1 && s2)) {
+      const [t1, t2] = [actTimes(deal), actTimes(o.d)];
+      const odd = [...t1].filter(([k, x]) => t2.has(k) && t2.get(k).v !== x.v);
+      for (const [k, x] of odd) { const y = t2.get(k); findings.push({ key: `time-of:${deal.file}|${o.d.file}:${k}`, kind: 'date', status: S.disagrees, title: `The ${k} is at ${x.v} in the ${titleOf(deal)} and at ${y.v} in "${o.d.file}"`, detail: 'Both papers speak of one day.', evidence: [evidence(deal, x.g.id, x.s, x.e, { value: x.v }), evidence(o.d, y.g.id, y.s, y.e, { value: y.v })], data: { a: deal.file, b: o.d.file, what: k, va: x.v, vb: y.v } }); }
+      if (odd.length) continue;
+      for (const [k, x] of t1) if (t2.has(k)) good.push(evidence(deal, x.g.id, x.s, x.e, { value: x.v }), evidence(o.d, t2.get(k).g.id, t2.get(k).s, t2.get(k).e, { value: x.v }));
+    }
     // "16:00 to 22:00" in the contract and "from 5 pm to 10 pm" in the mail, for one day
     const h = !bad.length && (ev.hours ?? timedDays(deal, o.d)?.hours);
     if (h && h[0].join() !== h[1].join() && !(BOOKED.test(low(o.d.file.replace(/[_.-]+/g, ' '))) && h[1][0] <= h[0][0] && h[1][1] >= h[0][1])) { findings.push({ key: `hours-of-day:${deal.file}|${o.d.file}`, kind: 'date', status: S.disagrees, title: `The time is ${h[0].map(sayHour).join(' to ')} in the ${titleOf(deal)} and ${h[1].map(sayHour).join(' to ')} in "${o.d.file}"`, detail: 'Both papers speak of one day.', evidence: [F(deal, ev.mine[0]), F(o.d, ev.theirs[0])], data: { a: deal.file, b: o.d.file, what: 'time', va: h[0].map(sayHour).join(' to '), vb: h[1].map(sayHour).join(' to ') } }); continue; }

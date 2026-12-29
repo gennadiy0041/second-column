@@ -2752,6 +2752,8 @@ export function compareReferences(docs) {
         if (/^\d{1,2}$/.test(codeKey(r.code)) && codeKey(o.number.code).length >= 4) continue; // "and its annex No. 1"
         const digits = (c) => [...codeKey(c)].sort().join('');
         const typo = far(o) <= 2 && (codeKey(r.code).length >= 4 || (codeKey(r.code).length === 3 && free.length === 1 && o === free[0] && digits(r.code) === digits(o.number.code)));
+        // "Delivery notes: 771, 802 and 815" on the bill, and 815 is not here
+        if (hit && !typo && type === 'delivery_note' && d.type === 'invoice') { findings.push({ key: `ref:${d.file}:${type}:${codeKey(r.code)}`, kind: 'reference', status: S.unchecked, title: `The ${titleOf(d)} names ${TYPES[type]} ${r.code}, and it is not in the folder`, detail: 'What came with it was not compared.', evidence: [ev(d, r)], data: { a: d.file, code: r.code } }); continue; }
         if (hit && !typo) continue; // a second contract can be cited next to the right one
         // Delivery notes, quotations and invoices have numbers in a row: 118 and 119 are two papers.
         const row = ['delivery_note', 'quote', 'invoice'].includes(type);

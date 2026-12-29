@@ -3,7 +3,7 @@
 // "office 1507", "142 sqm". They must be the same in every paper about the place.
 
 import { evidence } from './facts.js';
-import { low, fold } from './normal.js';
+import { low, fold, normal } from './normal.js';
 import { passageOf } from './read.js';
 import { round2 } from './values.js';
 import { sayNumber } from './say.js';
@@ -22,12 +22,15 @@ export function areasOf(doc) {
   for (const g of doc.passages) {
     if (g.part && g.part !== 'body') continue;
     const t = low(g.text);
-    if (t.length !== g.text.length) continue;
+    // "420 متراً مربعاً": the signs of the vowels are left out in t.
+    const N = t.length === g.text.length ? null : normal(g.text);
+    if (N && N.n.length !== t.length) continue;
     for (const m of t.matchAll(AREA)) {
+      const [s, e] = N ? N.span(m.index, m.index + m[0].length) : [m.index, m.index + m[0].length];
       const value = Number(m[1].replace(/,/g, ''));
       const near1 = /(?:about|approx\w*|around|circa|حوالي|نحو|تقريبا)\s*$/.test(t.slice(Math.max(0, m.index - 24), m.index));
       if (!(value > 1) || /(?:per|each|every|for|لكل|عن كل|up to|at least)\s*(?:\(\s*)?$/.test(t.slice(Math.max(0, m.index - 24), m.index)) && !/\bfor\s*$/.test(t.slice(0, m.index))) continue;
-      out.push({ at: g.id, s: m.index, e: m.index + m[0].length, value, near1, kind: kindOf(m[2]), text: g.text.slice(m.index, m.index + m[0].length) });
+      out.push({ at: g.id, s, e, value, near1, kind: kindOf(m[2]), text: g.text.slice(s, e) });
     }
   }
   return out;

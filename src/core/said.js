@@ -111,6 +111,8 @@ function topic(f, t, pos, whole, deal = null, own = false) {
     if (MUST_BE.test(near) && !PEOPLE_BE.test(near) && !/\b(?:payment|invoice|answer|offer|money|work|report|finished)\b/.test(near)) return 'delivery';
     if (ONE_DAY.test(near)) return null;
     if (f.role === 'start' && !own && dealStarts(t, deal, pos)) return 'start';
+    // "from 1 April 2027 for one year": the time of the whole deal
+    if (f.role === 'start' && !own && !OTHER_START.test(near) && /(?:\bfrom|(?:^|\s)من)\s*(?:the |يوم |تاريخ )?$/.test(near) && /^\s*[,،]?\s*(?:for (?:a (?:period|term) of )?(?:\w+ ){0,3}(?:years?|months?)\b|(?:و?لمده|مده) (?:\S+ ){0,2}(?:سنه|سنتين|سنوات|عام|عامين|شهر\S*|اشهر|شهور)(?!\p{L}))/u.test(t.slice(pos + (f.e - f.s)))) return 'start';
     // "the position of gardener from 1 April 2027 for two years"
     if (f.role === 'start' && /\bposition\b|\bjob (?:of|as)\b|\bworks? as an?\b|\bemploy (?:you|him|her)\b|(?:^|\s)(?:ال)?وظيفه/.test(near) && /(?:\bfrom|\bas of|\bstarting(?: on)?|(?:^|\s)(?:من|ابتداء من|اعتبارا من|بدءا من))\s*(?:the |يوم |تاريخ )?$/.test(near)) return 'start';
     if (['start', 'end'].includes(f.role) && f.strong && (THE_DEAL.test(t) || BEGINS.test(t) || /\bposition\b|\bemploy|(?:^|\s)(?:ال)?وظيفه/.test(t)) && /^(?:ends?$|ending|expir|terminat|commenc|start|begin|effective|in force|with effect|ينتهي|تنتهي|الانتهاء|انتهاء|نهايه|يبدا|تبدا|البدء|البدايه|بدايه|يسري|تسري|ابتداء|اعتبارا)/.test(f.word ?? '')) return f.role;
