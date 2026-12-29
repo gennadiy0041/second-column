@@ -8,10 +8,11 @@ import { STATUS as S, titleOf } from './checks.js';
 import { sayNumber } from './say.js';
 
 // Units of time and size, people (they have their own check) and parts of a paper are not goods.
-const NOT_GOODS = /^(?:without|plus|incl|excl|including|excluding|before|after|within|working|calendar|business|more|less|each|other|times|dollar|euro|square|metre|meter|litre|gram|january|february|march|april|june|july|august|september|october|november|december|يناير|فبراير|مارس|ابريل|مايو|يونيو|يوليو|اغسطس|سبتمبر|اكتوبر|نوفمبر|ديسمبر|شامل|غير|دون|بدون|متر|كيلو|day|week|month|year|hour|minute|night|time|percent|per|and|the|for|from|with|copy of|page|clause|article|annex|floor|building|room|tower|part|party|person|people|employee|student|participant|guest|staff|worker|worker|trainee|dirham|aed|usd|eur|sar|fils|box|carton|package|pallet|parcel|kg|km|cm|mm|x|يوم|ايام|شهر|اشهر|سنه|سنوات|ساعه|ساعات|اسبوع|اسابيع|درهم|دراهم|شخص|موظف|موظفين|طالب|طلاب|مشارك|مشاركين|صفحه|صفحات|بند|نسخه من|صندوق|صناديق|كرتون|طابق|طوابق|غرفه|غرف|و\S*)$/;
+const NOT_GOODS = /^(?:without|plus|incl|excl|including|excluding|before|after|within|working|calendar|business|more|less|each|other|times|dollar|euro|square|metre|meter|litre|gram|january|february|march|april|june|july|august|september|october|november|december|يناير|فبراير|مارس|ابريل|مايو|يونيو|يوليو|اغسطس|سبتمبر|اكتوبر|نوفمبر|ديسمبر|جانفي|شباط|فيفري|اذار|نيسان|افريل|ايار|ماي|يونيه|حزيران|جوان|يوليه|تموز|جويليه|اوت|ايلول|شامل|غير|دون|بدون|متر|كيلو|day|week|month|year|hour|minute|night|time|percent|per|and|the|for|from|with|copy of|page|clause|article|annex|floor|building|room|tower|part|party|person|people|employee|student|participant|guest|staff|worker|worker|trainee|dirham|aed|usd|eur|sar|fils|box|carton|package|pallet|parcel|kg|km|cm|mm|x|يوم|ايام|شهر|اشهر|سنه|سنوات|ساعه|ساعات|اسبوع|اسابيع|درهم|دراهم|شخص|موظف|موظفين|طالب|طلاب|مشارك|مشاركين|صفحه|صفحات|بند|نسخه من|صندوق|صناديق|كرتون|طابق|طوابق|غرفه|غرف|و\S*)$/;
 export const noun = (w) => w.replace(/^ال(?=\p{L}{3})/u, '').replace(/ies$/, 'y').replace(/(?<=x|s|sh|ch|z)es$/, '').replace(/(?<=[a-z]{3})s$/, '').replace(/(?<=[\u0621-\u064A]{3})ا$/u, '');
 
-const COUNT = /(?<![\d.,/:-])(\d{1,3}(?:,\d{3})+|\d{1,6})[ \t]+([a-z]{4,}|[\u0621-\u064A]{3,})(?![a-z\u0621-\u064A])/giu;
+// "60 (sixty) chairs"
+const COUNT = /(?<![\d.,/:-])(\d{1,3}(?:,\d{3})+|\d{1,6})[ \t]+(?:\([a-z][a-z -]*\)[ \t]+|\([\u0621-\u064A][\u0621-\u064A ]*\)[ \t]+)?([a-z]{4,}|[\u0621-\u064A]{3,})(?![a-z\u0621-\u064A])/giu;
 export function countsIn(doc) {
   const out = new Map();
   for (const g of doc.passages) {
@@ -34,7 +35,7 @@ export function countsIn(doc) {
 }
 
 // "48 air conditioning units", "8 bench drills", "48 وحدة تكييف": every number in the sentences with the thing it counts.
-const NP = /(?<![\d.,/:-])(\d{1,3}(?:,\d{3})+|\d{1,6})[ \t]+((?:[a-z][a-z-]{1,}[ \t]+){0,4}[a-z][a-z-]{2,}|[\u0621-\u064A]{3,})(?![a-z\u0621-\u064A])/giu;
+const NP = /(?<![\d.,/:-])(\d{1,3}(?:,\d{3})+|\d{1,6})[ \t]+(?:\([a-z][a-z -]*\)[ \t]+|\([\u0621-\u064A][\u0621-\u064A ]*\)[ \t]+)?((?:[a-z][a-z-]{1,}[ \t]+){0,4}[a-z][a-z-]{2,}|[\u0621-\u064A]{3,})(?![a-z\u0621-\u064A])/giu;
 const PRINTED = /\bcop(?:y|ies)\b|catalogue|brochure|booklet|\bbook\b|magazine|manual|thesis|translat|\bprint/;
 const NP_END = /^(?:in|to|for|at|of|on|by|with|and|or|from|is|are|was|were|will|shall|must|can|may|per|each|as|the|that|which|who|a|an|this|these|those|until|before|after|within|has|have|had|go|goes|start|starts|cost|costs|instead|not|than|more|less|only|now|again|today|ready|new|there|here|if|when|we|you|it|they|our|your|his|her|their|belong|come|stay|get|take|stand|hang|arrive|remain|begin|end|live|join|receive|include|make|bring|look|fit|lie)$/;
 export function countsAt(doc) {

@@ -11,13 +11,14 @@ import { round2 } from './values.js';
 import { CANCEL, cellNumber, currencyIn, headKind } from './tables.js';
 import { STATUS as S, itemsOf, likeness, same, titleOf } from './checks.js';
 import { plural, sayNumber, short } from './say.js';
+import { MONTH_LISTS, monthPattern } from './dates.js';
 
 const TOTAL = /^(?:(?:grand |sub-?)?totals?|sum|all|in all|(?:ال)?(?:مجموع|اجمالي)(?: (?:الكلي|العام))?)\s*:?$/;
 const OVER = /week|month|\bday|date|\bmon|\btue|\bwed|\bthu|\bfri|\bsat|\bsun|\bjan|\bfeb|\bmar|\bapr|\bmay|\bjun|\bjul|\baug|\bsep|\boct|\bnov|\bdec|branch|site|floor|building|shift|room|location|school|department|اسبوع|شهر|يوم|تاريخ|فرع|موقع|طابق|مبني|قسم|يناير|فبراير|مارس|ابريل|مايو|يونيو|يوليو|اغسطس|سبتمبر|اكتوبر|نوفمبر|ديسمبر|الاول|الثاني|الثالث|الرابع|الخامس/;
 const MONEY = /price|cost|amount|offer|quot|\bbids?\b|\brates?\b|\bfees?\b|سعر|اسعار|مبلغ|تكلفه|عرض|عروض|اجر/;
 const LOG = /\blog\b|register|record|journal|diary|visits?\b|samples?\b|sheet|attendance|jobs?\b|trips?\b|tickets?\b|sessions?\b|calls?\b|سجل|كشف|زيارات|عينات|بيان|رحلات|جلسات/;
-const MONTHS = [['january', 'يناير'], ['february', 'فبراير'], ['march', 'مارس'], ['april', 'ابريل'], ['may', 'مايو'], ['june', 'يونيو'], ['july', 'يوليو'], ['august', 'اغسطس'], ['september', 'سبتمبر'], ['october', 'اكتوبر'], ['november', 'نوفمبر'], ['december', 'ديسمبر']];
-const monthsIn = (t) => MONTHS.flatMap((l, i) => (l.some((m) => new RegExp(`(?<!\\p{L})${m}(?!\\p{L})`, 'u').test(low(t))) ? [i + 1] : []));
+const MONTHS = MONTH_LISTS;
+const monthsIn = (t) => MONTHS.flatMap((l, i) => (l.some((m) => new RegExp(`(?<!\\p{L})${monthPattern(m)}(?!\\p{L})`, 'u').test(low(t))) ? [i + 1] : []));
 
 function best(items, label) {
   const f = fold(label);

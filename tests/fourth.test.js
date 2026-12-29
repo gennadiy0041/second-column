@@ -410,3 +410,12 @@ folder('a monthly salary in parts', 'sign', [
   D('Work contract.docx', { b: 'EMPLOYMENT CONTRACT' }, 'Date: 4 March 2027', 'Employer: Olive Court LLC. Employee: Rana Aziz.', '1. The Employee works as a gardener for two years from 1 April 2027.', '2. Per month: basic salary AED 3,100, housing AED 1,200, transport AED 400. Together AED 4,700.', '3. The Employee works 48 hours a week.'),
   D('Offer letter.docx', { b: 'JOB OFFER' }, 'Olive Court LLC', '1 March 2027', 'Dear Rana Aziz,', 'We offer you the position of gardener from 1 April 2027 for two years.', 'Salary: AED 4,700 per month in all. You work 48 hours a week.'),
 ], [[0, 'AED 4,700', 'AED 4,100', /4,100/], [0, '48 hours', '54 hours', /54/], [1, '1 April 2027', '1 May 2027', /May/]]);
+const levant = (m, ...more) => [
+  D('عقد.docx', { b: 'عقد تدريب' }, 'التاريخ: 11 آذار 2027', 'العميل: مكتبة النخيل', 'المقاول: شركة السلم الأزرق ذ.م.م', '1. ينفذ المقاول الدورة من 5 نيسان 2027 إلى 30 أيلول 2027.', '2. القيمة 3,900 درهم دون الضريبة.'),
+  T('موافقة.txt', 'مكتبة النخيل', '8 آذار 2027', '', 'أوافق على الدورة مع شركة السلم الأزرق بقيمة 3,900 درهم دون الضريبة.', `تبدأ الدورة يوم 5 نيسان 2027، وآخر لقاء يوم 28 أيلول 2027.${m}`, ...more),
+];
+folder('the names of the months in Syria and Iraq are dates, not numbers of things', 'sign', levant(''), [[1, '5 نيسان', '9 نيسان', /April/], [1, '3,900', '3,600', /3,600/]]);
+folder('a bill for the month Tammuz', 'pay', [
+  D('عقد.docx', { b: 'عقد صيانة رقم 31/2027' }, 'التاريخ: 11 آذار 2027', 'العميل: مكتبة النخيل', 'المقاول: شركة السلم الأزرق ذ.م.م', '1. مدة العقد من 1 نيسان 2027 إلى 31 كانون الأول 2027.', '2. الأجر الشهري 3,900 درهم دون الضريبة.'),
+  D('فاتورة.docx', { b: 'فاتورة رقم 880' }, 'شركة السلم الأزرق ذ.م.م', 'العميل: مكتبة النخيل', 'التاريخ: 31 تموز 2027', 'العقد رقم 31/2027', [['الوصف', 'المبلغ'], ['صيانة شهر تموز 2027', '3,900.00'], ['ضريبة القيمة المضافة 5%', '195.00'], ['المجموع', '4,095.00']]),
+], [[1, '3,900.00', '3,600.00', /3,795/], [1, '31/2027', '13/2027', /13\/2027/]]);

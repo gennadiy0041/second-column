@@ -9,7 +9,7 @@ import { explainRow, listOff, moreFor, isCatalogue } from './changes.js';
 import { passageOf } from './read.js';
 import { fold, low, normal } from './normal.js';
 import { findValues, round2 } from './values.js';
-import { sayDate, addDays, addMonths, dayDiff, daysIn, compareDates, resolve, orderShown } from './dates.js';
+import { sayDate, addDays, addMonths, dayDiff, daysIn, compareDates, resolve, orderShown, MONTH_LISTS, monthPattern } from './dates.js';
 import { rowLabel, columnSums, plainSums, cellNumber } from './tables.js';
 import { compareNames, compareOrgs, orgKey, editDistance, looksLikeName } from './names.js';
 import { pairClauses, compareValues, GLOSSARY } from './clauses.js';
@@ -789,7 +789,7 @@ function newMonthly(docA, docB, amendments) {
 }
 
 // The contract has a price for the whole term and a price for one month. The bill is for some months.
-const MONTH_NAME = /\b(?:january|february|march|april|may|june|july|august|september|october|november|december)\b(?! \d{1,2}(?:,|th|st|nd|rd))(?<!\d (?:[a-z]+))|(?:شهر|عن) (?:يناير|فبراير|مارس|ابريل|مايو|يونيو|يوليو|اغسطس|سبتمبر|اكتوبر|نوفمبر|ديسمبر)/;
+const MONTH_NAME = /\b(?:january|february|march|april|may|june|july|august|september|october|november|december)\b(?! \d{1,2}(?:,|th|st|nd|rd))(?<!\d (?:[a-z]+))|(?:شهر|عن) (?:يناير|فبراير|مارس|ابريل|مايو|يونيو|يوليو|اغسطس|سبتمبر|اكتوبر|نوفمبر|ديسمبر|جانفي|شباط|فيفري|اذار|نيسان|افريل|ايار|ماي|يونيه|حزيران|جوان|يوليه|تموز|جويليه|اوت|ايلول)/;
 // One row is the price for the quarter. The others have a price in the contract, or their goods stand in a price list, which has its own check.
 function withRows(docA, docB, m, T, k, key, lists) {
   const rows = docB.sections.filter((s) => s.kind === 'items').flatMap((s) => s.lines).filter((l) => l.amount && !l.cancelled && !l.optional);
@@ -852,11 +852,11 @@ function months(docA, docB, r) {
 }
 
 // "Attendance, April 2027" -> 2027-04-30
-const MONTHS_ = [['january', 'يناير'], ['february', 'فبراير'], ['march', 'مارس'], ['april', 'ابريل'], ['may', 'مايو'], ['june', 'يونيو'], ['july', 'يوليو'], ['august', 'اغسطس'], ['september', 'سبتمبر'], ['october', 'اكتوبر'], ['november', 'نوفمبر'], ['december', 'ديسمبر']];
+const MONTHS_ = MONTH_LISTS;
 export function monthEnd(text) {
-  const m = new RegExp(`(?<!\\p{L})(${MONTHS_.flat().join('|')})\\s+(20\\d\\d)(?!\\d)`, 'u').exec(low(text));
+  const m = new RegExp(`(?<!\\p{L})(${MONTHS_.flat().map(monthPattern).join('|')})\\s+(20\\d\\d)(?!\\d)`, 'u').exec(low(text));
   if (!m) return null;
-  const k = MONTHS_.findIndex((l) => l.includes(m[1])) + 1;
+  const k = MONTHS_.findIndex((l) => l.includes(m[1].replace(/\s+/g, ' '))) + 1;
   return `${m[2]}-${String(k).padStart(2, '0')}-${daysIn(Number(m[2]), k)}`;
 }
 // The contract gives a yearly fee of AED 30,000 and AED 8,500 once, the quotation adds them up: AED 38,500.
@@ -1087,7 +1087,7 @@ export function bareTable(doc) {
 // Two different totals inside one document
 export function compareOwnTotals(doc) {
   // "The total amount is AED 11,400" in an order, over a table with a total
-  const said = (t) => ['order', 'purchase_order', 'purchase_request', 'contract'].includes(doc.type) && (t.kind === 'total' || t.kind === 'grand') && !t.table && t.strong && (/\b(?:takes?|buys?|purchases?|orders?|sells?|books?|hires?|acquires?)\b[^.;]{3,110}\bfor (?:the (?:price|sum|amount) of )?(?:[a-z]{3}\s*)?$/.test(low(passageOf(doc, t.at).text.slice(0, t.s))) || /(?:^|[.\d]\s*)(?:the )?(?:(?:contract|total|agreed|full|whole|fixed) )?(?:price|value|fee|cost|sum)(?: of (?:the|this) (?:contract|agreement|order|works?|goods|services?|project))?\s*(?:is|:|=|amounts to)(?: (?:fixed|firm|a lump sum|a fixed price))?(?: (?:at|of))?\s*:?\s*(?:[a-z]{3}\s*)?$/.test(low(passageOf(doc, t.at).text.slice(0, t.s))) || /\btotal\b|اجمالي|المجموع/.test(low(passageOf(doc, t.at).text.slice(0, t.s)).slice(-40)) || /^\s*\)?\s*in total\b/.test(low(passageOf(doc, t.at).text.slice(t.e)))) && !/\b(?:per|an?|each|every|one|single) (?:month|week|quarter|day)\b|monthly|weekly|quarterly|\bper\b|\beach\b|شهري|اسبوعي|لكل|(?:كل|في|عن|لل?)\s?(?:ال)?(?:شهر|اسبوع)(?!\s(?:يناير|فبراير|مارس|ابريل|مايو|يونيو|يوليو|اغسطس|سبتمبر|اكتوبر|نوفمبر|ديسمبر))/.test(low(passageOf(doc, t.at).text.slice(Math.max(0, t.s - 60), t.e + 30)));
+  const said = (t) => ['order', 'purchase_order', 'purchase_request', 'contract'].includes(doc.type) && (t.kind === 'total' || t.kind === 'grand') && !t.table && t.strong && (/\b(?:takes?|buys?|purchases?|orders?|sells?|books?|hires?|acquires?)\b[^.;]{3,110}\bfor (?:the (?:price|sum|amount) of )?(?:[a-z]{3}\s*)?$/.test(low(passageOf(doc, t.at).text.slice(0, t.s))) || /(?:^|[.\d]\s*)(?:the )?(?:(?:contract|total|agreed|full|whole|fixed) )?(?:price|value|fee|cost|sum)(?: of (?:the|this) (?:contract|agreement|order|works?|goods|services?|project))?\s*(?:is|:|=|amounts to)(?: (?:fixed|firm|a lump sum|a fixed price))?(?: (?:at|of))?\s*:?\s*(?:[a-z]{3}\s*)?$/.test(low(passageOf(doc, t.at).text.slice(0, t.s))) || /\btotal\b|اجمالي|المجموع/.test(low(passageOf(doc, t.at).text.slice(0, t.s)).slice(-40)) || /^\s*\)?\s*in total\b/.test(low(passageOf(doc, t.at).text.slice(t.e)))) && !/\b(?:per|an?|each|every|one|single) (?:month|week|quarter|day)\b|monthly|weekly|quarterly|\bper\b|\beach\b|شهري|اسبوعي|لكل|(?:كل|في|عن|لل?)\s?(?:ال)?(?:شهر|اسبوع)(?!\s(?:يناير|فبراير|مارس|ابريل|مايو|يونيو|يوليو|اغسطس|سبتمبر|اكتوبر|نوفمبر|ديسمبر|جانفي|شباط|فيفري|اذار|نيسان|افريل|ايار|ماي|يونيه|حزيران|جوان|يوليه|تموز|جويليه|اوت|ايلول))/.test(low(passageOf(doc, t.at).text.slice(Math.max(0, t.s - 60), t.e + 30)));
   const T = totalsOf(doc).filter((t) => t.exact || t.kind === 'contract' || said(t)).map((t) => (['total', 'grand'].includes(t.kind) && !t.table && !t.exact ? { ...t, kind: 'contract', said: true } : t));
   const rate = vatRate(doc) ?? 5;
   const findings = [];
@@ -2100,7 +2100,7 @@ const AGREE = ['contract', 'purchase_order', 'order', 'price_schedule', 'people_
 const PAST = /\b(?:was|were|had been|has been|have been|already)\b|\bdelivered on\b|(?:^|\s)(?:تم|تمت|سبق)(?:\s|$)/;
 const ROLE_NAME = { start: 'start date', end: 'end date', delivery: 'delivery date', due: 'due date', issue: 'date', valid: 'date of validity', signed: 'date of signature' };
 
-const BACKWARDS = /\b(?:from|between)\s+(?:the\s+)?(\d{1,2})(?:st|nd|rd|th)?\s*(?:to|until|till|and|[-–])\s*(?:the\s+)?(\d{1,2})(?:st|nd|rd|th)?\s+(?:of\s+)?(?:january|february|march|april|may|june|july|august|september|october|november|december)\b|(?:^|\s)(?:من|بين)\s+(\d{1,2})\s*(?:الي|حتي|و|[-–])\s*(\d{1,2})\s+(?:يناير|فبراير|مارس|ابريل|مايو|يونيو|يوليو|اغسطس|سبتمبر|اكتوبر|نوفمبر|ديسمبر)/g;
+const BACKWARDS = /\b(?:from|between)\s+(?:the\s+)?(\d{1,2})(?:st|nd|rd|th)?\s*(?:to|until|till|and|[-–])\s*(?:the\s+)?(\d{1,2})(?:st|nd|rd|th)?\s+(?:of\s+)?(?:january|february|march|april|may|june|july|august|september|october|november|december)\b|(?:^|\s)(?:من|بين)\s+(\d{1,2})\s*(?:الي|حتي|و|[-–])\s*(\d{1,2})\s+(?:يناير|فبراير|مارس|ابريل|مايو|يونيو|يوليو|اغسطس|سبتمبر|اكتوبر|نوفمبر|ديسمبر|جانفي|شباط|فيفري|اذار|نيسان|افريل|ايار|ماي|يونيه|حزيران|جوان|يوليه|تموز|جويليه|اوت|ايلول)/g;
 export const datesOk = (n) => `${plural(n, 'date or period', 'dates and periods')} compared, no conflict`;
 const UNTIL_THEN = /^\s*\)?\s*[,،(–-]?\s*(?:and\s+)?(?:(?:that is|which is|i\.?e\.?|so|meaning|اي)[,:]?\s*)?(?:(?:but\s+)?(?:not|no) later than|by|until|till|ending(?: on)?|ends? on|to|at the latest(?: on| by)?|اي(?: (?:حتي|في))?|(?:و)?(?:في |ب)?(?:موعد|تاريخ) اقصاه|حتي|الي|(?:و)?(?:ي|ت)نتهي)\s*(?:on |the |في |يوم )?$/;
 // A first day and a last day in two places: do they belong to one thing? "The contract with Old Town ends on 31 March. Brightstep starts on 1 April."

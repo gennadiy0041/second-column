@@ -6,7 +6,7 @@ import { STATUS as S, itemsOf, titleOf, same } from './checks.js';
 import { evidence, PER, totalsOf } from './facts.js';
 import { asksPayment } from './doctype.js';
 import { round2 } from './values.js';
-import { sayDate } from './dates.js';
+import { sayDate, MONTH_LISTS, monthPattern } from './dates.js';
 import { passageOf } from './read.js';
 import { low, fold } from './normal.js';
 import { moreFor, agreed } from './changes.js';
@@ -160,9 +160,9 @@ export function unpriced(bill, docs, findings) {
   const text = bill.facts.filter((f) => f.type === 'money' && !f.inGrid).some(hit);
   return { bill, total, rows, none: !total && !text && rows.length === L.length };
 }
-const MONTH_NAMES = [['january', 'يناير'], ['february', 'فبراير'], ['march', 'مارس'], ['april', 'ابريل'], ['may', 'مايو'], ['june', 'يونيو'], ['july', 'يوليو'], ['august', 'اغسطس'], ['september', 'سبتمبر'], ['october', 'اكتوبر'], ['november', 'نوفمبر'], ['december', 'ديسمبر']];
-const MONTH_YEAR = new RegExp(`(?<!\\p{L})(${MONTH_NAMES.flat().join('|')})\\s+(20\\d\\d)(?!\\d)`, 'gu');
-const monthNo = (w) => MONTH_NAMES.findIndex((l) => l.includes(w)) + 1;
+const MONTH_NAMES = MONTH_LISTS;
+const MONTH_YEAR = new RegExp(`(?<!\\p{L})(${MONTH_NAMES.flat().map(monthPattern).join('|')})\\s+(20\\d\\d)(?!\\d)`, 'gu');
+const monthNo = (w) => MONTH_NAMES.findIndex((l) => l.includes(w.replace(/\s+/g, ' '))) + 1;
 const sayMonth = (m) => sayDate(`${m}-01`).replace(/^1 /, '');
 export function comparePriced(bills, docs, findings) {
   const out = [];

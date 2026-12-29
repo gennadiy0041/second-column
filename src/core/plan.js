@@ -4,30 +4,36 @@
 import { low } from './normal.js';
 import { totalsOf } from './facts.js';
 import { codeKey, titleOf, itemsOf, sameSupplier, supplierLink, hasTerms, findText, ratesIn, bareTable, shareTables, twinLines, namesInProse, titledNames, STATUS } from './checks.js';
-import { hasShares } from './shares.js';
+import { hasShares as hasShares_ } from './shares.js';
 import { sameDocument } from './versions.js';
 import { billNames, isLetter } from './letters.js';
-import { hasNamed, hasFinal, finalCount } from './named.js';
+import { hasNamed as hasNamed_, hasFinal as hasFinal_, finalCount } from './named.js';
 import { explainRow, turned } from './changes.js';
-import { agreedPrice, hasSaid, isPaper } from './said.js';
-import { isLoose } from './loose.js';
+import { agreedPrice as agreedPrice_, hasSaid as hasSaid_, isPaper } from './said.js';
+import { isLoose as isLoose_ } from './loose.js';
 import { exceptionFits } from './policy.js';
 import { whereOf } from './memory.js';
-import { columnSums, plainSums } from './tables.js';
-import { textSums } from './sums.js';
+import { columnSums as columnSums_, plainSums as plainSums_ } from './tables.js';
+import { textSums as textSums_ } from './sums.js';
 import { chosenBy, listsOffers } from './offers.js';
-import { hasPayments } from './payments.js';
-import { hasRates } from './rates.js';
-import { hasCounts } from './counts.js';
-import { worksPair } from './works.js';
-import { hasLog } from './logs.js';
-import { hasTrip, hasEach } from './trips.js';
-import { hasInsurance } from './insurance.js';
-import { hasMandate } from './mandate.js';
-import { hasLabels, hasAccounts, hasEventDay, hasSerials, hasWeek, hasBreaks, hasMinutes } from './labels.js';
-import { hasLoads } from './loads.js';
+import { hasPayments as hasPayments_ } from './payments.js';
+import { hasRates as hasRates_ } from './rates.js';
+import { hasCounts as hasCounts_ } from './counts.js';
+import { worksPair as worksPair_ } from './works.js';
+import { hasLog as hasLog_ } from './logs.js';
+import { hasTrip as hasTrip_, hasEach as hasEach_ } from './trips.js';
+import { hasInsurance as hasInsurance_ } from './insurance.js';
+import { hasMandate as hasMandate_ } from './mandate.js';
+import { hasLabels as hasLabels_, hasAccounts as hasAccounts_, hasEventDay as hasEventDay_, hasSerials as hasSerials_, hasWeek as hasWeek_, hasBreaks as hasBreaks_, hasMinutes as hasMinutes_ } from './labels.js';
+import { hasLoads as hasLoads_ } from './loads.js';
 import { asksPayment, isInternal, nameOf } from './doctype.js';
 import { list, plural } from './say.js';
+
+// A look at the papers must not stop the plan. When it fails, the check goes into the plan, and the check itself says that it could not be made.
+const sure = (f, or = true) => (...a) => { try { return f(...a); } catch { return or; } };
+const [hasShares, hasNamed, hasFinal, hasSaid, isLoose, hasPayments, hasRates, hasCounts, hasLog, hasTrip, hasEach, hasInsurance, hasMandate, hasLabels, hasAccounts, hasEventDay, hasSerials, hasWeek, hasBreaks, hasMinutes, hasLoads, agreedPrice] = [hasShares_, hasNamed_, hasFinal_, hasSaid_, isLoose_, hasPayments_, hasRates_, hasCounts_, hasLog_, hasTrip_, hasEach_, hasInsurance_, hasMandate_, hasLabels_, hasAccounts_, hasEventDay_, hasSerials_, hasWeek_, hasBreaks_, hasMinutes_, hasLoads_, agreedPrice_].map((f) => sure(f));
+const [textSums, columnSums, plainSums] = [textSums_, columnSums_, plainSums_].map((f) => sure(f, [true]));
+const worksPair = sure(worksPair_, null);
 
 // ---------- Goal ----------
 

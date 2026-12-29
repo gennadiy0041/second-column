@@ -8,6 +8,9 @@ const AR_M = [
   ['يناير', 'كانون الثاني', 'جانفي'], ['فبراير', 'شباط', 'فيفري'], ['مارس', 'اذار'], ['ابريل', 'نيسان', 'افريل'], ['مايو', 'ايار', 'ماي'], ['يونيو', 'يونيه', 'حزيران', 'جوان'],
   ['يوليو', 'يوليه', 'تموز', 'جويليه'], ['اغسطس', 'اب', 'اوت'], ['سبتمبر', 'ايلول'], ['اكتوبر', 'تشرين الاول'], ['نوفمبر', 'تشرين الثاني'], ['ديسمبر', 'كانون الاول'],
 ];
+// The names of each month in one list: "march", "مارس", "آذار". "آب" is also a father: it is a month only before a year or after the word month.
+export const MONTH_LISTS = ['january', 'february', 'march', 'april', 'may', 'june', 'july', 'august', 'september', 'october', 'november', 'december'].map((m, i) => [m, ...AR_M[i]]);
+export const monthPattern = (w) => (w === 'اب' ? '(?:(?<=شهر )اب|اب(?=\\s+20\\d\\d))' : w.replace(' ', '\\s+'));
 const MONTH = {};
 AR_M.forEach((l, i) => l.forEach((w) => { MONTH[w] = i + 1; }));
 const AR_ANY = AR_M.flat().sort((a, b) => b.length - a.length).join('|');

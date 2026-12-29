@@ -54,7 +54,7 @@ export function evidence(doc, at, s = 0, e = null, more = {}) {
 const VAT_WORDS = /\b(?:vat|value added tax|tax)(?: of \d+(?:\.\d+)?\s?%)?\s+(?:is |are |will be )?(?:not |also |already )?(?:includ\w*|exclu\w*|extra|added|on top|exempt\w*|applies|applied|zero)|\bplus\s+(?:[a-z]{3}\s*)?\d[\d,.]*\s*(?:[a-z]{3}\s*)?(?:for |of )?(?:the )?(?:vat|tax)\b|\b(?:with |has |have )?no (?:vat|tax)\b|(?:ال)?ضريبه(?: القيمه المضافه)?\s+(?:غير\s+)?(?:مشمول\S*|مضاف\S*(?= الي)|محسوب\S*|تضاف)|(?:exclu\w*|excl\.?|exclusive(?: of)?|without|before|net of|(?:does|do) not include|not includ\w+|includ\w*|incl\.?|inclusive(?: of)?|with|plus)\s+(?:the\s+)?(?:\d+(?:\.\d+)?\s?%\s+)?(?:vat|value added tax|tax)\b|(?:غير\s+)?(?:شامل\S*|لا تشمل|لا يشمل|تشمل|يشمل|بدون|دون|قبل|مع|متضمن\S*|متضمنا)\s+(?:ال)?ضريبه(?:\s+القيمه المضافه)?/g;
 
 // Money that is paid before the goods come, also when the text does not say "advance": "60% on signature".
-const PRE = /advance|pre-?\s?payments?|prepaid|down ?-?payment|deposit|up-?front|mobili[sz]ation|(?:on|upon|at|after|following) (?:the )?(?:contract )?(?:signature|signing)|(?:with|on) (?:the )?(?:purchase )?order\b(?! no)|before (?:the )?(?:delivery|shipment|dispatch)|(?:ال|لل)?دفعه (?:ال)?مقدمه|دفعه اولي|الدفعه الاولي|عربون|سلفه|مقدما|(?:عند|بعد|فور) (?:ال)?توقيع|قبل (?:ال)?(?:تسليم|توريد|شحن)/g;
+const PRE = /advance|pre-?\s?payments?|prepaid|down ?-?payment|deposit|up-?front|mobili[sz]ation|(?:on|upon|at|after|following) (?:the )?(?:contract )?(?:signature|signing)|(?:with|on) (?:the )?(?:purchase )?order\b(?! no)|before (?:the )?(?:delivery|shipment|dispatch)|(?:ال|لل)?دفعه (?:ال)?مقدمه|دفعه اولي|الدفعه الاولي|عربون|سلفه|مقدما|(?:عند|بعد|فور) (?:ال)?توقيع|قبل (?:ال)?(?:تسليم|توريد|شحن|بدء|مباشره)/g;
 const MONEY = [
   ['vat', /\bvat\b|value added tax|\btax\b|ضريبه/g],
   ['prepayment', PRE],
@@ -170,8 +170,8 @@ const DATE_ROLES = [
   ['due', /\bdue\b(?: date| on| by)?|pay(?:ment|able|s)?\b(?:[^.]{0,30}?(?:by|before|on|until))?|استحقاق|يستحق|تستحق|الدفع|يدفع|(?:ال)?سداد|(?:ي|ت)سدد/g],
   ['valid', /valid\w*|offer (?:expires|ends)|صالح\S*|صلاحيه|يسري هذا العرض|ساري\S*/g],
   ['end', /\bends?\b|\bending\b|expir\w+|\buntil\b|\btill\b|terminat\w+|through|\bup to\b|closes?|ينتهي|تنتهي|حتي|لغايه|الانتهاء|انتهاء|نهايه/g],
-  ['start', /commenc\w+|\bstarts?\b|\bstarting\b|\bbegins?\b|\bbeginning\b|effective|in force|with effect|\bfrom\b|as of|ابتداء|اعتبارا|يبدا|تبدا|البدء|البدايه|بدايه|يسري|تسري/g],
-  ['issue', /invoice date|date of (?:the )?(?:invoice|issue|contract|agreement|order)|\bdated?\b|issued?|signed|made on|entered into|تاريخ|بتاريخ|المورخ\S?|حرر|صدر|وقع|ابرم/g],
+  ['start', /commenc\w+|\bstarts?\b|\bstarting\b|\bbegins?\b|\bbeginning\b|effective|in force|with effect|\bfrom\b|as of|ابتداء|اعتبارا|يبدا|تبدا|نبدا|(?:ي|ت|ن)باشر|البدء|البدايه|بدايه|يسري|تسري/g],
+  ['issue', /invoice date|date of (?:the )?(?:invoice|issue|contract|agreement|order)|\bdated?\b|issued?|signed|made on|entered into|تاريخ|بتاريخ|المورخ\S?|حرر|صدر|(?<![مت])وقع|ابرم/g],
 ];
 
 const PEOPLE_LIMIT = /(?:at least|minimum(?: of)?|not? (?:less|fewer) than|up to|maximum(?: of)?|more than|fewer than|less than|at most|not exceed\w*|per|each|every|group of|groups of|for|(?:لا|الا) (?:ي|ت)قل(?: \p{L}+){0,2} عن|(?:لا|الا) (?:ي|ت)زيد(?: \p{L}+){0,2} عن|كحد ادني|كحد اقصي|اكثر من|اقل من|لكل|كل)\s*(?:of\s+)?$/u;
@@ -192,7 +192,7 @@ const BLANK = [
   /(?<![\p{L}\p{N}])[xX]{2,}(?:[-/.][xX]{2,}){0,3}(?![\p{L}\p{N}])/gu, /\b(?:dd|mm)[/.-](?:mm|dd)[/.-]yy(?:yy)?\b/gi, /يحدد لاحقا|سيتم تحديده|●{1,}/g,
 ];
 const FOR_PARTY = /^[\s\d.)]*(?:for |on behalf of |عن )?(?:the )?(?:buyer|purchaser|seller|supplier|vendor|client|customer|(?:sub-?)?contractor|(?:service )?provider|consultant|lessor|lessee|landlord|tenant|owner|hirer|renter|lender|borrower|licen[cs]or|licen[cs]ee|guarantor|agent|principal|partner|engineer|(?:general |project |finance |purchasing |procurement )?manager|(?:managing |finance )?director|dean|rector|head(?: of [a-z ]{2,30})?|employer|employee|company|university|school|(?:first|second) party|party [ab12]|name|title|position|job title|place|(?:ال)?(?:مشتري|بايع|مورد|عميل|مقاول|مالك|موجر|مستاجر|مستشار|مدير|عميد|ريس القسم|صاحب العمل|مقدم الخدمه|كفيل|وكيل|اسم|صفه|وظيفه|مكان|جامعه)|الطرف (?:ال)?(?:اول|ثاني))\s*[:.]?\s*$/i;
-const BLANK_AFTER = /^\s*(?:%|per ?cent|(?:working |calendar )?(?:days?|weeks?|months?|years?)\b|aed\b|usd\b|eur\b|dhs?\b|dirhams?|january|february|march|april|may\b|june|july|august|september|october|november|december|20\d\d|[/.-]\s*(?:\d|x)|درهم|يوم|ايام|شهر|اشهر|سنه|سنوات|يناير|فبراير|مارس|ابريل|مايو|يونيو|يوليو|اغسطس|سبتمبر|اكتوبر|نوفمبر|ديسمبر)/i;
+const BLANK_AFTER = /^\s*(?:%|per ?cent|(?:working |calendar )?(?:days?|weeks?|months?|years?)\b|aed\b|usd\b|eur\b|dhs?\b|dirhams?|january|february|march|april|may\b|june|july|august|september|october|november|december|20\d\d|[/.-]\s*(?:\d|x)|درهم|يوم|ايام|شهر|اشهر|سنه|سنوات|يناير|فبراير|مارس|ابريل|مايو|يونيو|يوليو|اغسطس|سبتمبر|اكتوبر|نوفمبر|ديسمبر|جانفي|شباط|فيفري|اذار|نيسان|افريل|ايار|ماي|يونيه|حزيران|جوان|يوليه|تموز|جويليه|اوت|ايلول)/i;
 const SIGN_LINE = /\bsign(?:ature|ed|atory)?\b|stamp|\bseal\b|witness|initials?|on behalf|(?:received|delivered|approved|prepared|checked|accepted|authori[sz]ed|issued) by|توقيع|ختم|الشاهد|المستلم|استلمه|اعتمده|عن (?:ال)?(?:مشتري|مورد|طرف)/i;
 export const VALUE_WORD = /price|amount|total|deliver|quantity|\bfee\b|percent|penalt|\bdue\b|start|\bend\b|period|السعر|المبلغ|الكميه|التسليم|القيمه|المده/i;
 

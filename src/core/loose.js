@@ -33,8 +33,8 @@ const MEANS = {
     ['hours of work', /^\s*(?:a|per|each|every|in (?:a|each)) (?:week|day)\b|^\s*(?:في|كل) (?:ال)?(?:اسبوع|يوم)|^\s*(?:اسبوعيا|يوميا)|\bhours? (?:a|per|each|every) (?:week|day)|working (?:week|hours|time)|\bwork\b[^.;]{0,40}\b(?:week|day)\b|ساعات (?:ال)?عمل|ساعه (?:في|اسبوعيا|يوميا)/],
   ],
   percent: [
-    ['advance payment', /advance|prepay|deposit|\bdown payment|on sign|at sign|(?:with|after) the signature|before (?:the )?(?:start|work|deliver)|up ?front|first (?:part|payment|instal?ment)|مقدم|عند (?:ال)?توقيع|عربون|الدفعه الاولي/],
-    ['price increase', /\b(?:price|fee|rent|cost|salary)s? (?:increase|rise|growth)|\bgo(?:es)? up\b|\bincreas|\braise[sd]?\b|\brises?\b|زياده|(?:ي|ت)?رفع|(?:ي|ت)زداد/], ['retention', /retention|retain|hold back|keeps?\b|محتجز|(?:ي|ت)حتجز/], ['penalty', /\bdelay|\blate\b|penalt|\bfine\b|تاخير|غرام/], ['discount', /discount|rebate|خصم|تخفيض/],
+    ['advance payment', /advance|prepay|deposit|\bdown payment|on sign|at sign|(?:with|after) the signature|before (?:the )?(?:start|work|deliver)|up ?front|first (?:part|payment|instal?ment)|مقدم|عند (?:ال)?توقيع|قبل (?:ال)?(?:بدء|بدايه|مباشره)|عربون|الدفعه الاولي/],
+    ['price increase', /\b(?:price|fee|rent|cost|salary)s? (?:increase|rise|growth)|\bgo(?:es)? up\b|\bincreas|\braise[sd]?\b|\brises?\b|زياده|(?:ي|ت)?رفع|(?:ي|ت)زداد/], ['retention', /retention|retain|hold back|keeps?\b|محتجز|(?:ي|ت)حتجز/], ['penalty', /\bdelay|\blate\b|penalt|\bfine\b|تاخير|(?:ي|ت)?تاخر|غرام/], ['discount', /discount|rebate|خصم|تخفيض/],
     ['commission', /commission|brokerage|عموله/], ['performance guarantee', /guarantee|\bbond\b|ضمان|كفاله/], ['interest', /interest|فايده/], ['share', /\bshare\b|حصه|نسبه/],
   ],
   date: [
@@ -131,7 +131,7 @@ export const bone = (w) => { const s = stemOf(fold(w)); if (!/^[\u0621-\u064A]/.
 const NOT_THING = /^(?:hour|day|week|month|year|minute|time|percent|party|copy|page|annex|clause|room|floor|phase|stage|part|payment|instal?ment|visit|metre|meter|km|kg|ton|litre|ساعه|يوم|شهر|سنه|مره|نسخه|صفحه|بند|ملحق|دفعه|متر|زياره)s?$/;
 const WIDE = /(?<![\p{L}\d.,/:#-])(\d{1,3}(?:,\d{3})+|\d{1,6}|two|three|four|five|six|seven|eight|nine|ten|eleven|twelve)\+?\s+(?:((?:[a-z][a-z-]+\s+){0,2}?)([a-z]{4,}s|people|children)(?![\p{L}-])|([\u0621-\u064A]{3,}))/gu;
 const WIDE_N = { two: 2, three: 3, four: 4, five: 5, six: 6, seven: 7, eight: 8, nine: 9, ten: 10, eleven: 11, twelve: 12 };
-const WIDE_STOP = /^(?:and|or|of|to|in|on|at|by|for|from|with|per|each|every|a|an|the|is|are|was|if|as|than|more|less|days?|weeks?|months?|years?|hours?|minutes?|percent|working|calendar|business|consecutive|times|aed|usd|eur|sar|dirhams?|dollars?|euros?|metres|meters|gallons|litres|liters|kilograms|tonnes|tons|degrees|this|these|its|after|before|within|covers|costs|starts|ends|pays|gives|needs|makes|works|parts|parties|sides|languages|copies|stages|equal|halves|thirds|quarters|درهم\p{L}*|دراهم|دولار|ريال|يوم\p{L}*|ايام|اسبوع\p{L}*|اسابيع|شهر\p{L}*|اشهر|شهور|سنه|سنوات|ساعه|ساعات|دقيقه|دقايق|متر\p{L}*|بالميه|في|من|الي|علي|عن|او|مره|مرات|نسخ\p{L}*|عمل|يناير|فبراير|مارس|ابريل|مايو|يونيو|يوليو|اغسطس|سبتمبر|اكتوبر|نوفمبر|ديسمبر)$/u;
+const WIDE_STOP = /^(?:and|or|of|to|in|on|at|by|for|from|with|per|each|every|a|an|the|is|are|was|if|as|than|more|less|days?|weeks?|months?|years?|hours?|minutes?|percent|working|calendar|business|consecutive|times|aed|usd|eur|sar|dirhams?|dollars?|euros?|metres|meters|gallons|litres|liters|kilograms|tonnes|tons|degrees|this|these|its|after|before|within|covers|costs|starts|ends|pays|gives|needs|makes|works|parts|parties|sides|languages|copies|stages|equal|halves|thirds|quarters|درهم\p{L}*|دراهم|دولار|ريال|يوم\p{L}*|ايام|اسبوع\p{L}*|اسابيع|شهر\p{L}*|اشهر|شهور|سنه|سنوات|ساعه|ساعات|دقيقه|دقايق|متر\p{L}*|بالميه|في|من|الي|علي|عن|او|مره|مرات|نسخ\p{L}*|عمل|يناير|فبراير|مارس|ابريل|مايو|يونيو|يوليو|اغسطس|سبتمبر|اكتوبر|نوفمبر|ديسمبر|جانفي|شباط|فيفري|اذار|نيسان|افريل|ايار|ماي|يونيه|حزيران|جوان|يوليه|تموز|جويليه|اوت|ايلول)$/u;
 export function thingsIn(doc) {
   const out = [];
   for (const f of [...countsAt(doc).map((f) => ({ ...f, noun: f.head })), ...doc.facts.filter((f) => ['headcount', 'maybe_people'].includes(f.role) && f.noun && (!f.limit || f.group) && !f.inGrid && !f.unsure && !f.job)]) {
@@ -154,6 +154,8 @@ export function thingsIn(doc) {
       const word = m[3] ?? m[4];
       const b = bone(noun(word));
       const lead = t.slice(Math.max(0, m.index - 24), m.index);
+      // "30 أيلول 2027" is a date, whatever the month is called
+      if (doc.facts.some((x) => x.type === 'date' && x.at === g.id && x.s < m.index + m[1].length && x.e > m.index)) continue;
       if (value < 2 || (value > 1900 && value < 2100) || adj.some((w) => WIDE_STOP.test(w)) || WIDE_STOP.test(word) || /(?:\b(?:per|each|every|(?:each|every|كل) \p{L}+|no\.?|number|clause|article|item|page|room|floor|first|last|next|other|additional|extra|another|more|of the|aed|usd|eur|sar|dhs)|لكل|كل|رقم|البند|الماده|اول|اخر)\s*$/u.test(lead)) continue;
       if (NOT_THING.test(stemOf(fold(word))) && !(value > 11 && /^(?:pages|photos|صفح\p{L}*)$/u.test(word)) || out.some((x) => (!x.wide && x.b === b) || (x.f.at === g.id && x.f.s <= m.index && x.f.e >= m.index + m[1].length))) continue;
       out.push({ wide: true, f: { type: 'count', at: g.id, s: m.index, e: m.index + m[1].length, value, noun: word }, b, said: g.text.slice(m.index, m.index + m[0].length) });

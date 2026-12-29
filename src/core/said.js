@@ -16,7 +16,7 @@ export const SAID = {
   probation: 'probation period', leave: 'paid leave in a year', delivery: 'delivery date', start: 'start date', end: 'end date', warranty: 'warranty', payment_days: 'payment term', notice: 'notice period', delivery_days: 'delivery period',
   contract_term: 'term of the contract', guarantee: 'guarantee', prepayment: 'advance payment', retention: 'retention', penalty: 'penalty for a delay', completion: 'time for the work', secrecy: 'time of secrecy', payback: 'time until the money comes back', fine: 'sum of the penalty', commission: 'commission', royalty: 'royalty', interest: 'interest', service: 'service charge', management: 'management fee', units: 'number of units',
 };
-const COMES = /\breceiv(?:e|es|ing)\b|\breach(?:es)?\b|(?:ي|ت|ن)ستلم|استلام|deliver|arriv|\bsuppl(?:y|ies)\b|warehouse|hand(?:ed)? ?over|\bship(?:ped|s)?\b|dispatch|تسليم|توريد|(?:ن|ي|ت)سلم|(?:ن|ي|ت)ورد|(?:ت|ي)صل|وصول/;
+const COMES = /\breceiv(?:e|es|ing)\b|\bbrings?\b|\bhands? over\b|(?:ي|ت|ن)حضر (?=\p{L})|\breach(?:es)?\b|(?:ي|ت|ن)ستلم|استلام|deliver|arriv|\bsuppl(?:y|ies)\b|warehouse|hand(?:ed)? ?over|\bship(?:ped|s)?\b|dispatch|تسليم|توريد|(?:ن|ي|ت)سلم|(?:ن|ي|ت)ورد|(?:ت|ي)صل|وصول/u;
 const THE_DEAL = /contract|agreement|\blease|\bworks?\b|services?\b|\bproject\b|\brent\b|\bjob\b|\blicen[cs]es?\b|(?:ال)?(?:عقد|اتفاقيه|اعمال|عمل|خدمه|خدمات|ايجار|مشروع|تنفيذ)/;
 const NOT_ALL = /\b(?:first|second|third|fourth|partial|part|sample|samples|test|trial|proof|draft|drawings?|remaining|rest|batch|documents?|invoice|reply|answer|spare)\b|الاولي|الثانيه|الثالثه|جزء|جزيي|عينه|عينات|تجريبي|الباقي|المتبقي|المستندات|مسوده|الرد/;
 const PART_PAY = /\b(?:first|second|third|fourth|partial|part|remaining|rest|balance)\b|الاولي|الثانيه|الثالثه|جزء|الباقي|المتبقي/;
@@ -26,9 +26,9 @@ const BEFORE_OLD = /(?:instead of|rather than|\bnot|\bwas|\bwere|had been|previo
 // "The course starts on ...", "We start on ..."
 const BEGINS = /\b(?:we|you|(?:the )?(?:course|training|lessons?|classes|rental|hire|maintenance|support|subscription|coverage|policy|campaign|tenancy|cleaning|catering|transport|duty)) (?:will |shall |can )?(?:start|begin|end)s?\b|(?:يبدا|تبدا|نبدا|بدايه|بدء|ينتهي|تنتهي)\S* (?:ال)?(?:دوره|تدريب|دروس|صيانه|دعم|اشتراك|حمله|تنظيف|نقل|تامين)/;
 const MOVES = /mov|chang|postpon|exten|shift|reschedul|bring|brought|increas|reduc|\bcut\b|rais|lower|\bgoes\b|\bgo\b|تاجيل|يوجل|نوجل|نقل|تغيير|تتغير|يتغير|تمديد|يمدد|تعديل|يعدل|تعدل|زياده|يزيد|رفع|يرفع|تخفيض|يخفض|خفض|تقديم/;
-const PAST = /\b(?:was|were|had been|has been|have been|already)\b[^.]{0,20}\b(?:delivered|received|sent|paid|supplied)\b|\bdelivered on\b|\breceived on\b|(?:^|\s)(?:تم|تمت|سبق)(?:\s|$)/;
+const PAST = /\b(?:was|were|had been|has been|have been|already)\b[^.]{0,20}\b(?:delivered|received|sent|paid|supplied)\b|(?<!\b(?:are|is|be|being) )\bdelivered on\b|(?<!\b(?:are|is|be|being) )\breceived on\b|(?:^|\s)(?:تم|تمت|سبق)(?:\s|$)/;
 const IF = /^\s*(?:\d+[.)]\s*)?(?:but |and |و)?(?:if|unless|in case|should you|اذا|لو|في حال)(?!\p{L})/u;
-const QUESTION = /\?\s*$|؟\s*$|^\s*(?:hello|hi|dear)?[^.]{0,30}\b(?:can|could|would|will) (?:you|we|it)\b[^.]*\?|\bis it possible\b|\bwe (?:would like|ask|propose|suggest|hope|want|request)\b|\bplease (?:consider|check|tell|say)\b|(?:^|\s)(?:هل|نقترح|نامل|نود|نطلب|نرجو)(?:\s|$)/;
+const QUESTION = /\?\s*$|؟\s*$|^\s*(?:hello|hi|dear)?[^.]{0,30}\b(?:can|could|would|will) (?:you|we|it)\b[^.]*\?|\bis it possible\b|\bwe (?:would like|ask|propose|suggest|hope|want|request)\b|\bplease (?:consider|check|tell|say)\b|(?:^|\s)(?:هل|نقترح|نامل|نود|نطلب|نرجو(?! (?:ال)?(?:دفع|سداد|تحويل|تسليم|التزام)))(?:\s|$)/;
 const YES = /(?:^|\n|[.,!]\s*)\s*(?:yes|ok|okay|sure|fine|of course|agreed|نعم|حسنا|تمام|بالتاكيد)(?!\p{L})|\byes[,.]/u;
 const ABOUT_ME = /\bmy (?:(?:current|old|present|last) )?(?:notice|contract|job|employer)(?: period)? (?:here|there|now)\b|\bmy (?:current|old|present|last) (?:job|employer|contract|notice|company)|\b(?:i|my)\b[^.]{0,40}\b(?:leave|holiday|travel|flight|fly|return|back|arrive|trip)|سفري|عودتي|اجازتي|رحلتي/;
 
@@ -36,6 +36,17 @@ const ABOUT_ME = /\bmy (?:(?:current|old|present|last) )?(?:notice|contract|job|
 const SPAN_OF = /\b(?:contract|agreement|lease|tenancy|term|period|rent(?:al|ed)?|hire[ds]?|services?|licen[cs]e|subscription|cover(?:age)?|engage\w*|employ\w*|cooperation|partnership|runs?|lasts?|valid|in force|work(?:s|ing)?)\b|(?:ال)?(?:عقد|اتفاقيه|ايجار|مده|فتره|خدمه|خدمات|اشتراك|تعاقد|تغطيه|عمل)|يسري|تسري|يستمر|مدته|مدتها/;
 const NOT_SPAN = /\b(?:first|second|third|phase|stage|holiday|break|closed|exam|trial|probation|discount|visit|part)\b|offer|quotation|\bprice\b|المرحله|عطله|اجازه|تجربه|خصم|عرض السعر/;
 // Things that have a first and a last day of their own
+const CLOSED = /\b(?:closed|close[sd]?|not work|no (?:work|visits?|lessons?|classes|training|service)|does not|do not|except|break|pause[ds]?|without)\b|مغلق|تغلق|يغلق|توقف|يتوقف|تتوقف|لا (?:ي|ت)عمل|باستثناء|عدا/;
+// "the last meeting is on 28 September", "the first lesson": one day of the work, not its start
+const ONE_DAY = /\b(?:last|final|second|third|next|first)\s+(?!day\b)(?:\w+\s+)?(?:is |takes place |will be )?(?:on )?$|(?:^|\s)و?(?:اخر|ثاني|ثالث|اول)\s+(?!يوم)\p{L}+[^.،؛]{0,20}$/u;
+// "Start date: 5 April 2027", "The first day is 5 April", "Our team will be on site from 5 April"
+const START_IS = /^\s*(?:\d+[.)]\s*)?(?:the )?(?:start(?:ing)?|beginning|commencement)(?: date| day)?(?: of (?:the )?(?:works?|contract|agreement|services?|course|project|rental|lease))?\s*[:：]\s*$|\bfirst (?:working )?day(?: of (?:the )?(?:works?|contract|agreement|services?|course|project|rental|lease))? (?:is|will be)\s*(?:on )?$|\b(?:team|crew|staff|people|technicians?|guards?|cleaners?|workers?|we) (?:will |shall |can )?(?:be |are |come |works? )?(?:on site|there|at work|with you|in the building|here|at your \w+)?\s*(?:from|as of|starting(?: on)?)\s*$|^\s*(?:\d+[.)]\s*)?(?:ال)?(?:تاريخ |يوم )?(?:ال)?(?:بدايه|بدء|مباشره)(?: (?:ال)?(?:عمل|اعمال|عقد|خدمه|دوره|مشروع|ايجار|تنفيذ))?\s*[:：]\s*$|(?:^|\s)(?:و)?(?:ال)?يوم (?:ال)?اول (?:ل?ل?(?:عمل|دوره|عقد) )?(?:هو )?$|(?:فريقنا|عمالنا|فنيونا|حراسنا)[^.؛،\d]{0,30}(?:من|ابتداء من|اعتبارا من)\s*$|(?:^|\s)(?:و)?(?:س)?(?:نبدا|نباشر|(?:ي|ت)باشر)[^.؛،\d]{0,40}(?:في|يوم|من|بتاريخ)\s*$/;
+const END_IS = /^\s*(?:\d+[.)]\s*)?(?:the )?(?:end(?:ing)?|expiry|completion)(?: date| day)?(?: of (?:the )?(?:works?|contract|agreement|services?|course|project|rental|lease))?\s*[:：]\s*$|\b(?:last|final) (?:working )?day(?: of (?:the )?(?:works?|contract|agreement|services?|course|project|rental|lease))? (?:is|will be)\s*(?:on )?$|\b(?:contract|agreement|lease|course|rental|services?|project|work|subscription|licen[cs]e) (?:will |shall )?(?:runs?|lasts?|continues?|goes on|is valid|stays in force|is in force)[^.;,\d]{0,20}\b(?:until|till|to)\s*$|^\s*(?:\d+[.)]\s*)?(?:ال)?(?:تاريخ |يوم )?(?:ال)?(?:نهايه|انتهاء)(?: (?:ال)?(?:عمل|اعمال|عقد|خدمه|دوره|مشروع|ايجار|تنفيذ))?\s*[:：]\s*$|(?:^|\s)اخر يوم (?:في |من |ل)?(?:ال)?(?:عمل|عقد|دوره|ايجار|خدمه)?\s*(?:هو )?$|(?:ي|ت)(?:ستمر|سري|متد) (?:ال)?(?:عقد|دوره|خدمه|ايجار|اتفاق\S*|اشتراك)[^.؛،\d]{0,20}(?:حتي|لغايه|الي)\s*$/;
+// "The chairs must be in the hall on 14 May"
+const FINISH_BY = /\b(?:finish(?:ed)?|complet(?:e|ed)|done|over|end(?:ed)?)\b[^.;\d]{0,30}\b(?:by|before|not later than|no later than|on or before)\s*(?:the )?$|(?:ي|ت)(?:نتهي|كتمل|نجز)[^.؛\d]{0,40}(?:قبل|اقصاه|اقصي)\s*(?:يوم )?$/;
+const MUST_BY = /\b(?:must|have to|has to|need to) be (?:in|at|on|here|there|with|ready)\b[^.;\d]{0,40}\b(?:by|before|until)\s*(?:the )?$|(?:يجب|ينبغي|لا بد) ان (?:ي|ت)كون[^.؛\d]{0,50}(?:قبل|اقصاه|حتي)\s*(?:يوم )?$/;
+const MUST_BE = /\b(?:must|have to|has to|should|will|need to|shall) be (?:in|at|on|here|there|with|ready)\b[^.;\d]{0,40}\bon\s*(?:\w+day )?(?:the )?$|(?:يجب|ينبغي|لا بد) ان (?:ي|ت)كون[^.؛\d]{0,50}(?:يوم|في|بتاريخ)\s*$/;
+const PEOPLE_BE = /(?:فريق|عمال|حراس|موظف|ضيوف|مدرب|فني)\S*[^.؛]{0,30}$|\b(?:team|crew|staff|guests?|guards?|people|workers?|technicians?|drivers?|teachers?|you|we|they|he|she)\b(?: \w+){0,3} (?:must|have to|has to|should|will|need to|shall) be /;
 const OTHER_START = /\b(?:school|academic|financial|fiscal|calendar|semester|term time|season|holiday|ramadan|eid|summer|winter|meeting|exam\w*|exhibition|probation|trial|warrant\w*|guarantee|payments?|notice|discount|sale|offer|penalt\w*|interest|old|current|previous|existing|last|other|next year|phase|stage|day|shift|lesson|working hours|show|registration)\b|مدرس|دراسي|مالي|فصل|موسم|عطله|رمضان|العيد|اجتماع|امتحان|معرض|تجرب|ضمان|كفاله|دفع|اشعار|خصم|عرض|غرامه|القديم|الحالي|السابق|مرحله|الدوام|التسجيل/;
 const STARTS = /\b(?:starts?|begins?|commences?|will (?:start|begin)|to (?:start|begin)|takes? over|first day)\b|(?:^|\s)و?(?:س)?(?:يبدا|تبدا|نبدا|يباشر|تباشر|بدء|بدايه|مباشره)/;
 // "The contract with Old Town Cleaners ends on 31 March": is it a firm that has no part in this deal?
@@ -93,6 +104,10 @@ function topic(f, t, pos, whole, deal = null, own = false) {
     if (f.role === 'delivery' || (COMES.test(t) && !/pay|invoice|visit|meet|دفع|فاتوره|زياره|اجتماع/.test(t) && (!f.role || MOVES.test(t)))) return COMES.test(t) || f.role === 'delivery' ? 'delivery' : null;
     if (f.span && own && SPAN_OF.test(near.slice(-110)) && !NOT_SPAN.test(near.slice(-110))) return f.role;
     if (f.span && !own && THE_DEAL.test(near) && !NOT_SPAN.test(near)) return f.role;
+    if (START_IS.test(near) && !OTHER_START.test(near.replace(/\b(?:first|last|working) (?:working )?day\b/g, ' '))) return 'start';
+    if (END_IS.test(near) && !NOT_SPAN.test(near)) return 'end';
+    if (MUST_BE.test(near) && !PEOPLE_BE.test(near) && !/\b(?:payment|invoice|answer|offer|money|work|report|finished)\b/.test(near)) return 'delivery';
+    if (ONE_DAY.test(near)) return null;
     if (f.role === 'start' && !own && dealStarts(t, deal, pos)) return 'start';
     // "the position of gardener from 1 April 2027 for two years"
     if (f.role === 'start' && /\bposition\b|\bjob (?:of|as)\b|\bworks? as an?\b|\bemploy (?:you|him|her)\b|(?:^|\s)(?:ال)?وظيفه/.test(near) && /(?:\bfrom|\bas of|\bstarting(?: on)?|(?:^|\s)(?:من|ابتداء من|اعتبارا من|بدءا من))\s*(?:the |يوم |تاريخ )?$/.test(near)) return 'start';
@@ -160,6 +175,9 @@ export function saidIn(doc, deal = null) {
   const perOf = new Map(ratesIn(doc).filter((r) => /^(?:day|hour|يوم|ساعه)$/.test(r.unit)).map((r) => [r.f, { يوم: 'day', ساعه: 'hour' }[r.unit] ?? r.unit]));
   const times = doc.type === 'invoice' ? [] : doc.facts.map((f) => (!f.per && perOf.has(f) ? { ...f, per: perOf.get(f) } : f)).filter((f) => f.type === 'money' && ['hour', 'day', 'week', 'month', 'year'].includes(f.per) && !f.inGrid && !f.limit && !f.soft && f.form !== 'words' && f.value >= 10 && !['penalty', 'vat', 'guarantee', 'discount', 'prepayment', 'retention', 'part'].includes(f.role)).map((f) => ({ ...f, timed: true }));
   const all = [...times, ...fines, ...rates, ...doc.facts.filter((f) => ['date', 'percent', 'duration'].includes(f.type) && !f.inGrid && !f.limit && !f.soft).map((f) => withYear(doc, f)), ...countsAt(doc), ...doc.facts.filter((f) => f.role === 'headcount' && f.noun && (!f.limit || f.group) && !f.inGrid && !f.job && !f.unsure && f.value > 1).map((f) => ({ ...f, people: true }))];
+  // "The Contractor gives the course from 5 April 2027 to 30 September 2027": the only time from a day to a day in the contract is the time of the contract
+  const spans = !deal && ['contract', 'purchase_order', 'order'].includes(doc.type) ? doc.facts.filter((f) => f.type === 'date' && f.span && ['start', 'end'].includes(f.role) && f.iso && !f.partial && !f.inGrid) : [];
+  const alone = ['start', 'end'].every((r) => new Set(spans.filter((f) => f.role === r).map((f) => f.iso)).size === 1) && !doc.facts.some((f) => f.type === 'date' && ['start', 'end'].includes(f.role) && f.strong && !spans.some((y) => y.iso === f.iso));
   for (const f of all) {
     const x = S1.find((y) => y.g.id === f.at && f.s >= y.s && f.e <= y.e + 1) ?? { s: 0, e: passageOf(doc, f.at)?.text.length ?? 0, text: passageOf(doc, f.at)?.text ?? '' };
     const t = low(x.text);
@@ -168,6 +186,7 @@ export function saidIn(doc, deal = null) {
     // "Green Hands AED 26,500, Oasis Care AED 28,900, Desert Bloom AED 25,200 a month": the prices of several firms
     if (f.timed && doc.facts.filter((y) => y !== f && y.type === 'money' && y.at === f.at && y.s >= x.s && y.e <= x.e + 1 && y.value > f.value / 2 && y.value < f.value * 2).length > 1) continue;
     let key = f.timed ? (/\b(?:overtime|extra|additional|fine|penalt|delay|late|salary|allowance|budget|limit|up to|insurance|old|last year)\b|اضافي|غرامه|تاخير|راتب|بدل |ميزاني|تامين|الماضي/.test(t) ? null : `time:${f.per}`) : f.rateUnit ? `rate:${f.rateUnit}` : f.people ? `people:${stemOf(f.noun)}` : f.type === 'count' ? (f.told || COMMERCE.test(t) || MONEY.test(t) || !deal || /\b(?:number|quantity|total) of [^.\d]{0,40}$|(?:^|\s)عدد (?:ال)?[\u0621-\u064A]+(?: \S+)?\s*:?\s*$/.test(t.slice(0, pos)) ? `units:${f.head}` : null) : topic(f, t, pos, low(passageOf(doc, f.at)?.text ?? ''), deal, !deal);
+    if (!key && alone && spans.some((y) => y.at === f.at && y.s === f.s) && !NOT_SPAN.test(t.slice(0, pos).slice(-110)) && !CLOSED.test(t)) key = f.role;
     if (key && deal && ['start', 'end', 'notice', 'contract_term', 'payment_days'].includes(key) && otherFirm(doc, deal, x.text)) continue;
     if (!key || (f.type === 'date' && PAST.test(t))) continue;
     // "The first delivery is on 1 March": a part has its own date.
@@ -223,6 +242,8 @@ function pricesIn(doc) {
   }
   return out;
 }
+const LABEL_PRICE = /(?:^|\s)(?:سعرنا|سعركم|اتعابنا|اجرنا|عرضنا)(?: هو)?(?: (?:ال)?نهايي)?\s*$|(?:^|\n)\s*(?:\d+[.)]\s*)?(?:the |our )?(?:agreed |final |total |whole |contract |last )?(?:price|fee|sum|total|cost|amount)(?: of (?:the )?(?:works?|contract|agreement|order|services?|course|project|goods))?(?: without vat| with vat| excluding vat| including vat)?\s*[:：]\s*(?:[a-z]{3}\s*)?$|\bwe (?:do|make|offer|deliver|sell|give|will do|can do|carry out)\b[^.;\d]{0,50}\bfor\s*(?:[a-z]{3}\s*)?$|(?:^|\n)\s*(?:\d+[.)]\s*)?(?:ال)?(?:سعر|مبلغ|قيمه|اتعاب|اجمالي|تكلفه)(?: (?:ال)?\p{L}+){0,2}\s*[:：]\s*$|(?:نقدم|ننفذ|نبيع|نورد|نقوم)[^.؛\d]{0,50}(?:بسعر|بمبلغ|مقابل|بقيمه)\s*$/u;
+const LONE_PRICE = /\bagreed (?:on|to)?\s*(?:(?:the |a )?(?:price|sum|fee|total|amount) (?:of |is )?)?(?:[a-z]{3}\s*)?$|\b(?:approv\w*|accept\w*|confirm\w*|sign|agree\w*)\b[^.;\d]{0,50}\b(?:for|at|of|with)\s*(?:the (?:price|sum) of )?(?:[a-z]{3}\s*)?$|(?:اتفقنا|نوافق|اوافق|وافق\S*|نقبل|نعتمد|اعتمد\S*|(?:ي|ت)وافق)[^.؛\d]{0,60}(?:علي|بمبلغ|بسعر|بقيمه|مقابل|مبلغ|سعر)\s*$/u;
 const letters1 = (d) => d.type === 'letter' || d.type === 'record';
 // Is there a price that was agreed in the letters, and is it the price of the contract?
 export function agreedPrice(deal, papers, rate = 5) {
@@ -233,11 +254,12 @@ export function agreedPrice(deal, papers, rate = 5) {
   const l = papers.filter(letters1).flatMap(pricesIn).map((x, i) => ({ ...x, i })).sort((a, b) => (a.date ?? '').localeCompare(b.date ?? '') || a.i - b.i);
   const firm = l.filter((x) => x.firm && !x.ask && !x.old);
   const last = firm[firm.length - 1];
+  const firmsOther = (x) => [...firmsIn(x.doc)].some((n) => !deal.parties.some((q) => firmKey(q.name) === n));
   const firmOf = (x) => { const g = passageOf(x.doc, x.f.at).text; const a = Math.max(0, ...[...g.slice(0, x.f.s).matchAll(/[.;؛](?=\s)|\n/g)].map((m) => m.index + 1)); const t = ` ${orgKey(g.slice(a, x.f.s + 160))} `; return deal.parties.some((p) => ['supplier', 'party2'].includes(p.role) && orgKey(p.name).split(' ').filter((w) => w.length > 2).slice(0, 2).length > 1 && t.includes(` ${orgKey(p.name).split(' ').slice(0, 2).join(' ')}`)); };
   if (!last) {
     // "The fee is AED 45,000" in the only letter that names a price, and the contract has another one
     const plain = l.filter((x) => !x.ask && !x.old && !x.f.limit && !OTHER_COST.test(low(passageOf(x.doc, x.f.at).text.slice(0, x.f.s).split(/[.;,،؛]\s/).pop())) && (!x.f.currency || !T[0].currency || x.f.currency === T[0].currency));
-    const said = (x) => /\b(?:the|our|your|total|whole|agreed|an?) (?:\w+ )?(?:price|fee|sum|total|cost) (?:is|will be|of|stays|remains)\s*(?:now |at |still )?(?:[a-z]{3}\s*)?$|(?:^|\s)(?:ال)?(?:سعر|اتعاب|اجر|مبلغ|اجمالي|قيمه)(?: \p{L}+){0,2} (?:هو |هي )?$/u.test(low(passageOf(x.doc, x.f.at).text.slice(Math.max(0, x.f.s - 60), x.f.s)));
+    const said = (x) => LABEL_PRICE.test(low(passageOf(x.doc, x.f.at).text.slice(Math.max(0, x.f.s - 60), x.f.s))) || /\b(?:the|our|your|total|whole|agreed|an?|last|final) (?:\w+ )?(?:price|fee|sum|total|cost) (?:is|will be|of|stays|remains)\s*(?:now |at |still )?(?:[a-z]{3}\s*)?$|(?:^|\s)(?:ال)?(?:سعر|اتعاب|اجر|مبلغ|اجمالي|قيمه)(?: \p{L}+){0,2} (?:هو |هي )?$/u.test(low(passageOf(x.doc, x.f.at).text.slice(Math.max(0, x.f.s - 60), x.f.s)));
     // "The board takes Blue Ladder LLC for AED 14,000": the price stands beside the name of the firm
     const taken = (x) => ['record', 'order'].includes(x.doc.type) && firmOf(x) && /\b(?:for|at)\s*(?:[a-z]{3}\s*)?$|(?:^|\s)(?:بمبلغ|بسعر|بقيمه|مقابل)(?: \p{L}+)?\s*$/u.test(low(passageOf(x.doc, x.f.at).text.slice(Math.max(0, x.f.s - 30), x.f.s)));
     const rest = plain.filter((x) => !mine(x.f.value));
@@ -254,6 +276,9 @@ export function agreedPrice(deal, papers, rate = 5) {
   const hit = mine(last.f.value);
   // The paper speaks of no other firm: "The owners accepted the new price of AED 30,500."
   const onlyOne = (x) => { const n = firmsIn(x.doc); return n.size === 1 && /\b(?:new|final|agreed|last) (?:price|total|sum|amount)\b|(?:السعر|المبلغ) (?:الجديد|النهايي|المتفق)/.test(low(passageOf(x.doc, x.f.at).text.slice(Math.max(0, x.f.s - 40), x.f.s))) && deal.parties.some((p) => ['supplier', 'party2'].includes(p.role) && [...n][0] === firmKey(p.name)); };
+  // "We agreed on AED 8,900", "I approve the contract for AED 8,900": the only price in all the letters, and no other firm
+  const lone = (x) => new Set(l.filter((y) => !y.old).map((y) => y.f.value)).size === 1 && !firmsOther(x) && x.f.value < T[0].value * 1.6 && x.f.value > T[0].value / 1.6 && LONE_PRICE.test(low(passageOf(x.doc, x.f.at).text.slice(Math.max(0, x.f.s - 90), x.f.s)).split(/[.;؛]\s/).pop()) && !OTHER_COST.test(low(passageOf(x.doc, x.f.at).text)) && !deal.facts.some((f) => f.type === 'money' && Math.abs(f.value - x.f.value) < 0.011) && new Set(T.map((t) => t.value)).size < 3;
+  if (!hit && !before.length && lone(last) && !(last.f.currency && T[0].currency && last.f.currency !== T[0].currency)) return { ok: false, last, t: T.find((t) => t.kind === 'subtotal') ?? T[0], alone: true, plain: true };
   const own = !hit && !before.length && last.f.value > T[0].value / 3 && last.f.value < T[0].value * 3 && (firmOf(last) || onlyOne(last));
   if (own && !(last.f.currency && T[0].currency && last.f.currency !== T[0].currency)) return { ok: false, last, t: T.find((t) => t.kind === 'subtotal') ?? T[0], alone: true };
   if (hit) return { ok: true, last, t: hit };
@@ -296,7 +321,14 @@ function limitsSaid(deal, d) {
     const f = withYear(d, f0);
     const x = f.iso && !f.partial ? S1.find((y) => y.g.id === f.at && f.s >= y.s && f.e <= y.e + 1) : null;
     const t = x ? low(x.text) : '';
-    if (!x || !(LAST_IN.test(t) || (d.type === 'purchase_request' && /\bmust\b|\bneed|\bhas to\b|\bhave to\b|(?:^|\s)(?:يجب|نحتاج|لا بد|ينبغي)/.test(t))) || !comesBy(t, f.s - x.s)) continue;
+    // "The course must be finished by 31 August": the last day of the contract may not be later
+    if (x && FINISH_BY.test(t.slice(0, f.s - x.s)) && !IF.test(t) && !/\b(?:report|drawings?|draft|list|documents?|first|second|phase|stage)\b|تقرير|مسوده|المرحله/.test(t)) {
+      const ends = [...new Map(mine.filter((y) => y.key === 'end' && !y.old && y.f.iso).map((y) => [y.f.iso, y.f])).values()];
+      if (ends.length === 1) out.push({ key: 'end', f, d, x: ends[0], bad: ends[0].iso > f.iso, title: `The ${titleOf(deal)} ends on ${sayDate(ends[0].iso)}. "${d.file}" says that everything must be finished by ${sayDate(f.iso)}` });
+      continue;
+    }
+    const by = !!x && MUST_BY.test(t.slice(0, f.s - x.s)) && !PEOPLE_BE.test(t.slice(0, f.s - x.s));
+    if (!x || !by && !(LAST_IN.test(t) || (d.type === 'purchase_request' && /\bmust\b|\bneed|\bhas to\b|\bhave to\b|(?:^|\s)(?:يجب|نحتاج|لا بد|ينبغي)/.test(t))) || !comesBy(t, f.s - x.s)) continue;
     const have = mine.filter((y) => y.key === 'delivery' && !y.old && y.f.iso).sort((p, q) => q.f.iso.localeCompare(p.f.iso));
     const own = have[0]?.f ?? deal.facts.find((y) => y.type === 'date' && y.role === 'delivery' && y.iso && !y.partial && !y.inGrid);
     if (own) out.push({ key: 'delivery', f, d, x: own, bad: own.iso > f.iso, title: `The ${titleOf(deal)} allows the delivery until ${sayDate(own.iso)}. "${d.file}" speaks of goods that arrive by ${sayDate(f.iso)}` });
