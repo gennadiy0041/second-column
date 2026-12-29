@@ -194,6 +194,20 @@ const NOT_EVENT = /\bpay|\bpaid|deliver|invoice|cancel|confirm|deposit|at least|
 const daysOf = (doc, test) => doc.facts.filter((f) => f.type === 'date' && f.iso && !f.partial && !f.ambiguous && !f.invalid && !f.inGrid && f.part !== 'footer' && !BUSY.has(f.role) && test(f));
 const isProgramme = (d) => ['other', 'unknown', 'letter', 'annex', 'record'].includes(d.type) && PROGRAMME.test(low(`${d.file.replace(/[_.-]+/g, ' ')}\n${d.passages.slice(0, 4).map((g) => g.text.slice(0, 80)).join('\n')}`));
 const sentence = (doc, f) => { const t = passageOf(doc, f.at).text; const a = Math.max(t.lastIndexOf('. ', f.s) + 1, t.lastIndexOf('\n', f.s) + 1, 0); const m = /[.;؛]\s|\n/.exec(t.slice(f.e)); return low(t.slice(a, m ? f.e + m.index : t.length)); };
+// "The regatta is on 14 November": any noun can be the name of an event, when the other paper has a day with this noun, too.
+const NAME_ON = /\bthe (?:[a-z-]+ ){0,2}?([a-z-]{4,}(?: (?:day|night|week))?)\s+(?:(?:is|will be|takes place|held|planned)\s+)*on\s*$|(?:^|\s)(?:ال|لل|بال|وال)([\u0621-\u064A]{3,})\s+(?:(?:هو|هي|(?:ت|ي)قام|(?:ت|ي)عقد|ستقام|سيقام)\s+)?(?:يوم|بتاريخ|في)\s*$/u;
+const PLAIN_NOUN = /^(?:starts?|begins?|commences?|ends?|expires?|arrives?|leaves?|opens?|closes?|works?|comes?|goes|signed|agreed|given|made|done|ready|again|only|contract|agreement|lease|order|offer|quotation|goods|work|works|services?|price|rent|date|start|end|first|last|next|same|other|company|firm|supplier|buyer|client|contractor|seller|landlord|tenant|agreed|visit|period|term|months?|weeks?|minutes|letter|mail|invoices?|handover|delivery|payment|report|notice|عقد|طلب|عرض|بضاعه|عمل|اعمال|خدم\u0627?ت?|سعر|ايجار|تاريخ|بدايه|نهايه|شركه|مورد|مشتري|عميل|مقاول|فاتوره|تسليم|دفع|زياره|اجتماع|محضر|خطاب|صباح|مساء)$/;
+const nameOn = (doc, f) => { const m = NAME_ON.exec(low(passageOf(doc, f.at).text.slice(Math.max(0, f.s - 90), f.s))); const n = m?.[1] ?? m?.[2]; return n && !PLAIN_NOUN.test(n) && !NOT_EVENT.test(n) ? n : null; };
+function namedDays(deal, paper) {
+  const mine = daysOf(deal, (f) => !['start', 'end', 'delivery', 'due', 'valid'].includes(f.role)).map((f) => ({ f, n: nameOn(deal, f) })).filter((x) => x.n);
+  for (const n of new Set(mine.map((x) => x.n))) {
+    const has = (t) => new RegExp(`(?<!\\p{L})(?:ال|لل|بال|وال)?${n}(?!\\p{L})`, 'u').test(t);
+    const theirs = paper.facts.filter((f) => f.type === 'date' && f.iso && !f.partial && !f.ambiguous && !f.inGrid && f.part !== 'footer' && (f.role === 'issue' ? !/\bdate|dated|تاريخ/.test(low(passageOf(paper, f.at).text)) : !BUSY.has(f.role)) && has(sentence(paper, f)) && !NOT_EVENT.test(sentence(paper, f)));
+    const own = mine.filter((x) => x.n === n).map((x) => x.f);
+    if (theirs.length && new Set(theirs.map((f) => f.iso)).size === 1 && new Set(own.map((f) => f.iso)).size === 1) return { mine: own, all: new Set(deal.facts.filter((f) => f.type === 'date' && f.iso).map((f) => f.iso)), theirs, name: n };
+  }
+  return null;
+}
 function eventDays(deal, paper) {
   // "gives the hall for the conference on 14 October": the day stands right after the name of the event.
   const mine = daysOf(deal, (f) => { const t = sentence(deal, f); return EVENT.test(t) && (!NOT_EVENT.test(t) || EVENT_ON.test(low(passageOf(deal, f.at).text.slice(Math.max(0, f.s - 80), f.s)))); });
@@ -202,7 +216,9 @@ function eventDays(deal, paper) {
   const theirs = [...daysOf(paper, () => true), ...titled];
   return mine.length && theirs.length && new Set(theirs.map((f) => f.iso)).size <= 5 ? { mine, all, theirs } : null;
 }
-export const hasEventDay = (deal, d) => isProgramme(d) && !!eventDays(deal, d);
+const TALKS = ['other', 'unknown', 'letter', 'annex', 'record', 'order', 'purchase_request'];
+const eventOf = (deal, d) => (isProgramme(d) ? eventDays(deal, d) : null) ?? (TALKS.includes(d.type) ? namedDays(deal, d) : null);
+export const hasEventDay = (deal, d) => !!eventOf(deal, d);
 
 // ---------- Serial numbers ----------
 const serials = (doc) => itemsOf(doc).filter((x) => x.line?.serial && !x.cancelled).map((x) => ({ x, no: x.line.serial, key: x.line.serial.toUpperCase().replace(/[^\p{L}\p{N}]/gu, ''), at: x.line.serialAt }));
@@ -266,7 +282,7 @@ export function compareLabels(deal, papers, { amendments = [], findings: seen = 
     findings.push({ key: `label:${deal.file}|${o.d.file}:${key}`, kind: 'term', status: sure ? S.disagrees : S.look, soft: !sure, title: `"${short(x.label, 50)}" is ${short(x.say, 50)} in the ${titleOf(deal)} and ${short(y.say, 50)} in "${o.d.file}"`, detail: sure ? 'Both papers use the same words for it.' : 'The other paper asks for this value. No paper in the folder accepts it.', evidence: [E(deal, x), E(o.d, y)], data: { a: deal.file, b: o.d.file, what: x.label, va: x.say, vb: y.say } });
   }
   for (const o of others) {
-    const ev = isProgramme(o.d) ? eventDays(deal, o.d) : null;
+    const ev = eventOf(deal, o.d);
     if (!ev) continue;
     const iso = ev.mine.map((f) => f.iso).sort();
     const bad = ev.theirs.filter((f) => !ev.all.has(f.iso) && !(iso.length > 1 && f.iso >= iso[0] && f.iso <= iso[iso.length - 1]));

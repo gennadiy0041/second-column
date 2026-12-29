@@ -24,6 +24,8 @@ const A_TIME = /^\s*(?:\/\s*|(?:a|an|per|each|every|for (?:one|each|every)) )(?:
 export const firmKey = (name) => fold(name).split(' ').filter((w) => !LEGAL.test(w)).slice(0, 2).join(' ');
 
 // "Quotations: Lab Line LLC, AED 14,800; Optic House LLC, AED 15,920": each firm with its price
+// "The first price of X LLC, AED 34,000, was not accepted": this is not the price of the offer any more.
+const GONE = /\b(?:first|old|earlier|previous|former|initial|original) (?:price|offer|sum|amount|quotation)\b|\b(?:not|never|n't) (?:be )?(?:accept|agree|approv|tak|confirm)|\b(?:rejected|refused|declined|withdrawn|withdrew)\b|(?:السعر|العرض|المبلغ) (?:الاول|القديم|السابق)|(?:لم|لا|لن) (?:ي|ت|ن)(?:قبل|وافق|عتمد)|رفض/;
 export function firmPrices(doc, every = null) {
   const out = new Map();
   for (const g of doc.passages) {
@@ -37,6 +39,8 @@ export function firmPrices(doc, every = null) {
       const v = findValues(said).find((x) => x.type === 'money' && x.value >= 10 && !A_TIME.test(low(g.text.slice(from + x.e, from + x.e + 30))));
       const key = firmKey(name);
       if (!v || !key) return;
+      const line = low(g.text.slice(Math.max(g.text.lastIndexOf('. ', m.index), g.text.lastIndexOf('\n', m.index)) + 1, m.index)) + low(g.text.slice(m.index).split(/\n|[.;؛](?=\s|$)/)[0]);
+      if (GONE.test(line)) return;
       const x = { key, name, value: v.value, at: g.id, s: from + v.s, e: from + v.e };
       // "X LLC for AED 38,500", "X LLC (AED 38,500)": surely the price of the offer, not a discount or a fee
       if (every && /^[\s,(:–—-]*(?:\(?\s*)(?:(?:for|at|with|offers?|offered|asks?|a|an|the|total|price|amount|sum|of|is|costs?|بمبلغ|بسعر|بقيمه|باجمالي|اجمالي|قدره|عرضت|قدمت)\s*:?\s*)*\(?\s*$/.test(low(g.text.slice(from, from + v.s)))) every.push(x);
@@ -46,6 +50,7 @@ export function firmPrices(doc, every = null) {
   return [...out.values()];
 }
 
+export const firmsIn = (doc) => new Set(doc.passages.flatMap((g) => [...g.text.matchAll(FIRM)].map((m) => firmKey(firmName(m[0])))).filter(Boolean));
 export const ownerOf = (q) => q.parties.find((p) => p.role === 'supplier')?.name ?? q.passages.filter((g) => g.part !== 'footer').slice(0, 5).map((g) => firmName(g.text.match(FIRM)?.[0])).find(Boolean) ?? headName(q) ?? null;
 
 // "Bright Hall Trading" as the first line above the title of the offer: a firm without LLC in its name

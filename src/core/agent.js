@@ -264,7 +264,7 @@ export function openDesk({ files = [], left = [], memory = null, encoder = null,
       }
       case 'totals': return C.compareTotals(d[0], d[1], live(s).filter((x) => x.type === 'amendment' || (x.type === 'letter' && agreed(x))), live(s).filter((x) => x.type === 'price_schedule' || (['purchase_request', 'letter', 'order', 'record'].includes(x.type) && !d.includes(x) && agreed(x))));
       case 'terms': return C.compareTerms(d[0], d[1], { amendments: live(s).filter((x) => x.type === 'amendment') });
-      case 'said': return compareSaid(d[0], d.slice(1), { amendments: live(s).filter((x) => x.type === 'amendment'), signed: t.args.signed, lists: t.args.lists });
+      case 'said': return compareSaid(d[0], d.slice(1), { amendments: live(s).filter((x) => x.type === 'amendment'), signed: t.args.signed, lists: t.args.lists, all: live(s) });
       case 'invoice-sum': return t.args.alone ? C.compareInvoiceSum(null, d) : C.compareInvoiceSum(d[0], d.slice(1));
       case 'find-amendment': { const p = byKey(s, t.args.parent); return p ? C.findAmendment(d[0], d[1], d.slice(2).filter((x) => x.type === 'amendment'), p) : { result: 'The difference is gone.', findings: [] }; }
       case 'amendment': return C.checkAmendment(d[0], d[1]);

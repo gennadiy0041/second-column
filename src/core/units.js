@@ -35,11 +35,32 @@ const PER_AREA = /^\s*\)?\s*(?:per|a|for (?:each|every|one|a)|each|\/|لكل|ع�
 const LINK = /that is|\bi\.?e\.?\b|which is|equal|\bat\b|\bor\b|=|\(|\btotal|\btogether|\bin all|\baltogether|\bmakes?\b|\bcomes to|(?:^|[\s(])(?:اي|بواقع|بمعدل|وهو|يعادل|(?:و|ب)?(?:ال)?اجمال\S*|(?:و|ب)?(?:ال)?مجموع\S*)(?!\p{L})/u;
 
 // rates: [{ f, unit }], things: [{ f, b }], one(unit) -> the word without its ending. -> the form of sums.js
+// "a guide of 180 pages. Part 1 has 110 pages, part 2 has 70 pages": the number of the unit that the price counts
+export const PARTLY = /(?:\b(?:first|last|next|up to|at least|at most|minimum|maximum|more than|less than|over|under|each|per|every|about|every|extra|additional|page|part|no\.?|than)|(?:^|\s)(?:اول|اخر|حتي|كل|لكل|من|عن|حوالي|نحو|اضافي\p{L}*))\s*$/u;
+function numberOf(doc, unit, one) {
+  const b = one(unit);
+  const out = [];
+  for (const g of doc.passages) {
+    if ((g.table && g.text.length < 24) || (g.part && g.part !== 'body') || !/\d/.test(g.text)) continue;
+    const t = low(g.text);
+    if (t.length !== g.text.length) continue;
+    for (const m of t.matchAll(/(?<![\d.,/-])(\d{1,3}(?:,\d{3})+|\d+)\s+(?:[a-z-]+\s+)?(\p{L}{3,})/gu)) {
+      const words = m[0].replace(m[1], '').trim().split(/\s+/);
+      const w = words.find((x) => one(x) === b);
+      if (!w || (words[0] !== w && /^(?:for|per|a|each|every|and|or|of|in|to|x)$/.test(words[0])) || PARTLY.test(t.slice(Math.max(0, m.index - 24), m.index))) continue;
+      out.push({ value: Number(m[1].replace(/,/g, '')), at: g.id, s: m.index, e: m.index + m[1].length });
+    }
+  }
+  const v = [...new Set(out.map((x) => x.value))].sort((p, q) => q - p);
+  if (v.length === 1 || (v.length > 2 && near(v.slice(1).reduce((p, q) => p + q, 0), v[0]))) return out.find((x) => x.value === v[0]);
+  return null;
+}
 export function unitSums(doc, { rates, things, one, done = [], rate = null, E }) {
   const out = [];
   const money = doc.facts.filter((f) => f.type === 'money' && !f.inGrid && !f.limit && f.value > 0 && f.role !== 'vat');
   const areas = areasOf(doc);
   const list = rates.map((r) => ({ f: r.f, n: [...new Set(things.filter((x) => x.b === one(r.unit) && x.b.length > 2).map((x) => x.f.value))], at: things.find((x) => x.b === one(r.unit))?.f }));
+  for (const x of list) if (x.n.length !== 1) { const u = rates.find((r) => r.f === x.f).unit; const c = one(u).length > 2 && numberOf(doc, u, one); if (c) { x.n = [c.value]; x.at = c; } }
   for (const f of money) {
     const k = PER_AREA.exec(low(passageOf(doc, f.at).text.slice(f.e, f.e + 40)));
     if (!k) continue;

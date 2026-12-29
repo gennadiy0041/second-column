@@ -11,7 +11,7 @@ import { sentences } from './changes.js';
 import { STATUS as S, titleOf, ratesIn } from './checks.js';
 import { stayOf } from './trips.js';
 import { spanSums } from './spans.js';
-import { unitSums, partSums } from './units.js';
+import { unitSums, partSums, PARTLY } from './units.js';
 import { daySums } from './daily.js';
 import { thingsIn, bone } from './loose.js';
 import { dayDiff } from './dates.js';
@@ -256,12 +256,12 @@ export function textSums(doc) {
     const mine = money.filter((f) => f.at === g.id);
     if (mine.length < 2) continue;
     const lead = (f) => normal(g.text.slice(Math.max(0, (mine.filter((y) => y.e <= f.s).pop()?.e ?? 0)), f.s)).n;
-    const one = mine.map((f) => ({ f, m: /\b(?:one|each|every|a single)\s+([a-z]{3,})\b[^.]*$/i.exec(lead(f)) ?? /^\s*\)?\s*(?:for|per) (?:one|each|every|a)?\s*([a-z]{3,})\b/i.exec(normal(g.text.slice(f.e, f.e + 40)).n) })).filter((x) => x.m && !/^(?:month|year|week|day|the|each|every|one|all)$/i.test(x.m[1]));
+    const one = mine.map((f) => ({ f, m: (/^\s*\)?\s*(?:for|per|a|an|each|every)\b/i.test(lead(f)) && mine.some((y) => y.e <= f.s) ? null : /\b(?:one|each|every|a single)\s+([a-z]{3,})\b[^.]*$/i.exec(lead(f))) ?? /^\s*\)?\s*(?:for|per) (?:one|each|every|a)?\s*([a-z]{3,})\b/i.exec(normal(g.text.slice(f.e, f.e + 40)).n) })).filter((x) => x.m && !/^(?:month|year|week|day|the|each|every|one|all)$/i.test(x.m[1]));
     for (const f of mine) {
       const v = findValues(lead(f)).filter((x) => x.type === 'number' && x.value > 1 && Number.isInteger(x.value)).pop();
       const noun = v && /^\s*([a-z]{3,})/i.exec(lead(f).slice(v.core?.[1] ?? v.e))?.[1];
       const o = noun && one.find((x) => x.f !== f && noun.toLowerCase().replace(/(?:es|s)$/, '') === x.m[1].toLowerCase().replace(/e$/, '') || x.f !== f && noun.toLowerCase() === `${x.m[1].toLowerCase()}s`);
-      if (!o || (o.f.per ?? null) !== (f.per ?? null)) continue;
+      if (!o || (o.f.per ?? null) !== (f.per ?? null) || o.f.value > f.value || PARTLY.test(low(lead(f).slice(0, v.s)))) continue;
       const want = round2(v.value * o.f.value);
       out.push({ ok: near(want, f.value, 0.02), sure: true, want, was: f.value, currency: f.currency, calc: `${sayNumber(v.value)} x ${say(o.f.value)} = ${say(want)}`, at: f.at, s: f.s, e: f.e, more: [E(o.f)] });
     }
@@ -289,7 +289,7 @@ export function textSums(doc) {
     if (R.length !== 1 || T.length !== 1 || mine.length !== 2) continue;
     // "per room per night": the price has two measures, and the nights must be counted too.
     const twice = /^\s*\)?\s*(?:per|for (?:an?|one|each|every)|an?|each|every|\/)\s*[a-z]+(?: [a-z]+)?\s*(?:,|and)?\s*(?:per|for (?:one|each|every)|an?|each|every|\/)\s*[a-z]{3,}|^\s*(?:\S+\s+)?(?:لل|لكل |عن كل )\p{L}{3,}\s+(?:في ال|لكل |كل |بال|عن كل )\p{L}{3,}/u.test(low(passageOf(doc, R[0].f.at).text.slice(R[0].f.e)));
-    const N1 = twice ? [] : [...new Set(doc.facts.filter((f) => ['number', 'count'].includes(f.type) && !f.inGrid && !f.limit && f.value > 1 && low(passageOf(doc, f.at).text.slice(f.core?.[1] ?? f.e)).split(/[.,;:\d]/)[0].trim().split(/\s+/).slice(0, 3).some((w) => w !== R[0].unit && one(w) === one(R[0].unit))).map((f) => f.value))];
+    const N1 = twice ? [] : [...new Set(doc.facts.filter((f) => ['number', 'count'].includes(f.type) && !f.inGrid && !f.limit && f.value > 1 && !PARTLY.test(low(passageOf(doc, f.at).text.slice(Math.max(0, f.s - 24), f.s))) && low(passageOf(doc, f.at).text.slice(f.core?.[1] ?? f.e)).split(/[.,;:\d]/)[0].trim().split(/\s+/).slice(0, 3).some((w) => w !== R[0].unit && one(w) === one(R[0].unit))).map((f) => f.value))];
     if (N1.length !== 1 || out.some((x) => x.at === T[0].at && x.s === T[0].s)) continue;
     const want = round2(N1[0] * R[0].f.value);
     out.push({ ok: [1, 1 + (rate ?? 5) / 100].some((k) => near(want * k, T[0].value, 0.02)), sure: true, want, was: T[0].value, currency: T[0].currency, calc: `${sayNumber(N1[0])} x ${say(R[0].f.value)} = ${say(want)}`, at: T[0].at, s: T[0].s, e: T[0].e, more: [E(R[0].f)] });
@@ -526,7 +526,7 @@ export function textSums(doc) {
     const p = priced[0];
     const noun = (p.m[1] ?? p.m[2]).replace(/^(?:ال)/, '');
     const same1 = (w) => w === noun || w === `${noun}s` || w === `${noun}es` || (noun.endsWith('y') && w === `${noun.slice(0, -1)}ies`);
-    const count = TIME.test(noun) || p.m[2] ? [] : [...new Set(free.filter((f) => ['number', 'count'].includes(f.type) && !f.limit && f.value > 1 && same1(/^\s*(?:\([^)]*\)\s*)?([a-z]+)/.exec(low(textOf(doc, f).slice(f.core?.[1] ?? f.e)))?.[1] ?? '')).map((f) => f.value))];
+    const count = TIME.test(noun) || p.m[2] ? [] : [...new Set(free.filter((f) => ['number', 'count'].includes(f.type) && !f.limit && f.value > 1 && !PARTLY.test(low(textOf(doc, f).slice(Math.max(0, f.s - 24), f.s))) && same1(/^\s*(?:\([^)]*\)\s*)?([a-z]+)/.exec(low(textOf(doc, f).slice(f.core?.[1] ?? f.e)))?.[1] ?? '')).map((f) => f.value))];
     const T = totalsOf(doc).filter((t) => !t.table);
     if (count.length === 1 && T.length && !doc.sections.some((s) => s.kind === 'items') && !free.some((f) => ['discount', 'change', 'new_total'].includes(f.role))) {
       const want = round2(count[0] * p.f.value);

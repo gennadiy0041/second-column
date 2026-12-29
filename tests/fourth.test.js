@@ -133,3 +133,111 @@ folder('guards by the day', 'pay', [
   D('كشف الحراسة.docx', { b: 'كشف الحراسة لشهر فبراير 2027' }, [['التاريخ', 'من', 'إلى', 'توقيع العميل'], ['10/02/2027', '20:00', '06:00', 'هدى'], ['11/02/2027', '20:00', '06:00', 'هدى'], ['12/02/2027', '20:00', '06:00', 'هدى']]),
   D('فاتورة 40.docx', { b: 'فاتورة رقم 40' }, 'التاريخ: 15 فبراير 2027', 'عقد رقم ح-3', 'المورد: شركة الدرع للحراسة', [['البيان', 'الكمية', 'الوحدة', 'السعر', 'المبلغ'], ['حراسة ليلية', '3', 'يوم', '900', '2,700.00'], ['المجموع دون الضريبة', '', '', '', '2,700.00'], ['ضريبة 5%', '', '', '', '135.00'], ['الإجمالي', '', '', '', '2,835.00']]),
 ]);
+
+// ---------- 7. The first day: a decision with the name of the firm, a contract with "from ... to ..." ----------
+
+const pool = (contract, said) => [
+  D('Service contract.docx', { b: 'SERVICE CONTRACT No. PC-9' }, 'Date: 10 March 2027', 'Client: Marina Court Owners. Contractor: Aqua Bright LLC.', '1. The Contractor cleans two pools three times a week.', contract, '3. The fee is AED 2,400 per month, without VAT.'),
+  D('Minutes.docx', { b: 'MINUTES OF THE MEETING OF OWNERS' }, 'Date: 2 March 2027', 'The owners chose Aqua Bright LLC for the pools, AED 2,400 per month.', said),
+];
+folder('first day, name of the firm', 'sign', pool('2. The contract runs from 1 June 2027 to 31 May 2028.', 'Aqua Bright begins on 1 June 2027.'), [[1, '1 June 2027', '1 July 2027', /1 (?:June|July) 2027/], [0, '1 June 2027', '15 June 2027', /15 June 2027/]]);
+folder('first day, the work', 'sign', pool('2. The services start on 1 June 2027 and end on 31 May 2028.', 'Work must begin on 1 June 2027.'), [[1, '1 June 2027', '1 May 2027', /1 (?:June|May) 2027/]]);
+folder('first day, Arabic', 'sign', [
+  D('عقد خدمة.docx', { b: 'عقد خدمة رقم م-9' }, 'التاريخ: 10 مارس 2027', 'العميل: ملاك برج المارينا. المقاول: شركة الماء الصافي ذ.م.م.', '1. ينظف المقاول مسبحين ثلاث مرات في الأسبوع.', '2. مدة العقد من 1 يونيو 2027 إلى 31 مايو 2028.', '3. الأجر 2,400 درهم شهريا دون ضريبة.'),
+  D('محضر.docx', { b: 'محضر اجتماع الملاك' }, 'التاريخ: 2 مارس 2027', 'اختار الملاك شركة الماء الصافي بمبلغ 2,400 درهم شهريا.', 'تبدأ الشركة العمل في 1 يونيو 2027.'),
+], [[1, '1 يونيو 2027', '1 يوليو 2027', /1 (?:June|July) 2027/]]);
+
+// ---------- 8. A last day for the goods in a letter ----------
+
+const kiln = (contract, letter) => [
+  D('Purchase contract.docx', { b: 'PURCHASE CONTRACT No. KN-2' }, 'Date: 5 April 2027', 'Buyer: Clay School. Seller: Hot Box LLC.', '1. The Seller sells one kiln for AED 48,000, without VAT.', contract),
+  T('Letter of the foundation.txt', 'From: Red Sand Foundation', 'To: Clay School', 'Date: 1 April 2027', '', letter),
+];
+folder('the school receives', 'sign', kiln('2. The Seller delivers the kiln not later than 20 May 2027.', 'We pay for the kiln when the school receives it by 31 May 2027.'), [[0, '20 May 2027', '20 June 2027', /20 June 2027/]]);
+folder('must be here', 'sign', kiln('2. Delivery: not later than 20 May 2027.', 'The grant is paid only for equipment that you have received by 31 May 2027.'), [[0, '20 May 2027', '10 June 2027', /10 June 2027/], [1, '31 May 2027', '10 May 2027', /10 May 2027/]]);
+folder('last day, Arabic', 'sign', [
+  D('عقد شراء.docx', { b: 'عقد شراء رقم ف-2' }, 'التاريخ: 5 أبريل 2027', 'المشتري: مدرسة الطين. البائع: شركة الفرن ذ.م.م.', '1. يبيع البائع فرنا واحدا بمبلغ 48,000 درهم دون ضريبة.', '2. يسلم البائع الفرن في موعد أقصاه 20 مايو 2027.'),
+  T('خطاب المؤسسة.txt', 'من: مؤسسة الرمال', 'إلى: مدرسة الطين', 'التاريخ: 1 أبريل 2027', '', 'نسدد ثمن الفرن إذا استلمته المدرسة قبل 31 مايو 2027.'),
+], [[0, '20 مايو 2027', '20 يونيو 2027', /20 June 2027/]]);
+
+// ---------- 9. The number of things: contract, approval, plan ----------
+
+const series = (contract, letter, n = 6) => [
+  D('Contract.docx', { b: 'AGREEMENT No. BR-7' }, 'Date: 5 April 2027', 'Client: City Library. Writer: Mona Haddad.', contract, '2. The fee is AED 500 per story, AED 3,000 in total.'),
+  T('Approval.txt', 'From: Director', 'To: Programme office', 'Date: 1 April 2027', '', letter),
+  D('Plan.docx', { b: 'Plan of stories' }, [['No.', 'Story', 'Month'], ...Array.from({ length: n }, (_, i) => [`${i + 1}`, `Story ${'ABCDEFGH'[i]}`, ['May', 'June', 'July'][i % 3]])]),
+];
+folder('stories', 'sign', series('1. The Writer writes 6 stories for children.', 'I approve 6 stories by Mona Haddad.'), [[1, '6 stories', '8 stories', /8/], [0, '6 stories', '9 stories', /9|6/]]);
+folder('lessons, Arabic', 'sign', [
+  D('عقد مدرب.docx', { b: 'عقد مدرب رقم د-7' }, 'التاريخ: 5 أبريل 2027', 'الجهة: مركز الشاطئ. المدرب: زياد حمدان.', '1. يقدم المدرب دورة، وعدد الدروس 16 درسا.', '2. الأجر 300 درهم عن كل درس، والإجمالي 4,800 درهم.'),
+  T('موافقة.txt', 'من: مدير المركز', 'التاريخ: 1 أبريل 2027', '', 'أوافق على دورة المدرب زياد حمدان بعدد 16 درسا.'),
+], [[1, '16 درسا', '20 درسا', /20/], [0, '16 درسا', '18 درسا', /./]]);
+
+// ---------- 10. The day of an event ----------
+
+const regatta = (order, plan) => [
+  D('Order.docx', { b: 'ORDER No. 44' }, 'Date: 2 October 2027', 'The Sailing Club orders 3 rescue boats from Wave Safe LLC.', order, 'The price is AED 6,000 in total, without VAT.'),
+  D('Programme.docx', { b: 'PROGRAMME' }, plan, [['Time', 'What'], ['08:00', 'Boats in the water'], ['10:00', 'Start']]),
+];
+folder('regatta', 'sign', regatta('The regatta is on 14 November 2027.', 'Regatta, 14 November 2027'), [[1, '14 November', '21 November', /21 November 2027/]]);
+folder('open day', 'sign', regatta('The boats are for the open day on 14 November 2027.', 'Open day: 14 November 2027'), [[0, '14 November', '12 November', /12 November 2027/]]);
+folder('match, Arabic', 'sign', [
+  D('طلب.docx', { b: 'طلب رقم 44' }, 'التاريخ: 2 أكتوبر 2027', 'يطلب نادي السلة من شركة الضوء 6 كشافات للمباراة يوم 14 نوفمبر 2027.', 'القيمة 6,000 درهم دون ضريبة.'),
+  D('برنامج.docx', { b: 'برنامج المباراة' }, 'موعد المباراة: 14 نوفمبر 2027', [['الوقت', 'الفقرة'], ['17:00', 'فتح الأبواب'], ['19:00', 'بداية المباراة']]),
+], [[1, '14 نوفمبر', '21 نوفمبر', /21 November 2027/]]);
+
+// ---------- 11. A new unit price in a letter explains the offer ----------
+
+const paint = (mail, p = '46.00', sum = '3,680.00') => [
+  D('Offer.docx', { b: 'QUOTATION No. 90' }, 'Date: 2 March 2027', 'From: Colour Yard LLC. To: Green Hotel LLC.', [['Item', 'Buckets', 'Price, AED', 'Amount, AED'], ['White paint', '80', '49.00', '3,920.00'], ['Primer', '20', '30.00', '600.00'], ['Total without VAT', '', '', '4,520.00']]),
+  T('Mail.txt', 'From: Colour Yard LLC', 'To: Green Hotel LLC', 'Date: 5 March 2027', '', mail),
+  D('Contract.docx', { b: 'SUPPLY CONTRACT No. W-3' }, 'Date: 9 March 2027', 'Buyer: Green Hotel LLC. Supplier: Colour Yard LLC.', 'Quotation No. 90 of 2 March 2027', [['Item', 'Buckets', 'Price, AED', 'Amount, AED'], ['White paint', '80', p, sum], ['Primer', '20', '30.00', '600.00'], ['Total without VAT', '', '', '4,280.00']]),
+];
+folder('new price for one', 'sign', paint('We can lower the price of the white paint from AED 49 to AED 46 per bucket.'), [[2, '30.00', '32.00', /Primer|32/]]);
+folder('new price for one, other words', 'sign', paint('White paint is now AED 46 a bucket instead of AED 49. The other prices stay.'), [[1, 'AED 46', 'AED 47', /4[679]/]]);
+
+// ---------- 12. Two terms in one paper: the old one ends, the new one starts ----------
+
+folder('old and new contract', 'sign', [
+  D('Contract.docx', { b: 'LEASE No. S-3' }, 'Date: 1 March 2027', 'Landlord: Pearl Homes LLC. Tenant: Rana Books LLC.', '1. The lease starts on 1 May 2027 and ends on 30 April 2028.', '2. The rent is AED 60,000 per year.'),
+  T('Letter.txt', 'From: Rana Books LLC', 'To: Pearl Homes LLC', 'Date: 20 February 2027', '', 'Our old lease ends on 30 April 2027. The new one starts on 1 May 2027.'),
+], [[0, 'starts on 1 May 2027', 'starts on 1 June 2027', /1 June 2027/]]);
+
+// ---------- 13. A price that was not taken ----------
+
+const roof = (...l) => [
+  D('Contract.docx', { b: 'CONTRACT No. RF-1' }, 'Date: 12 March 2027', 'Client: Oak Street Owners. Contractor: High Top LLC.', '1. The Contractor paints the roof.', '2. The total price is AED 31,500, without VAT.'),
+  D('Minutes.docx', { b: 'MINUTES' }, 'Date: 5 March 2027', ...l),
+];
+folder('refused offer', 'sign', roof('High Top LLC asks AED 31,500, Low Cost LLC asks AED 27,900.', 'We do not take the offer for AED 27,900, because it has no guarantee.', 'We choose High Top LLC.'), [[0, '31,500', '33,500', /31,500|33,500/]]);
+folder('first price was not accepted', 'sign', roof('The first price of High Top LLC, AED 34,000, was not accepted by the owners.', 'The owners accepted the new price of AED 31,500.'), [[1, 'new price of AED 31,500', 'new price of AED 30,500', /30,500/]]);
+
+// ---------- 14. A signed decision allows more than the policy ----------
+
+const ahead = (decision) => [
+  D('Contract.docx', { b: 'CONTRACT No. TH-8' }, 'Date: 12 March 2027', 'Buyer: Lamp Theatre. Supplier: Velvet House LLC.', '1. The Supplier makes a curtain for AED 40,000, without VAT.', '2. The Buyer pays 50% in advance and 50% after the delivery.'),
+  D('Policy.docx', { b: 'PURCHASE POLICY' }, 'An advance payment is not more than 20%. The director can allow more for one contract.'),
+  ...(decision ? [D('Decision.docx', { b: 'DECISION OF THE DIRECTOR' }, 'Date: 10 March 2027', decision, 'Signed: Huda Karam, director')] : []),
+];
+folder('exception to the policy', 'sign', ahead('I allow an advance of 50% for the curtain contract with Velvet House LLC.'), [[2, '50%', '30%', /50%/]]);
+test('no exception, no peace', async () => { const r = await go(make(ahead(null)), 'sign'); assert.ok(r.has(/50%/), r.open.join('\n')); });
+
+// ---------- 15. A price for one unit is no total ----------
+
+const tutor = (money) => [
+  D('Contract.docx', { b: 'CONTRACT No. TU-2' }, 'Date: 12 March 2027', 'School: Olive School. Teacher: Karim Said.', '1. The Teacher gives 30 lessons.', `2. The School pays ${money}`),
+  T('Mail.txt', 'From: Olive School', 'To: Karim Said', 'Date: 5 March 2027', '', 'We agreed on 30 lessons at AED 180 each.'),
+];
+folder('rate and total', 'sign', tutor('Dhs. 180/- for each lesson, in total Dhs. 5,400/-.'), [[0, '180/-', '190/-', /./], [0, '5,400/-', '5,700/-', /5,400/]]);
+folder('fee for a month and for the year', 'sign', [
+  D('Contract.docx', { b: 'CONTRACT No. GA-2' }, 'Date: 12 March 2027', 'Client: Lotus Villas. Contractor: Green Hand LLC.', '1. The Contractor keeps the gardens for 12 months from 1 April 2027.', '2. The price is AED 54,000 for the year, that is AED 4,500 a month, without VAT.'),
+  D('Offer.docx', { b: 'QUOTATION No. 12' }, 'Date: 2 March 2027', 'From: Green Hand LLC. To: Lotus Villas.', 'Care of the gardens: AED 4,500 per month, without VAT.'),
+], [[1, '4,500', '4,200', /4,[25]00/], [0, '54,000', '45,000', /54,000/]]);
+
+// ---------- 16. A number of one part ----------
+
+const book = (l) => [
+  D('Contract.docx', { b: 'CONTRACT No. TR-1' }, 'Date: 12 March 2027', 'Client: Salt Museum. Translator: Dana Omar.', '1. The Translator translates a guide of 180 pages.', '2. Part 1 has 110 pages and is ready on 10 April 2027. Part 2 has 70 pages and is ready on 30 April 2027.', '3. The price is AED 40 per page, AED 7,200 in total.'),
+  D('List.docx', { b: 'List of files' }, [['File', 'Pages'], ...l, ['Total', '180']]),
+];
+folder('parts of a guide', 'sign', book([['Rooms 1 to 4', '60'], ['Rooms 5 to 9', '50'], ['Garden', '70']]), [[0, 'guide of 180 pages', 'guide of 160 pages', /1[68]0/], [0, '7,200', '7,400', /7,200/]]);

@@ -638,6 +638,8 @@ const ONE_OF = /(?:\bone\b|\bper\b|\bfor (?:each|every|one)\b|\beach\b|\bevery\b
 // "A parcel to another country costs AED 60"
 const ONE_THE = /(?<!\p{L})(?:سعر|ثمن|اجره|تكلفه) ال(?!اجمالي|كلي|شراء|عرض|عقد|بيع|فاتوره|سوق|اعمال|خدمات|خدمه|مشروع|توريد|كميه|بضاعه|اصناف|صيانه|تنظيف|نقل|تركيب|حراسه|ايجار|اشتراك|توصيل|شحن|تدريب|استيجار|عمل|تنفيذ)([\u0621-\u064A]{3,})\s*(?:هو|هي|:)?\s*$/u; // "سعر النسخة 14.50"
 const ONE_FOR = /^\s*(?:[\u0621-\u064A]+\s+)?(?:لل|ل)([\u0621-\u064A]{3,})\s+(?:ال)?واحده?(?!\p{L})/u; // "650 درهما للمصعد الواحد"
+// "40 درهما للصفحة"
+const ONE_FOR2 = /^\s*(?:[\u0621-\u064A]+\s+)?لل(صفحه|نسخه|قطعه|كلمه|زياره|رحله|ساعه|شخص|فرد|ضيف|طالب|متدرب|مشارك|عامل|حارس|وجبه|لتر|كيلو|كجم|طن|متر|كيلومتر|كم|وحده|عبوه|كرتون|كرتونه|صندوق|كيس|علبه|زجاجه|ليله|غرفه|سياره|شاحنه|حافله|حصه|درس|جلسه|محاضره|شجره|شتله|بطاقه|طرد|كرسي|طاوله|حلقه|لوحه|باقه)(?!\p{L})/u;
 const ONE_COSTS = /^\s*(?:and |but )?(?:an?|one|each|every)\s+(?:[a-z-]+\s+){0,2}?([a-z]{3,})\s+(?:(?:inside|outside|within|to|from|in|of|for|with|on|at|by|under|over|up)\s+[^.;]*?)?(?:costs?|will cost)\s*(?:[a-z]{3}\s*)?$/;
 const HEADS = /^(?:person|people|participant|guest|attendee|delegate|visitor|student|trainee|employee|شخص|اشخاص|مشارك|مشاركين|ضيف|ضيوف|طالب|طلاب|متدرب|متدربين|موظف|موظفين)$/;
 const NOT_UNIT = /^(?:month|year|annum|week|quarter|cent|invoice|contract|order|شهر|سنه|اسبوع|عام|كل|عقد|فاتوره|the|one|other)s?$/;
@@ -650,7 +652,7 @@ export function ratesIn(doc) {
     const after = low(g.text.slice(f.e, f.e + 40)).split(/[.;,،\n]|\d/)[0];
     // "insured up to AED 250,000 for each trip", "a fine of AED 50 for each day": not a price
     if (/up to|at most|maximum|not more than|insur|damage|penalt|\bfine\b|\bdelay|تامين|غرامه|كحد اقصي/.test(low(g.text.slice(Math.max(0, f.s - 70), f.s)).split(/[.;](?=\s)/).pop())) continue;
-    const m = ONE_FOR.exec(after) ?? ONE_OF.exec(after) ?? ONE_OF.exec(before) ?? ONE_AR.exec(before) ?? ONE_THE.exec(before) ?? ONE_COSTS.exec(before);
+    const m = ONE_FOR.exec(after) ?? ONE_FOR2.exec(after) ?? ONE_OF.exec(after) ?? ONE_OF.exec(before) ?? ONE_AR.exec(before) ?? ONE_THE.exec(before) ?? ONE_COSTS.exec(before);
     if (!m) continue;
     // "for each teaching hour", "per printed page": the second word is the thing that is counted.
     const next = /[a-z]/.test(m[1]) ? /^(?:teaching|working|training|lecture|flight|machine|labou?r|office|school|standard|printed|written|translated|calendar|business|full|single|metric|square|cubic|cleaning|site)$/.test(m[1]) && /^\s+([a-z]{3,})/.exec(m.input.slice(m.index + m[0].length))?.[1] : null;
