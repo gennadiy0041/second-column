@@ -411,8 +411,41 @@ function compareRanges(deal, d, E, where, out, good) {
   }
 }
 const PAPERS = ['quote', 'letter', 'record', 'purchase_request', 'other', 'unknown', 'order', 'purchase_order', 'annex', 'invoice', 'amendment', 'delivery_note'];
-export const hasPlaces = (deal, docs) => docs.some((d) => d !== deal && PAPERS.includes(d.type) && ((placesOf(d).length > 0 && placesOf(deal).length > 0) || (dimsOf(d).length > 0 && dimsOf(deal).length > 0) || codeRanges(deal).some((x) => codeList(d, x.head)) || [scales, plates, frames, builtIn].some((f) => f(deal).length && f(d).length) || (areasOf(d).length > 0 && areasOf(deal).length > 0)));
-export function comparePlaces(deal, docs) {
+// Two digits that changed their places in a number that names one thing: flat 1204 and 1240, parking place B2-117 and B2-171.
+// Only a number with letters in it, or a number after a word such as "flat" or "parking". Numbers of papers have a check of their own.
+const NAMED = /(?<![\p{L}\p{N}.,/:_@#-])(?=[A-Z\d/-]*[A-Z])(?=(?:[A-Z/-]*\d){3})[A-Z\d]+(?:[-/][A-Z\d]+)*(?![\p{L}\p{N}_@%]|[.,:/-][\p{L}\p{N}])/gu;
+const SLOT = /(?<!\p{L})(?:flat|apartment|unit|villa|office|room|shop|plot|suite|locker|parking(?: (?:place|space|bay|spot|slot))?|meter|building|(?:ال)?(?:شقه|وحده|فيلا|مكتب|غرفه|محل|قطعه|موقف|مبني|عداد))[ \t]*(?:no\.?|number|nr\.?|#|رقم)?[ \t]*[:|]?[ \t]*(\d{3,8})(?![\p{L}\p{N}%]|[.,/-]\p{N}|[ \t]*(?:x\b|×|sq|m2|aed|usd|people|persons|units|متر|درهم))/gu;
+const PAPER_NO = /(?:invoice|contract|agreement|order|quot\w*|offer|ref\w*|receipt|permit|licen[cs]e|trn|iban|p\.?o\.?|note|policy|project|document|فاتوره|عقد|اتفاقيه|امر|عرض|مرجع|رخصه)[^\n.]{0,12}$/;
+function namedNumbers(doc) {
+  const out = [];
+  const put = (at, s, text) => { if (text.replace(/-/g, '') !== (doc.number?.code ?? '').replace(/-/g, '')) out.push({ at, s, e: s + text.length, text, no: text.replace(/[-/]/g, '') }); };
+  for (const g of doc.passages) {
+    if (g.part && g.part !== 'body') continue;
+    const t = low(g.text);
+    if (t.length !== g.text.length) continue;
+    for (const m of g.text.matchAll(NAMED)) if (!PAPER_NO.test(t.slice(Math.max(0, m.index - 40), m.index))) put(g.id, m.index, m[0]);
+    for (const m of t.matchAll(SLOT)) put(g.id, m.index + m[0].lastIndexOf(m[1]), m[1]);
+  }
+  for (const t of doc.tables ?? []) for (const r of t.rows) {
+    const c = r.filter(Boolean).map((id) => passageOf(doc, id)).filter((g) => g.text.trim());
+    if (c.length === 2) for (const m of `${low(c[0].text).trim().replace(/:$/, '')}: ${low(c[1].text).trim()}`.matchAll(SLOT)) { const s = c[1].text.indexOf(m[1]); if (s >= 0) put(c[1].id, s, m[1]); }
+  }
+  return out;
+}
+const shapeOf = (x) => x.no.replace(/\d/g, '9');
+const turned = (a, b) => { const d = [...a].flatMap((c, i) => (c === b[i] ? [] : [i])); return a.length === b.length && d.length === 2 && d[1] === d[0] + 1 && a[d[0]] === b[d[1]] && a[d[1]] === b[d[0]] && /^\d\d$/.test(a.slice(d[0], d[1] + 1)); };
+export function turnedNumbers(deal, d) {
+  const [A, B] = [namedNumbers(deal), namedNumbers(d)];
+  const out = [];
+  for (const shape of new Set(A.map(shapeOf))) {
+    const [a, b] = [A, B].map((l) => l.filter((x) => shapeOf(x) === shape));
+    // A list of numbers with one form is a list of things. One number on each side is one thing.
+    if ([a, b].every((l) => new Set(l.map((x) => x.no)).size === 1) && turned(a[0].no, b[0].no)) out.push([a[0], b[0]]);
+  }
+  return out;
+}
+export const hasPlaces = (deal, docs) => docs.some((d) => d !== deal && PAPERS.includes(d.type) && (turnedNumbers(deal, d).length > 0 || (placesOf(d).length > 0 && placesOf(deal).length > 0) || (dimsOf(d).length > 0 && dimsOf(deal).length > 0) || codeRanges(deal).some((x) => codeList(d, x.head)) || [scales, plates, frames, builtIn].some((f) => f(deal).length && f(d).length) || (areasOf(d).length > 0 && areasOf(deal).length > 0)));
+export function comparePlaces(deal, docs, all = docs) {
   const out = [];
   const good = [];
   const mine = { place: placesOf(deal), area: areasOf(deal) };
@@ -437,6 +470,12 @@ export function comparePlaces(deal, docs) {
       if (what === 'area' && !(Math.max(A[0].value, B[0].value) <= 2 * Math.min(A[0].value, B[0].value))) continue;
       out.push({ key: `place:${deal.file}|${d.file}:${what}:${kind}`, kind: 'term', status: S.disagrees, title: what === 'place' ? `The ${titleOf(deal)} is for ${A[0].text.replace(/\s*:\s*/, ' ')}, ${where} is about ${B[0].text.replace(/\s*:\s*/, ' ')}` : `The size is ${A[0].text} in the ${titleOf(deal)} and ${B[0].text} in ${where}`, detail: what === 'place' ? 'The two papers must name the same place.' : 'The two papers must give the same size.', evidence: [E(deal, A[0]), E(d, B[0])], data: { a: deal.file, b: d.file, what } });
     }
+  }
+  for (const d of docs) if (d !== deal && PAPERS.includes(d.type)) for (const [x, y] of turnedNumbers(deal, d)) {
+    // The number of a paper in the folder: the check of the references has said it already.
+    if (all.some((o) => [x.no, y.no].includes((o.number?.code ?? '').replace(/[-/]/g, '')))) continue;
+    if (out.some((f) => f.evidence.some((e) => e.file === d.file && e.at === y.at && e.s < y.e && y.s < (e.e ?? 1e9)))) continue;
+    out.push({ key: `place:${deal.file}|${d.file}:turned:${x.no}`, kind: 'term', status: S.look, title: `${x.text} in the ${titleOf(deal)} is ${y.text} in ${['letter', 'unknown', 'other'].includes(d.type) ? `"${d.file}"` : `the ${titleOf(d)}`}`, detail: 'Two digits changed their places. It may be one number with a mistake, or two different numbers.', evidence: [E(deal, x), E(d, y)], data: { a: deal.file, b: d.file, what: 'number' } });
   }
   if (good.length) out.push({ key: `place-ok:${deal.file}`, kind: 'term', status: S.agrees, title: `The place and its size are the same in the ${titleOf(deal)} and in the other papers`, detail: '', evidence: good.slice(0, 6), data: { a: deal.file } });
   return out;

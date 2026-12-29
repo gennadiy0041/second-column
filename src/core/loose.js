@@ -38,7 +38,7 @@ const MEANS = {
     ['commission', /commission|brokerage|عموله/], ['performance guarantee', /guarantee|\bbond\b|ضمان|كفاله/], ['interest', /interest|فايده/], ['share', /\bshare\b|حصه|نسبه/],
   ],
   date: [
-    ['start date', /\bstarts?\b|\bbegins?\b|\bcommenc|\bfirst (?:working )?day\b|\bjoins?\b|\bopens?\b|(?:ي|ت|ن)بدا|بدء|بدايه|(?:ي|ت)باشر|مباشره|اول يوم/],
+    ['start date', /\bstarts?\b|\bbegins?\b|\bcommenc|\bfirst (?:working )?day\b|\bjoins?\b|\bopens?\b|(?<!\p{L})(?:خاليه?|شاغره?|متاحه?) (?:ابتداء )?من(?!\p{L})|(?:ي|ت|ن)بدا|بدء|بدايه|(?:ي|ت)باشر|مباشره|اول يوم/],
     ['end date', /\bends?\b|\buntil\b|\bexpir|\blast day\b|\bcloses?\b|(?:ي|ت)نتهي|نهايه|انتهاء|اخر يوم/],
     ['delivery date', /deliver|\barriv|\bleaves? the (?:\w+ )?(?:warehouse|factory|port|works)|hand(?:ed|s)? over|\breceiv|\bready\b|\bship|\bneeds? (?:it|them|the|all|\d)|\bneeded\b|تسليم|توريد|(?:ي|ت|ن)سلم|(?:ي|ت|ن)ورد|وصول|(?:ي|ت|ن)ستلم|نحتاج|جاهز/],
     ['date of the work', /\bdate of the (?:work|event|visit|job)|\btakes? place|\bwill be (?:held|on)|(?:ي|ت)قام|موعد/],
@@ -303,7 +303,7 @@ const INSURED = /insur\w* (?:value|sum|amount)|insured|value for (?:the )?insura
 const insuredAt = (d, t) => (t.rows[0] ?? []).findIndex((id) => id && INSURED.test(low(passageOf(d, id).text)));
 export const isLoose = (deal, d) => (d.tables ?? []).some((t) => insuredAt(d, t) >= 0) || (PAPERS.includes(d.type) && ((endsOf(d).length > 0) || (sayCap(deal) && sayCap(d)) || (sayTime(deal) && sayTime(d)))) || timetable(d).length > 1 || hasPlaces(deal, [d]) || hasDaily(deal, d) || compareColumns(deal, d).length > 0 || (PAPERS.includes(d.type) && d.type !== 'other' && [spanOf(deal), spanOf(d)].every(Boolean)) || (PAPERS.includes(d.type) || d.type === 'people_list') && (columnsOf(d).length > 0 || thingsIn(d).length > 0) && thingsIn(deal).length > 0 || PAPERS.includes(d.type) && ((priceRows(d).length > 0 && saidPrices(deal).length > 0) || (saidPrices(d).length > 0 && saidPrices(deal).length > 0) || (priceRows(deal).length > 0 && (saidPrices(d).length > 0 || d.facts.some((f) => f.type === 'money' && !f.inGrid)))) || PAPERS.includes(d.type) && valuesOf(d).some((f) => !has(deal, f)) && valuesOf(deal).some((f) => !has(d, f));
 export function compareLoose(deal, docs, { findings = [], signed = false, all = docs } = {}) {
-  const out = [...comparePlaces(deal, docs), ...compareNames(deal, docs, { findings }), ...compareDaily(deal, docs), ...docs.filter((d) => d !== deal).flatMap((d) => compareColumns(deal, d))];
+  const out = [...comparePlaces(deal, docs, all), ...compareNames(deal, docs, { findings }), ...compareDaily(deal, docs), ...docs.filter((d) => d !== deal).flatMap((d) => compareColumns(deal, d))];
   const good = [];
   const names = new Set([deal, ...docs].flatMap((d) => (d.parties ?? []).flatMap((p) => fold(p.name).split(' ').map(stemOf))));
   const live = findings.filter((f) => !f.gone && ![S.unchecked, S.missing].includes(f.status));

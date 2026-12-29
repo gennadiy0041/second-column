@@ -291,7 +291,7 @@ export function openDesk({ files = [], left = [], memory = null, encoder = null,
       case 'loose': return compareLoose(d[0], d.slice(1), { all: s.docs, findings: s.findings, signed: t.args.signed });
       case 'textqty': return C.compareTextQuantities(d[0], d[1]);
       case 'counts': return compareCounts(d[0], d[1], live(s).filter((x) => x.type === 'amendment' || x.type === 'letter'));
-      case 'log': return compareLog(d[0], d[1]);
+      case 'log': return compareLog(d[0], d[1], live(s));
       case 'trip': return compareTrip(d);
       case 'each': return compareEach(d);
       case 'loads': return compareLoads(d);

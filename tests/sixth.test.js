@@ -88,6 +88,10 @@ test('two lone values of one kind stand in the first line of the sheet', async (
   const x = (await state(paper('A lost hall key costs AED 510'))).sheet;
   assert.match(x.verdictText, /^Ready to sign\. 1 value to compare yourself/);
   assert.ok(x.notChecked.some((y) => y.title === 'AED 150.00 and AED 510.00'), x.notChecked.map((y) => y.title).join('\n'));
+  // Both values with their places, so that a person can compare them at once.
+  const both = x.notChecked.find((y) => y.title === 'AED 150.00 and AED 510.00').evidence;
+  assert.deepEqual(both.map((e) => [e.file, e.mark]), [['Fair order.docx', 'AED 150'], ['Mail.txt', 'AED 510']]);
+  assert.ok(both.every((e) => e.quote.includes('key') && e.label));
   for (const line of ['A lost hall key costs AED 150', 'We can meet on 5 May 2028']) assert.doesNotMatch((await state(paper(line))).sheet.verdictText, /compare yourself/);
 });
 test('a price list with 3,000 rows is read in good time', async () => {

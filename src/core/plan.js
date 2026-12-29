@@ -285,11 +285,11 @@ export function makePlan(docs, preset, { encoder = false, rules = [], goal = {} 
     const other = bills.length ? bills : gBase ? [gBase] : [];
     // "Date | Rice | Oil": the articles stand across, and the rows are added up like a log.
     const readable = itemsOf(n, (l) => l.kept ?? l.qtyDelivered ?? l.qty).some((x) => x.qty);
-    for (const d of other) if (readable || !hasLog(d, n)) add('quantities', [d, n], `Compare the ${titleOf(d)} with what was delivered`, d.type === 'invoice' ? 'Pay for the units that came.' : 'The delivery must match the deal.');
+    for (const d of other) if (readable || !hasLog(d, n, docs)) add('quantities', [d, n], `Compare the ${titleOf(d)} with what was delivered`, d.type === 'invoice' ? 'Pay for the units that came.' : 'The delivery must match the deal.');
     if (!other.length) outside.push({ title: `The quantities in the ${titleOf(n)}`, why: 'No list of goods was read in the other documents, so there was nothing to compare with.' });
   }
   // A log that counts the things of the bill: tests for each week, visits for each building
-  for (const l of docs) if (!copies.includes(l) && ['unknown', 'other', 'record', 'annex', 'delivery_note', 'people_list', 'letter', 'purchase_request', 'order'].includes(l.type)) for (const d of bills.length ? bills : gBase ? [gBase] : []) if (d !== l && hasLog(d, l)) add('log', [d, l], `Compare the quantities in the ${titleOf(d)} with "${l.file}"`, 'The list counts the same things, so the numbers must be the same.');
+  for (const l of docs) if (!copies.includes(l) && ['unknown', 'other', 'record', 'annex', 'delivery_note', 'people_list', 'letter', 'purchase_request', 'order'].includes(l.type)) for (const d of bills.length ? bills : gBase ? [gBase] : []) if (d !== l && hasLog(d, l, docs)) add('log', [d, l], `Compare the quantities in the ${titleOf(d)} with "${l.file}"`, 'The list counts the same things, so the numbers must be the same.');
   if (preset === 'pay' && bills.length && !notes.length && !tasks.some((t) => ['log', 'works'].includes(t.tool))) outside.push({ title: 'What was delivered', why: 'No delivery note was found in the folder.' });
   // "1,500 copies" in the text of the contract, of the bill and of the one delivery note
   if (notes.length === 1 && !copies.includes(notes[0])) for (const d of of('contract', 'purchase_order', 'order', 'invoice')) if (!copies.includes(d) && !(hasQty(d) && hasQty(notes[0])) && hasCounts(d, notes[0])) add('counts', [d, notes[0]], `Compare the number of units in the ${titleOf(d)} with the ${titleOf(notes[0])}`, 'The delivery must match the deal.', {}, 1);

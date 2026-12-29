@@ -3,6 +3,7 @@
 import { makeDocx } from './writer.js';
 import { STATUS, datesOk } from './checks.js';
 import { nameOf, isShared } from './doctype.js';
+import { evidence } from './facts.js';
 import { sayDate } from './dates.js';
 import { low } from './normal.js';
 import { cap, list, plural, short } from './say.js';
@@ -85,7 +86,7 @@ export function sheetDocx(s, { now } = {}) {
       ...c.edits.flatMap((e) => [{ runs: [{ text: 'Was: ', color: 'muted' }, { text: e.was, dir: e.dir }] }, { runs: [{ text: 'Now: ', color: 'muted' }, { text: e.now, dir: e.dir }] }, { style: 'small', text: `${c.file}, ${e.places.join('; ')}` }])])] : []),
     ...(s.notes.length ? [...table('Worth a look', s.notes), { style: 'small', text: 'These are doubts, not mistakes. They do not stop the signature. Read them before you sign.' }] : []),
     ...table('What was checked', s.checked, 'Nothing was compared.'),
-    { style: 'heading', text: 'What was not checked' }, ...s.notChecked.map((x) => ({ runs: [{ text: `${x.title}. ` }, { text: x.why, color: 'muted' }] })),
+    { style: 'heading', text: 'What was not checked' }, ...s.notChecked.flatMap((x) => [{ runs: [{ text: `${x.title}. ` }, { text: x.why, color: 'muted' }] }, ...(x.evidence ?? []).map((e) => ({ style: 'small', runs: [{ text: `${place(e)}: ` }, { text: e.quote.length > 160 ? e.mark : e.quote, color: 'ink', dir: e.dir }] }))]),
     ...(s.decisions.length ? [{ style: 'heading', text: 'Your decisions' }, ...s.decisions.map((t) => ({ text: t }))] : []),
     ...(s.outputs.length ? [{ style: 'heading', text: 'Files prepared' }, ...s.outputs.map((t) => ({ text: t }))] : []),
     { space: 500, text: 'Name: ______________________     Signature: ______________________     Date: ______________' },
@@ -155,7 +156,7 @@ export function signSheet(state) {
     ...state.docs.flatMap((d) => d.notes.filter((n) => /picture|hidden|not read|left out/i.test(n)).map((n) => ({ title: `A part of "${d.file}"`, why: n }))),
     ...state.outside.filter((x) => !bare.some((y) => x.title === y.title.replace(/^What stands in (.*)$/, 'What $1 is'))).map((x) => ({ title: x.title, why: x.why })),
     ...(unknownGoal ? [{ title: /question/.test(unknownGoal) ? 'Your own question' : 'Your own goal', why: `The agent did not understand "${short(state.goal.text, 120)}". It checked if the folder is ready to sign.${/question/.test(unknownGoal) ? ' Look for the answer in the papers yourself.' : ''}` }] : []),
-    ...near2.map((p) => ({ title: `${p.x.say} and ${p.y.say}`, why: `The first stands in "${p.a}", the second in "${p.b}". They are values of one kind, and the agent does not know if they mean one thing. Compare them yourself.` })),
+    ...near2.map((p) => ({ title: `${p.x.say} and ${p.y.say}`, why: `The first stands in "${p.a}", the second in "${p.b}". They are values of one kind, and the agent does not know if they mean one thing. Compare them yourself.`, evidence: [[p.a, p.x.f], [p.b, p.y.f]].map(([file, f]) => evidence(known.find((d) => d.file === file), f.at, f.s, f.e)) })),
     ...(single ? [{ title: `The other papers of the deal`, why: `Only "${known[0].file}" was read. Its own numbers and dates were checked. No price, name or date was compared with another paper.` }] : []),
     // Papers, columns and values that met nothing in another file. When a person asked for a part of the check, the parts left out are named already.
     ...bare,
