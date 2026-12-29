@@ -202,7 +202,7 @@ export function thingsIn(doc) {
 }
 const NUMBER_OF = /(?:\bnumber of|\bno\. of|(?:^|\s)(?:ال)?عدد)\s+(?:the )?(\p{L}{3,})\s*(?::|=|is|will be|-|هو)?\s*(\d[\d,]*)(?![\d.,]*\d|\s*%)/gu;
 // A column of numbers under a word: "Group | Children"
-const TOTAL_ROW = /\btotal\b|\bsum\b|\ball\b|مجموع|اجمالي/;
+const TOTAL_ROW = /\btotals?\b|\bsum\b|\ball\b|\btogether\b|\bclosing\b|\bbalance\b|\bcarried\b|\bend of\b|\boverall\b|مجموع|اجمالي|الختامي|نهايه الشهر|الرصيد/;
 function columnsOf(doc) {
   const out = [];
   for (const t of doc.tables ?? []) {

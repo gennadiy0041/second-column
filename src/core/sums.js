@@ -750,8 +750,22 @@ function ledger(doc, money) {
 }
 const calcOf = (run, steps, full) => `${sayNumber(run, 2)}${steps.map((x) => ` ${x.k > 0 ? '+' : '-'} ${sayNumber(x.f.value, 2)}`).join('')} = ${sayNumber(full, 2)}`;
 
+// "basic 6,000, housing 2,500, transport 700, total 9,200": a total that is the sum of the amounts before it is right,
+// whatever else could be calculated with the numbers of the paper.
+function addsUp(doc, x) {
+  const g = passageOf(doc, x.at);
+  const run = (l) => { for (let n = 2, s = l[l.length - 1] ?? 0; n <= Math.min(12, l.length); n++) { s = round2(s + l[l.length - n]); if (near(s, x.was, 0.011)) return n; } return 0; };
+  const mine = doc.facts.filter((f) => f.at === x.at && f.type === 'money' && f.e <= x.s).sort((a, b) => a.s - b.s).map((f) => f.value);
+  if (run(mine) >= 2) return true;
+  const t = g?.table && doc.tables.find((y) => y.id === g.table);
+  if (!t) return false;
+  const r = t.rows.findIndex((y) => y.includes(x.at));
+  const c = t.rows[r].indexOf(x.at);
+  return run(t.rows.slice(0, r).map((y) => (y[c] ? cellNumber(passageOf(doc, y[c]))?.value : null)).filter((v) => typeof v === 'number')) >= 3;
+}
+
 export function compareTextSums(doc) {
-  const all = textSums(doc);
+  const all = textSums(doc).filter((x) => x.ok || !addsUp(doc, x));
   const findings = all.filter((x) => !x.ok).map((x) => ({
     key: `text-sum:${doc.file}:${x.at}:${x.s}`, kind: 'arithmetic', status: S.disagrees, title: `The calculation gives ${x.unit ? `${sayNumber(x.want)} ${x.unit}` : sayMoney(x.want, x.currency)}, and the ${titleOf(doc)} says ${x.unit ? `${sayNumber(x.was)} ${x.unit}` : sayMoney(x.was, x.currency)}`, detail: 'The numbers stand in one text and do not fit together.', calc: x.calc,
     evidence: [evidence(doc, x.at, x.s, x.e, { value: x.was }), ...x.more], data: { doc: doc.file, at: x.at, s: x.s, e: x.e, was: x.was, right: x.keep === true ? undefined : x.want, currency: x.currency },

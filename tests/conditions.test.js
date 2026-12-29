@@ -50,3 +50,11 @@ const QUIET = [
   ['the hours of the shop', [عقد('3. يصل الفني خلال ساعتين من الاتصال.'), رسالة('المكتب مفتوح ثماني ساعات في اليوم.')]],
 ];
 for (const [name, files] of QUIET) test(`quiet: ${name}`, async () => { const r = await go(make(files)); assert.deepEqual(r.s.findings.filter((f) => f.open && f.key.startsWith('cond:')).map((f) => f.title), []); });
+test('the balance before the event in the offer, after the event in the order that names the offer', async () => {
+  const files = (line) => make([
+    D('Quotation.docx', { b: 'QUOTATION Q-77' }, 'Clear Day Catering', '20 April 2028', 'To: Tall Palm Trading LLC', 'Dinner for 80 guests: AED 12,000.00 without VAT.', 'The balance is paid three days before the dinner.'),
+    D('Event order.docx', { b: 'EVENT ORDER EO-15' }, 'This order turns our quotation Q-77 into a contract.', 'Date: 3 May 2028', [['Client', 'Tall Palm Trading LLC'], ['Guests', '80']], 'Price: AED 12,000.00 without VAT.', line, 'Client: ______________      Caterer: Rosa Klein, events')]);
+  assert.deepEqual((await go(files('The balance is paid three days before the dinner.'))).open, []);
+  const r = await go(files('The balance is paid within 30 days after the dinner.'));
+  assert.ok(r.s.findings.some((f) => f.status === 'disagrees' && /30 days.*3 days/.test(f.title)), r.open.join('\n'));
+});

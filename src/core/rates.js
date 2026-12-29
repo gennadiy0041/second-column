@@ -233,8 +233,10 @@ function listedSlips(bill, docs) {
       const heads = (t.rows[0] ?? []).map((id) => (id ? low(passageOf(d, id).text) : ''));
       if (!heads.some((h) => /\bdate\b|\bday\b|تاريخ|يوم/.test(h))) continue;
       const cols = heads.map((h, c) => ({ h, c })).filter(({ h }) => wordsOf(h).some((w) => words.includes(w)) && !/empty|back|return|reject|broken|damag|order|price|amount|فارغ|مرتجع|معاد|تالف|مرفوض|مطلوب|سعر|مبلغ/.test(h)).map(({ h, c }) => {
-        const cells = t.rows.slice(1).filter((r) => !r.some((id) => id && /\btotal\b|مجموع|اجمالي/.test(low(passageOf(d, id).text)))).map((r) => (r[c] ? passageOf(d, r[c]) : null)).filter((y) => y?.text.trim());
+        const cells = t.rows.slice(1).filter((r) => !r.some((id) => id && /\btotals?\b|\btogether\b|\bclosing\b|\bend of\b|مجموع|اجمالي|الختامي|نهايه الشهر/.test(low(passageOf(d, id).text)))).map((r) => (r[c] ? passageOf(d, r[c]) : null)).filter((y) => y?.text.trim());
         const nums = cells.map((y) => Number(low(y.text).replace(/,/g, '').trim()));
+        // The last number is the sum of the others: a total without the word "total"
+        if (nums.length > 2 && same(nums.slice(0, -1).reduce((p, v) => p + v, 0), nums[nums.length - 1])) { nums.pop(); cells.pop(); }
         return { h, c, cells, nums, sum: nums.reduce((p, v) => p + v, 0) };
       }).filter((y) => y.nums.length > 1 && y.nums.every((v) => Number.isInteger(v)));
       if (cols.length !== 1 || (rows.length > 1 && (used.has(`${t.id}:${cols[0].c}`) || rows.filter((y) => wordsOf((y.desc ?? '').split(/[,،;(]/)[0]).some((w) => wordsOf(cols[0].h).includes(w))).length !== 1))) continue;

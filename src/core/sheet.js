@@ -80,7 +80,7 @@ export function sheetDocx(s, { now } = {}) {
     { text: s.summary },
     { style: 'small', text: `Goal: ${s.goal}${s.today ? `${/[.?!]$/.test(s.goal) ? '' : '.'} Date: ${sayDate(s.today)}` : ''}` },
     { style: 'heading', text: 'Documents' },
-    { table: true, widths: [46, 24, 30], rows: [['File', 'What it is', 'Read'], ...s.files.map((f) => [f.file, f.what, f.read ? `Yes, ${f.print}${f.aside ? '. Put aside by you' : ''}` : `No. ${f.reason}`])] },
+    { table: true, widths: [46, 24, 30], rows: [['File', 'What it is', 'Read'], ...s.files.map((f) => [f.file, f.what, f.read ? `Yes, ${f.print}${f.old ? '. An old version' : f.aside ? '. Put aside by you' : ''}` : `No. ${f.reason}`])] },
     ...table('Open points', s.open, 'There are no open points.'),
     ...(s.changes.length ? [{ style: 'heading', text: 'Changes that the other side must agree to' }, { text: s.changesSay }, ...s.changes.flatMap((c, i) => [{ keep: true, space: 120, runs: [{ text: `${i + 1}. `, bold: true }, { text: c.title }] },
       ...c.edits.flatMap((e) => [{ runs: [{ text: 'Was: ', color: 'muted' }, { text: e.was, dir: e.dir }] }, { runs: [{ text: 'Now: ', color: 'muted' }, { text: e.now, dir: e.dir }] }, { style: 'small', text: `${c.file}, ${e.places.join('; ')}` }])])] : []),
@@ -150,7 +150,7 @@ export function signSheet(state) {
   const leftOut = state.left ?? [];
   const notChecked = [
     ...leftOut.slice(0, 40).map((n) => ({ title: `The file "${n}"`, why: `It was not read: the folder has more files than the agent takes at one time.${live.some((x) => x.key === 'left-out' && x.settled) ? ' You said that you read it yourself.' : ''}` })),
-    ...aside.map((n) => ({ title: `The file "${n}"`, why: 'You put it aside, because another file is the right version.' })),
+    ...aside.map((n) => ({ title: `The file "${n}"`, why: state.replaced?.[n] ? `It is an old version. "${state.replaced[n]}" takes its place.` : 'You put it aside, because another file is the right version.' })),
     ...state.files.filter((f) => f.status === 'unreadable').map((f) => ({ title: `The file "${f.name}"`, why: `${f.reason}${live.some((x) => x.kind === 'file' && x.data?.doc === f.name && x.settled?.how === 'answer' && !x.open) ? ' You said that you read it yourself.' : ''}` })),
     // "Read them side by side" stands there already: the line about the meaning says nothing new.
     ...unchecked.filter((f) => f.kind !== 'file' && !(f.kind === 'meaning' && unchecked.some((x) => x.key === `lang-ok:${f.data?.doc}`))).map((f) => ({ id: f.id, title: f.title, why: f.detail ?? '' })),
@@ -167,7 +167,7 @@ export function signSheet(state) {
     verdict, verdictText, partly, part: !!part, goal: state.goal.text, preset, today: state.today,
     summary: verdict !== 'not ready' ? `${plural(checked.length + fixed.length, 'point was', 'points were')} checked in ${plural(state.docs.length, 'document')}. ${partly ? `Read what was not checked before you ${preset === 'pay' ? 'pay' : 'sign'}.` : 'There are no open points.'}${all.length ? ` ${verdict === 'send back' ? 'When the other side agrees, accept' : 'Accept'} the tracked changes in ${copies(all)} before ${preset === 'pay' ? 'you pay' : 'the signature'}.` : ''}`
       : !state.docs.length ? 'No document was read.' : without && !open.length ? `${without.title}. ${without.detail}` : lonely && !open.length ? `Nothing in "${state.paper}" could be compared with the other files. Read it yourself.` : !compared && !open.length ? 'The agent found nothing in the two languages that code can compare. Read the texts side by side.' : state.stopped === 'limit' ? 'The agent reached the limit of steps before the end.' : `${plural(open.length, 'point is', 'points are')} open.${letters ? ` ${plural(letters, 'letter is', 'letters are')} ready for you to send.` : ''}${agreeTo ? ` ${agreeTo} in the corrected copy.` : ''}${read ? ` ${cap(read)}.` : ''}`,
-    files: state.files.map((f) => ({ file: f.current ?? f.name, original: f.name, what: what(state.docs.find((d) => d.file === f.name)), read: f.status === 'read', reason: f.reason ?? null, print: f.print ?? null, corrected: !!f.current, ...(aside.includes(f.name) ? { aside: true } : {}) }))
+    files: state.files.map((f) => ({ file: f.current ?? f.name, original: f.name, what: what(state.docs.find((d) => d.file === f.name)), read: f.status === 'read', reason: f.reason ?? null, print: f.print ?? null, corrected: !!f.current, ...(aside.includes(f.name) ? { aside: true, ...(state.replaced?.[f.name] ? { old: true } : {}) } : {}) }))
       .concat(leftOut.slice(0, 40).map((n) => ({ file: n, original: n, what: 'Unknown', read: false, reason: 'Too many files.', print: null, corrected: false }))),
     // The changes in a paper between two sides, and what has to happen with them
     changes, changesSay: changes.length ? `The changes stand in ${copies(changes)} as tracked changes. Send ${new Set(changes.map((c) => c.file)).size === 1 ? 'this copy' : 'these copies'} to the other side. When both sides agree, accept the tracked changes. Then sign.` : null,

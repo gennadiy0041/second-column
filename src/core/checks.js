@@ -11,8 +11,8 @@ import { fold, low, normal } from './normal.js';
 import { findValues, round2 } from './values.js';
 import { sayDate, addDays, addMonths, dayDiff, daysIn, compareDates, resolve, orderShown, MONTH_LISTS, monthPattern } from './dates.js';
 import { rowLabel, columnSums, plainSums, cellNumber } from './tables.js';
-import { compareNames, compareOrgs, orgKey, editDistance, looksLikeName, titledSame } from './names.js';
-import { listsOf, matches, groupWord, groupsIn, partList, columnTally, groupTables, isInside } from './people.js';
+import { compareNames, compareOrgs, orgKey, editDistance, looksLikeName, orgLike, titledSame } from './names.js';
+import { listsOf, matches, groupWord, groupsIn, partList, columnTally, groupTables, isInside, titleOfList } from './people.js';
 import { pairClauses, compareValues, onlyHere, GLOSSARY } from './clauses.js';
 import { compareWording, smallNumbers, dayAndHour, KEY_WORDS } from './phrases.js';
 import { ownSides } from './sides.js';
@@ -596,6 +596,18 @@ function otherNumbers(doc, s, l) {
 // "40% of the contract price, AED 154,400"
 export const shareTables = (doc) => doc.sections.filter((s) => s.kind === 'items' && s.at.share >= 0 && s.at.amount >= 0 && s.lines.filter((l) => !l.cancelled && l.share && l.amount && !l.amount.percent).length > 1);
 
+const LEASE = /\b(?:lease|tenant|tenancy|landlord|rental contract)\b|ايجار|مستاجر|موجر/;
+const OF_PRICE = /\b(?:of|from) (?:the |our |this )?(?:\p{L}+ )?(?:price|contract|sum|total|value|amount)\b|من (?:ال)?(?:ثمن|سعر|قيمه|مبلغ|مجموع|اجمالي)/u;
+function ownBase(doc, f) {
+  if (['contract', 'purchase_order', 'order', 'quote', 'amendment'].includes(doc.type)) return false;
+  const i = doc.passages.findIndex((g) => g.id === f.at);
+  const line = (t, s) => t.slice(t.lastIndexOf('\n', s - 1) + 1, s);
+  const own = passageOf(doc, f.at);
+  if (OF_PRICE.test(low(line(own.text, f.s)))) return false;
+  const before = [own.text.slice(0, f.s), ...doc.passages.slice(Math.max(0, i - 8), i).map((g) => g.text)];
+  return before.some((t) => [...normal(t).n.matchAll(/(?<![\d.,/-])\d{1,3}(?:,\d{3})+(?:\.\d{1,2})?(?![\d,/])|(?<![\d.,/-])\d{3,}(?:\.\d{1,2})?(?![\d,/-])/g)].filter((m) => !/%\s*(?:of|من)\s+(?:\p{L}+\s*)?$/u.test(low(normal(t).n.slice(0, m.index)))).some((m) => { const v = Number(m[0].replace(/,/g, '')); return v > Math.abs(f.value) && near((v * f.pct) / 100, Math.abs(f.value), 0.51); }));
+}
+
 export function recomputeParts(doc, base = null) {
   const findings = [];
   const good = [];
@@ -622,6 +634,10 @@ export function recomputeParts(doc, base = null) {
     if (f.type !== 'money' || f.role !== 'part' || !f.pct || f.partOf === 'penalty') continue;
     const hit = T.find((t) => readings(t).some((v) => readings(f).some((y) => near((v * f.pct) / 100, y, 0.51))));
     if (hit) { good.push(ev(doc, f)); continue; }
+    // "5% discount on 18,000.00 | -900.00": the amount is the sum before the discount, and the discount stands behind it
+    if (/%\s*\)?\s*(?:discount|rebate|reduction|off|خصم|تخفيض)\s+(?:on|of|from|من|علي)\s+(?:the\s+)?(?:[a-z]{3}\s*)?$/u.test(low(passageOf(doc, f.at).text.slice(0, f.s))) && doc.passages.slice(doc.passages.findIndex((g) => g.id === f.at), doc.passages.findIndex((g) => g.id === f.at) + 4).some((g, k) => [...normal(k ? g.text : g.text.slice(f.e)).n.matchAll(/\d[\d,]*(?:\.\d+)?/g)].some((m) => near((f.value * f.pct) / 100, Number(m[0].replace(/,/g, '')), 0.011)))) { good.push(ev(doc, f)); continue; }
+    // "work done until now 60,000 / retention 10% -6,000": the percent belongs to another sum of this paper
+    if (ownBase(doc, f)) { good.push(ev(doc, f)); continue; }
     // "40% of AED 20,800": the amount is the whole price, not the part.
     if (/%\s*\)?\s*(?:of|من)\s+(?:the\s+)?(?:[a-z]{3}\s*)?$/.test(low(passageOf(doc, f.at).text.slice(0, f.s)))) {
       const whole = T.find((t) => readings(t).some((v) => readings(f).some((y) => near(v, y, 0.51))));
@@ -1368,6 +1384,9 @@ function deliverBy(d, q) {
   return { x: days[0], y, want, off, ok: Math.abs(off) <= (y.unit === 'day' ? 3 : 7) };
 }
 
+// "three days before the event" and "30 days after the event"
+const turnOf = (d, f) => { const m = /^\s*(?:(after|بعد)|(before|قبل))\s+(?:the\s+|ال)?(\p{L}{3,})/u.exec(low(passageOf(d, f.at).text.slice(f.e, f.e + 60))); return m ? [m[1] ? 'after' : 'before', m[3]] : null; };
+const opposed = (a, x, b, y) => { const [p, q] = [turnOf(a, x), turnOf(b, y)]; return !!p && !!q && p[0] !== q[0] && p[1] === q[1]; };
 export function compareTerms(docA, docB, { amendments = [] } = {}) {
   const [A, B] = [termsOf(docA), termsOf(docB)];
   const findings = [];
@@ -1384,7 +1403,7 @@ export function compareTerms(docA, docB, { amendments = [] } = {}) {
     // A contract can differ from an offer. When it names the offer, the two must say the same.
     const offered = (docA.type === 'quote' && !cites(docB, docA)) || (docB.type === 'quote' && !cites(docA, docB));
     const changed = amendments.some((d) => termsOf(d)[role]);
-    const weak = !one(A[role]) || !one(B[role]) || offered || changed || (role === 'payment_days' && x.from !== y.from && !(docB.type === 'invoice' && [x.from, y.from].every((z) => !z || z === 'invoice'))) || !!x.working !== !!y.working || role === 'delivery_days';
+    const weak = !one(A[role]) || !one(B[role]) || offered || changed || (role === 'payment_days' && x.from !== y.from && !(cites(docA, docB) || cites(docB, docA) ? opposed(docA, x, docB, y) : false) && !(docB.type === 'invoice' && [x.from, y.from].every((z) => !z || z === 'invoice'))) || !!x.working !== !!y.working || role === 'delivery_days';
     findings.push({ key: `term:${role}:${docA.file}|${docB.file}`, kind: 'term', status: weak ? S.look : S.disagrees, soft: !one(A[role]) || !one(B[role]) || changed, title: `The ${TERMS[role]} is ${sayTerm(x)} in the ${titleOf(docA)} and ${sayTerm(y)} in the ${titleOf(docB)}`, detail: weak ? 'The two texts may speak of different things. Read them together.' : 'The two documents belong to one deal.', evidence: [ev(docA, x, { value: x.value }), ev(docB, y, { value: y.value })], data: { a: docA.file, b: docB.file, va: x.value, vb: y.value, rule: role } });
   }
   for (const [d, q] of [[docA, docB], [docB, docA]]) {
@@ -1872,6 +1891,15 @@ const headWords = (desc) => (desc ?? '').split(/\n|\s\/\s|(?<=[A-Za-z0-9)])\s+(?
 
 const guess = (d, x) => { if (d.type !== 'purchase_request') return false; const s = d.sections.find((y) => y.lines.includes(x.line)); return !!s && s.at.price >= 0 && /estimat|approx|budget|expected|planned|about|تقدير|متوقع|تقريب/.test(low(s.cols[s.at.price].label ?? '')); };
 
+// The number at the start of a paragraph, when the paragraphs next to it have the numbers before and after it
+const startNo = (t) => { const m = /^\s*(\d{1,2})[.)]?\s+(?=[\p{Lu}\u0621-\u064A])/u.exec(normal(t).n); return m ? Number(m[1]) : null; };
+function clauseNo(doc, g, f) {
+  if (g.text.slice(0, f.s).trim() || startNo(g.text) !== f.value) return false;
+  const all = doc.passages.filter((x) => !x.table === !g.table).map((x) => startNo(x.text));
+  const others = new Set(all.filter((n) => n !== null));
+  return others.has(f.value - 1) || (others.has(f.value + 1) && others.has(1));
+}
+
 export function compareTextQuantities(doc, tableDoc) {
   const items = itemsOf(tableDoc).filter((x) => x.qty && !x.cancelled);
   const findings = [];
@@ -1887,6 +1915,8 @@ export function compareTextQuantities(doc, tableDoc) {
     if (f.inGrid || !['number', 'count'].includes(f.type) || (f.role === 'headcount' && !crew) || f.limit || !Number.isInteger(f.value) || f.value < 2) continue;
     const g = passageOf(doc, f.at);
     if (!g || (g.table && !['contract', 'order', 'purchase_order'].includes(doc.type))) continue;
+    // "2 Transport.", "3 Storage.": the number of a clause
+    if (clauseNo(doc, g, f)) continue;
     // "Wall paint, two coats": the number is a part of the name.
     if (items.some((x) => fold(x.desc).includes(fold(g.text.slice(f.s, (f.core?.[1] ?? f.e) + 8)).trim()))) continue;
     // "60 × 60", "100 watt", "250 ml": a size, not a quantity
@@ -2014,6 +2044,17 @@ function countedByName(counts, L) {
   return { findings, taken, own };
 }
 
+const PLACES = /^(?:seats?|places?|guests?|persons?|people|pax|covers|(?:ال)?(?:مقاعد|ضيوف|اشخاص|اماكن))$/;
+function otherGroup(f, d, l) {
+  const t = l.table && d.tables.find((x) => x.id === l.table);
+  // "Host | Seats": each row is a table with ten guests
+  if (t && t.rows[0].some((id, c) => id && PLACES.test(fold(passageOf(d, id).text)) && t.rows.slice(1).filter((r) => r[c] && /^\s*\d+\s*$/.test(normal(passageOf(d, r[c]).text).n)).length >= l.rows.length * 0.8)) return true;
+  const word = fold(f.noun ?? '').split(' ').flatMap((w) => [w, w.replace(/ا$/, '')]).map(groupWord).find((x) => x >= 0) ?? -1;
+  if (word < 0) return false;
+  const G = groupsIn(`${titleOfList(d, l)} ${titleText(d)} ${d.file.replace(/\.[a-z]+$/i, '').replace(/[_-]/g, ' ')}`);
+  return G.size > 0 && !G.has(word);
+}
+
 export function compareHeadcount(docs) {
   const counts = [];
   for (const d of docs) {
@@ -2080,6 +2121,8 @@ export function compareHeadcount(docs) {
     const byDoc = new Map();
     for (const c of counts) {
       const k = kindOfPeople(c.f.noun ?? '');
+      // 118 pupils in the contract, and the list has the four drivers
+      if (otherGroup(c.f, d, d.list.find((x) => x.rows === l.rows) ?? l)) continue;
       // "a talk for 300 students" next to three names: the group is not the list.
       if (!c.f.strong && (live.length < c.f.value * 0.5 || live.length > c.f.value * 2)) continue;
       if (taken.has(c.f) || (k === 'job' && byList.some((x) => x.data.a === c.d.file && x.data.b === d.file))) continue;
@@ -2307,7 +2350,9 @@ export function compareParties(docs, main, rules = []) {
       // The contract names the offer of one company and another company as the supplier.
       const cited = d.number && !d.mailed && main.refs.find((r) => r.strong && r.type === 'quote' && codeKey(r.code) === codeKey(d.number.code));
       const s = cited && known.find((p) => p.role === 'supplier' && (/[\u0621-\u064A]/.test(p.name)) === (/[\u0621-\u064A]/.test(ownerOf(d) ?? '')));
-      const at = s && ownerOf(d) && compareOrgs(s.name, ownerOf(d)) === 'different' ? findText(d, ownerOf(d)) : null;
+      // "Client: ________   Caterer: Rosa Klein, events": the person who signs for the caterer
+      const signer = s && onlySigns(main, s);
+      const at = s && !signer && ownerOf(d) && compareOrgs(s.name, ownerOf(d)) === 'different' ? findText(d, ownerOf(d)) : null;
       if (at && !known.some((o) => o !== s && compareOrgs(o.name, ownerOf(d)) !== 'different')) findings.push({ key: `party:${d.file}:supplier`, kind: 'party', status: S.disagrees, title: `The supplier is "${s.name}" in the ${titleOf(main)}, and the ${titleOf(d)} that it names is from "${ownerOf(d)}"`, detail: 'The contract must be with the company that made the offer.', evidence: [ev(main, s), at, ev(main, cited)], data: { a: s.name, b: ownerOf(d), docA: main.file, docB: d.file, role: 'supplier' } });
       continue;
     }
@@ -2416,6 +2461,8 @@ function nearLine(doc, name) {
 }
 // 'same', 'other', or 'unknown': the contract does not say who sells, or the offer does not say who made it.
 const JOB_DEAL = /\bemploy(?:er|ee|ment)\b|\bwork contract\b|\bjob contract\b|عقد (?:ال)?عمل(?!\p{L})|صاحب (?:ال)?عمل/u;
+// A person in the line for the signature, without the name of a company
+const onlySigns = (main, p) => !isCompany(p.name) && !orgLike(p.name) && (/_{4,}|\.{6,}/.test(passageOf(main, p.at)?.text ?? '') || main.passages.findIndex((g) => g.id === p.at) >= main.passages.length - 2);
 export function supplierLink(main, quote) {
   if (sameSupplier(main, quote)) return 'same';
   const s = main.parties.filter((p) => ['supplier', 'party2', 'party1'].includes(p.role));
@@ -2426,7 +2473,7 @@ export function supplierLink(main, quote) {
   if (!s.length || !owner) return cited ? 'same' : 'unknown';
   // A Latin and an Arabic name cannot be compared letter by letter.
   const mine = s.filter((p) => isArabic(p.name) === isArabic(owner));
-  if (!mine.length) return cited ? 'same' : 'unknown';
+  if (!mine.length || (cited && mine.every((p) => p.role === 'supplier' && onlySigns(main, p)))) return cited ? 'same' : 'unknown';
   return mine.some((p) => compareOrgs(p.name, owner) === 'close') ? 'unknown' : 'other';
 }
 const isArabic = (x) => /[\u0621-\u064A]/.test(x);
@@ -2658,6 +2705,8 @@ export function checkDates(docs, { order = null } = {}) {
       if (end && lo(x) > hi(end)) push({ key: `date-late:${d.file}:${x.at}`, kind: 'date', status: S.disagrees, title: `Delivery on ${say(x)} is after the end of the contract on ${say(end)}`, detail: '', evidence: [E(d, x), E(d, end)], data: { doc: d.file } }, []);
       else if (end && hi(x) > lo(end) && (x.ambiguous || end.ambiguous)) push({ key: `date-late:${d.file}:${x.at}`, kind: 'date', status: S.look, title: `Delivery can be after the end of the contract: ${say(x)} and ${say(end)}`, detail: '', evidence: [E(d, x), E(d, end)], data: { doc: d.file } }, [x, end]);
       else if (start && hi(x) < lo(start) && /\b(?:complet(?:ed?|ion)|finish(?:ed)?)\b|(?:ي|ت)?نجز|انجاز|(?:ي|ت)نتهي|الانتهاء من/.test(low(passageOf(d, x.at).text.slice(Math.max(0, x.s - 60), x.s))) && !PAST.test(low(ev(d, x).quote))) push({ key: `date-early:${d.file}:${x.at}`, kind: 'date', status: S.disagrees, title: `The work must be complete on ${say(x)}, before its start on ${say(start)}`, detail: `Both dates stand in the ${titleOf(d)}.`, calc: x.iso && start.iso ? `${dayDiff(start.iso, x.iso)} days` : null, evidence: [E(d, x), E(d, start)], data: { doc: d.file } }, []);
+      // The tenant gets the shop some weeks before the year begins, to prepare it.
+      else if (start && hi(x) < lo(start) && LEASE.test(low(`${titleText(d)} ${d.passages.slice(0, 6).map((g) => g.text).join(' ')}`)) && dayDiff(lo(x), lo(start)) <= 120) good.push(E(d, x));
       else if (start && hi(x) < lo(start)) push({ key: `date-early:${d.file}:${x.at}`, kind: 'date', status: S.look, title: `Delivery on ${say(x)} is before the start of the contract on ${say(start)}`, detail: '', evidence: [E(d, x), E(d, start)], data: { doc: d.file } }, []);
       else if (end) good.push(E(d, x));
     }

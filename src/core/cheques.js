@@ -30,7 +30,8 @@ function rowsOf(doc) {
     const h0 = t.rows.findIndex((_, r) => { const l = texts(r); return r < 12 && l.length > 1 && l.some((h) => HEAD.test(h)) && !l.some((h) => /\d{3}/.test(h)); });
     if (h0 < 0) continue;
     for (let r = h0 + 1; r < t.rows.length; r++) {
-      const day = doc.facts.find((f) => f.type === 'date' && f.iso && !f.invalid && !f.partial && t.rows[r].includes(f.at));
+      // 1/4/2027 can be read in two ways: the row is a cheque all the same.
+      const day = doc.facts.find((f) => f.type === 'date' && !f.invalid && !f.partial && t.rows[r].includes(f.at));
       if (!day || ![...Array(wide).keys()].some((c) => cell(r, c) && cell(r, c).id !== day.at && cellNumber(cell(r, c)))) continue;
       if (texts(r).some((x) => DEPOSIT_ROW.test(x))) deposit++;
       else out.push(day);
@@ -53,7 +54,7 @@ export function takeCheques(deal, paper) {
   else if (mine.length) good.push(N(mine[0]), last);
   const ends = deal.facts.filter((f) => f.type === 'date' && f.role === 'end' && f.strong && f.iso && !f.invalid);
   if (RENT.test(low(deal.passages.map((g) => g.text).join('\n'))) && new Set(ends.map((f) => f.iso)).size === 1) {
-    const late = rows.filter((f) => f.iso > ends[0].iso);
+    const late = rows.filter((f) => f.iso && f.iso > ends[0].iso);
     const E = evidence(deal, ends[0].at, ends[0].s, ends[0].e, { value: ends[0].iso });
     if (late.length) findings.push({ key: `cheque-day:${deal.file}|${paper.file}`, kind: 'date', status: S.disagrees, title: `A cheque in "${paper.file}" is dated ${sayDate(late[0].iso)}, the ${titleOf(deal)} ends on ${sayDate(ends[0].iso)}`, detail: 'A cheque for the rent must not be later than the last day.', evidence: [evidence(paper, late[0].at, late[0].s, late[0].e, { value: late[0].iso }), E], data: { a: deal.file, b: paper.file } });
     else good.push(E, last);

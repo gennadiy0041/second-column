@@ -26,6 +26,7 @@ import { compareAlike } from './alike.js';
 import { compareNumbers } from './typo.js';
 import { compareConditions } from './conditions.js';
 import { comparePersons } from './persons.js';
+import { explainChanged, oldFinding, oldVersions } from './changed.js';
 import { checkAnnexes } from './annexes.js';
 import { compareCounts } from './counts.js';
 import { agreed } from './changes.js';
@@ -179,6 +180,7 @@ export function openDesk({ files = [], left = [], memory = null, encoder = null,
       if (f) f.type = s.docs[i].type;
     }
     s.docs = C.markPeople(C.markTwins(s.docs));
+    for (const o of oldVersions(live(s))) { s.aside.push(o.old.file); (s.replaced ??= {})[o.old.file] = o.by.file; upsert(s, null, oldFinding(o)); }
     const p = planOf(s);
     s.outside = p.outside;
     s.paper = p.paper;
@@ -223,6 +225,8 @@ export function openDesk({ files = [], left = [], memory = null, encoder = null,
       // An error in one tool must not stop the others, and it must not look like "agrees".
       res = { result: 'This step failed, so nothing was checked here.', findings: [{ key: `failed:${t.key}`, kind: 'failed', status: S.unchecked, title: `This check did not work: ${t.title}`, detail: `Error in the tool: ${String(err?.message ?? err).slice(0, 160)}`, evidence: [], data: {} }] };
     }
+    // The other checks look for an amendment themselves.
+    if (['terms', 'headcount', 'textqty', 'counts', 'said', 'labels', 'loose', 'alike', 'each'].includes(t.tool)) res.findings = explainChanged(res.findings, live(s));
     t.result = res.result;
     const ids = [];
     for (const f of res.findings) {

@@ -8,7 +8,7 @@ import { STATUS, titleOf } from './checks.js';
 import { sayMoney, sayNumber, sayPct } from './say.js';
 
 const REST = /remain|balance|\brest\b|outstanding|الباقي|باقي|المتبقي|متبقي|الرصيد/;
-const NOT_SHARE = /cancel|terminat|refund|penalt|delay|increase|interest|discount|الغاء|(?:^|\s)(?:و?الغي|يلغ|تلغ)|فسخ|غرام|تاخير|فايده|خصم(?! (?:ال)?دفع)|\b(?:takes?|gets?|taken|took)\b[^.;]{0,30}\bback\b|recover|recoup|amorti[sz]|\b(?:deduct|taken off|set off|repa(?:y|id))|(?:^|\s)(?:و?[يت]?سترد|و?استرداد|و?[يت]?سترجع|تستقطع|يستقطع)|\b(?:in|from|of) (?:each|every) (?:\w+ )?(?:certificate|invoice|bill)|(?:في|من) كل (?:شهاده|مستخلص|فاتوره)/;
+const NOT_SHARE = /cancel|terminat|refund|penalt|delay|increase|interest|discount|الغاء|(?:^|\s)(?:و?الغي|يلغ|تلغ)|فسخ|غرام|تاخير|فايده|خصم(?! (?:ال)?دفع)|\b(?:takes?|gets?|taken|took)\b[^.;]{0,30}\bback\b|recover|recoup|amorti[sz]|\b(?:deduct|taken off|set off|repa(?:y|id))|(?:^|\s)(?:و?[يت]?سترد|و?استرداد|و?[يت]?سترجع|تستقطع|يستقطع)|\b(?:in|from|of) (?:each|every) (?:\w+ )?(?:certificate|invoice|bill)|(?:في|من) كل (?:شهاده|مستخلص|فاتوره)|\btolerance\b|\bplus or minus\b|\bmore or (?:less|fewer)\b|\bquantit\w*[^.;]{0,50}\b(?:more|less|vary|differ|deviate)\b|(?:كميه|عدد)[^.؛]{0,40}(?:تزيد|يزيد|تنقص|ينقص|زياده|نقص)|(?:تزيد|يزيد|تنقص|ينقص|زياده|نقص)[^.؛]{0,20}(?:كميه|عدد)/;
 // "11 x AED 1,648.00 = AED 18,128.00" is a line of goods, not a payment.
 const FORMULA = /\d[^=\n]{0,40}[x×*][^=\n]{0,40}\d[^=\n]{0,24}=/;
 const lineOf = (g, f) => g.text.slice(g.text.lastIndexOf('\n', f.s - 1) + 1, (g.text + '\n').indexOf('\n', f.e));
