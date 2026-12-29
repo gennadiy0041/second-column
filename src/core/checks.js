@@ -12,7 +12,7 @@ import { findValues, round2 } from './values.js';
 import { sayDate, addDays, addMonths, dayDiff, daysIn, compareDates, resolve, orderShown, MONTH_LISTS, monthPattern } from './dates.js';
 import { rowLabel, columnSums, plainSums, cellNumber } from './tables.js';
 import { compareNames, compareOrgs, orgKey, editDistance, looksLikeName, titledSame } from './names.js';
-import { listsOf, matches, groupWord, groupsIn, partList, columnTally, isInside } from './people.js';
+import { listsOf, matches, groupWord, groupsIn, partList, columnTally, groupTables, isInside } from './people.js';
 import { pairClauses, compareValues, GLOSSARY } from './clauses.js';
 import { compareWording, smallNumbers, dayAndHour, KEY_WORDS } from './phrases.js';
 import { ownSides } from './sides.js';
@@ -1988,8 +1988,18 @@ export function compareHeadcount(docs) {
   const single = (d) => d.facts.filter((f) => f.role === 'headcount' && f.value === 1 && !f.limit && !f.inGrid && counts.some((c) => c.d === d && c.f.at === f.at && Math.abs(c.f.s - f.s) < 80)).map((f) => f.value);
   // One list can stand in two tables: they are added up when they hold different people.
   // A list with a few of the names ("Allergies") is not the list of everybody, and "26 pupils" means the list under the word "Pupils".
-  const L = listsOf(docs);
-  const some = new Set(L.filter((x) => x.part).map((x) => x.l));
+  const groups = docs.flatMap((d) => groupTables(d).map((g) => ({ d, ...g })));
+  const L = listsOf(docs).filter((x) => !groups.some((g) => g.l === x.l));
+  const some = new Set([...L.filter((x) => x.part).map((x) => x.l), ...groups.map((g) => g.l)]);
+  const stem = (w) => fold(w).split(' ').pop().replace(/^ال/, '').replace(/s$/, '');
+  const wrongSum = groups.filter((g) => g.total && g.total.value !== g.sum).map((g) => ({ key: `groups-sum:${g.d.file}`, kind: 'headcount', status: S.disagrees, title: `The rows in "${g.d.file}" add up to ${sayNumber(g.sum)} ${g.head}, the total says ${sayNumber(g.total.value)}`, detail: '', evidence: [evidence(g.d, g.at, 0, null, { value: g.sum }), evidence(g.d, g.total.at, 0, null, { value: g.total.value })], data: { a: g.d.file, b: g.d.file, what: `number of ${g.head}`, va: sayNumber(g.sum), vb: sayNumber(g.total.value) } }));
+  const byGroup = groups.flatMap((g) => {
+    const c = counts.filter((x) => x.d !== g.d && stem(x.f.noun ?? '') === stem(g.head));
+    if (new Set(c.map((x) => x.f.value)).size !== 1) return [];
+    const [{ d, f }] = c;
+    const same = f.value === g.sum;
+    return [{ key: `groups:${d.file}|${g.d.file}`, kind: 'headcount', status: same ? S.agrees : S.disagrees, title: same ? `The ${titleOf(d)} says ${sayNumber(f.value)} ${g.head}, and the table in "${g.d.file}" adds up to the same number` : `The ${titleOf(d)} says ${sayNumber(f.value)} ${g.head}, the table in "${g.d.file}" adds up to ${sayNumber(g.sum)}`, detail: '', evidence: [evidence(d, f.at, f.s, f.e, { value: f.value }), evidence(g.d, g.at, 0, null, { value: g.sum })], data: { a: d.file, b: g.d.file, what: `number of ${g.head}`, va: sayNumber(f.value), vb: sayNumber(g.sum) } }];
+  });
   const { findings: byList, taken, own: tallies } = countedByName(counts, L);
   const lists = docs.filter((d) => d.list.length).flatMap((d) => {
     const all = d.list.filter((l) => !some.has(l)).map((l) => ({ rows: l.rows, live: l.rows.filter((r) => !r.cancelled && !r.escort && !r.spare), spares: l.rows.filter((r) => !r.cancelled && r.spare).length })).filter((l) => l.live.length);
@@ -1998,8 +2008,9 @@ export function compareHeadcount(docs) {
     const one = (l) => ({ d, l, live: l.live, spares: l.spares ?? l.rows.filter((r) => !r.cancelled && r.spare).length, escorts: l.rows.filter((r) => !r.cancelled && r.escort).length });
     return all.length === 1 || again ? all.map(one) : [{ ...one({ rows: all.flatMap((l) => l.rows), live: all.flatMap((l) => l.live) }), tables: all.map((l) => l.live.length) }];
   });
+  if (byGroup.length && !lists.length) return { result: `${byGroup.map((f) => f.title).join('; ')}.`, findings: byGroup.concat(wrongSum) };
   if (!counts.length || !lists.length) return { result: !lists.length ? 'The agent found no list of names that it could count.' : 'No number of people was found in the text.', findings: [], none: true };
-  const findings = [...byList, ...tallies];
+  const findings = [...byList, ...tallies, ...byGroup, ...wrongSum];
   // "Three guests get a vegetarian menu", and the list "Menus" has three names
   for (const d of docs) for (const f of d.facts.filter((x) => x.role === 'part_of_group')) {
     const x = partList(L, d, f, sentenceAt);

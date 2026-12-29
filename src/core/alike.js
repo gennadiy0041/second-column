@@ -81,11 +81,16 @@ const YEARLY = /\b(?:annual|yearly)\b|\b(?:a|per|each|every) year\b|\bannually\b
 const SHORTER = /\b(?:month|monthly|week|weekly|day|daily|quarter|quarterly|old|last|previous|was|deposit|agency|commission|service charge|parking|other|another|budget|from next)\b|شهري|شهر|اسبوع|يومي|السابق|القديم|تامين|عموله/;
 function rent(deal, d) {
   if (!['letter', 'quote', 'other', 'unknown', 'record', 'annex'].includes(d.type)) return [];
-  const all = (p, need) => p.facts.filter((f) => f.type === 'money' && f.value >= 1000 && !f.limit && f.form !== 'words' && !f.inGrid && !['prepayment', 'deposit', 'penalty', 'vat', 'guarantee', 'discount', 'stage', 'part'].includes(f.role)).filter((f) => {
+  const all = (p, need) => p.facts.filter((f) => f.type === 'money' && f.value >= 1000 && !f.limit && f.form !== 'words' && !f.inGrid && !['penalty', 'vat', 'discount', 'stage', 'part'].includes(f.role)).filter((f) => {
     const t = passageOf(p, f.at).text;
     const row = forms(p).find((r) => r.at === f.at && f.s >= r.s && f.e <= r.e);
-    const [a, b] = sentenceAt(t, f.s, f.e);
+    // "The rent is AED 84,000 a year, and the deposit is AED 7,000": only the part with this sum
+    const a = Math.max(0, ...[...t.slice(0, f.s).matchAll(/[.;,،؛]\s|\n/g)].map((m) => m.index + 1));
+    const end = t.slice(f.e).search(/[.;,،؛](?:\s|$)|\n/);
+    const b = end < 0 ? t.length : f.e + end;
     const line = low(`${row ? row.label : ''} ${t.slice(a, b)}`);
+    // "AED 84,000 a year in 4 cheques of AED 21,000": the second sum is a part
+    if (p.facts.some((z) => z.type === 'money' && z.at === f.at && z.s >= a && z.e <= f.s && z.value !== f.value)) return false;
     return !SHORTER.test(line) && (RENT.test(line) || (p === d && YEARLY.test(low(t.slice(f.e, f.e + 14))) && RENT.test(low(p.passages.slice(0, 4).map((g) => g.text).join(' '))))) && (!need || YEARLY.test(line));
   });
   const [A, C] = [all(deal, false), all(d, true)];

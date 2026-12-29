@@ -20,6 +20,7 @@ the court, so it is better to find the difference before the signature.
 The agent works in a loop.
 
 1. **Goal.** Choose "Ready to sign?", "Ready to pay?" or "Do both languages say the same?", or write the goal in your own words.
+   It knows some words only. When it does not understand your text, it checks if the folder is ready to sign, and the first line of the sheet says that your question was not answered.
 2. **Look.** It opens each file and decides what it is: a contract, an order, a price schedule, an invoice, a delivery note, a quotation, a policy, a letter, minutes, a log of hours or trips.
 3. **Plan.** It lists the facts that must agree in this folder for this goal.
 4. **Act.** It makes one check at a time. Each step shows its reason, its result and the exact words in the documents.
@@ -35,12 +36,14 @@ The agent works in a loop.
     A note does not stop the verdict, but the verdict names it: "Ready to sign. 1 note to read".
     When a paper or a column of prices met nothing in another file, the sheet names it. Many single values that met nothing are named too, but not all of them.
     If a whole paper met nothing, the verdict says so: "Ready to sign. 1 file to read yourself". If prices of an invoice met nothing, the verdict says that as well.
+    It also says when only one paper was read, and when two values of one kind differ and the agent does not know if they mean one thing.
+    When a contract names an annex that is not in the folder, this is an open point.
 
 ![The sign sheet: ready to sign, and one note under the heading "Worth a look"](docs/shots/6-note.png)
 
 Amounts, dates and names are compared by code, not by a language model. The same folder gives the same answer each time.
 
-Between the files it compares, when both sides give the fact:
+Between the files it compares, when both sides give the fact in words that it knows:
 
 - the price, the unit prices, the parts of the payment, the tax, surcharges and discounts;
 - quantities, the number of people against a list of names, days and hours against a log;
@@ -48,6 +51,8 @@ Between the files it compares, when both sides give the fact:
 - document numbers, names, places, sizes and serial numbers;
 - the finished share of the work in a bill against the report and the contract;
 - the chosen firm, its price and the number of its offer, when a table compares the offers;
+- cheques and instalments: the number, each amount, the days and the deposit;
+- a few facts that stand in other words in two papers: the mileage, the plate and the colour of a car, the rent for a year, the hours of a service, the time until an answer, the last day of a licence;
 - limits: a policy, a decision, the right to sign, the cover and the last day of an insurance.
 
 It also makes the calculations in the text and in the tables again.
@@ -103,8 +108,9 @@ All 64 are synthetic and were made by an AI agent. The first run was on 28 Decem
 | Folders where the program stopped with an error | 0 of 64 |
 
 The program was corrected after this run, more than once. All 64 folders were read for that, so the set is now a set for development.
-Other AI agents wrote 20 more folders to test the corrected version, and then 24 more. Both sets showed new mistakes, and the program was corrected after each of them. These folders are now sets for development too.
-The numbers above describe the old version. These three sets cannot prove the corrected version: that needs new folders.
+Other AI agents wrote 20 more folders to test the corrected version, and then 24 more. Both sets showed new mistakes, and the program was corrected after each of them. After that came 48 more folders, and about 40 small ones from an agent that acted as a stranger. They showed new mistakes again, and the program was corrected again.
+All these folders are now sets for development too.
+The numbers above describe the old version. None of these sets can prove the corrected version: that needs new folders.
 The numbers say nothing about real contracts and real offices.
 
 ## Limits
@@ -117,9 +123,11 @@ The numbers say nothing about real contracts and real offices.
 - Policy rules without a number ("no suppliers from outside the country") are named on the sign sheet, not checked.
 - It writes corrected copies of .docx files. A mistake in a spreadsheet, or in a document from the other side, goes into a letter.
 - It can miss a mistake, and it can raise a false alarm. Read the documents yourself before you sign.
+- "Ready to sign" means that the agent found no open point. It does not mean that the papers are right.
+- A corrected copy is a proposal. When it changes a term of the deal, the other side must agree first, and somebody must accept the tracked changes in the file. The agent does not know if this was done, and the sign sheet does not say it.
 - It does not give legal advice.
 - The Arabic texts in the demo folders and in the corrections were not reviewed by a native speaker yet. Arabic text on the page uses a font of your computer.
-- Limits of size: 30 files at a time, 30 MB for one file. The sign sheet names the files that were left out, and it is not ready until you say that you read them.
+- Limits of size: 30 files at a time, 30 MB for one file. The sign sheet names the files that were left out, and it is not ready until you say that you read them. A table with many thousand rows can take a minute or more.
 
 ## What is where
 

@@ -330,6 +330,8 @@ def own_files(d):
     pg = d.pg
     print('Own files with a note')
     pg.click('#home')
+    pg.locator('#in-files').dispatch_event('change')
+    check('no files to read' in d.text('#start-notice'), 'an empty folder gives a message')
     pg.set_input_files('#in-files', [{'name': n, 'mimeType': 'text/plain', 'buffer': t.encode('utf-8')} for n, t in OWN.items()])
     pg.wait_for_selector('.thumb')
     pg.click('#go')

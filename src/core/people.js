@@ -67,6 +67,25 @@ export function markPartsOfGroup(facts, textOf, sentence) {
 }
 // "5 guests have the vegetarian menu", and the column "Meal" of the list has the word "Vegetarian" in some rows: the rows are counted.
 const EMPTY_WORDS = /^(?:no|not|none|without|with|yes|the|and|or|of|for|a|an|ok|standard|normal|regular|usual|menu|meal|food|guests?|persons?|people|names?|total|بدون|بلا|لا|نعم|عادي|قياسي|وجبه|قايمه)$/;
+// "Class | Pupils | Teacher" with 22 pupils in each row: a table of groups. The names in it are not the people that the text counts.
+const GROUP_HEAD = /^(?:(?:number|no) of )?(?:pupils?|students?|guests?|children|kids|persons?|people|participants?|employees|workers|staff|passengers?|visitors?|players?|pax|headcount)$|^(?:عدد )?(?:ال)?(?:طلاب|طلبه|تلاميذ|ضيوف|اشخاص|مشاركين|موظفين|عمال|ركاب|زوار|لاعبين)$/;
+export function groupTables(d) {
+  const out = [];
+  for (const l of d.list) {
+    const tab = d.tables.find((x) => x.rows.some((r) => l.rows.some((p) => r.includes(p.at))));
+    if (!tab || l.rows.length < 2) continue;
+    const first = tab.rows.findIndex((r) => l.rows.some((p) => r.includes(p.at)));
+    const rows = l.rows.filter((p) => !p.cancelled).map((p) => tab.rows.find((r) => r.includes(p.at))).filter(Boolean);
+    const col = (tab.rows[first - 1] ?? []).findIndex((id) => id && GROUP_HEAD.test(fold(passageOf(d, id).text)));
+    if (col < 0) continue;
+    const cells = rows.map((r) => (r[col] ? passageOf(d, r[col]) : null));
+    const v = cells.map((g) => (g && /^\s*\d{1,4}\s*$/.test(g.text) ? Number(g.text) : null));
+    const last = tab.rows.slice(tab.rows.indexOf(rows[rows.length - 1]) + 1).find((r) => r[col] && r.some((id) => id && /^(?:grand |sub-?)?total\b|^(?:ال)?(?:مجموع|اجمالي)/.test(low(passageOf(d, id).text).trim())));
+    const total = last && /^\s*\d{1,5}\s*$/.test(passageOf(d, last[col]).text) ? { value: Number(passageOf(d, last[col]).text), at: last[col] } : null;
+    if (v.every((x) => x !== null) && v.some((x) => x > 1)) out.push({ l, total, head: fold(passageOf(d, tab.rows[first - 1][col]).text), sum: v.reduce((a, b) => a + b, 0), at: cells[cells.length - 1].id });
+  }
+  return out;
+}
 export function columnTally(doc, f, d, sentence) {
   const t = passageOf(doc, f.at).text;
   const [, b] = sentence(t, f.s, f.e);
