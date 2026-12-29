@@ -1307,6 +1307,8 @@ const sameGroup = (a, b) => { const [x, y] = [groupsOf(a), groupsOf(b)]; return 
 export const hasTerms = (a, b) => { if (sameGroup(a, b).length) return true; const [x, y] = [termsOf(a), termsOf(b)]; return Object.keys(x).some((k) => y[k]) || [deliverBy(a, b), deliverBy(b, a)].some((z) => z && !z.ok); };
 // The offer says "four weeks after the order", and the order has a day
 const AFTER_ORDER = /^\s*\)?\s*(?:after|from|of) (?:the |your |receipt of (?:the |your )?)?(?:(?:signed|written|firm) )?(?:order|contract|purchase order|signature|p\.?o\b)|^\s*(?:من|بعد) (?:تاريخ |استلام )?(?:ال)?(?:طلب|امر|عقد|توقيع)/;
+const DAY_LIST = [['sun', 'احد', 'Sunday'], ['mon', 'اثنين', 'Monday'], ['tue', 'ثلاثاء', 'Tuesday'], ['wed', 'اربعاء', 'Wednesday'], ['thu', 'خميس', 'Thursday'], ['fri', 'جمعه', 'Friday'], ['sat', 'سبت', 'Saturday']];
+const DAY_WORD = '(?:sunday|monday|tuesday|wednesday|thursday|friday|saturday|sun|mon|tues?|wed|thurs?|fri|sat)|ال(?:[أا]حد|[إا]ثنين|ثلاثاء|[أا]ربعاء|خميس|جمعة|سبت)';
 const MONTH_NAMES = [['jan', 'يناير'], ['feb', 'فبراير'], ['mar', 'مارس'], ['apr', 'ابريل'], ['may', 'مايو'], ['jun', 'يونيو'], ['jul', 'يوليو'], ['aug', 'اغسطس'], ['sep', 'سبتمبر'], ['oct', 'اكتوبر'], ['nov', 'نوفمبر'], ['dec', 'ديسمبر']];
 const MONTH_WORD = '(january|february|march|april|may|june|july|august|september|october|november|december|يناير|فبراير|مارس|ابريل|مايو|يونيو|يوليو|اغسطس|سبتمبر|اكتوبر|نوفمبر|ديسمبر)';
 const MONTHS_FROM = new RegExp(`(?:\\bfrom|(?:^|\\s)من(?: شهر)?)\\s+${MONTH_WORD}(?:\\s+(20\\d\\d))?\\s+(?:to|until|till|up to|الي|حتي)(?: (?:the end of|شهر|نهايه))?\\s+${MONTH_WORD}\\s+(20\\d\\d)`, 'gu');
@@ -1970,7 +1972,9 @@ function countedByName(counts, L) {
 export function compareHeadcount(docs) {
   const counts = [];
   for (const d of docs) {
-    const mine = d.facts.filter((f) => f.role === 'headcount' && (f.strong || (f.group && namesHere(d, f))) && f.value > 1 && !f.inGrid);
+    // "For 26 students and 2 teachers": both numbers belong to one group
+    const paired = (f) => d.facts.some((x) => x !== f && x.role === 'headcount' && (x.strong || x.value === 1) && !x.limit && x.at === f.at && x.s >= f.e && x.s - f.e < 25);
+    const mine = d.facts.filter((f) => f.role === 'headcount' && (f.strong || (f.group && (namesHere(d, f) || paired(f)))) && f.value > 1 && !f.inGrid);
     // "nine surveyors": a word that is not in the list of professions counts only when nothing else does.
     const maybe = mine.length ? [] : d.facts.filter((f) => f.role === 'maybe_people' && !f.limit && !f.inGrid && f.value > 2).map((f) => ({ ...f, unsure: true }));
     // "two students, Marko Petrov and Yara Salem, will come": the number belongs to the names behind it, not to the whole list.
@@ -2502,6 +2506,19 @@ export function checkDates(docs, { order = null } = {}) {
       if (Number(p) <= Number(q) || Number(p) > 31) continue;
       const quote1 = g.text.length === low(g.text).length ? [m.index, m.index + m[0].length] : [0, null];
       findings.push({ key: `date-back:${d.file}:${g.id}:${m.index}`, kind: 'date', status: S.disagrees, title: `The period goes back in time: from ${p} to ${q} of one month`, detail: `It stands in the ${titleOf(d)}.`, evidence: [evidence(d, g.id, ...quote1)], data: { doc: d.file } });
+    }
+    // "Friday, 23 March 2028": the name of the day and the date
+    for (const x of f) {
+      if (!x.iso || x.invalid || x.hijri) continue;
+      const t = passageOf(d, x.at).text;
+      const [p, q] = [new RegExp(`(?:^|[^\\p{L}])(${DAY_WORD})\\s*[,،]?\\s*(?:the\\s+)?$`, 'iu').exec(t.slice(0, x.s)), new RegExp(`^\\s*[(,،]?\\s*(${DAY_WORD})(?![\\p{L}])(?!\\s*,?\\s*(?:the\\s+)?\\d)`, 'iu').exec(t.slice(x.e))];
+      const [w, a, b] = p ? [p[1], x.s - (p[0].length - p[0].indexOf(p[1])), x.e] : q ? [q[1], x.s, x.e + q[0].length] : [null];
+      if (!w) continue;
+      const n = DAY_LIST.findIndex(([en, ar]) => fold(w).startsWith(en) || fold(w).endsWith(ar));
+      const real = new Date(`${x.iso}T00:00:00Z`).getUTCDay();
+      if (n < 0 || n === real) continue;
+      const own = x.role === 'issue' && d.type === 'letter'; // the day on which a letter was written changes nothing in the deal
+      findings.push({ key: `date-weekday:${d.file}:${x.at}:${x.s}`, kind: 'date', status: own ? S.look : S.disagrees, soft: own, title: `"${t.slice(a, b).replace('(', '').trim()}": this day is a ${DAY_LIST[real][2]}`, detail: `The name of the day and the date do not fit. They stand in the ${titleOf(d)}.`, evidence: [evidence(d, x.at, a, b, { value: x.iso })], data: { doc: d.file } });
     }
     // "from October 2027 to January 2028, that is 4 months"
     for (const g of d.passages) for (const m of normal(g.text).n.toLowerCase().matchAll(MONTHS_FROM)) {

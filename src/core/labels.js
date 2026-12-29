@@ -270,14 +270,17 @@ function bookedDays(deal, paper) {
 const OUTING = /\b(trip|excursion|outing|tour|visit|journey|cruise|hike|camp|event|conference|workshop|ceremony|wedding|dinner|lunch|gala|exhibition|seminar|training|course|match|tournament|race|concert|party|fair|festival|celebration|shoot|transfer|ride|marathon|show|opening|launch|(?<=\b(?:the|city|fun|charity|school|park|night) )run)s?\b|(?:^|\s)(?:و|ل|لل|ب)?(?:ال)?(رحله|جوله|زياره|نزهه|مخيم|حفل|حفله|فعاليه|ورشه|موتمر|ندوه|معرض|دوره|تدريب|مباراه|بطوله|سباق|مهرجان|تصوير|عشاء|غداء)(?!\p{L})/gu;
 const HIRED = /\b(hall|room|venue|studio|ballroom|court|pitch|stadium|boat|yacht|bus|van|car|tent)\b[^.;\n]{0,30}\b(?:is|are) (?:free|available|yours|booked|reserved)\b|(?:^|\s)(?:ال)?(قاعه|غرفه|استوديو|ملعب|قارب|يخت|حافله|سياره|خيمه)(?!\p{L})[^.؛\n]{0,30}(?:متاح|شاغر|محجوز)/u;
 function oneDay(deal, d) {
-  const free = (p) => daysOf(p, (f) => !['issue', 'start', 'end', 'delivery', 'due', 'valid', 'signed'].includes(f.role) && !NOT_EVENT.test(sentence(p, f).replace(/\b(?:we|i) (?:hereby |gladly )?confirm(?:ed)?\b|(?<!\p{L})نوكد(?!\p{L})/gu, ' ')));
+  const free = (p) => daysOf(p, (f) => !['issue', 'start', 'end', 'delivery', 'due', 'valid', 'signed'].includes(f.role) && !NOT_EVENT.test(sentence(p, f).replace(/\b(?:we|i) (?:hereby |gladly )?confirm(?:ed)?\b|\bsend(?: us)? (?:an?|one|two|three|\d+) (?:\w+ )?(?:bus(?:es)?|coach(?:es)?|vans?|cars?|drivers?|minibus(?:es)?)\b|(?<!\p{L})نوكد(?!\p{L})/gu, ' ')));
   const [mine, theirs] = [free(deal), free(d)];
   if (new Set(mine.map((f) => f.iso)).size !== 1 || new Set(theirs.map((f) => f.iso)).size !== 1) return null;
   const nouns = (t) => new Set([...t.matchAll(OUTING)].map((m) => m[1] ?? m[2]));
   const own = nouns(low(deal.passages.filter((g) => g.part !== 'footer').map((g) => g.text).join('\n')));
   // "Hall B is free on 9 March": the day for which the hall is rented
   const rented = (f) => { const m = HIRED.exec(sentence(d, f)); return m && mine.some((x) => sentence(deal, x).includes(m[1] ?? m[2])); };
-  if (mine[0].iso !== theirs[0].iso && !theirs.some((f) => rented(f) || [...nouns(sentence(d, f))].some((n) => own.has(n)))) return null;
+  // One bus that leaves at 8:30 in both papers
+  const [T1, T2] = [actTimes(deal), actTimes(d)];
+  const oneRide = /\b(?:bus|coach|van|minibus)\b|حافله|باص/.test(low(d.passages.map((g) => g.text).join('\n'))) && [...T1].some(([k, x]) => T2.get(k)?.v === x.v);
+  if (mine[0].iso !== theirs[0].iso && !oneRide && !theirs.some((f) => rented(f) || [...nouns(sentence(d, f))].some((n) => own.has(n)))) return null;
   return { mine, all: new Set(deal.facts.filter((f) => f.type === 'date' && f.iso).map((f) => f.iso)), theirs };
 }
 // "The bus leaves at 7:30 and is back at 15:00": one time for each act, or nothing
@@ -289,7 +292,7 @@ function actTimes(p) {
   const G = p.passages.filter((g) => (!g.part || g.part === 'body') && !g.table);
   const E1 = (g, m, i) => { const at = m.index + m[0].lastIndexOf(m[i]); return { g, v: clock(m[i]), s: at, e: at + m[i].length }; };
   for (const [name, en, ar] of ACTS) {
-    const l = G.flatMap((g) => [...low(g.text).matchAll(new RegExp(`(?:\\b(?:${en})\\b(?: (?:is|will be|to|from) ?(?:the )?[a-z]{0,12})?(?: at|:)?|(?:^|\\s)(?:و)?(?:${ar})(?!\\p{L})(?: \\p{L}+)?(?: (?:في|عند))?(?: (?:ال)?ساعه)?:?)\\s+${CLOCK}`, 'gu'))].map((m) => E1(g, m, 1)));
+    const l = G.flatMap((g) => [...low(g.text).matchAll(new RegExp(`(?:\\b(?:${en})\\b(?: (?:(?:is|will be|to|from) ?(?:the )?[a-z]{0,12}|(?:the |our )?(?:school|hotel|airport|station|office|city|university|campus|club|building|port|harbour|gate)))?(?: at|:)?|(?:^|\\s)(?:و)?(?:${ar})(?!\\p{L})(?: \\p{L}+)?(?: (?:في|عند))?(?: (?:ال)?ساعه)?:?)\\s+${CLOCK}`, 'gu'))].map((m) => E1(g, m, 1)));
     if (new Set(l.map((x) => x.v)).size === 1) out.set(name, l[0]);
   }
   // "Service is from 18:00 to 22:00": the start and the end in one place
