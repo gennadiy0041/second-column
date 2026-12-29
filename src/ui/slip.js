@@ -1,7 +1,7 @@
 // The slip of paper with what the agent needs from a person: a question, or a proposal to approve.
 
 import { h, icon, say, plural } from './el.js';
-import { quoteOf } from './log.js';
+import { quoteOf, byModel } from './log.js';
 
 const money = (x, cur) => `${cur ? cur + ' ' : ''}${x.toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`;
 
@@ -30,10 +30,10 @@ export function drawQuestion(slip, q, finding, { onAnswer, onShow, swap = false 
     h('h2', { tabindex: '-1', id: 'slip-title' }, say(q.text)),
     h('div.slip-body', null,
       fact ? h('p.fact', null, say(fact)) : null,
-      q.evidence.length ? h('div.pair', { data: { n: q.evidence.length, tone: 'conflict' } },
+      q.evidence.length ? h('div.pair', { data: { n: q.evidence.length, tone: byModel(finding) ? 'look' : 'conflict' } },
         h('div.side-a', null, quoteOf(e1, onShow), read(e1)),
-        two ? h('span.join', { 'aria-hidden': 'true' }, icon('conflict')) : null,
-        two ? h('div.side-b', { class: finding?.kind === 'clause-alone' ? 'plain-quote' : null }, quoteOf(e2, onShow), finding?.kind === 'clause-alone' ? h('p.small', null, 'The nearest text in the other language. The clause is not here.') : read(e2)) : null) : null,
+        two ? h('span.join', { 'aria-hidden': 'true' }, icon(byModel(finding) ? 'look' : 'conflict')) : null,
+        two ? h('div.side-b', { class: finding?.kind === 'clause-alone' ? 'plain-quote' : null }, quoteOf(e2, onShow), finding?.kind === 'clause-alone' ? h('p.small', null, byModel(finding) ? 'The text before that place in the other language.' : 'The nearest text in the other language. The clause is not here.') : read(e2)) : null) : null,
       support.length ? h('p.support', null, 'Also in: ', support.map((e, i) => [i ? '; ' : '', h('b', null, h('bdi', null, e.mark)), ' ', h('button.link', { type: 'button', onclick: () => onShow(e) }, `${e.doc ?? e.file}, ${e.label.replace(/^sheet "[^"]*", /, '')}`)])) : null),
     choices(q.options, { role: 'group', 'aria-labelledby': 'slip-title' }, (o) => h('button.choice', { type: 'button', data: { option: o.id }, onclick: () => onAnswer(o.id, keep.checked) },
       h('span.choice-text', null, say(o.label)))),

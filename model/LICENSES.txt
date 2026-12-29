@@ -1,0 +1,25 @@
+Files made by other people in this folder
+
+1. e5-small-en-ar.onnx.gz, tokenizer-en-ar.json.gz
+   Made from multilingual-e5-small by Liang Wang and others (huggingface.co/intfloat/multilingual-e5-small), MIT licence.
+   The int8 ONNX files come from huggingface.co/Xenova/multilingual-e5-small, revision 761b726.
+   Changed: the word pieces of other scripts were taken out. No other weight was changed.
+   Paper: "Multilingual E5 Text Embeddings: A Technical Report", arXiv 2402.05672.
+
+2. ort.wasm.bundle.min.js, ort-wasm-simd-threaded.wasm.gz
+   ONNX Runtime Web 1.31.1, Copyright (c) Microsoft Corporation, MIT licence (npm package onnxruntime-web).
+   Changed: the ending of one file name; the .wasm file is packed with gzip.
+
+MIT License
+
+Permission is hereby granted, free of charge, to any person obtaining a copy of this software and associated documentation files (the
+"Software"), to deal in the Software without restriction, including without limitation the rights to use, copy, modify, merge, publish,
+distribute, sublicense, and/or sell copies of the Software, and to permit persons to whom the Software is furnished to do so, subject to
+the following conditions:
+
+The above copyright notice and this permission notice shall be included in all copies or substantial portions of the Software.
+
+THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF
+MERCHANTABILITY, FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR
+ANY CLAIM, DAMAGES OR OTHER LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM, OUT OF OR IN CONNECTION WITH
+THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE SOFTWARE.

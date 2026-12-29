@@ -13,13 +13,14 @@ import { sayDate, addDays, addMonths, dayDiff, daysIn, compareDates, resolve, or
 import { rowLabel, columnSums, plainSums, cellNumber } from './tables.js';
 import { compareNames, compareOrgs, orgKey, editDistance, looksLikeName, titledSame } from './names.js';
 import { listsOf, matches, groupWord, groupsIn, partList, columnTally, groupTables, isInside } from './people.js';
-import { pairClauses, compareValues, GLOSSARY } from './clauses.js';
+import { pairClauses, compareValues, onlyHere, GLOSSARY } from './clauses.js';
 import { compareWording, smallNumbers, dayAndHour, KEY_WORDS } from './phrases.js';
 import { ownSides } from './sides.js';
 import { BACK_ROW, isBackRow } from './returns.js';
 import { ownerOf, chosenBy, choice, isComparison } from './offers.js';
 import { isProgress } from './progress.js';
-import { pairByMeaning, NOT_LOADED } from './meaning.js';
+import { NOT_LOADED } from './meaning.js';
+import { pairWithModel, wholeClause } from './pairing.js';
 import { TYPES, asksPayment, nameOf } from './doctype.js';
 import { sayMoney, sayNumber, sayPct, plural, list, cap, short } from './say.js';
 
@@ -201,12 +202,13 @@ function compareGrids(en, ar, good) {
 }
 
 async function compareTwoLanguages(doc, other, { model, order = null } = {}) {
-  const P = pairClauses(doc, other);
+  // The step of the language model has asked for the same texts, so this costs nothing. Without a model the pairs of the rules stay.
+  const P = await pairWithModel(doc, other, pairClauses(doc, other), model);
   const docOf = (p) => (other && p.file === other.file ? other : doc);
   const findings = [];
   const E = (p, v = null) => evidence(docOf(p), v?.at ?? p.at, v ? v.s : p.s, v ? v.e : p.e, v ? { value: v.value ?? v.iso ?? null } : {});
   if (P.how === 'none') {
-    findings.push({ key: `lang-pairs:${doc.file}`, kind: 'clauses', status: S.unchecked, title: `The two languages in "${doc.file}" could not be put side by side`, detail: `This file has no table with one language next to the other and no clause numbers that match. ${model ? '' : NOT_LOADED}`.trim(), evidence: [], data: { doc: doc.file } });
+    findings.push({ key: `lang-pairs:${doc.file}`, kind: 'clauses', status: S.unchecked, title: `The two languages in "${doc.file}" could not be put side by side`, detail: `This file has no table with one language next to the other and no clause numbers that match. ${P.failed ?? (model ? '' : NOT_LOADED)}`.trim(), evidence: [], data: { doc: doc.file } });
     return { result: 'The clauses could not be paired by table row or by number.', findings };
   }
   const good = [];
@@ -217,6 +219,7 @@ async function compareTwoLanguages(doc, other, { model, order = null } = {}) {
   const all = (d, ar) => d.passages.filter((g) => g.part === 'body' && !g.table && /[\u0621-\u064A]{3}/.test(g.text) === ar).map((g) => g.text).join('\n');
   const own = ownSides(P.pairs.map((x) => ({ en: x.en.text, ar: x.ar.text })), { en: all(doc, false), ar: all(other ?? doc, true) }, other ? [] : [...langRows(doc), ...doc.passages.filter((g) => g.part === 'body' && !g.table && g.text.length < 160 && /[a-z]{3}/i.test(g.text) && /[\u0621-\u064A]{3}/.test(g.text)).map((g) => ({ en: g.text, ar: g.text }))]);
   for (const [i, x] of P.pairs.entries()) {
+    if (x.odd) continue; // two subjects: the step of the language model shows them, and their values are not one value
     const c = compareValues(x.en, x.ar, { order });
     values += c.same.length;
     const where = x.en.num ? `Clause ${x.en.num}` : x.row ? `Row ${x.row}` : 'One paragraph';
@@ -273,7 +276,15 @@ async function compareTwoLanguages(doc, other, { model, order = null } = {}) {
     let status = S.disagrees;
     let detail = `The ${from} text has this clause. ${p.empty ? `The cell for the ${to} text is empty.` : `No ${to} text with this number stands next to it.`}`;
     if (other && !p.num) detail = `The ${to} file does not have this text.`;
+    if (p.byModel) {
+      // Only the language model says so: a question for a person, not a mistake.
+      const E2 = from === 'English';
+      const before = P.pairs.filter((x) => { const q = E2 ? x.en : x.ar; return q.file === p.file && inPlace(docOf(p), q, p); }).pop();
+      findings.push({ key: `lang-alone:${doc.file}:${p.at}:${p.num ?? p.s}`, kind: 'clause-alone', status: S.look, title: `${num} is in ${from}, and no ${to} text was found for it: "${short(p.text.replace(/^\s*[\d٠-٩.\-)( ]+/, ''), 70)}"`, detail: `Every ${to} clause speaks of the same subject as another ${from} clause, and this one is left. The language model made these pairs, so read the ${to} text before you decide.`, evidence: [E(p), ...(before ? [E(E2 ? before.ar : before.en)] : [])], data: { doc: docOf(p).file, clause: p.num, from, to, at: p.at, s: p.s, e: p.e, model: true } });
+      continue;
+    }
     if (moved || (same2 && !p.empty)) { status = S.look; detail = `No ${to} clause has this number, but ${to} text elsewhere speaks of the same thing. It may be a part of another clause.`; e.push(E(moved || same2)); } else {
+      if (P.used && !p.empty && wholeClause(p)) detail += ` The language model found no ${to} text with this subject.`;
       const n = near.filter((q) => q.num).pop();
       if (n) e.push(E(n, { s: n.s, e: n.e }));
     }
@@ -283,12 +294,14 @@ async function compareTwoLanguages(doc, other, { model, order = null } = {}) {
 
   if (unread.length) findings.push({ key: `lang-payer:${doc.file}`, kind: 'clauses', status: S.unchecked, title: `Who pays was not compared in ${unread.length === 1 ? 'one place' : `${unread.length} places`} in "${doc.file}"`, detail: `${unread.length === 1 ? (unread[0].en.num ? `Clause ${unread[0].en.num} says` : 'One paragraph says') : `Clauses ${unread.map((x) => x.en.num ?? 'without a number').join(', ')} say`} who pays, and the agent could not tell which Arabic name stands for which English name. Read both languages there.`, evidence: unread.slice(0, 2).flatMap((x) => [E(x.en), E(x.ar)]), data: { doc: doc.file } });
 
-  const clauses = P.pairs.filter((x) => x.en.text.length > 30).length;
-  const how = { table: 'by table row and clause number', number: 'by clause number', order: 'by order of paragraphs', line: 'line by line' }[P.how];
+  const clauses = P.pairs.filter((x) => !x.odd && x.en.text.length > 30).length;
+  const aside = P.unsure.length + P.pairs.filter((x) => x.odd).length;
+  const out = aside ? ` ${cap(plural(aside, 'clause was', 'clauses were'))} left out, because the language model found no sure partner.` : '';
+  const how = { table: 'by table row and clause number', number: 'by clause number', order: 'by order of paragraphs', line: 'line by line', meaning: 'by the language model' }[P.how];
   const bad = findings.filter((f) => [S.disagrees, S.look].includes(f.status));
   const points = [values && plural(values, 'value'), wording && plural(wording, 'key word')].filter(Boolean).join(' and ');
-  if (good.length) findings.push({ key: `lang-ok:${doc.file}`, kind: 'language-value', status: S.agrees, title: `${points} ${values + wording === 1 ? 'is' : 'are'} the same in both languages`, detail: `${plural(clauses, 'clause was', 'clauses were')} paired ${how}.${wording ? ` Key words that were compared: ${Object.keys(KEY_WORDS).filter((k) => kinds.has(k)).map((k) => KEY_WORDS[k]).join(', ')}.` : ''}`, evidence: good.slice(0, 8), data: { doc: doc.file, count: values, wording, clauses } });
-  else if (!bad.length) findings.push({ key: `lang-ok:${doc.file}`, kind: 'clauses', status: S.unchecked, title: `The two languages in "${doc.file}" have nothing that code can compare`, detail: `${plural(clauses, 'clause was', 'clauses were')} paired ${how}. They have no amount, date, period or key word in both languages. Read them side by side.`, evidence: P.pairs.slice(0, 1).flatMap((x) => [E(x.en), E(x.ar)]), data: { doc: doc.file, count: 0 } });
+  if (good.length) findings.push({ key: `lang-ok:${doc.file}`, kind: 'language-value', status: S.agrees, title: `${points} ${values + wording === 1 ? 'is' : 'are'} the same in both languages`, detail: `${plural(clauses, 'clause was', 'clauses were')} paired ${how}.${wording ? ` Key words that were compared: ${Object.keys(KEY_WORDS).filter((k) => kinds.has(k)).map((k) => KEY_WORDS[k]).join(', ')}.` : ''}${out}`, evidence: good.slice(0, 8), data: { doc: doc.file, count: values, wording, clauses } });
+  else if (!bad.length) findings.push({ key: `lang-ok:${doc.file}`, kind: 'clauses', status: S.unchecked, title: `The two languages in "${doc.file}" have nothing that code can compare`, detail: `${plural(clauses, 'clause was', 'clauses were')} paired ${how}. They have no amount, date, period or key word in both languages.${out} Read them side by side.`, evidence: P.pairs.slice(0, 1).flatMap((x) => [E(x.en), E(x.ar)]), data: { doc: doc.file, count: 0 } });
   return { result: bad.length ? bad.map((f) => f.title).join('; ') + '.' : `${plural(clauses, 'clause')} paired ${how}. ${points ? `${points} agree.` : 'There was nothing to compare by code.'}`, findings, data: { pairs: P, clauses } };
 }
 const side = (v, p, docOf) => { const off = v.off ?? p.s; return { file: docOf(p).file, at: v.at ?? p.at, s: v.core?.[0] !== undefined && v.type !== 'date' ? off + v.core[0] : v.s, e: v.core?.[1] !== undefined && v.type !== 'date' ? off + v.core[1] : v.e, whole: [v.s, v.e], form: v.form, lang: p.lang, value: v.value ?? v.iso, unit: v.unit, working: !!v.working, type: v.type, ...(v.dual || v.single ? { single: true } : {}), ...(v.fraction ? { fraction: true } : {}), fig: shift(v.fig, off), twin: shift(v.twin, off) }; };
@@ -297,42 +310,58 @@ function totalRole(doc, at, v) {
   return doc.facts.some((f) => f.type === 'money' && f.at === at && f.s === v.s && ['contract_total', 'total', 'grand', 'subtotal'].includes(f.role));
 }
 
-export async function compareMeaning(doc, other, { model } = {}) {
-  const P = pairClauses(doc, other);
+// Does the text q stand before the text p in this paper?
+const inPlace = (doc, q, p) => { const n = (x) => doc.passages.findIndex((g) => g.id === x.at); const [i, j] = [n(q), n(p)]; return i < j || (i === j && q.s < p.s); };
+
+// The step of the language model: which Arabic clause belongs to which English one. It compares no amounts, dates or names.
+export async function compareMeaning(doc, other, { model, order = null } = {}) {
+  const R = pairClauses(doc, other);
   const key = `meaning:${doc.file}`;
-  if (!model) {
-    // The step before this one said already that the two languages of this file could not be compared.
-    if (P.how === 'none') return { result: NOT_LOADED, findings: [] };
-    return { result: NOT_LOADED, findings: [{ key, kind: 'meaning', status: S.unchecked, title: `The meaning of the clauses in "${doc.file}" was not compared`, detail: `${NOT_LOADED} Amounts, dates, percents and clause numbers were compared by code.`, evidence: [], data: { doc: doc.file } }] };
+  const P = await pairWithModel(doc, other, R, model);
+  if (!P.used) {
+    const why = P.failed ?? (model ? 'The clauses are too few or too short for the language model.' : NOT_LOADED);
+    // The next step says already that the two languages of this file could not be compared.
+    if (R.how === 'none' && !model) return { result: why, findings: [] };
+    return { result: `${why} The clauses are paired by table row, by number and by order.`, findings: [{ key, kind: 'meaning', status: S.unchecked, title: `The meaning of the clauses in "${doc.file}" was not compared`, detail: `${why} Amounts, dates, percents and clause numbers were compared by code.`, evidence: [], data: { doc: doc.file } }] };
   }
-  const all = (l) => l.filter((p) => p.text.length > 25);
-  const en = all([...P.pairs.map((x) => x.en), ...P.enAlone]);
-  const ar = all([...P.pairs.map((x) => x.ar), ...P.arAlone]);
-  const r = await pairByMeaning(en.map((p) => p.text), ar.map((p) => p.text), { model });
-  if (!r.ok) return { result: r.reason, findings: [{ key, kind: 'meaning', status: S.unchecked, title: `The meaning of the clauses in "${doc.file}" was not compared`, detail: r.reason, evidence: [], data: { doc: doc.file } }] };
   const docOf = (p) => (other && p.file === other.file ? other : doc);
-  const E = (p) => evidence(docOf(p), p.at, p.s, p.e);
+  const E = (p, v = null) => evidence(docOf(p), v?.at ?? p.at, v ? v.s : p.s, v ? v.e : p.e);
+  const both = (L) => L.flatMap((x) => [E(x.en), E(x.ar)]);
+  const no = (p) => (p.num ? `Clause ${p.num}` : 'One paragraph');
   const findings = [];
-  const mate = new Map(P.pairs.map((x) => [x.en, x.ar]));
-  let ok = 0;
-  const found = {};
-  for (const x of r.pairs) {
-    const a = en[x.i];
-    const b = ar[x.j];
-    if (mate.get(a) === b) { ok++; continue; }
-    // Short clauses look alike to a small model. The neighbour in the table wins when its score is close.
-    const own = ar.indexOf(mate.get(a));
-    if (own >= 0 && r.scores[x.i][own] > x.score - 0.05) { ok++; continue; }
-    if (P.enAlone.includes(a) || P.arAlone.includes(b)) { found[`${(P.enAlone.includes(a) ? a : b).at}:${(P.enAlone.includes(a) ? a : b).s}`] = { a, b, score: x.score }; continue; }
-    findings.push({ key: `${key}:${a.at}:${a.s}`, kind: 'meaning', status: S.look, soft: true, title: `Clause ${a.num ?? ''} in English is closest to clause ${b.num ?? ''} in Arabic`.replace(/\s+/g, ' '), detail: 'The model finds that these two clauses match, but they do not stand side by side. Read them together.', evidence: [E(a), E(b)], data: { doc: doc.file, score: x.score } });
+  const read = P.pairs.filter((x) => x.score !== undefined);
+  const odd = read.filter((x) => x.odd);
+  const good = read.filter((x) => !x.odd).sort((x, y) => (y.back ? 1 : 0) - (x.back ? 1 : 0) || y.score - x.score);
+  if (good.length) findings.push({ key: `${key}:ok`, kind: 'meaning', status: S.agrees, title: `${plural(good.length, 'pair')} of clauses ${good.length === 1 ? 'speaks' : 'speak'} of the same subject in "${doc.file}"`, detail: `The language model on this computer read ${P.read.en} English and ${P.read.ar} Arabic clauses. ${P.used === 'rules' ? 'It gives the same pairs as the place and the number of the clauses.' : 'The pairs come from the model.'} It does not compare amounts, dates and names: code does that.`, evidence: both(good.slice(0, 2)), data: { doc: doc.file, count: good.length, used: P.used } });
+  const words = (x) => passageOf(docOf(x.p), x.v.at).text.slice(x.v.s, x.v.e);
+  // "AED 4,000" stands in one language only
+  const inOne = (lone) => (lone.length ? `, and ${list([...new Set(lone.map((x) => `"${words(x)}"`))].slice(0, 3))} ${new Set(lone.map(words)).size === 1 ? 'stands' : 'stand'} in one language only` : '');
+  // The model may be wrong here. When an amount, a percent or a date of the pair stands on one side only, a person must look at it before the signature.
+  for (const x of odd) {
+    const lone = [[x.en, x.ar], [x.ar, x.en]].flatMap(([p, q]) => onlyHere(p, [q], { order }).map((v) => ({ p, v })));
+    findings.push({ key: `${key}:odd:${x.en.at}:${x.en.s}`, kind: 'meaning', status: S.look, soft: !lone.length, title: `${no(x.en)}: the English and the Arabic text seem to speak of different subjects${inOne(lone)}`, detail: 'The language model says so. The two texts stand side by side, and their values were not compared. Read them.', evidence: both([x]), data: { doc: doc.file, clause: x.en.num, model: true } });
   }
-  if (P.how === 'none') {
-    for (const i of r.aAlone) if (en[i].text.length > 40) findings.push({ key: `${key}:alone:${en[i].at}:${en[i].s}`, kind: 'clause-alone', status: S.look, soft: true, title: `No Arabic clause was found for "${short(en[i].text)}"`, detail: 'Found by meaning, so a person must read it.', evidence: [E(en[i])], data: { doc: doc.file, from: 'English', to: 'Arabic' } });
-    for (const j of r.bAlone) if (ar[j].text.length > 40) findings.push({ key: `${key}:alone:${ar[j].at}:${ar[j].s}`, kind: 'clause-alone', status: S.look, soft: true, title: 'No English clause was found for one Arabic clause', detail: 'Found by meaning, so a person must read it.', evidence: [E(ar[j])], data: { doc: doc.file, from: 'Arabic', to: 'English' } });
+  const back = P.pairs.filter((x) => x.back);
+  const shift = P.against && P.pairs.filter((x) => x.how === 'meaning' && x.en.num && x.ar.num && x.en.num !== x.ar.num);
+  if (P.against || back.length) findings.push({ key: `${key}:order`, kind: 'meaning', status: S.look, soft: true, title: P.against ? `The clause numbers in "${doc.file}" do not match in the two languages` : `The clauses in "${doc.file}" do not stand in the same order in the two languages`, detail: 'The language model put together the clauses that speak of the same subject, and code compares the values of these pairs.', evidence: both((shift?.length ? shift : back).slice(0, 2)), data: { doc: doc.file, model: true } });
+  if (P.unsure.length) {
+    // The values of these clauses meet no partner. A value that stands nowhere in the other language is a question, the rest is a note.
+    const parts = (lang) => [...P.pairs.map((x) => x[lang]), ...P.unsure.filter((p) => p.lang === lang), ...(lang === 'en' ? P.enAlone : P.arAlone)];
+    const [en, ar] = [parts('en'), parts('ar')];
+    const lone = P.unsure.flatMap((p) => onlyHere(p, p.lang === 'ar' ? en : ar, { order }).map((v) => ({ p, v })));
+    findings.push({ key: `${key}:unsure`, kind: 'meaning', status: S.look, soft: !lone.length, title: `${plural(P.unsure.length, 'clause has', 'clauses have')} no sure partner in the other language in "${doc.file}"${inOne(lone)}`, detail: 'The language model is not sure about them, so their values were not compared. Read them yourself.', evidence: lone.length ? lone.slice(0, 4).map((x) => E(x.p, x.v)) : P.unsure.slice(0, 4).map((p) => E(p)), data: { doc: doc.file, count: P.unsure.length, model: true } });
   }
-  if (ok) findings.push({ key: `${key}:ok`, kind: 'meaning', status: S.agrees, title: `${plural(ok, 'pair')} of clauses match by meaning`, detail: 'Checked by a small sentence model on this computer. It can miss a change of one word.', evidence: P.pairs.filter((x) => x.en.text.length > 40).slice(0, 2).flatMap((x) => [E(x.en), E(x.ar)]), data: { doc: doc.file, count: ok } });
-  return { result: `${ok} of ${en.length} English clauses match their neighbour by meaning.`, findings, data: { found } };
+  const alone = [...P.enAlone.filter((p) => long(p)).map((p) => [p, 'Arabic']), ...P.arAlone.filter((p) => long(p)).map((p) => [p, 'English'])];
+  if (good.length || odd.length) findings.push({ key: `${key}:wording`, kind: 'meaning', status: S.unchecked, title: `The full wording of the clauses in "${doc.file}" was not compared`, detail: `The language model shows which two clauses speak of the same subject. It does not see a missing "not", two parties that changed places or another number. Code compared the amounts, dates, periods and some key words. Read both texts.`, evidence: [], data: { doc: doc.file } });
+  const said = [
+    `${good.length} of ${plural(P.read.en, 'English clause')} ${good.length === 1 ? 'has' : 'have'} an Arabic partner${P.used === 'rules' ? ', the same one as by place and number' : ''}.`,
+    ...alone.slice(0, 2).map(([p, to]) => `${no(p)} has no ${to} partner.`), alone.length > 2 ? `${alone.length - 2} more have none.` : '',
+    P.unsure.length ? `Not sure about ${plural(P.unsure.length, 'clause')}.` : '', odd.length ? `${plural(odd.length, 'pair seems', 'pairs seem')} to speak of different subjects.` : '',
+    P.against ? 'The clause numbers do not match in the two languages.' : back.length ? 'The order of the clauses is not the same.' : '',
+  ];
+  return { result: said.filter(Boolean).join(' '), findings, data: { used: P.used } };
 }
+const long = (p) => p.text.length > 30;
 
 // ---------- 3. Tables ----------
 

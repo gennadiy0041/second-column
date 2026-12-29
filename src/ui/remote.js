@@ -2,7 +2,8 @@
 
 import { createHands } from './hands.js';
 
-export function createRemote(memory) {
+// model: { embed(texts), drop() }, the language model of the page
+export function createRemote(memory, model) {
   let worker = null;
   let own = null; // the same work in the page, when there is no worker
   let n = 0;
@@ -13,11 +14,12 @@ export function createRemote(memory) {
     if (own) return;
     try {
       worker = new Worker(new URL('./worker.js', import.meta.url), { type: 'module' });
-    } catch { worker = null; own = createHands(); return; }
+    } catch { worker = null; own = createHands({ encoder: model }); return; }
     let ready = false;
     const mine = worker;
     worker.onmessage = ({ data }) => {
       if (data.ready) { ready = true; return; }
+      if (data.ask) { model.embed(data.texts).then((vectors) => { if (mine === worker) mine.postMessage({ told: data.ask, vectors }); }, (e) => { if (mine === worker) mine.postMessage({ told: data.ask, error: e.message }); }); return; }
       const w = open.get(data.n);
       open.delete(data.n);
       if (data.error !== undefined) w?.no(new Error(data.error)); else w?.yes(data.ok);
@@ -29,7 +31,7 @@ export function createRemote(memory) {
       open.clear();
       worker.terminate();
       worker = null;
-      if (!ready) { own = createHands(); for (const j of jobs) own(j.op, j.args, memory.list()).then(j.yes, j.no); } else for (const j of jobs) j.no(new Error('The reader stopped.'));
+      if (!ready) { own = createHands({ encoder: model }); for (const j of jobs) own(j.op, j.args, memory.list()).then(j.yes, j.no); } else for (const j of jobs) j.no(new Error('The reader stopped.'));
     };
   }
 
@@ -53,6 +55,6 @@ export function createRemote(memory) {
     dismiss: async (state, ...args) => keep(await call('act', { state: mine(state), how: 'dismiss', args })),
     output: (id) => call('output', { id }),
     // Work that nobody waits for any more is stopped, also when a file keeps the reader busy for long.
-    drop() { if (!open.size) return; open.clear(); worker?.terminate(); worker = null; last = null; },
+    drop() { model.drop(); if (!open.size) return; open.clear(); worker?.terminate(); worker = null; last = null; },
   };
 }

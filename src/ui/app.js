@@ -5,14 +5,17 @@ import { $, h, say, calm, wide, plural, saveFile } from './el.js';
 import { FOLDERS, openDemo, takeFiles, dropped, MAX_FILES } from './folders.js';
 import { drawDoc, writtenEdits, plannedEdits } from './page.js';
 import { createBench } from './bench.js';
-import { createLog, drawPlan, toneOf } from './log.js';
+import { createLog, drawPlan, toneOf, byModel } from './log.js';
 import { drawQuestion, drawFix, closeSlip } from './slip.js';
 import { drawDock, drawSheet } from './sheet.js';
 import { createRemote } from './remote.js';
+import { createModel } from './model.js';
+import { pace } from './pace.js';
 
 const store = (() => { try { localStorage.getItem('x'); return localStorage; } catch { return null; } })();
 const memory = createMemory(store);
-const desk = createRemote(memory);
+const model = createModel({ tell });
+const desk = createRemote(memory, model);
 
 const app = {
   folder: null, // { name, demo, id }
@@ -159,10 +162,10 @@ function look(list, { event = null, finding = null } = {}) {
   closeSheet();
   app.follow = false;
   const f = finding ?? (event && list.length > 1 ? state().findings.find((x) => event.findings.includes(x.id)) : null);
-  present(list, { finding: f, tone: list.length > 1 ? toneFor(f) : null, force: list.length === 1 || f?.note ? 'look' : null });
+  present(list, { finding: f, tone: list.length > 1 ? toneFor(f) : null, force: list.length === 1 || f?.note || byModel(f) ? 'look' : null });
 }
 const state = () => app.state;
-const toneFor = (f) => (!f ? null : f.status === 'explained' ? 'agree' : f.note ? null : f.open || ['disagrees', 'to look at'].includes(f.status) ? 'conflict' : null);
+const toneFor = (f) => (!f ? null : f.status === 'explained' ? 'agree' : f.note || byModel(f) ? null : f.open || ['disagrees', 'to look at'].includes(f.status) ? 'conflict' : null);
 
 const live = (e) => { const d = docOf(app.state, e); return d && d === docNow(e.file); };
 
@@ -172,7 +175,7 @@ function page(name, marks, edits = null) {
   const f = fileNow(name);
   const d = docNow(name);
   const all = [...marks];
-  if (st) for (const x of st.findings) if (x.open && !x.gone) for (const e of x.evidence) if (e.file === name && live(e)) all.push({ at: e.at, s: e.s, e: e.e, tone: 'open' });
+  if (st) for (const x of st.findings) if (x.open && !x.gone) for (const e of x.evidence) if (e.file === name && live(e)) all.push({ at: e.at, s: e.s, e: e.e, tone: byModel(x) ? 'look' : 'open' });
   const written = st?.fixes.filter((x) => x.type === 'copy' && x.status === 'written' && x.file === name && x.output) ?? [];
   // Changes of one correction can be shown at their place. After a second correction the places have moved, so the last one is shown.
   const done = written.length && f.current ? writtenEdits(written[written.length - 1].edits) : [];
@@ -227,7 +230,7 @@ function followEvent(event, quick = false) {
       const other = [...why.evidence].reverse().find((e) => !why.explainedBy.includes(e.file));
       if (by && other) pair = [by, other];
     }
-    present(pair, { ...opt, finding: why, tone: toneFor(why) });
+    present(pair, { ...opt, finding: why, tone: toneFor(why), force: byModel(why) ? 'look' : null });
     return;
   }
   // A doubt: the two places side by side, without the red line of a conflict.
@@ -244,10 +247,6 @@ function followEvent(event, quick = false) {
 }
 
 // ---------- The run ----------
-
-const PACE = { goal: 900, look: 600, plan: 1900, act: 1000, replan: 1500, ask: 0, fix: 1100, check: 650, remember: 1200, stop: 0 };
-const SPEED = { normal: 1, fast: 0.25, none: 0 };
-const pace = (event) => (PACE[event.type] ?? 1000) * (toneOf(event, app.state) === 'conflict' ? 2.2 : 1) * SPEED[app.speed];
 
 function resetRun() {
   log.clear();
@@ -270,6 +269,7 @@ async function start() {
   stop();
   const turn = app.turn;
   const own = $('goal-text').value.trim();
+  model.fresh();
   let first;
   try { first = await desk.start(app.files, app.left, own || app.goal); } catch (e) { if (turn === app.turn) $('goal-read').textContent = `The agent did not start: ${e.message}`; return; }
   if (turn !== app.turn) return;
@@ -321,7 +321,7 @@ async function tick() {
   update(event);
   if (app.state.waiting) { ask(); return; }
   if (app.state.done) { finish(); return; }
-  later(event ? pace(event) : 0);
+  later(event ? pace(event, app.state, toneOf(event, app.state), app.speed) : 0);
 }
 
 function update(event = null) {
@@ -496,3 +496,5 @@ function announce(event) {
 
 showRules();
 show('start');
+// The page is on the screen before the download of the model begins.
+requestAnimationFrame(() => setTimeout(() => (window.requestIdleCallback ?? setTimeout)(() => model.early()), 300));

@@ -434,7 +434,7 @@ export function questionFor(finding, docs, support = null) {
     }
     case 'clause-alone': {
       const doc = fileOf(docs, d.doc);
-      return { text: `${d.clause ? `Clause ${d.clause}` : 'One clause'} is missing in the ${d.to} text. What should happen?`, options: [
+      return { text: d.model ? `The agent found no ${d.to} text for ${d.clause ? `clause ${d.clause}` : 'one clause'}. What should happen?` : `${d.clause ? `Clause ${d.clause}` : 'One clause'} is missing in the ${d.to} text. What should happen?`, options: [
         { id: 'letter', label: `Ask the author to add the ${d.to} text`, effect: letter(doc, `${d.clause ? `Clause ${d.clause}` : 'One clause'} stands in the ${d.from} text of "${d.doc}" and has no ${d.to} text: "${short(e1.mark || e1.quote, 260)}" Please add the ${d.to} text of this clause, or remove the clause from both languages.`) },
         accept(`Leave it. The ${d.to} text says this in another place`), SELF], suggest: 'letter' };
     }

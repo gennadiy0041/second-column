@@ -5,7 +5,8 @@
 
 import { openDesk, readFile, createMemory } from '../core/index.js';
 
-export function createHands() {
+// encoder: the language model of the page, { embed(texts) }. It stands in the page, so a new folder does not load it again.
+export function createHands({ encoder = null } = {}) {
   let desk = null;
   let last = null; // the state that was sent to the page. The page sends null when it still has the same one.
   // The rules live in the page. Each call brings them and takes back the new ones.
@@ -20,7 +21,7 @@ export function createHands() {
       return { names, docs };
     },
     start({ files, left, goal }) {
-      desk = openDesk({ files, left, memory });
+      desk = openDesk({ files, left, memory, encoder });
       return (last = desk.start(goal));
     },
     async next({ state }) {

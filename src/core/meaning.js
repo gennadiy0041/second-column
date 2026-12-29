@@ -1,7 +1,7 @@
-// The place for a sentence model. The core never loads one: the page gives it an object with
+// The place for the language model. The core never loads one: the page gives it an object with
 //   embed(texts: string[]) -> Promise<Float32Array[]>
-// Texts are passed as they are; a model that needs a prefix ("query: ") adds it inside embed().
-// Without a model everything here answers "could not check".
+// Texts are passed as they are; a model that needs a prefix ("query: ") adds it inside embed(). The one of the page is in src/model.
+// Without a model everything here answers "could not check". How clauses are paired with its help: pairing.js.
 
 let encoder = null;
 export function setEncoder(e) {
@@ -11,7 +11,7 @@ export function setEncoder(e) {
 export const getEncoder = () => encoder;
 export const hasEncoder = () => !!encoder;
 
-export const NOT_LOADED = 'There is no sentence model in this version, so the meaning could not be checked.';
+export const NOT_LOADED = 'The language model was not used, so the meaning could not be checked.';
 
 export function cosine(a, b) {
   let d = 0;

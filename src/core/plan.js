@@ -323,7 +323,9 @@ export function makePlan(docs, preset, { encoder = false, rules = [], goal = {} 
   const plain = docs.filter((d) => !HIDE_BLANKS.includes(d.type));
   if (plain.length) add('blanks', plain, 'Look for blank places', 'A blank can be filled in after the signature.');
   const two = [...docs.filter((d) => d.bilingual).map((d) => [d]), ...pairs];
-  for (const p of two) add('meaning', p, `Compare the meaning of the clauses in the ${titleOf(p[0])}`, encoder ? 'Numbers can agree while the sentences say different things.' : 'There is no sentence model in this version, so this will be noted as not checked.');
+  // The pairs come first: then the next step knows which values belong together. Without a model it is only a line for the sheet.
+  for (const p of two) if (encoder) add('meaning', p, `Find the Arabic text for each clause of the ${titleOf(p[0])}`, 'A clause can move, get another number or be left out in one language. A small AI model on this computer pairs the clauses by their subject. Code compares the amounts in the next step.', {}, (W.meaning ?? 0) - (W.languages ?? 0) - 0.5);
+  else add('meaning', p, `Compare the meaning of the clauses in the ${titleOf(p[0])}`, 'The language model is not used, so this will be noted as not checked.');
 
   // "Check the draft bill of lading. I want to approve it.": the goal says which paper it is about.
   const paper = preset === 'sign' && !of('contract', 'purchase_order', 'order').length ? paperOf(docs, goal.text) : null;

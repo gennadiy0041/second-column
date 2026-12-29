@@ -6,10 +6,10 @@ import { fileURLToPath } from 'node:url';
 
 const root = resolve(fileURLToPath(new URL('.', import.meta.url)));
 const port = Number(process.argv[2]) || 8080;
-const TYPES = { '.html': 'text/html; charset=utf-8', '.js': 'text/javascript; charset=utf-8', '.css': 'text/css; charset=utf-8', '.svg': 'image/svg+xml', '.woff2': 'font/woff2', '.png': 'image/png' };
+const TYPES = { '.html': 'text/html; charset=utf-8', '.js': 'text/javascript; charset=utf-8', '.css': 'text/css; charset=utf-8', '.svg': 'image/svg+xml', '.woff2': 'font/woff2', '.png': 'image/png', '.gz': 'application/gzip' };
 
 // The page needs these and nothing else: not .git, not tests, not drafts.
-const open = (path) => /^\/(?:index\.html|(?:src|demo|docs)\/.+|LICENSE)$/.test(path) && !/\/\./.test(path);
+const open = (path) => /^\/(?:index\.html|(?:src|demo|docs|model)\/.+|LICENSE)$/.test(path) && !/\/\./.test(path);
 
 const server = createServer(async (req, res) => {
   try {

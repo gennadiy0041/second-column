@@ -327,6 +327,13 @@ function match(a, b) {
   return a.type === 'number' || b.type === 'number';
 }
 
+// Amounts, percents and dates of a clause that stand in none of the other texts: [{ ...value, s, e, at }]
+export function onlyHere(p, others, { order = null } = {}) {
+  const take = (x, types) => (x.parts ?? [x]).flatMap((q) => findValues(q.text).filter((v) => types.includes(v.type) && !v.soft).map((v) => ({ ...(v.type === 'date' ? resolve(v, order) : v), s: v.s + q.s, e: v.e + q.s, at: q.at })));
+  const there = others.flatMap((x) => take(x, Object.keys(CLASS)));
+  return take(p, ['money', 'percent', 'date']).filter((v) => !there.some((w) => match(v, w)));
+}
+
 // Compares all values. Returns { same: [[a, b]], differ: [{ a, b, cls, why }], one: [{ v, side, cls }], left: number of small words not compared }
 const PERIODS = [
   [3, /\bquarterly\b|\b(?:each|every|per|a) (?:calendar )?quarter\b|ربع سنوي|كل ربع|ربعي(?!\p{L})|فصلي/u],
