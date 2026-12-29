@@ -33,14 +33,18 @@ often only one language is updated during negotiations while the other column st
 9. Remember. A decision ("the price schedule is the source", "this supplier writes VAT separately") is kept locally as a rule,
    shown in a list, can be deleted, and answers the same question in the next folder. Rules that fit the folder are named in the plan,
    and some of them change it (which document the totals are compared with).
-10. Stop. A sign sheet: ready / not ready, what was checked, evidence for each line, what was NOT checked.
+10. Stop. A sign sheet: ready / not ready / ready to send back (the other side must agree to the changes), what was checked, evidence for each line, what was NOT checked.
 
 ## Rules of the product
 - Numbers, dates and names are compared by code, never by a language model.
-- Meaning is not compared in this version. The first plan was a small multilingual sentence model in the page (multilingual-e5-small,
-  int8, 118 MB, MIT). The core keeps a place for it (`setEncoder`). The agent says on the sign sheet that the meaning was not compared.
-  Clauses are paired by table row, clause number and content.
-- Files never leave the computer. No server, no account, no key, no analytics. After the page has loaded there are no calls to other sites.
+- A small open model runs in the page (multilingual-e5-small, int8, cut to English and Arabic, 46 MB with its runtime, MIT). It has one
+  task: which Arabic clause belongs to which English clause. Code compares the values of each pair. The model alone never makes a mistake
+  out of something: it gives a pair, a note or a question. It does not see a missing "not" or parties that changed places, and the page,
+  the README and the sign sheet say so. Never write that the meaning was checked, only that two clauses speak of the same subject.
+- Without the model the agent works as before: clauses are paired by table row, clause number and content, and the sign sheet says that
+  the meaning was not compared.
+- After a change in the own copy of a paper between two sides the verdict is "Ready to send back", never "Ready to sign".
+- Files never leave the computer. No server, no account, no key, no analytics. There are no calls to other sites. The model comes from the same site as the page.
 - Every finding: file, place, exact quote, the calculation. No finding without a quote.
 - "Not found" and "could not check" are honest results and are shown as clearly as findings.
 - No scores or ratings of people.
@@ -65,9 +69,9 @@ C. University order: order, student list, scholarship table. "nine students" and
 D. A clean folder: everything agrees. The agent must say "ready" and show what it checked. False alarms are the worst failure.
 
 ## Tech
-Vanilla ES modules, no build step, static hosting (GitHub Pages), Node 22 tests (`node --test`). Core has no DOM code, so it runs in
-Node and in the page. Folders: `src/core` (read, facts, numbers, dates, plan, tools, agent loop, memory, writer), `src/ui`, `demo/`,
-`tests/`, `eval/`, `docs/`. The loop runs in small steps so the page can show each one, pause and resume.
+Vanilla ES modules, no build step, one library (ONNX Runtime Web, for the model), static hosting (GitHub Pages), Node 22 tests (`node --test`). Core has no DOM code, so it runs in
+Node and in the page. Folders: `src/core` (read, facts, numbers, dates, plan, tools, agent loop, memory, writer), `src/model`, `src/ui`, `model/`,
+`demo/`, `tests/`, `docs/`. The loop runs in small steps so the page can show each one, pause and resume.
 
 ## Look
 A desk, not a chat. Left: the documents as pages of paper with highlighted passages. Right: the agent's log, one line per step,
