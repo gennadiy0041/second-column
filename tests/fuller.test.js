@@ -251,12 +251,13 @@ for (const id of Object.keys(F)) {
   test(`fuller folder: ${id} is ready`, async () => {
     const r = await go(build(id), G[id]);
     assert.deepEqual(r.open, [], r.open.join('; '));
-    assert.match(r.text, /^Ready/);
+    assert.equal(r.verdict, 'ready');
+    assert.match(r.text, r.s.sheet.partly ? /^No open points, but not everything was compared\. .*\d \w+ .*to compare yourself|to read yourself/ : /^Ready/);
   });
   for (const m of M.filter((x) => x[0] === id)) test(`fuller folder: ${id}, ${F[id][m[1]].n}: ${m[2]} -> ${m[3]}`, async () => {
     const r = await go(build(id, m), G[id]);
     assert.ok(r.open.length > 0, `${r.text}: ${r.not.join('; ')}`);
-    assert.doesNotMatch(r.text, /^Ready/);
+    assert.doesNotMatch(r.text, /^(?:Ready|No open points)/);
   });
 }
 // Three more wrong values are not found: the area of the office in "rent" (its plan is a drawing in words), the number of pupils in

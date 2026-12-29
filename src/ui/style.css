@@ -344,6 +344,7 @@ button.quote:hover { border-color: var(--ink); }
 .paper-sheet { max-width: 1180px; margin: 0 auto; display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 0 24px; }
 .verdict .big { font-size: 30px; line-height: 1.15; font-weight: 600; letter-spacing: -.015em; color: var(--conflict-ink); margin-bottom: 4px; }
 [data-verdict='ready'] .verdict .big { color: var(--settled); }
+[data-verdict='partly'] .verdict .big { color: var(--ink); }
 [data-verdict='send back'] .verdict .big { color: var(--pen); }
 .sheet-actions { display: flex; gap: 10px; align-items: flex-start; flex-wrap: wrap; }
 .cols, .paper-sheet > .sign, .paper-sheet > .small { grid-column: 1 / -1; }

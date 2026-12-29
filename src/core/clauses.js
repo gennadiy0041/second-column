@@ -46,7 +46,12 @@ export const GLOSSARY = [
 ];
 const TOPICS = [...GLOSSARY, [/\bpay|\bpaid\b|invoice/, /دفع|سداد|يسدد|فاتور/], [/deliver/, /تسليم|يسلم|تسلم|توريد|يورد/], [/install/, /تركيب|يركب/], [/price|\bfee\b/, /سعر|ثمن|قيمه/], [/\bterm\b|commence|valid from|in force/, /مده (?:ال)?(?:عقد|اتفاقيه)|يسري|ساري/], [/maintenance|repair/, /صيانه|اصلاح/], [/amend|change of/, /تعديل/], [/language|\b(?:arabic|english)\b|\bprevails?\b/, /لغه|باللغ|العربيه|النصين/]];
 
-const longEnough = (p) => normal(p.text).n.replace(/[^\p{L}]/gu, '').length >= 20;
+const letters = (p) => normal(p.text).n.replace(/[^\p{L}]/gu, '').length;
+const longEnough = (p) => letters(p) >= 20;
+// "7. The contract ends on 30 June 2028." is short, and it says something: a clause with a number and a value.
+const clause = (p) => longEnough(p) || (!!p.num && letters(p) >= 12 && findValues(p.text).some((v) => ['money', 'percent', 'date', 'duration'].includes(v.type) && !v.soft));
+// The texts without a partner that are too short for a finding of the rules. The language model can say more about them.
+const keep = (out, en, ar) => { out.rest = { en: [...(out.rest?.en ?? []), ...en], ar: [...(out.rest?.ar ?? []), ...ar] }; };
 const flip = (n) => n.split('.').reverse().join('.');
 
 const VAL = ['money', 'percent', 'date', 'duration', 'number', 'code'];
@@ -119,7 +124,7 @@ function numbered(E, A) {
   return { pairs, enAlone, arAlone: A.filter((p) => !used.has(p)) };
 }
 
-// Returns { pairs, enAlone, arAlone, uneven, how }
+// Returns { pairs, enAlone, arAlone, uneven, how, rest: { en, ar } }
 export function pairClauses(doc, other = null) {
   const out = { pairs: [], enAlone: [], arAlone: [], uneven: [], how: null };
   if (other) {
@@ -157,7 +162,7 @@ export function pairClauses(doc, other = null) {
         const re = got.enAlone.filter((p) => p.num);
         const ra = got.arAlone.filter((p) => p.num);
         if (re.length && re.length === ra.length) re.forEach((p, i) => got.pairs.push({ en: p, ar: ra[i], how: 'order' }));
-        else { out.enAlone.push(...re.filter(longEnough).map(tag)); out.arAlone.push(...ra.filter(longEnough).map(tag)); }
+        else { out.enAlone.push(...re.filter(clause).map(tag)); out.arAlone.push(...ra.filter(clause).map(tag)); keep(out, re.filter((p) => !clause(p)).map(tag), ra.filter((p) => !clause(p)).map(tag)); }
         for (const x of got.pairs) out.pairs.push({ en: tag(x.en), ar: tag(x.ar), how: x.how, row: r + 1 });
         const ue = got.enAlone.filter((p) => !p.num);
         const ua = got.arAlone.filter((p) => !p.num);
@@ -217,7 +222,9 @@ function inOrder(E, A) {
   const good = with1.filter((x) => { const [f, g] = [features(x.en).vals, features(x.ar).vals]; return f.some((v) => g.some((w) => match(v, w))); });
   if (pairs.length < Math.min(n, m) * 0.7 || good.length < 2 || good.length < with1.length * 0.6) return null;
   const said = (p) => normal(p.text).n.replace(/[^\p{L}]/gu, '').length >= 30 && /[.؛;]\s*$/.test(p.text);
-  return { pairs, enAlone: e.filter((p) => said(p) && !pairs.some((x) => x.en === p)), arAlone: a.filter((p) => said(p) && !pairs.some((x) => x.ar === p)), how: 'line' };
+  const [ue, ua] = [e.filter((p) => !pairs.some((x) => x.en === p)), a.filter((p) => !pairs.some((x) => x.ar === p))];
+  const end = (p) => /[.؛;]\s*$/.test(p.text) && !said(p);
+  return { pairs, enAlone: ue.filter(said), arAlone: ua.filter(said), rest: { en: ue.filter(end), ar: ua.filter(end) }, how: 'line' };
 }
 
 function gridCell(doc, g) {
@@ -269,7 +276,7 @@ function loose(E, A, out, all = null) {
     out.pairs = got.pairs;
     // Without a table the numbers must agree well before a missing one means something.
     const good = got.pairs.length >= Math.max(2, Math.min(ne, na) * 0.6);
-    if (good) { out.enAlone = got.enAlone.filter(longEnough); out.arAlone = got.arAlone.filter(longEnough); } else { out.how = 'none'; out.pairs = []; }
+    if (good) { out.enAlone = got.enAlone.filter(clause); out.arAlone = got.arAlone.filter(clause); keep(out, got.enAlone.filter((p) => !clause(p)), got.arAlone.filter((p) => !clause(p))); } else { out.how = 'none'; out.pairs = []; }
     return out;
   }
   if (all) {
@@ -334,6 +341,15 @@ export function onlyHere(p, others, { order = null } = {}) {
   return take(p, ['money', 'percent', 'date']).filter((v) => !there.some((w) => match(v, w)));
 }
 
+// What the values of two texts say about them: 1 when they share one, -1 when both have values and share none, 0 when there is nothing to compare
+export function valuesSay(p, q) {
+  const take = (x) => (x.parts ?? [x]).flatMap((y) => findValues(y.text).filter((v) => CLASS[v.type] && !v.soft && !(v.type === 'number' && v.value <= 2) && v.e > leadOf(y)));
+  const [a, b] = [take(p), take(q)];
+  return !a.length || !b.length ? 0 : a.some((v) => b.some((w) => match(v, w))) ? 1 : -1;
+}
+// The end of the number of a clause in its text: "7 - Every morning" has no value 7, and the other language can count in another way.
+const leadOf = (p) => (clauseNumber(p.text) ? /^\s*(?:\p{L}+\s+)?\(?[\d٠-٩]{1,2}(?:\s?[.\-/]\s?[\d٠-٩]{1,2}){0,3}(?![\d٠-٩])\)?/u.exec(p.text)?.[0].length ?? 0 : 0);
+
 // Compares all values. Returns { same: [[a, b]], differ: [{ a, b, cls, why }], one: [{ v, side, cls }], left: number of small words not compared }
 const PERIODS = [
   [3, /\bquarterly\b|\b(?:each|every|per|a) (?:calendar )?quarter\b|ربع سنوي|كل ربع|ربعي(?!\p{L})|فصلي/u],
@@ -352,7 +368,7 @@ function farUnit(all, v, unit) {
 export function compareValues(en, ar, { order = null } = {}) {
   // "office 1204" and "المكتب رقم 1204": digits after "No." are a number too.
   const plain = (v) => (v.type === 'code' && /^\d{1,9}$/.test(normal(v.code ?? '').n) ? { ...v, type: 'number', form: 'figures', value: Number(normal(v.code).n) } : v);
-  const take = (all) => (all.parts ?? [all]).flatMap((p) => findValues(p.text).filter((v) => CLASS[v.type]).map((v) => ({ ...(v.type === 'date' ? resolve(v, order) : plain(v)), s: v.s + p.s, e: v.e + p.s, at: p.at, off: p.s })));
+  const take = (all) => (all.parts ?? [all]).flatMap((p) => findValues(p.text).filter((v) => CLASS[v.type] && !(['number', 'code'].includes(v.type) && v.e <= leadOf(p))).map((v) => ({ ...(v.type === 'date' ? resolve(v, order) : plain(v)), s: v.s + p.s, e: v.e + p.s, at: p.at, off: p.s })));
   const E = take(en);
   const A = take(ar);
   const same = [];

@@ -24,6 +24,7 @@ ROOT = Path(__file__).resolve().parent.parent
 SHOTS = ROOT / 'docs' / 'shots'
 TAKE = '--shots' in sys.argv
 LOOK = Path(sys.argv[sys.argv.index('--look') + 1]) if '--look' in sys.argv else None
+ONLY = sys.argv[sys.argv.index('--only') + 1].split(',') if '--only' in sys.argv else None  # names of parts, while one part is being written
 checks, failed = 0, []
 
 
@@ -406,23 +407,39 @@ EN = ['The Supplier delivers 40 office chairs to the main building of the Buyer.
 AR = ['يسلّم المورّد 40 كرسياً مكتبياً إلى المبنى الرئيسي للمشتري.', 'يجوز لأي من الطرفين إنهاء هذا العقد بإشعار كتابي للطرف الآخر مدته 60 يوماً.', 'القيمة الإجمالية للعقد هي 52,000 درهم دون ضريبة القيمة المضافة.', 'يدفع المشتري 30٪ من قيمة العقد دفعة مقدمة بعد التوقيع.', 'يصلح المورّد البضاعة المعيبة أو يستبدلها مجاناً لمدة 24 شهراً.', 'تختص محاكم دبي بالنظر في المنازعات الناشئة عن هذا العقد.']
 
 
+# The same contract, and the Arabic text has a clause that the English text has not. So both texts have seven clauses: the model alone sees that two have no partner.
+AR_MORE = [*AR[:3], 'يحتفظ الطرفان بسرية الأسعار ولا يخبران بها أي شخص آخر.', *AR[3:]]
+
+
 def moved_clauses(d):
     pg = d.pg
     print('Own contract, the clauses moved and one is missing')
-    pg.click('#home')
-    text = '\n\n'.join(['CONTRACT No. QR-31 / عقد رقم QR-31', *[f'{i + 1}. {x}' for i, x in enumerate(EN)], *[f'{i + 1}. {x}' for i, x in enumerate(AR)]])
-    pg.set_input_files('#in-files', [{'name': 'Contract.txt', 'mimeType': 'text/plain', 'buffer': text.encode('utf-8')}])
-    pg.wait_for_selector('.thumb')
-    pg.click('#go')
-    check(d.rest() == 'question' and d.title() == 'The agent found no Arabic text for clause 5. What should happen?', 'a clause that only the model misses is a question', d.title())
+    contract = lambda ar: '\n\n'.join(['CONTRACT No. QR-31 / عقد رقم QR-31', *[f'{i + 1}. {x}' for i, x in enumerate(EN)], *[f'{i + 1}. {x}' for i, x in enumerate(ar)]])
+
+    def start(ar):
+        pg.click('#home')
+        pg.set_input_files('#in-files', [{'name': 'Contract.txt', 'mimeType': 'text/plain', 'buffer': contract(ar).encode('utf-8')}])
+        pg.wait_for_selector('.thumb')
+        pg.click('#go')
+
+    start(AR)
+    check(d.rest() == 'question' and d.title() == 'Clause 5 is missing in the Arabic text. What should happen?', 'the model and the count say that a clause is missing: a mistake', d.title())
+    check(pg.locator('#slip .pair[data-tone=conflict]').count() == 1 and pg.locator('#log .step[data-tone=conflict]').count() >= 1, 'and it is shown in red')
+    d.answer('I will settle it myself')
+    check(d.rest() == 'done' and 'Not ready to sign' in d.text('.verdict .big'), 'the missing clause stops the folder', d.text('.verdict .big'))
+    check('do not stand in the same order in the two languages' in d.text('#notes'), 'the note about the order', d.text('#notes'))
+
+    print('Own contract, a clause without a partner in each language')
+    start(AR_MORE)
+    check(d.rest() == 'question' and d.title() == '2 clauses have no sure partner in the other language in "Contract.txt", and "1%" stands in one language only. What should happen?', 'clauses that only the model misses are a question', d.title())
     check(pg.locator('#front .m-conflict').count() == 0 and pg.locator('#slip .pair[data-tone=conflict]').count() == 0 and pg.locator('#log .step[data-tone=conflict]').count() == 0, 'and it is not shown in red')
     check(pg.locator('#log .step[data-tone=doubt] .tag').inner_text().strip() == 'a question', 'the step says "a question"')
     d.shot('wide-doubt.png', False)
     d.answer('I will settle it myself')
     check(d.rest() == 'done', 'the agent goes to the end')
     time.sleep(0.3)
-    check('do not stand in the same order in the two languages' in d.text('#notes'), 'the note about the order', d.text('#notes'))
-    check(d.count('open') == 1 and pg.locator('#sheet-body .lines.open li[data-tone=conflict]').count() == 0, 'the open point has no red mark')
+    check('The clause numbers in "Contract.txt" do not match in the two languages' in d.text('#notes'), 'the note about the numbers', d.text('#notes'))
+    check(d.count('open') == 1 and pg.locator('#sheet-body .lines.open li[data-tone=conflict]').count() == 0, 'the open point has no red mark', d.text('#counts'))
 
     print('Two values that no step could compare')
     pg.click('#home')
@@ -569,6 +586,8 @@ def main():
                 pg.wait_for_selector('.folder')
                 d = Desk(pg)
                 for part in (folder_a, folder_b, folder_c, folder_d, own_files, moved_clauses, small_screen, lambda d: again(d, site), first_minute, lambda d: (d.pg.context.close(), slow_model(browser, site, watch))):
+                    if ONLY and getattr(part, '__name__', '') not in ONLY:
+                        continue
                     try:
                         part(d)
                     except Exception as e:  # one broken folder must not hide the others

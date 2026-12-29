@@ -20,7 +20,7 @@ import { BACK_ROW, isBackRow } from './returns.js';
 import { ownerOf, chosenBy, choice, isComparison } from './offers.js';
 import { isProgress } from './progress.js';
 import { NOT_LOADED } from './meaning.js';
-import { pairWithModel, wholeClause } from './pairing.js';
+import { pairWithModel, wholeClause, formal } from './pairing.js';
 import { TYPES, asksPayment, nameOf } from './doctype.js';
 import { sayMoney, sayNumber, sayPct, plural, list, cap, short } from './say.js';
 
@@ -283,12 +283,22 @@ async function compareTwoLanguages(doc, other, { model, order = null } = {}) {
       findings.push({ key: `lang-alone:${doc.file}:${p.at}:${p.num ?? p.s}`, kind: 'clause-alone', status: S.look, title: `${num} is in ${from}, and no ${to} text was found for it: "${short(p.text.replace(/^\s*[\d٠-٩.\-)( ]+/, ''), 70)}"`, detail: `Every ${to} clause speaks of the same subject as another ${from} clause, and this one is left. The language model made these pairs, so read the ${to} text before you decide.`, evidence: [E(p), ...(before ? [E(E2 ? before.ar : before.en)] : [])], data: { doc: docOf(p).file, clause: p.num, from, to, at: p.at, s: p.s, e: p.e, model: true } });
       continue;
     }
-    if (moved || (same2 && !p.empty)) { status = S.look; detail = `No ${to} clause has this number, but ${to} text elsewhere speaks of the same thing. It may be a part of another clause.`; e.push(E(moved || same2)); } else {
+    if (p.byBoth) {
+      // The model finds no text for this clause, and the number of the clauses shows a gap too: code and model say the same.
+      const E2 = from === 'English';
+      const before = P.pairs.filter((x) => { const q = E2 ? x.en : x.ar; return q.file === p.file && inPlace(docOf(p), q, p); }).pop();
+      findings.push({ key: `lang-alone:${doc.file}:${p.at}:${p.num ?? p.s}`, kind: 'clause-alone', status: S.disagrees, title: `${num} is in ${from} and not in ${to}: "${short(p.text.replace(/^\s*[\d٠-٩.\-)( ]+/, ''), 70)}"`, detail: `The ${from} text has more clauses than the ${to} text, and the other clauses have their partners. The language model found no ${to} text with this subject.`, evidence: [E(p), ...(before ? [E(E2 ? before.ar : before.en)] : [])], data: { doc: docOf(p).file, clause: p.num, from, to, at: p.at, s: p.s, e: p.e } });
+      continue;
+    }
+    if (moved || (same2 && !p.empty)) { status = S.look; detail = `No ${to} clause has this number, but ${to} text elsewhere speaks of the same thing. It may be a part of another clause.`; e.push(E(moved || same2)); } else if (p.doubt) {
+      status = S.look;
+      detail = `No ${to} clause has this number. The language model is not sure that the ${to} text leaves it out: a part of another clause comes near. Read the ${to} text.`;
+    } else {
       if (P.used && !p.empty && wholeClause(p)) detail += ` The language model found no ${to} text with this subject.`;
       const n = near.filter((q) => q.num).pop();
       if (n) e.push(E(n, { s: n.s, e: n.e }));
     }
-    findings.push({ key: `lang-alone:${doc.file}:${p.at}:${p.num ?? p.s}`, kind: 'clause-alone', status, soft: true, title: `${num} is in ${from} and not in ${to}: "${short(p.text.replace(/^\s*[\d٠-٩.\-)( ]+/, ''), 70)}"`, detail, evidence: e, data: { doc: docOf(p).file, clause: p.num, from, to, at: p.at, s: p.s, e: p.e } });
+    findings.push({ key: `lang-alone:${doc.file}:${p.at}:${p.num ?? p.s}`, kind: 'clause-alone', status, title: `${num} is in ${from} and not in ${to}: "${short(p.text.replace(/^\s*[\d٠-٩.\-)( ]+/, ''), 70)}"`, detail, evidence: e, data: { doc: docOf(p).file, clause: p.num, from, to, at: p.at, s: p.s, e: p.e } });
   }
   for (const x of P.uneven) findings.push({ key: `lang-uneven:${doc.file}:${x.en.at}`, kind: 'clauses', status: S.unchecked, title: `Row ${x.row} in "${doc.file}": the two languages have a different number of paragraphs`, detail: 'There are no clause numbers in this row, so a missing sentence could not be excluded.', evidence: [E(x.en), E(x.ar)], data: { doc: doc.file } });
 
@@ -336,20 +346,20 @@ export async function compareMeaning(doc, other, { model, order = null } = {}) {
   const words = (x) => passageOf(docOf(x.p), x.v.at).text.slice(x.v.s, x.v.e);
   // "AED 4,000" stands in one language only
   const inOne = (lone) => (lone.length ? `, and ${list([...new Set(lone.map((x) => `"${words(x)}"`))].slice(0, 3))} ${new Set(lone.map(words)).size === 1 ? 'stands' : 'stand'} in one language only` : '');
-  // The model may be wrong here. When an amount, a percent or a date of the pair stands on one side only, a person must look at it before the signature.
+  // The model may be wrong here, and nothing of the pair was compared: a person must look at it before the signature.
   for (const x of odd) {
     const lone = [[x.en, x.ar], [x.ar, x.en]].flatMap(([p, q]) => onlyHere(p, [q], { order }).map((v) => ({ p, v })));
-    findings.push({ key: `${key}:odd:${x.en.at}:${x.en.s}`, kind: 'meaning', status: S.look, soft: !lone.length, title: `${no(x.en)}: the English and the Arabic text seem to speak of different subjects${inOne(lone)}`, detail: 'The language model says so. The two texts stand side by side, and their values were not compared. Read them.', evidence: both([x]), data: { doc: doc.file, clause: x.en.num, model: true } });
+    findings.push({ key: `${key}:odd:${x.en.at}:${x.en.s}`, kind: 'meaning', status: S.look, title: `${no(x.en)}: the English and the Arabic text seem to speak of different subjects${inOne(lone)}`, detail: 'The language model says so. The two texts stand side by side, and their values were not compared. Read them.', evidence: both([x]), data: { doc: doc.file, clause: x.en.num, model: true } });
   }
   const back = P.pairs.filter((x) => x.back);
   const shift = P.against && P.pairs.filter((x) => x.how === 'meaning' && x.en.num && x.ar.num && x.en.num !== x.ar.num);
   if (P.against || back.length) findings.push({ key: `${key}:order`, kind: 'meaning', status: S.look, soft: true, title: P.against ? `The clause numbers in "${doc.file}" do not match in the two languages` : `The clauses in "${doc.file}" do not stand in the same order in the two languages`, detail: 'The language model put together the clauses that speak of the same subject, and code compares the values of these pairs.', evidence: both((shift?.length ? shift : back).slice(0, 2)), data: { doc: doc.file, model: true } });
   if (P.unsure.length) {
-    // The values of these clauses meet no partner. A value that stands nowhere in the other language is a question, the rest is a note.
+    // The values of these clauses meet no partner. Nobody knows then if one of them is missing, so this is a question. The name of a firm or a heading is a note.
     const parts = (lang) => [...P.pairs.map((x) => x[lang]), ...P.unsure.filter((p) => p.lang === lang), ...(lang === 'en' ? P.enAlone : P.arAlone)];
     const [en, ar] = [parts('en'), parts('ar')];
     const lone = P.unsure.flatMap((p) => onlyHere(p, p.lang === 'ar' ? en : ar, { order }).map((v) => ({ p, v })));
-    findings.push({ key: `${key}:unsure`, kind: 'meaning', status: S.look, soft: !lone.length, title: `${plural(P.unsure.length, 'clause has', 'clauses have')} no sure partner in the other language in "${doc.file}"${inOne(lone)}`, detail: 'The language model is not sure about them, so their values were not compared. Read them yourself.', evidence: lone.length ? lone.slice(0, 4).map((x) => E(x.p, x.v)) : P.unsure.slice(0, 4).map((p) => E(p)), data: { doc: doc.file, count: P.unsure.length, model: true } });
+    findings.push({ key: `${key}:unsure`, kind: 'meaning', status: S.look, soft: !lone.length && P.unsure.every(formal), title: `${plural(P.unsure.length, 'clause has', 'clauses have')} no sure partner in the other language in "${doc.file}"${inOne(lone)}`, detail: 'The language model is not sure about them, so their values were not compared. Read them yourself.', evidence: [...lone.map((x) => E(x.p, x.v)), ...P.unsure.filter((p) => !lone.some((x) => x.p === p)).map((p) => E(p))].slice(0, 8), data: { doc: doc.file, count: P.unsure.length, model: true } });
   }
   const alone = [...P.enAlone.filter((p) => long(p)).map((p) => [p, 'Arabic']), ...P.arAlone.filter((p) => long(p)).map((p) => [p, 'English'])];
   if (good.length || odd.length) findings.push({ key: `${key}:wording`, kind: 'meaning', status: S.unchecked, title: `The full wording of the clauses in "${doc.file}" was not compared`, detail: `The language model shows which two clauses speak of the same subject. It does not see a missing "not", two parties that changed places or another number. Code compared the amounts, dates, periods and some key words. Read both texts.`, evidence: [], data: { doc: doc.file } });

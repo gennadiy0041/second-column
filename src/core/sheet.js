@@ -76,7 +76,7 @@ export function sheetDocx(s, { now } = {}) {
   const table = (title, rows, empty) => [{ style: 'heading', text: title }, ...(rows.length ? [{ table: true, widths: [42, 14, 44], rows: [['Point', 'Result', 'Where it stands'], ...rows.map(row)] }] : [{ text: empty }])];
   return makeDocx([
     { style: 'title', text: 'Sign sheet' },
-    { bold: true, color: s.verdict === 'ready' ? 'good' : s.verdict === 'send back' ? 'ink' : 'bad', text: `${s.verdictText}.` },
+    { bold: true, color: s.partly || s.verdict === 'send back' ? 'ink' : s.verdict === 'ready' ? 'good' : 'bad', text: `${s.verdictText}.` },
     { text: s.summary },
     { style: 'small', text: `Goal: ${s.goal}${s.today ? `${/[.?!]$/.test(s.goal) ? '' : '.'} Date: ${sayDate(s.today)}` : ''}` },
     { style: 'heading', text: 'Documents' },
@@ -141,7 +141,9 @@ export function signSheet(state) {
   const asks = state.goal.how === 'default' ? state.goal.text ?? '' : '';
   const unknownGoal = asks && asks !== GOALS.sign.text && !/\b(?:check|papers?|folders?|files?|documents?|everything|all|mistakes?|errors?|wrong|problems?|differences?|review|look|help)\b|(?:افحص|راجع|تحقق|اوراق|مستندات|ملفات|اخطاء|مشاكل)/.test(low(asks)) ? (/[?؟]/.test(asks) ? 'Your own question was not answered' : 'Your own goal was not understood') : '';
   const read = [unknownGoal, single ? 'Only one paper was read' : '', near2.length ? `${plural(near2.length, 'value')} to compare yourself` : '', notes.length ? `${plural(notes.length, 'note')} to read` : '', unmet ? `${plural(unmet, 'file')} to read yourself` : '', open2 ? `${plural(open2, 'price')} of the invoice to compare yourself` : ''].filter(Boolean).join('. ');
-  const verdictText = [said, verdict === 'send back' ? agreeTo : '', verdict !== 'not ready' ? read : ''].filter(Boolean).join('. ');
+  // Something that can matter met nothing: "ready" would say more than the agent knows. A note alone does not change the words.
+  const partly = verdict === 'ready' && !part && preset !== 'languages' && !!(unknownGoal || single || near2.length || unmet || open2);
+  const verdictText = [partly ? 'No open points, but not everything was compared' : said, verdict === 'send back' ? agreeTo : '', verdict !== 'not ready' ? read : ''].filter(Boolean).join('. ');
   const copies = (l) => list([...new Set(l.map((c) => `"${c.file}"`))]);
   const letters = state.fixes.filter((x) => x.type === 'letter' && x.status === 'written').length;
   const aside = state.aside ?? [];
@@ -162,8 +164,8 @@ export function signSheet(state) {
     ...bare,
   ];
   return {
-    verdict, verdictText, part: !!part, goal: state.goal.text, preset, today: state.today,
-    summary: verdict !== 'not ready' ? `${plural(checked.length + fixed.length, 'point was', 'points were')} checked in ${plural(state.docs.length, 'document')}. There are no open points.${all.length ? ` ${verdict === 'send back' ? 'When the other side agrees, accept' : 'Accept'} the tracked changes in ${copies(all)} before ${preset === 'pay' ? 'you pay' : 'the signature'}.` : ''}`
+    verdict, verdictText, partly, part: !!part, goal: state.goal.text, preset, today: state.today,
+    summary: verdict !== 'not ready' ? `${plural(checked.length + fixed.length, 'point was', 'points were')} checked in ${plural(state.docs.length, 'document')}. ${partly ? `Read what was not checked before you ${preset === 'pay' ? 'pay' : 'sign'}.` : 'There are no open points.'}${all.length ? ` ${verdict === 'send back' ? 'When the other side agrees, accept' : 'Accept'} the tracked changes in ${copies(all)} before ${preset === 'pay' ? 'you pay' : 'the signature'}.` : ''}`
       : !state.docs.length ? 'No document was read.' : without && !open.length ? `${without.title}. ${without.detail}` : lonely && !open.length ? `Nothing in "${state.paper}" could be compared with the other files. Read it yourself.` : !compared && !open.length ? 'The agent found nothing in the two languages that code can compare. Read the texts side by side.' : state.stopped === 'limit' ? 'The agent reached the limit of steps before the end.' : `${plural(open.length, 'point is', 'points are')} open.${letters ? ` ${plural(letters, 'letter is', 'letters are')} ready for you to send.` : ''}${agreeTo ? ` ${agreeTo} in the corrected copy.` : ''}${read ? ` ${cap(read)}.` : ''}`,
     files: state.files.map((f) => ({ file: f.current ?? f.name, original: f.name, what: what(state.docs.find((d) => d.file === f.name)), read: f.status === 'read', reason: f.reason ?? null, print: f.print ?? null, corrected: !!f.current, ...(aside.includes(f.name) ? { aside: true } : {}) }))
       .concat(leftOut.slice(0, 40).map((n) => ({ file: n, original: n, what: 'Unknown', read: false, reason: 'Too many files.', print: null, corrected: false }))),

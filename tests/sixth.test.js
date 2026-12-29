@@ -86,7 +86,8 @@ test('two lone values of one kind stand in the first line of the sheet', async (
   const paper = (line) => make([D('Fair order.docx', { b: 'ORDER FOR A FAIR STAND No. FS-12' }, 'Date: 3 May 2028', 'Client: Blue Fig Books LLC', 'Supplier: Bright Stage LLC', '1. The Supplier builds a stand for AED 14,000 without VAT.', '2. The hall key costs AED 150 when it is lost.', 'Client: ____________   Supplier: ____________'),
     T('Mail.txt', 'From: owner@stage.example', 'To: books@fig.example', 'Date: 1 May 2028', 'Subject: stand', `Hello, the stand costs AED 14,000 without VAT. ${line}. Regards, Lina`)]);
   const x = (await state(paper('A lost hall key costs AED 510'))).sheet;
-  assert.match(x.verdictText, /^Ready to sign\. 1 value to compare yourself/);
+  assert.match(x.verdictText, /^No open points, but not everything was compared\. 1 value to compare yourself/);
+  assert.equal(x.partly, true);
   assert.ok(x.notChecked.some((y) => y.title === 'AED 150.00 and AED 510.00'), x.notChecked.map((y) => y.title).join('\n'));
   // Both values with their places, so that a person can compare them at once.
   const both = x.notChecked.find((y) => y.title === 'AED 150.00 and AED 510.00').evidence;

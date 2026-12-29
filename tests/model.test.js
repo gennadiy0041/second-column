@@ -144,17 +144,17 @@ test('no numbers and another order: today nothing can be compared, with the mode
   assert.deepEqual(bad.kinds, ['language-amount']);
 });
 
-test('a clause that only the model misses is a question and not a mistake', async () => {
+test('a clause without a partner, and one language has more clauses: two signs together are a mistake', async () => {
   // The Arabic text has no penalty, the clause about the notice stands earlier, and its numbers go on without a gap.
   const r = await go([paper(number(EN), number(move(AR.filter((_, i) => i !== 4), 4, 1)))], 'sign', { encoder });
   assert.equal(r.verdict, 'not ready');
   assert.deepEqual(r.kinds, ['clause-alone']);
   const f = r.s.findings.find((x) => x.open);
-  assert.equal(f.status, STATUS.look, 'never "disagrees"');
-  assert.equal(f.data.model, true);
-  assert.match(f.title, /Clause 5 is in English, and no Arabic text was found for it: "If the delivery is late/);
-  assert.match(f.detail, /The language model made these pairs, so read the Arabic text/);
-  assert.match(r.s.questions[0].text, /^The agent found no Arabic text for clause 5\. What should happen\?$/);
+  assert.equal(f.status, STATUS.disagrees);
+  assert.ok(!f.data.model, 'the count of the clauses says it too');
+  assert.match(f.title, /Clause 5 is in English and not in Arabic: "If the delivery is late/);
+  assert.match(f.detail, /^The English text has more clauses than the Arabic text/);
+  assert.match(r.s.questions[0].text, /^Clause 5 is missing in the Arabic text\. What should happen\?$/);
 });
 
 test('a missing clause that the rules find stays a mistake, and the model agrees', async () => {
@@ -198,16 +198,20 @@ test('a clause without a sure partner is named, and its values are not compared'
   const g = await go([paper(en.map((x) => x.replace('5 spare chairs', 'AED 4,000 for spare chairs')), ar)], 'sign', { encoder: model });
   assert.equal(g.open.length, 1);
   assert.match(g.open[0], /2 clauses have no sure partner.*"AED 4,000" stands in one language only/);
+  // Nobody knows if one of them is missing: a question too, and not a mistake.
   const s = await go([paper(en, ar)], 'sign', { encoder: model });
-  assert.deepEqual(s.open, []);
-  assert.ok(s.s.sheet.notes.some((n) => /2 clauses have no sure partner/.test(n.title)));
+  assert.equal(s.verdict, 'not ready');
+  assert.match(s.open.join(), /^2 clauses have no sure partner[^,]*$/);
+  assert.equal(s.s.findings.find((f) => f.open).status, STATUS.look);
 });
 
 test('two neighbours with different subjects are shown, and their values are not compared', async () => {
   const model = fake([[/chairs|كرسي/, 1], [/total|الإجمالية/, 2], [/advance|مقدمة/, 3], [/defective|المعيبة/, 4], [/late|تأخر/, 5], [/notice|بإشعار/, 6], [/courts/, 7], [/محاكم/, 8]]);
   const r = await go([paper(number(EN), number(AR))], 'sign', { encoder: model });
-  assert.deepEqual(r.open, [], 'a doubt of the model alone is a note');
-  const n = r.s.sheet.notes.find((x) => /different subjects/.test(x.title));
+  assert.equal(r.verdict, 'not ready', 'nothing of the pair was compared, so a person must look');
+  const n = r.s.findings.find((x) => x.open);
+  assert.equal(n.status, STATUS.look, 'a doubt of the model alone is a question and not a mistake');
+  assert.equal(r.open.length, 1);
   assert.match(n.title, /^Clause 7: the English and the Arabic text seem to speak of different subjects$/);
   assert.deepEqual(n.evidence.map((e) => e.lang), ['en', 'ar']);
   // An amount that stands on one side only: the model cannot hide it, a person must look.

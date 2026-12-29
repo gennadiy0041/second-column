@@ -27,11 +27,11 @@ export function drawDock(state) {
   counts.hidden = false;
   counts.replaceChildren(...n.map(([k, word, tone]) => h('div', { data: { tone: k ? tone : 'none' } }, h('dt', null, word), h('dd', null, k))));
   // A part of the check, or the values of two languages, is not the whole folder: the line stays grey.
-  const part = state.done && x.verdict === 'ready' && (x.part || x.preset === 'languages');
+  const part = state.done && x.verdict === 'ready' && (x.part || x.partly || x.preset === 'languages');
   const ready = state.done && x.verdict === 'ready' && !part;
   const send = state.done && x.verdict === 'send back';
   line.dataset.ready = ready ? 'yes' : 'no';
-  $('sign-say').textContent = send ? 'Signature. Grey until the other side agrees to the changes.' : part ? 'Signature. Grey, because a part of the folder was checked and not all of it.' : ready ? `${x.notes.length || x.notChecked.length ? `No point is open. Read ${[x.notes.length ? (x.notes.length === 1 ? 'the note' : 'the notes') : null, x.notChecked.length ? 'what was not checked' : null].filter(Boolean).join(' and ')}.` : 'Everything is settled.'} The signature is yours.` : state.done ? 'Signature. Grey while a point is open.' : 'Signature. It stays grey until everything is settled.';
+  $('sign-say').textContent = send ? 'Signature. Grey until the other side agrees to the changes.' : part ? (x.partly ? 'Signature. Grey, because not everything was compared. Read what was not checked.' : 'Signature. Grey, because a part of the folder was checked and not all of it.') : ready ? `${x.notes.length || x.notChecked.length ? `No point is open. Read ${[x.notes.length ? (x.notes.length === 1 ? 'the note' : 'the notes') : null, x.notChecked.length ? 'what was not checked' : null].filter(Boolean).join(' and ')}.` : 'Everything is settled.'} The signature is yours.` : state.done ? 'Signature. Grey while a point is open.' : 'Signature. It stays grey until everything is settled.';
   return x;
 }
 
@@ -42,7 +42,7 @@ const WORD = (l) => l.word ?? STATUS(l);
 export function drawSheet(body, state, { onSave, onShow, onDismiss, print }) {
   const x = state.sheet;
   if (!x) { body.replaceChildren(h('p', null, 'The sheet is ready when the agent stops.')); return; }
-  const ready = x.verdict === 'ready' && !x.part && x.preset !== 'languages';
+  const ready = x.verdict === 'ready' && !x.part && !x.partly && x.preset !== 'languages';
   const sheetFile = state.outputs.find((o) => o.kind === 'sheet');
 
   const openLine = (l) => {
@@ -61,7 +61,7 @@ export function drawSheet(body, state, { onSave, onShow, onDismiss, print }) {
   const checkedLine = (l) => h('li', { data: { tone: TONE(l) } }, h('details', null, h('summary', null, icon(TONE(l) === 'agree' ? 'agree' : 'unknown'), h('span', null, say(l.title)), h('span.status', null, WORD(l))),
     h('div.more', null, l.detail ? h('p', null, say(l.detail)) : null, l.calc ? h('p.calc', null, say(l.calc)) : null, l.settled ? h('p', null, say(l.settled)) : null, l.evidence.length ? h('div.quotes', null, l.evidence.slice(0, 4).map((e) => quoteOf(e, () => onShow(l, e)))) : h('p.small', null, 'There is no quote, because nothing was found.'))));
 
-  body.replaceChildren(h('div.paper-sheet', { data: { verdict: x.verdict } },
+  body.replaceChildren(h('div.paper-sheet', { data: { verdict: x.partly ? 'partly' : x.verdict } },
     h('div.verdict', null, h('p.big', null, x.verdictText), h('p', null, x.summary), h('p.small', null, `Goal: ${x.goal.replace(/[.\s]+$/, '')}${x.today ? `${/[?!]$/.test(x.goal.trim()) ? '' : '.'} Date: ${DATE(x.today)}` : ''}`)),
     h('div.sheet-actions', null,
       sheetFile ? h('button.btn.pen', { type: 'button', id: 'save-sheet', onclick: () => onSave(sheetFile.id) }, icon('down'), h('span', null, 'Download the sign sheet (.docx)')) : null,
