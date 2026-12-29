@@ -201,7 +201,8 @@ export function compareEach(docs) {
       if (counts.has(q) || sums.has(q) || [...counts].some((n) => q === 2 * n)) { good.push(...e); continue; }
       const n = [...counts].sort((a, b) => Math.abs(a - q) - Math.abs(b - q))[0];
       // Tickets for five of forty people can be right. One more or one fewer than the group is a mistake that nobody sees.
-      if (Math.abs(q - n) > Math.max(3, n * 0.25)) continue;
+      // One ticket for the one of three teachers who pays is right too.
+      if (Math.abs(q - n) > Math.max(Math.min(3, Math.floor(n / 2)), n * 0.25)) continue;
       findings.push({ key: `each:${d.file}:${x.qty.at}`, kind: 'quantity', status: S.disagrees, title: `"${short(x.desc)}": ${sayNumber(q)} in the ${titleOf(d)}, and there are ${sayNumber(n)} people`, detail: `The number of people stands in ${list([...new Set([...sizes.filter((y) => y.n === n || y.all === n).map((y) => `"${y.d.file}"`), ...said.filter((y) => y.f.value === n).map((y) => `"${y.d.file}"`)])].slice(0, 3))}.`, calc: `${sayNumber(q)} - ${sayNumber(n)} = ${sayNumber(q - n)}`, evidence: e, data: { a: from.d.file, b: d.file, item: x.desc, qa: n, qb: q } });
     }
     // "Hotel, room nights: 55" with 11 rooms for 5 nights

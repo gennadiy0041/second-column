@@ -281,7 +281,12 @@ export function checkPolicy(policy, docs, main, { rules = [] } = {}) {
       if (listed) findings.push({ ...base, status: S.agrees, title: `The policy asks for ${r.value} quotations. ${q.length ? `${plural(q.length, 'quotation')} ${q.length === 1 ? 'is' : 'are'} in the folder, and ` : ''}"${listed.d.file}" compares ${listed.x.count} offers`, evidence: [P, evidence(listed.d, listed.x.at), ...base.evidence.slice(1)] });
       else if (only && SINGLE.test(low(policy.passages.map((g) => g.text).join('\n')))) findings.push({ ...base, status: S.explained, title: `The policy asks for ${r.value} quotations or a reason for one supplier. The reason is in "${only.file}"`, detail: 'Read the reason before you sign.', explainedBy: [only.file], evidence: [P, evidence(only, only.passages.find((g) => g.text.length >= 60 && WHY.test(low(g.text))).id)] });
       else if (said) findings.push({ ...base, status: S.look, soft: true, title: `The policy asks for ${r.value} quotations. The folder has ${q.length}, and "${said.d.file}" speaks of ${said.x.value}`, detail: 'The other offers are not in the folder.', evidence: [P, evidence(said.d, said.x.at, said.x.s, said.x.e), ...base.evidence.slice(1)] });
-      else findings.push({ ...base, status: S.missing, needed: true });
+      else {
+        // "Quotes received | 2": the request itself says that there are fewer offers than the policy wants.
+        const few = papers.map((d) => ({ d, x: offersTold(d) })).filter((y) => y.x && y.x.value < r.value && y.x.value >= q.length).sort((x, y) => y.x.value - x.x.value)[0];
+        if (few) findings.push({ ...base, status: S.disagrees, title: `The policy asks for ${r.value} quotations, the ${titleOf(few.d)} says ${few.x.value}`, detail: `${base.detail} The folder has ${q.length}.`.trim(), evidence: [P, evidence(few.d, few.x.at, few.x.s, few.x.e, { value: few.x.value }), ...base.evidence.slice(1)] });
+        else findings.push({ ...base, status: S.missing, needed: true });
+      }
       continue;
     }
     const word = r.limit === 'max' ? 'not more' : 'not less';
@@ -451,6 +456,25 @@ function offersListed(doc) {
       const names = new Set(rows.map((r) => fold(cell(r, c).text)));
       if (names.size >= 2) return { count: names.size, at: cell(rows[0], c).id };
     }
+  }
+  return null;
+}
+// "Quotes received | 2 (Orla, Brightwood)", "We received two quotes": how many offers a request or a memo has.
+const GOT_LABEL = /^(?:(?:number|no\.?) of )?(?:written )?(?:quotes?|quotations?|offers?|bids?)(?: (?:received|obtained|collected|compared|attached|taken))?\s*:?$|^(?:عدد )?(?:ال)?عروض(?: (?:ال)?(?:اسعار|سعر))?(?: (?:ال)?(?:مستلمه|وارده|مرفقه|مقدمه))?\s*:?$/;
+const GOT = /\b(?:received|obtained|collected|got|compared|have|attached)\b|استلم|تسلم|وصل|حصل|ورد|قارن/;
+function offersTold(doc) {
+  if (['quote', 'invoice', 'delivery_note', 'policy', 'contract'].includes(doc.type)) return null;
+  for (const t of doc.tables) for (const row of t.rows) for (let c = 0; c + 1 < row.length; c++) {
+    const [a, b] = [row[c], row[c + 1]].map((id) => (id ? passageOf(doc, id) : null));
+    if (!a || !b || !GOT_LABEL.test(low(a.text).trim())) continue;
+    const v = findValues(b.text, { cell: true }).find((x) => ['number', 'count'].includes(x.type) && Number.isInteger(x.value) && x.value >= 1 && x.value <= 10 && x.s < 3);
+    if (v) return { value: v.value, at: b.id, s: v.s, e: v.e };
+  }
+  for (const g of doc.passages) if (!g.table) for (const [a, b] of spans(g.text)) {
+    const t = low(g.text.slice(a, b));
+    if (!GOT.test(t) || /\b(?:must|needs?|required|should|policy|rule)\b|يجب|(?:ال)?سياسه|لائحه/.test(t)) continue;
+    const n = offersSaid(g.text.slice(a, b));
+    if (n) return { value: n.value, at: g.id, s: a + n.s, e: a + n.e };
   }
   return null;
 }

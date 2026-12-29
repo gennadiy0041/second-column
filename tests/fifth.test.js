@@ -23,10 +23,11 @@ async function book(name, sheets) {
   return { name, bytes: await makeZip(Object.entries(files)) };
 }
 const swap = (x, a, b) => (typeof a !== 'string' && JSON.stringify(x) === JSON.stringify(a) ? b : typeof x === 'string' && typeof a === 'string' ? x.split(a).join(b) : Array.isArray(x) ? x.map((y) => swap(y, a, b)) : x && typeof x === 'object' ? Object.fromEntries(Object.entries(x).map(([k, v]) => [k, swap(v, a, b)])) : x);
-const make = (files, w = null) => files.map((f, i) => {
+const make = (files, w = null) => files.map((f0, i) => {
+  const f = w && w[0] === i && w[1] === null ? w[2] : f0; // the whole paper in another version
   const l = f.p ?? f.l ?? f.x;
-  const v = w && w[0] === i ? swap(l, w[1], w[2]) : l;
-  if (w && w[0] === i) assert.notDeepEqual(v, l, `"${w[1]}" does not stand in ${f.n}`);
+  const v = w && w[0] === i && w[1] !== null ? swap(l, w[1], w[2]) : l;
+  if (w && w[0] === i && w[1] !== null) assert.notDeepEqual(v, l, `"${w[1]}" does not stand in ${f.n}`);
   return f.p ? DD(f.n, ...v) : f.x ? book(f.n, v) : TT(f.n, v.join('\n'));
 });
 function folder(name, goal, files, wrong = [], more = {}) {
@@ -38,7 +39,7 @@ function folder(name, goal, files, wrong = [], more = {}) {
     if (more.not) assert.ok(r.not.some((x) => more.not.test(x)), r.not.join('\n'));
     if (more.never) assert.ok(![...r.not, r.text, ...r.s.sheet.checked.map((x) => `${x.title} ${x.detail}`)].some((x) => more.never.test(x)));
   });
-  for (const w of wrong) test(`${name}: ${w[1]} -> ${w[2] || 'nothing'}`, async () => {
+  for (const w of wrong) test(`${name}: ${w[1] ?? 'the paper'} -> ${w[1] === null ? 'with a fault' : w[2] || 'nothing'}`, async () => {
     const r = await go(make(files, w), goal);
     assert.equal(r.verdict, 'not ready');
     assert.ok(r.has(w[3] ?? /./), r.open.join('\n') || 'no open point');
@@ -235,3 +236,58 @@ const free = (row, came = '330', head = 'Free of charge') => [
   D('Invoice RM-440.docx', { b: 'TAX INVOICE RM-440' }, 'Supplier: Reef Medical LLC', 'Customer: Dune Clinic', 'Order: MD-9', 'Date: 10 June 2027', [['Item', 'Quantity', 'Unit price', 'Amount'], ['Surgical masks, box', '300', '9.00', '2,700.00'], ['Bandage roll', '80', '4.00', '320.00'], row, ['Total without VAT', '', '', '3,020.00'], ['VAT 5%', '', '', '151.00'], ['Total due', '', '', '3,171.00']])];
 folder('free goods in a row of their own', 'pay', free(['Surgical masks, box (free of charge)', '30', '0.00', '0.00']), [[1, '330', '310', /330.*310 delivered/], [2, ['Surgical masks, box', '300', '9.00', '2,700.00'], ['Surgical masks, box', '330', '9.00', '2,970.00'], /330/]]);
 folder('free goods, the word in Arabic', 'pay', free(['Surgical masks, box - مجاناً', '30', '', '']));
+
+// ---------- 9. The yearly contract, a part of the price, a price list without the word price, the amount in words alone in a line ----------
+
+folder('an order under the yearly contract, in Arabic', 'sign', [
+  D('طلب.docx', { b: 'طلب خدمة تنظيف' }, [['رقم الطلب', '207', 'تاريخ الطلب', '06-09-2027'], ['العميل', 'مدرسة الينابيع', 'العقد السنوي', 'ق-46/2027']], [['البيان', 'السعر', 'العدد', 'القيمة'], ['تنظيف قاعة', '350.00 د.إ', '4', '1,400.00 د.إ'], ['قبل الضريبة', '', '', '1,400.00 د.إ'], ['الضريبة 5%', '', '', '70.00 د.إ'], ['المبلغ الإجمالي', '', '', '1,470.00 د.إ']]),
+  D('العقد السنوي.docx', { b: 'عقد تنظيف سنوي' }, 'رقم العقد: ق-46/2027', 'التاريخ: 11-01-2027', 'بين شركة البريق لخدمات التنظيف (مقدم الخدمة) ومدرسة الينابيع (العميل).', '1- سعر تنظيف القاعة 350 د.إ.', '2- تُضاف ضريبة القيمة المضافة بنسبة 5%.', '3- مدة العقد سنة واحدة من تاريخه.', 'الطرفان: (موقّع) (موقّع)'),
+], [[0, 'ق-46/2027', 'ق-64/2027', /ق-64\/2027.*ق-46\/2027/], [0, '350.00 د.إ', '530.00 د.إ', /350.*530|530.*350/]]);
+folder('an order under the yearly contract', 'sign', [
+  D('Order 88.docx', { b: 'SERVICE ORDER 88' }, 'Date: 4 May 2027', 'Client: Harbour Museum', 'Annual contract: CL-3071', [['Service', 'Price', 'Quantity', 'Amount'], ['Window cleaning', 'AED 620.00', '3', 'AED 1,860.00'], ['Before VAT', '', '', 'AED 1,860.00'], ['VAT 5%', '', '', 'AED 93.00'], ['Total', '', '', 'AED 1,953.00']]),
+  D('Contract.docx', { b: 'ANNUAL CLEANING CONTRACT' }, 'Contract No. CL-3071', 'Date: 9 January 2027', 'Between Harbour Museum (the Client) and Clear Pane LLC (the Contractor).', '1. One window cleaning costs AED 620.', '2. 5% VAT is added.', '3. The contract runs for one year from its date.', 'Signed: (signed) (signed)'),
+], [[0, 'CL-3071', 'CL-3701', /CL-3701.*CL-3071/]]);
+
+const partDeal = (l) => D('Agreement LF-20.docx', { b: 'SERVICE AGREEMENT LF-20' }, 'Date: 2 January 2027', 'Between Olive Court Residences (the Client) and Liftline Technical LLC (the Contractor).', '1. The Contractor services the six lifts of the building.', l, '3. Invoices are paid within 30 days.', '4. The agreement runs from 1 January 2027 to 31 December 2027.', 'Signed: (signed) (signed)');
+const partBill = (row, net, vat, all, ...more) => D('Invoice LT-305.docx', { b: 'TAX INVOICE LT-305' }, 'Supplier: Liftline Technical LLC', 'Customer: Olive Court Residences', 'Agreement: LF-20', 'Date: 5 July 2027', [['Description', 'AED'], [row, net], ...more, ['Before VAT', net], ['VAT 5%', vat], ['To pay', all]]);
+for (const [name, line, row] of [
+  ['four quarterly parts', '2. The price is AED 38,400 a year. It is invoiced in four quarterly parts of AED 9,600. VAT of 5% is added.', 'Lift service, second quarter'],
+  ['four equal instalments', '2. The price is AED 38,400 a year, paid in four equal instalments of AED 9,600 each. VAT of 5% is added.', 'Second instalment'],
+  ['a price for a quarter', '2. The price is AED 38,400 a year, which is AED 9,600 each quarter. VAT of 5% is added.', 'Lift service, April to June 2027'],
+]) folder(`one part of the price, ${name}`, 'pay', [partDeal(line), partBill(row, '9,600.00', '480.00', '10,080.00')], [[1, null, partBill(row, '9,900.00', '495.00', '10,395.00'), /9,600.*9,900/]]);
+folder('two parts of the price in one bill', 'pay', [partDeal('2. The price is AED 38,400 a year. It is invoiced in four quarterly parts of AED 9,600. VAT of 5% is added.'), partBill('Lift service, first and second quarter', '19,200.00', '960.00', '20,160.00')]);
+folder('one part of the price, in Arabic', 'pay', [
+  D('اتفاقية ص-20.docx', { b: 'اتفاقية صيانة رقم ص-20' }, 'التاريخ: 2 يناير 2027', 'بين مجمع الزيتون السكني (العميل) وشركة خط المصاعد الفنية (المقاول).', '1- يصون المقاول ستة مصاعد.', '2- السعر 38,400 درهم في السنة، ويُدفع على أربع دفعات قيمة كل منها 9,600 درهم. تُضاف ضريبة القيمة المضافة بنسبة 5%.', '3- تُدفع الفواتير خلال 30 يوماً.', 'الطرفان: (موقّع) (موقّع)'),
+  D('فاتورة 305.docx', { b: 'فاتورة ضريبية رقم 305' }, 'المورد: شركة خط المصاعد الفنية', 'العميل: مجمع الزيتون السكني', 'الاتفاقية: ص-20', 'التاريخ: 5 يوليو 2027', [['البيان', 'درهم'], ['صيانة المصاعد، الدفعة الثانية', '9,600.00'], ['المجموع قبل الضريبة', '9,600.00'], ['ضريبة القيمة المضافة 5%', '480.00'], ['الإجمالي المستحق', '10,080.00']]),
+], [[1, null, D('فاتورة 305.docx', { b: 'فاتورة ضريبية رقم 305' }, 'المورد: شركة خط المصاعد الفنية', 'العميل: مجمع الزيتون السكني', 'الاتفاقية: ص-20', 'التاريخ: 5 يوليو 2027', [['البيان', 'درهم'], ['صيانة المصاعد، الدفعة الثانية', '6,900.00'], ['المجموع قبل الضريبة', '6,900.00'], ['ضريبة القيمة المضافة 5%', '345.00'], ['الإجمالي المستحق', '7,245.00']]), /9,600.*6,900/]]);
+
+const priceList = (head, rows) => D('Contract PT-8.docx', { b: 'SUPPLY CONTRACT PT-8' }, 'Date: 3 March 2027', 'Buyer: Maple Garage', 'Supplier: Torque Parts LLC', 'The Supplier sells the parts of the table at the prices of the table. Prices are before 5% VAT.', [head, ...rows], 'Signed: (signed) (signed)');
+const partsBill = (words) => D('Invoice TP-61.docx', { b: 'TAX INVOICE TP-61' }, 'Supplier: Torque Parts LLC', 'Customer: Maple Garage', 'Contract: PT-8', 'Date: 20 April 2027', [['Goods / البضاعة', 'AED each', 'Pieces', 'AED'], ['Filter 2040 / فلتر 2040', '64', '10', '640.00'], ['Belt / سير', '35', '20', '700.00'], ['Spark plug / شمعة إشعال', '18', '40', '720.00'], ['Before VAT', '', '', '2,060.00'], ['VAT 5%', '', '', '103.00'], ['Amount to pay', '', '', '2,163.00']], ...words);
+for (const [name, head, rows, bad] of [
+  ['the currency is the heading', ['AED', 'Goods / البضاعة'], [['64', 'Filter 2040 / فلتر 2040'], ['35', 'Belt / سير'], ['18', 'Spark plug / شمعة إشعال']], ['46', 'Filter 2040 / فلتر 2040']],
+  ['the currency is the last heading', ['Goods', 'AED'], [['Filter 2040', '64'], ['Belt', '35'], ['Spark plug', '18']], ['Filter 2040', '46']],
+]) folder(`a list of prices, ${name}`, 'pay', [priceList(head, rows), partsBill(['say: two thousand one hundred sixty-three dirhams', 'ألفان ومائة وثلاثة وستون درهماً'])], [
+  [0, rows[0], bad, /46.*64/],
+  [1, 'say: two thousand one hundred sixty-three dirhams', 'say: two thousand one hundred thirty-six dirhams', /2,163.*2,136/],
+  [1, 'ألفان ومائة وثلاثة وستون درهماً', 'ألفان وثلاثمائة وثلاثة وستون درهماً', /2,163.*2,363/],
+]);
+folder('stages of the work under the name of the currency', 'pay', [
+  D('Contract RF-2.docx', { b: 'CONTRACT RF-2' }, 'Date: 3 March 2027', 'Client: Maple Garage', 'Contractor: Level Roofs LLC', 'The prices of the stages stand in the table. Prices are before 5% VAT.', [['Stage', 'AED'], ['Removal of the old roof', '8,000'], ['New roof', '21,000'], ['Gutters', '3,500']], 'The price of the contract is AED 32,500.', 'Signed: (signed) (signed)'),
+  D('Invoice 14.docx', { b: 'TAX INVOICE 14' }, 'Supplier: Level Roofs LLC', 'Customer: Maple Garage', 'Contract: RF-2', 'Date: 20 April 2027', [['Work', 'AED'], ['Removal of the old roof', '8,000.00'], ['New roof', '21,000.00'], ['Gutters', '3,500.00'], ['Before VAT', '32,500.00'], ['VAT 5%', '1,625.00'], ['To pay', '34,125.00']]),
+], [[0, 'The price of the contract is AED 32,500.', 'The price of the contract is AED 35,200.', /35,200.*32,500|32,500.*35,200/]]);
+
+// ---------- 10. The request says how many offers it has, tickets for some of the group ----------
+
+const askBeds = (...l) => D('Request.docx', { b: 'Purchase request' }, ...l, 'Asked by: ward manager', 'Date: 5 April 2027');
+for (const [name, l, re] of [
+  ['a cell', [[['For', 'Examination beds'], ['Offers received', '2 (Halden Medical and Mirra Trading)'], ['We choose', 'Halden Medical LLC, the cheapest offer']]], /asks for 3 quotations, the .*says 2/],
+  ['a sentence', ['We received two quotations, from Halden Medical and Mirra Trading. We choose Halden Medical LLC.'], /asks for 3 quotations, the .*says 2/],
+  ['nothing about offers', ['We need ten examination beds for the new ward.'], /asks for 3 quotations, and the folder has 2/],
+]) test(`the request has two offers, ${name}`, async () => {
+  const r = await go(make([...three, askBeds(...l)]));
+  assert.ok(r.has(re), r.open.join('\n'));
+  assert.equal(r.verdict, 'not ready');
+});
+const museumOrder = D('Museum order.docx', { b: 'Booking order: museum day' }, 'Date: 5 April 2027', 'Dear Heron Tours team,', 'Please book the museum day for 6 pupils and 3 teachers. The names are in the file "Museum list".', 'The trip is on 4 May 2027.', [['What', 'For whom', 'Price each (AED)', 'How many', 'Cost (AED)'], ['Day ticket', 'pupils', '95', '6', '570'], ['Day ticket', 'teachers who pay', '95', '1', '95'], ['Lunch box', 'everybody', '32', '9', '288'], ['Total, VAT included', '', '', '', '953']], 'Two of our three teachers go free.');
+const museumList = X('Museum list.xlsx', { Pupils: [['No.', 'Name', 'Form'], ...['Daniyal Moreno', 'Ines Sandoval', 'Nour Wahba', 'Selim Demir', 'Xenia Galanis', 'Aisha Corvin'].map((n, i) => [i + 1, n, '5A'])], Teachers: [['No.', 'Name', 'Role'], [1, 'Olga Oyelaran', 'trip leader'], [2, 'Peter Whitcombe', 'sports'], [3, 'Rana Haddadin', 'Arabic']] });
+folder('one ticket for the one teacher who pays', 'sign', [museumOrder, museumList], [[0, ['Day ticket', 'pupils', '95', '6', '570'], ['Day ticket', 'pupils', '95', '7', '665'], /7 in the order/]]);

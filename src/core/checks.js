@@ -861,6 +861,33 @@ function withExtras(docA, docB, m, T, k, key, data) {
   return null;
 }
 
+// "Invoiced in four quarterly parts of AED 25,700", "AED 9,000 each quarter": a bill for one part has this price, or two or three times this price.
+const PART_ROW = /\bquarter(?:ly)?\b|\bq[1-4]\b|\binstal?lments?\b|\bparts?\b|\bstage\b|\btranche\b|\bpayment\b|(?:^|\s)(?:ال)?(?:ربع|قسط|دفعه|جزء)(?!\p{L})/u;
+function equalParts(docA, docB, r, amendments) {
+  if (r.agree || docB.type !== 'invoice' || !(r.data?.vb < r.data?.va) || r.findings.some((f) => f.status === S.disagrees)) return null;
+  const M = [...new Map(docA.facts.filter((f) => f.type === 'money' && (f.equal || f.per === 'quarter') && f.value > 0 && !f.limit && !f.inGrid && !['penalty', 'guarantee', 'discount'].includes(f.role)).map((f) => [f.value, f])).values()];
+  const T = totalsOf(docB);
+  if (M.length !== 1 || !T.length) return null;
+  const [m] = M;
+  const k = 1 + (vatRate(docA) ?? vatRate(docB) ?? 5) / 100;
+  const rows = docB.sections.filter((s) => s.kind === 'items').flatMap((s) => s.lines).filter((l) => l.amount && l.amount.value > 0 && !l.cancelled && !l.optional);
+  const named = rows.filter((l) => PART_ROW.test(low(l.desc ?? '')));
+  const row = named.length === 1 ? named[0].amount : rows.length === 1 && (/\bquarter|instal?lment|\bpart\b|ربع سن|قسط|دفعه/.test(low(titleText(docB))) || near(rows[0].amount.value / m.value, 1, 0.3)) ? rows[0].amount : null;
+  if (!row) return null;
+  const c = cur(m, row);
+  const key = `total:${docA.file}|${docB.file}`;
+  const n = [1, 2, 3, 4, 5, 6].find((i) => [1, k].some((v) => near(i * m.value * v, row.value, 0.02 * i)));
+  const evidence = [ev(docA, m, { value: m.value }), ev(docB, row, { value: row.value })];
+  if (n) {
+    if (rows.length > 1) return null;
+    return { result: `The invoice is for ${plural(n, 'part')} of the price, as the contract says.`, agree: true, data: r.data, findings: [{ key, kind: 'total', status: S.agrees, title: `The ${titleOf(docB)} is for ${plural(n, 'part')} of the price, as the ${titleOf(docA)} says`, detail: '', calc: n > 1 ? `${sayNumber(n)} x ${sayNumber(m.value, 2)} = ${sayNumber(round2(n * m.value), 2)}` : null, evidence, data: r.data }] };
+  }
+  // Another amount can be the advance or other work. An amount near the part, or with the same name, is the part.
+  if (row.value > m.value * 2 || row.value < m.value / 2 || amendments.some((d) => d.facts.some((f) => f.type === 'money' && near(f.value, row.value, 0.02)))) return null;
+  const data = { a: docA.file, b: docB.file, va: m.value, vb: row.value, currency: c, month: true };
+  return { result: 'The invoice for one part has another amount than the contract.', data, findings: [{ key, kind: 'total', status: S.disagrees, title: `One part of the price is ${sayMoney(m.value, c)}, the ${titleOf(docB)} says ${sayMoney(row.value, c)}`, detail: `The ${titleOf(docA)} gives the amount of each part.`, calc: `${sayNumber(row.value, 2)} - ${sayNumber(m.value, 2)} = ${sayNumber(round2(row.value - m.value), 2)}`, evidence, data }] };
+}
+
 function months(docA, docB, r) {
   if (!r.lower || docB.type !== 'invoice') return r;
   const M = [...new Map(docA.facts.filter((f) => f.type === 'money' && f.per === 'month' && f.value > 0 && !f.limit && !f.inGrid).map((f) => [f.value, f])).values()];
@@ -931,7 +958,7 @@ export function compareTotals(docA, docB, amendments = [], lists = [], notes = [
   if (m) return m;
   const r = addedUp(docA, docB, wholeTotals(docA, docB, lists, notes));
   const x = compareRates(docA, docB, amendments);
-  if (!x) return months(docA, docB, r);
+  if (!x) return equalParts(docA, docB, r, amendments) ?? months(docA, docB, r);
   // The bill has the agreed price for one unit, and its total is lower: it is a bill for a part of the work.
   const less = r.lower || (docB.type === 'invoice' && r.findings.some((f) => f.kind === 'total' && f.status === S.look && f.data?.vb < f.data?.va * 0.95));
   if (x.status !== S.disagrees && less) return { ...r, lower: false, agree: true, result: 'The invoice is for a part of the work, at the agreed price.', findings: [x, ...r.findings.map((f) => (f.kind === 'total' && f.status === S.look ? { ...f, status: S.agrees, soft: undefined, title: `The ${titleOf(docB)} is for a part of the work, at the agreed price`, detail: '' } : f))] };
@@ -941,8 +968,18 @@ export function compareTotals(docA, docB, amendments = [], lists = [], notes = [
   const rest = r.findings.filter((f) => !(x.status === S.disagrees && f.data?.month && f.status === S.look) && !(none && f.status === S.unchecked));
   return { ...r, result: x.status === S.disagrees ? `${x.title}.` : r.result, agree: r.agree && x.status === S.agrees, findings: [x, ...rest] };
 }
+// "The price of window cleaning is AED 620" in the contract, and a row "Window cleaning | 3 | 620.00" in the order: the price of one, not the price of the contract.
+const ofOneRow = (doc, other) => {
+  const rows = itemsOf(other).filter((x) => x.price && x.qty && x.qty.value !== 1 && !x.cancelled && x.desc);
+  return (t) => {
+    if (t.table || !rows.length) return false;
+    const text = passageOf(doc, t.at)?.text ?? '';
+    const w = bareWords(text.slice(Math.max(0, (t.s ?? 0) - 120), t.s ?? 0));
+    return /(?:price|cost|fee|rate)s?\b|(?:^|\s)(?:ال)?(?:سعر|اجر|تكلفه|ثمن)/.test(low(text)) && rows.some((x) => near(x.price.value, t.value, 0.002) && (([d]) => d.length > 0 && d.every((y) => w.includes(y)))([bareWords(x.desc)]));
+  };
+};
 function wholeTotals(docA, docB, lists = [], notes = []) {
-  const A = totalsOf(docA);
+  const A = totalsOf(docA).filter((t, _, l) => l.length !== 1 || !ofOneRow(docA, docB)(t));
   const B = totalsOf(docB);
   const key = `total:${docA.file}|${docB.file}`;
   const vat = vatRate(docA) ?? vatRate(docB) ?? 5;
@@ -1679,6 +1716,10 @@ export function compareQuantities(docA, docB, { amendments = [], mode = 'equal',
         continue;
       }
     }
+    // "Drums taken back | -12.00", and the contract says "credits AED 12 for each"
+    const less0 = x.price?.value < 0 ? x.price : x.amount?.value < 0 && !x.price ? x.amount : null;
+    const said0 = less0 && BACK_N.test(low(x.desc ?? '')) ? notIn.facts.find((f) => f.type === 'money' && !f.inGrid && !f.limit && near(f.value, -less0.value, 0.002)) : null;
+    if (said0) { prices.push(evidence(inDoc, less0.at, 0, null, { value: less0.value }), ev(notIn, said0)); continue; }
     if (isCatalogue(inDoc, notIn)) continue;
     // A price list has more goods than one order takes from it.
     if ((inDoc === docA ? A : B).every((y) => !y.qty && !y.amount) && (inDoc === docA ? B : A).some((y) => y.qty)) continue;

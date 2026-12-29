@@ -5,7 +5,7 @@ import { markSummaries } from './deliveries.js';
 import { normal, low, fold } from './normal.js';
 import { findValues, cents, round2 } from './values.js';
 import { compareDates } from './dates.js';
-import { analyseTable, labelPairs, vatIn, currencyIn, scaleIn } from './tables.js';
+import { analyseTable, headKind, labelPairs, vatIn, currencyIn, scaleIn } from './tables.js';
 import { asksPayment, documentType, beforeCitation } from './doctype.js';
 import { partiesIn, sideWords, peopleIn, looksLikeName, between, orgLike } from './names.js';
 import { passageOf } from './read.js';
@@ -138,7 +138,7 @@ const REF_TYPES = [
   ['amendment', 'amendment|addendum|(?:ال)?تعديل|(?:ال)?ملحق'],
   ['purchase_order', 'purchase order|p\\.?\\s?o\\.?|l\\.?p\\.?o\\.?|امر (?:ال)?شراء'],
   ['delivery_note', 'delivery note|goods (?:received|delivery) note|grn|d\\.?n\\.?|(?:سند|اذن|مذكره|بيان|محضر) (?:ال)?(?:تسليم|استلام)(?: (?:ال)?بضاعه)?'],
-  ['contract', '(?:[a-z]+ )?(?:(?:sub-?)?contract|agreement)|engagement letter|letter of engagement|خطاب (?:ال)?ارتباط|grant|tenancy|lease|insurance policy|(?:وثيقه|بوليصه) (?:ال)?تامين|(?:ال)?عقد|عقد(?:كم|نا)|(?:ال)?اتفاقيه|اتفاقيت(?:كم|نا)|عقد توريد(?: اثاث)?'],
+  ['contract', '(?:[a-z]+ )?(?:(?:sub-?)?contract|agreement)|engagement letter|letter of engagement|خطاب (?:ال)?ارتباط|grant|tenancy|lease|insurance policy|(?:وثيقه|بوليصه) (?:ال)?تامين|(?:ال)?عقد(?: ال(?!تالي|حالي)\\p{L}{3,}ي)?|عقد(?:كم|نا)|(?:ال)?اتفاقيه(?: ال(?!تاليه|حاليه)\\p{L}{3,}يه)?|اتفاقيت(?:كم|نا)|عقد توريد(?: اثاث)?'],
   ['credit_note', '(?:credit|debit) (?:note|memo)|اشعار (?:دائن|داين|مدين)'],
   ['invoice', '(?:tax )?invoice|(?:ال)?فاتوره(?: (?:ال)?ضريبيه)?'],
   ['quote', 'quotation|quote|offer|estimate|عرض (?:ال)?(?:سعر|اسعار)|(?:ال)?عرض(?:ه|ها|هم|كم|نا)?(?=\\s+رقم)'],
@@ -163,6 +163,15 @@ function listed(text) {
   return out;
 }
 
+// "Say: twelve thousand dirhams", "اثنا عشر ألف درهم": a line that holds an amount in words and nothing else is the sum of the paper in words.
+const SAID_ALONE = (g, v) => {
+  if (g.table || v.type !== 'money') return false;
+  const from = g.text.lastIndexOf('\n', v.s - 1) + 1;
+  const to = (g.text + '\n').indexOf('\n', v.e);
+  const lead = low(g.text.slice(from, v.s)).replace(/[\s:.,()*–-]+/g, ' ').trim();
+  const tail = low(g.text.slice(v.e, to)).replace(/[\s:.,()*–-]+/g, ' ').trim();
+  return /^(?:(?:we |i )?say|in letters|(?:the )?(?:sum|amount|total)(?: of| is)?|(?:aed|usd|sar|eur|uae)(?: dirhams?)?|(?:ال)?مبلغ(?: وقدره)?|وقدره|اي|نقول)?$/.test(lead) && /^(?:only|فقط|فقط لا غير|لا غير)?$/.test(tail);
+};
 // "Annex No. 1 to the contract", وملحق العقد رقم 1: the number belongs to the annex.
 const ANNEX_OF = /(?:^|[^\p{L}])(?:و)?(?:annex(?:es)?|appendix|schedule|attachment|(?:ال)?ملحق\S*|(?:ال)?مرفق\S*)\s+(?:(?:to|of) )?(?:the |this )?(?:ال)?(?:contract|agreement|order|عقد|اتفاقيه|امر)?\s*(?:(?:no|number|رقم)\s*[.:]?)?\s*$/iu;
 
@@ -337,7 +346,7 @@ export function takeFacts(doc) {
       if (v.core) f.core = v.core;
       if (v.odd) f.odd = v.odd;
       // "Amount in words: ..."
-      if (v.form === 'words' && (/in words|كتابه|بالحروف/.test(own) || /^[\s,.]*(?:only\b|فقط)/.test(low(g.text.slice(v.e, v.e + 20))) || /فقط\s*$/.test(own))) f.inWords = true;
+      if (v.form === 'words' && (/in words|كتابه|بالحروف/.test(own) || /^[\s,.]*(?:only\b|فقط)/.test(low(g.text.slice(v.e, v.e + 20))) || /فقط\s*$/.test(own) || SAID_ALONE(g, v))) f.inWords = true;
 
       const inList = many.find((x) => v.s < x.e && v.e > x.s);
       if (inList) { if (!refs.some((r) => r.at === g.id && r.s === inList.s)) refs.push({ type: inList.type, code: inList.code, at: g.id, s: inList.s, e: inList.e, order: refs.length, strong: true }); return; }
@@ -730,6 +739,7 @@ export function takeFacts(doc) {
   }
   // "paid in four equal parts of AED 12,100 plus VAT", "أربع دفعات قيمة كل منها 12,100": one part, beside the whole price
   for (const f of facts) {
+    if (f.type === 'money' && !f.inGrid && !f.limit && inParts(f)) f.equal = true;
     if (f.type !== 'money' || f.inGrid || !['total', 'contract_total', 'grand', 'vat'].includes(f.role) || !inParts(f)) continue;
     if (facts.some((x) => x !== f && x.type === 'money' && ['total', 'contract_total', 'grand', 'subtotal'].includes(x.role) && x.value > f.value * 1.3)) { f.role = 'stage'; f.vat = undefined; }
   }
@@ -740,6 +750,26 @@ export function takeFacts(doc) {
     const t = passageOf(D, f.at).text;
     const lead = low(t.slice(sentenceAt(t, f.s, f.e)[0], f.s));
     if (FROM_N.test(lead) && facts.some((x) => ['count', 'number'].includes(x.type) && x.at === f.at && x.e <= f.s && x.value > 1 && x.s >= sentenceAt(t, f.s, f.e)[0])) { f.role = 'unit_price'; f.strong = true; f.tier = true; }
+  }
+  // "Item | AED" without quantities, sums and a total: the amounts of such a list are the prices of one unit.
+  if (['contract', 'price_schedule', 'quote'].includes(type.type) && !facts.some((f) => f.type === 'money' && ['total', 'contract_total', 'new_total', 'grand', 'subtotal'].includes(f.role))) {
+    const L = sections.filter((s) => s.kind === 'items');
+    const s = L.length === 1 ? L[0] : null;
+    if (s && s.at.amount >= 0 && s.at.price < 0 && s.at.qty < 0 && !s.sums.length && s.lines.filter((l) => l.amount && l.desc).length > 1 && /\bprices\b|\brates\b|price list|(?:ال)?اسعار/.test(bodyText)) {
+      const g = passageOf(D, D.tables.find((t) => t.id === s.table)?.rows[s.head]?.[s.at.amount]);
+      if (g && headKind(g.text, true) === 'amount') { s.at = { ...s.at, price: s.at.amount, amount: -1 }; for (const l of s.lines) if (l.amount) { l.price = l.amount; l.amount = null; } }
+    }
+  }
+  // The same price in the list: "Pool salt | 24.00", and "From 80 bags the price of pool salt is AED 21".
+  for (const f of facts.filter((x) => x.tier)) {
+    const t = passageOf(D, f.at).text;
+    const [a, b] = sentenceAt(t, f.s, f.e);
+    const own = new Set(fold(t.slice(a, b)).split(' '));
+    const n = facts.filter((x) => ['count', 'number'].includes(x.type) && x.at === f.at && x.e <= f.s && x.s >= a && x.value > 1).pop();
+    const L = sections.filter((s) => s.kind === 'items' && s.at.qty < 0).flatMap((s) => s.lines.filter((l) => l.price && l.desc && !l.prices).map((l) => ({ l, hits: fold(l.desc).split(' ').filter((w) => w.length > 2 && !/\d/.test(w) && own.has(w)).length })));
+    const best = Math.max(0, ...L.map((x) => x.hits));
+    const mine = L.filter((x) => x.hits === best);
+    if (n && best && mine.length === 1) mine[0].l.prices = [{ ...mine[0].l.price, label: '' }, { value: f.value, currency: f.currency, at: f.at, label: `${/\b(?:over|above|more than|exceeds?)\b|اكثر من|تجاوز|زاد/.test(low(t.slice(a, n.s))) ? 'over ' : ''}${n.value}` }];
   }
   // "AED 160 for each room and AED 900 for the restaurant": the second amount is the price of a part, not of everything
   for (const f of facts) {

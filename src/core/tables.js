@@ -77,7 +77,7 @@ const CUR_WORDS = /(?:\bin )?\b(?:aed|usd|eur|sar|kzt|dhs?|(?:uae )?dirhams?|(?:
 
 // "12 months, AED", "Value (AED)": a heading that ends with the currency stands over amounts.
 const MONEY_HEAD = /\p{L}[^\d]*(?:,|\()\s*(?:in )?(?:aed|usd|eur|sar|kzt|dhs|درهم(?: اماراتي)?|دولار)\)?\s*(?:$|[/|\n])/u;
-export function headKind(text) {
+export function headKind(text, onlyMoney = false) {
   let bare = null; // a heading that is only the name of a currency stands over amounts
   // "ما وصل", "ما أعيد": what arrived, what went back
   text = text.replace(/^\s*ما\s+(?=[\u0621-\u064A]{3,}\s*$)/, '');
@@ -90,9 +90,9 @@ export function headKind(text) {
     const f = fold(bareText).replace(CUR_WORDS, ' ').replace(/\s+/g, ' ').trim();
     if (!f && currencyIn(part) && !/\d/.test(part)) bare = 'amount';
     if (!f || f.length > 60) continue;
-    for (const [k, re] of HEAD) if (re.test(f)) return k;
+    for (const [k, re] of HEAD) if (re.test(f)) return onlyMoney ? null : k;
   }
-  return bare ?? (MONEY_HEAD.test(low(text)) ? 'amount' : null);
+  return bare ?? (!onlyMoney && MONEY_HEAD.test(low(text)) ? 'amount' : null);
 }
 
 export const CANCEL = /\b(?:cancel(?:l?ed|lation)?|void(?:ed)?|withdrawn|withdrew|deleted|removed|excluded|(?:left|quit)\s+(?:the\s+)?(?:company|firm|job|school|university|team|group|course)|resigned|dismissed|not\s+(?:paid|entitled|eligible|going|participating|attending|required|coming|counted|included(?:\s+in\s+the\s+(?:total|number|count))?|part\s+of\s+the\s+(?:total|group)|in\s+the\s+(?:total|count))|outside\s+the\s+total)\b|ملغي|ملغاه|الغي(?:ت)?(?![\p{L}])|لاغي|منسحب|انسحب|محذوف|شطب|(?:غير|لا|لم|ليس)\s+(?:محسوب|محتسب|مشمول|مشارك|مسافر|داخل|يحتسب|تحتسب|يحسب|تحسب|يدخل|تدخل|يشارك|تشارك|يسافر|تسافر|يشمل|تشمل)|(?:خارج|مستثن[يى])\S*\s+(?:من\s+)?(?:ال)?(?:عدد|مجموع|اجمالي)|اعتذر|مستقيل|استقال\S*|ترك(?:ت)?\s+العمل|(?:لا|لم|لن)\s+(?:يصرف|تصرف|يستحق|تستحق)|لن\s+(?:يشارك|تشارك|يسافر|تسافر)/iu;
@@ -103,7 +103,7 @@ const SURE_TOTAL = /^(?:(?:grand |sub-?)?totals?|sum|in all|al?l ?together|overa
 const WITH_TAX = /^(?:(?:the |total |full |final |net |gross |contract |order |invoice |whole |overall |yearly |monthly )*(?:amount|price|value|sum|cost|fees?|total|charge|payment|rent)s? )?(?:with|incl\w*\.?(?: of)?|inclusive of|after|and) (?:the )?(?:\d+(?:\.\d+)?\s*% )?(?:vat|tax(?:es)?|v\.a\.t\.?)(?: \(?\d+(?:\.\d+)?\s*%\)?)?$|^(?:(?:ال)?(?:مبلغ|سعر|قيمه|ثمن|تكلفه|مجموع|اجمالي|صافي|اجره|ايجار)(?: \p{L}+)? )?(?:مع|شامل\p{L}*|بعد|متضمن\p{L}*) (?:احتساب |اضافه )?(?:ال)?ضريبه/u;
 const SUM = {
   words: /in words|كتابه|بالحروف/,
-  subtotal: /sub ?-?total|^net$|^net (?:total|amount|value|price|sum)|net (?:total|amount|value|price)|taxable|^الصافي$|total\b.{0,24}\b(?:before|excl\w*|without|net of|ex)\b|(?:before|excl\w*|without) (?:vat|tax)|المجموع الفرعي|(?:الاجمالي|المجموع|المبلغ).{0,16}(?:قبل|بدون|دون|غير شامل|الخاضع)|^(?:ال)?(?:قيمه|سعر|ثمن|اجر|اجور|اتعاب|تكلفه)(?: \p{L}+)? (?:قبل|بدون|دون|غير شامل\p{L}*) (?:ال)?ضريبه|الصافي/u,
+  subtotal: /sub ?-?total|^net$|^net (?:total|amount|value|price|sum)|net (?:total|amount|value|price)|taxable|^الصافي$|total\b.{0,24}\b(?:before|excl\w*|without|net of|ex)\b|(?:before|excl\w*|without) (?:vat|tax)|المجموع الفرعي|(?:الاجمالي|المجموع|المبلغ).{0,16}(?:قبل|بدون|دون|غير شامل|الخاضع)|^(?:ال)?(?:قيمه|سعر|ثمن|اجر|اجور|اتعاب|تكلفه)(?: \p{L}+)? (?:قبل|بدون|دون|غير شامل\p{L}*) (?:ال)?ضريبه|الصافي|^(?:قبل|بدون|دون|غير شامل\p{L}*) (?:احتساب |اضافه )?(?:ال)?ضريبه/u,
   vat: /^(?:\+|plus|add)?\s*(?:vat|v\.a\.t|value added tax|tax)\b|\bvat\b\s*(?:amount|\(?\s*@?\s*\d)|^\d+(?:\.\d+)?\s*%\s*vat|^(?:\+|تضاف)?\s*(?:قيمه |مبلغ )?(?:ال)?ضريبه/,
   discount: /discount|rebate|^less\b|خصم/,
   extra: /surcharge|\bservice (?:charge|fee)\b|\b(?:admin(?:istration|istrative)?|booking|fuel|call-?out|small order|toll|parking) (?:charges?|fees?|levy|costs?)\b|\blevy\b|رسوم (?:ال)?(?:وقود|خدمه|ادار\p{L}*)|^(?:delivery|installation|packing|insurance|التوصيل|التركيب)$|shipping|freight|delivery (?:charge|fee|cost)|transport|handling|installation (?:charge|fee)|customs|round(?:ed|ing)?[- ]?off|rounding|^(?:رسوم |تكلفه |تكاليف |اجور |خدمه |مصاريف |قيمه )?(?:ال)?(?:شحن|نقل|توصيل)(?!\p{L})|تقريب/u,
