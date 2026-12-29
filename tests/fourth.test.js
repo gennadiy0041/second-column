@@ -375,3 +375,38 @@ test('no question and no letter shows an empty value', async () => {
     walk(r.s.findings.map((f) => [f.title, f.detail, f.settled]));
   }
 });
+
+// ---------- 24. Days of the week, breaks, how often, marks of a vehicle, a mail that the bill names, "not" in one language ----------
+const deal24 = (...l) => firm('AGREEMENT', ...l);
+folder('lessons on two days of the week', 'sign', [deal24('1. The Contractor teaches swimming on Tuesdays and Thursdays from 15:00 to 18:30 for AED 9,000 without VAT.', '2. There is no training from 20 March 2027 to 4 April 2027.'), mail('The pool is free on Tuesday and Thursday from 15:00 to 18:30. It is closed from 20 March to 4 April.'), T('Plan.csv', 'Day,Time,Group', 'Tuesday,15:00-16:30,Juniors', 'Tuesday,16:45-18:15,Seniors', 'Thursday,15:00-16:30,Juniors')], [[0, 'Thursdays', 'Fridays', /Friday|Thursday/], [0, '18:30', '18:00', /18:00/], [0, '4 April 2027', '11 April 2027', /11 April/], [2, 'Thursday,15:00', 'Sunday,15:00', /Sunday/]]);
+folder('three visits a week in Arabic', 'sign', [
+  D('عقد.docx', { b: 'عقد تنظيف' }, 'التاريخ: 4 مارس 2027', 'العميل: مكتبة النخيل', 'المقاول: شركة السلم الأزرق ذ.م.م', '1. ينظف عمال المقاول القاعات أربعة أيام في الأسبوع.', '2. الأجر الشهري 3,900 درهم دون الضريبة.'),
+  D('عرض.docx', { b: 'عرض سعر' }, 'شركة السلم الأزرق ذ.م.م', 'التاريخ: 1 مارس 2027', 'إلى مكتبة النخيل', 'ننظف القاعات أربعة أيام في الأسبوع مقابل 3,900 درهم في الشهر دون الضريبة.'),
+  D('موافقة.docx', { b: 'موافقة الإدارة' }, 'مكتبة النخيل', 'التاريخ: 2 مارس 2027', 'نوافق على عقد التنظيف مع شركة السلم الأزرق. لا يتجاوز الأجر الشهري 4,000 درهم.'),
+], [[0, 'أربعة أيام', 'خمسة أيام', /خمسة أيام/], [2, '4,000', '3,500', /3,500/]]);
+folder('minutes of a talk', 'sign', [deal24('1. The Contractor gives a workshop of 90 minutes with a break of 20 minutes for AED 3,900 without VAT.'), mail('The workshop takes 90 minutes, and the break takes 20 minutes.')], [[0, '90 minutes', '80 minutes', /80 minutes/], [1, '20 minutes', '25 minutes', /25 minutes/]]);
+folder('a used forklift and its report', 'sign', [
+  D('Sale.docx', { b: 'SALES CONTRACT' }, 'Date: 4 March 2027', 'Seller: Blue Ladder LLC', 'Buyer: Olive Court LLC', '1. The Seller sells a forklift, model 2021, serial number FL8K-20931-C, for AED 41,000 without VAT.'),
+  D('Report.docx', { b: 'INSPECTION REPORT' }, 'Date: 1 March 2027', [['Item', 'Result'], ['Machine', 'Forklift'], ['Model', '2021'], ['Serial number', 'FL8K-20931-C'], ['Brakes', 'Good']]),
+], [[0, '20931', '20913', /20913/], [0, 'model 2021', 'model 2019', /2019/]]);
+folder('a bill that names the mail of the customer', 'pay', [
+  D('Order.docx', { b: 'ORDER No. 318' }, 'Date: 4 March 2027', 'Buyer: Olive Court LLC', 'Supplier: Blue Ladder LLC', [['Item', 'Quantity', 'Price', 'Amount'], ['Paper lanterns', '40', '25', '1,000'], ['Candles', '90', '4', '360'], ['Total without VAT', '', '', '1,360']]),
+  T('Mail.txt', 'From: Olive Court\nTo: Blue Ladder\nDate: 9 March 2027\n\nWe need 52 paper lanterns. The candles stay as they are.'),
+  D('Bill.docx', { b: 'INVOICE No. 71' }, 'Blue Ladder LLC', 'To: Olive Court LLC', 'Date: 20 March 2027', 'Order 318 and your message of 9 March 2027', [['Item', 'Quantity', 'Price', 'Amount'], ['Paper lanterns', '52', '25', '1,300'], ['Candles', '90', '4', '360'], ['Net', '', '', '1,660'], ['VAT 5%', '', '', '83'], ['Total', '', '', '1,743']]),
+], [[1, '52 paper', '46 paper', /lanterns/i], [2, 'message of 9 March', 'message of 6 March', /lanterns/i]]);
+folder('a main sentence with "not" in one language only', 'sign', [
+  D('Contract.docx', { b: 'CONTRACT / عقد' }, 'Date: 4 March 2027 / التاريخ: 4 مارس 2027', [['English', 'العربية'], ['1. Blue Ladder LLC (the "Contractor") paints the hall for Olive Court LLC (the "Client") for AED 3,900 without VAT.', '1. يدهن السلم الأزرق ذ.م.م ("المقاول") القاعة لصالح أوليف كورت ذ.م.م ("العميل") مقابل 3,900 درهم دون الضريبة.'], ['2. The Contractor does not use the lift.', '2. لا يستخدم المقاول المصعد.'], ['3. The Client opens the door every morning.', '3. يفتح العميل الباب كل صباح.'], ['4. If the paint is not dry, the Contractor waits one day.', '4. إذا بقي الطلاء رطبا ينتظر المقاول يوما واحدا.'], ['5. The brushes are not included.', '5. الفرش غير مشمولة.']]),
+], [[0, 'لا يستخدم المقاول', 'يستخدم المقاول', /not/], [0, 'does not use', 'uses', /not/], [0, 'غير مشمولة', 'مشمولة', /not/]]);
+folder('hours times the price in one sentence', 'sign', [deal24('1. The Contractor plays music in the garden. The price is AED 260 per hour.', '2. For 15 hours a month this is AED 3,900 per month, without VAT.', '3. The agreement runs from 1 April 2027 to 30 September 2027.')], [[0, 'AED 3,900', 'AED 3,600', /3,600/], [0, 'AED 260', 'AED 290', /3,900/]]);
+folder('a yearly contract that is renewed', 'sign', [deal24('1. The Contractor looks after two lifts for AED 3,900 without VAT.', '2. The agreement runs from 1 March 2027 to 31 August 2027. It is renewed for one year if both sides wish so.')]);
+folder('the sum that is paid is the price', 'sign', [
+  deal24('1. The Contractor sends 3 cooks for two days. A cook costs AED 400 per day, in total AED 2,400.', '2. The oven is rented for AED 900.', '3. The Client pays AED 3,300 within 14 days after the bill, without VAT.'),
+  D('Offer.docx', { b: 'OFFER 12' }, 'Blue Ladder LLC', 'Date: 1 March 2027', 'To: Olive Court Owners Association', [['Service', 'Quantity', 'Days', 'Price per day', 'Amount'], ['Cooks', '3', '2', '400', '2,400'], ['Oven', '1', '2', '450', '900'], ['Total without VAT', '', '', '', '3,300']]),
+], [[0, 'AED 3,300', 'AED 3,800', /3,800/], [0, '3 cooks', '4 cooks', /4|3/]]);
+folder('works of a list and their insurance', 'sign', [deal24('1. The Contractor carries three carpets to Sharjah for AED 3,900 without VAT.', '2. The carpets are insured for AED 47,000.'), T('Carpets.csv', 'No,Carpet,Insured value AED', '1,Tabriz,21000', '2,Kashan,17000', '3,Nain,9000')], [[0, 'AED 47,000', 'AED 41,000', /41,000/], [1, '17000', '11000', /41,000/]]);
+folder('a share of the price in a row of the bill', 'pay', [deal24('1. The Contractor builds a pergola for AED 26,000 without VAT.', '2. 30% is paid at the signature and 70% after the work.'), D('Bill.docx', { b: 'INVOICE No. 5' }, 'Blue Ladder LLC', 'To: Olive Court Owners Association', 'Date: 9 April 2027', 'Payment after the work', [['Description', 'Amount'], ['70% of AED 26,000', 'AED 18,200.00'], ['VAT 5%', 'AED 910.00'], ['Total', 'AED 19,110.00']])], [[1, '70% of', '80% of', /20,800|80%/]]);
+folder('days counted from hour to hour', 'sign', [deal24('1. The Contractor hires out a crane from 14 May 2027, 07:00 to 17 May 2027, 07:00 (3 days) for AED 3,900 without VAT.')], [[0, '(3 days)', '(5 days)', /5 days/]]);
+folder('a monthly salary in parts', 'sign', [
+  D('Work contract.docx', { b: 'EMPLOYMENT CONTRACT' }, 'Date: 4 March 2027', 'Employer: Olive Court LLC. Employee: Rana Aziz.', '1. The Employee works as a gardener for two years from 1 April 2027.', '2. Per month: basic salary AED 3,100, housing AED 1,200, transport AED 400. Together AED 4,700.', '3. The Employee works 48 hours a week.'),
+  D('Offer letter.docx', { b: 'JOB OFFER' }, 'Olive Court LLC', '1 March 2027', 'Dear Rana Aziz,', 'We offer you the position of gardener from 1 April 2027 for two years.', 'Salary: AED 4,700 per month in all. You work 48 hours a week.'),
+], [[0, 'AED 4,700', 'AED 4,100', /4,100/], [0, '48 hours', '54 hours', /54/], [1, '1 April 2027', '1 May 2027', /May/]]);
