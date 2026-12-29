@@ -374,6 +374,8 @@ export function takeFacts(doc) {
         let t = plainRef;
         if (!t) for (const [k, re] of REF_BEFORE) if (re.test(nb)) { t = k; break; }
         if (!t) t = refLabel();
+        // "طلب رقم 88" in an order: the request that it comes from. "أمر" is the word for an order there.
+        if (!t && type.type === 'purchase_order' && /(?:^|[^\p{L}])(?:ال)?طلب\s*رقم\s*[:#]?\s*$/u.test(low(nb))) t = 'purchase_request';
         // "AC-551, 12 October 2027" as a line of its own under the title
         const ln = g.text.lastIndexOf('\n', v.s - 1) + 1;
         const lone = v.type === 'code' && !g.table && g.part === 'body' && doc.passages.filter((x) => x.part === 'body' && x.text.trim()).slice(0, 5).includes(g) && !g.text.slice(ln, v.s).trim() && (() => { const rest = (g.text + '\n').slice(v.e, (g.text + '\n').indexOf('\n', v.e)); const d = values.find((x) => x.type === 'date' && x.s >= v.e); return /\d/.test(v.code ?? '') && (!rest.trim() || (d && /^[\s,،/|–-]*(?:of|dated|date|from|بتاريخ)?\s*[:.]?\s*$/i.test(g.text.slice(v.e, d.s)) && !(g.text + '\n').slice(d.e, (g.text + '\n').indexOf('\n', d.e)).trim())); })();

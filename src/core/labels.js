@@ -204,7 +204,7 @@ function listRows(deal, d) {
 const PROGRAMME = /\bagenda\b|\bprogram(?:me)?\b|\binvitation\b|\brun ?sheet\b|\brunning order\b|\bschedule of the (?:day|event)\b|(?:^|\s)(?:ال)?(?:برنامج|دعوه)(?!\p{L})|جدول (?:ال)?(?:اعمال|فعاليات)/u;
 const EVENT = /\b(?:event|conference|workshop|ceremony|wedding|dinner|lunch|gala|exhibition|seminar|training|course|meeting|match|tournament|championship|competition|race|performance|premiere|recital|launch|opening|graduation|concert|party|fair|forum|summit|session|celebration|festival|retreat)s?\b|takes? place|\bis held\b|(?:ال)?(?:حفل|حفله|فعاليه|ورشه|موتمر|ندوه|معرض|دوره|تدريب|ملتقي|لقاء|احتفال|مهرجان|مباراه|بطوله|مسابقه|سباق|امسيه|افتتاح|تخرج)(?!\p{L})|(?:ي|ت)قام|(?:ي|ت)عقد/u;
 const EVENT_ON = /\b(?:event|conference|workshop|ceremony|wedding|dinner|lunch|gala|exhibition|seminar|match|tournament|championship|competition|race|premiere|recital|launch|opening|graduation|concert|party|fair|forum|summit|celebration|festival|retreat)\s+(?:(?:is|will be|takes place|held)\s+)*on\s*(?:(?:sun|mon|tues|wednes|thurs|fri|satur)day,?\s*)?$|(?:ال)?(?:حفل|حفله|فعاليه|ورشه|موتمر|ندوه|معرض|ملتقي|احتفال|مهرجان|مباراه|بطوله|مسابقه|سباق|امسيه|افتتاح|تخرج)\s+(?:يوم|بتاريخ|في)\s*$/u;
-const NOT_EVENT = /\bpay|\bpaid|deliver|invoice|cancel|confirm|deposit|at least|not later|no later|before|until|deadline|notice|\bsend|\bgive|دفع|تسليم|فاتوره|الغاء|تاكيد|قبل|حتي|موعد اقصاه|عربون|اشعار/;
+const NOT_EVENT = /\bwrote\s*:?|(?:^|\s)(?:كتب|كتبت)(?!\p{L})|\bpay|\bpaid|deliver|invoice|cancel|confirm|deposit|at least|not later|no later|before|until|deadline|notice|\bsend|\bgive|دفع|تسليم|فاتوره|الغاء|تاكيد|قبل|حتي|موعد اقصاه|عربون|اشعار/;
 const daysOf = (doc, test) => doc.facts.filter((f) => f.type === 'date' && f.iso && !f.partial && !f.ambiguous && !f.invalid && !f.inGrid && f.part !== 'footer' && !BUSY.has(f.role) && test(f));
 const isProgramme = (d) => ['other', 'unknown', 'letter', 'annex', 'record'].includes(d.type) && PROGRAMME.test(low(`${d.file.replace(/[_.-]+/g, ' ')}\n${d.passages.slice(0, 4).map((g) => g.text.slice(0, 80)).join('\n')}`));
 const sentence = (doc, f) => { const t = passageOf(doc, f.at).text; const a = Math.max(t.lastIndexOf('. ', f.s) + 1, t.lastIndexOf('\n', f.s) + 1, 0); const m = /[.;؛]\s|\n/.exec(t.slice(f.e)); return low(t.slice(a, m ? f.e + m.index : t.length)); };
@@ -268,13 +268,16 @@ function bookedDays(deal, paper) {
 }
 // An order for one day, and a mail with one day: "The trip is on Thursday 21 October". The noun stands in both papers.
 const OUTING = /\b(trip|excursion|outing|tour|visit|journey|cruise|hike|camp|event|conference|workshop|ceremony|wedding|dinner|lunch|gala|exhibition|seminar|training|course|match|tournament|race|concert|party|fair|festival|celebration|shoot|transfer|ride|marathon|show|opening|launch|(?<=\b(?:the|city|fun|charity|school|park|night) )run)s?\b|(?:^|\s)(?:و|ل|لل|ب)?(?:ال)?(رحله|جوله|زياره|نزهه|مخيم|حفل|حفله|فعاليه|ورشه|موتمر|ندوه|معرض|دوره|تدريب|مباراه|بطوله|سباق|مهرجان|تصوير|عشاء|غداء)(?!\p{L})/gu;
+const HIRED = /\b(hall|room|venue|studio|ballroom|court|pitch|stadium|boat|yacht|bus|van|car|tent)\b[^.;\n]{0,30}\b(?:is|are) (?:free|available|yours|booked|reserved)\b|(?:^|\s)(?:ال)?(قاعه|غرفه|استوديو|ملعب|قارب|يخت|حافله|سياره|خيمه)(?!\p{L})[^.؛\n]{0,30}(?:متاح|شاغر|محجوز)/u;
 function oneDay(deal, d) {
   const free = (p) => daysOf(p, (f) => !['issue', 'start', 'end', 'delivery', 'due', 'valid', 'signed'].includes(f.role) && !NOT_EVENT.test(sentence(p, f).replace(/\b(?:we|i) (?:hereby |gladly )?confirm(?:ed)?\b|(?<!\p{L})نوكد(?!\p{L})/gu, ' ')));
   const [mine, theirs] = [free(deal), free(d)];
   if (new Set(mine.map((f) => f.iso)).size !== 1 || new Set(theirs.map((f) => f.iso)).size !== 1) return null;
   const nouns = (t) => new Set([...t.matchAll(OUTING)].map((m) => m[1] ?? m[2]));
   const own = nouns(low(deal.passages.filter((g) => g.part !== 'footer').map((g) => g.text).join('\n')));
-  if (mine[0].iso !== theirs[0].iso && !theirs.some((f) => [...nouns(sentence(d, f))].some((n) => own.has(n)))) return null;
+  // "Hall B is free on 9 March": the day for which the hall is rented
+  const rented = (f) => { const m = HIRED.exec(sentence(d, f)); return m && mine.some((x) => sentence(deal, x).includes(m[1] ?? m[2])); };
+  if (mine[0].iso !== theirs[0].iso && !theirs.some((f) => rented(f) || [...nouns(sentence(d, f))].some((n) => own.has(n)))) return null;
   return { mine, all: new Set(deal.facts.filter((f) => f.type === 'date' && f.iso).map((f) => f.iso)), theirs };
 }
 // "The bus leaves at 7:30 and is back at 15:00": one time for each act, or nothing

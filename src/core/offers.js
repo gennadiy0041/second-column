@@ -69,7 +69,7 @@ export function chosenBy(doc, quote) {
 }
 
 // "The committee recommends Cool Air LLC", and the contract is with another firm.
-const PICK = /\brecommend|\baward(?:s|ed)?\b|\bselect(?:s|ed)?\b|\bchoos|\bchose|\bwinner\b|\bappoint(?:s|ed)?\b|(?:^|\s)(?:ن|ت|او)وصي|اوصت|ترسيه|ارساء|رسا |اختيار|اختارت|(?:ال)?فايز/;
+const PICK = /\brecommend|\baward(?:s|ed)?\b|\bselect(?:s|ed)?\b|\bchoos|\bchose|\bwinner\b|\bappoint(?:s|ed)?\b|(?:^|\s)(?:ن|ت|او)وصي|اوصت|(?:ال)?توصيه|ترسيه|ارساء|رسا |اختيار|اختارت|(?:ال)?فايز/;
 const NOT_PICK = /\bnot\b|\breject|\bexclu|\bexcept|\bsecond|\breserve|لم |لا |رفض|استبعاد|احتياط/;
 export function choice(doc) {
   const names = new Map();
@@ -127,6 +127,24 @@ function pricesFor(doc, q) {
   return out;
 }
 
+// "Comparison of offers", "Quote evaluation", "مقارنة العروض": a table of the offers of several firms
+const COMPARES = /\b(?:compar\w+|evaluation|tabulation|analysis)\b[^\n]{0,40}\b(?:offers?|quot\w+|bids?|prices?|suppliers?|vendors?)\b|\b(?:offers?|quot\w+|bids?|prices?|suppliers?|vendors?) (?:comparison|evaluation|tabulation|analysis)\b|(?:مقارنه|تقييم|تحليل|مفاضله)[^\n]{0,30}(?:عروض|اسعار|موردين)/;
+export const isComparison = (d) => ['other', 'unknown'].includes(d.type) && COMPARES.test(low(d.passages.filter((g) => g.text.trim()).slice(0, 4).map((g) => g.text).join('\n')));
+// The number of the offer of one firm in such a table, against the number that the order names
+function numberOf(doc, q) {
+  const refs = (q.refs ?? []).filter((r) => r.type === 'quote' && r.strong);
+  const key = ownerOf(q) ? firmKey(ownerOf(q)) : '';
+  if (new Set(refs.map((r) => codeKey(r.code))).size !== 1 || key.length < 4) return null;
+  for (const t of doc.tables) {
+    const cell = (r, c) => (t.rows[r]?.[c] ? passageOf(doc, t.rows[r][c]) : null);
+    const c = (t.rows[0] ?? []).findIndex((id) => id && /(?:offer|quot\w*|bid)\s*(?:no\b|number|ref)|(?:رقم|مرجع) (?:ال)?عرض/.test(low(passageOf(doc, id).text)));
+    const rows = c < 0 ? [] : t.rows.map((_, r) => r).filter((r) => r && t.rows[r].some((id) => id && ` ${fold(passageOf(doc, id).text)} `.includes(` ${key} `)));
+    const g = rows.length === 1 ? cell(rows[0], c) : null;
+    if (g && /\d/.test(g.text) && g.text.length < 30) return { ref: refs[0], g, ok: codeKey(g.text) === codeKey(refs[0].code) };
+  }
+  return null;
+}
+
 export const listsOffers = (doc, quotes) => !['quote', 'invoice', 'delivery_note', 'policy'].includes(doc.type) && quotes.some((q) => totalsOf(q).length && pricesFor(doc, q).length);
 
 // "Offers in US dollars are changed at 3.6725": the rate that a paper of the folder gives between two currencies
@@ -145,6 +163,11 @@ export function compareOffers(doc, quotes, docs = [doc, ...quotes]) {
   const findings = [];
   const good = [];
   for (const q of quotes) {
+    const no = ['contract', 'purchase_order', 'order'].includes(q.type) ? numberOf(doc, q) : null;
+    if (no && !no.ok) {
+      const E2 = [evidence(q, no.ref.at, no.ref.s, no.ref.e), evidence(doc, no.g.id, 0, null)];
+      findings.push({ key: `offer-no:${doc.file}|${q.file}`, kind: 'reference', status: S.disagrees, title: `The ${titleOf(q)} names the offer ${no.ref.code}, and "${doc.file}" gives the number ${no.g.text.trim()} for "${ownerOf(q)}"`, detail: 'Both speak of one supplier.', evidence: E2, data: { a: q.file, b: doc.file } });
+    }
     const T = totalsOf(q);
     const P = T.length ? pricesFor(doc, q) : [];
     if (!P.length) continue;

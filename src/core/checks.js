@@ -17,7 +17,7 @@ import { pairClauses, compareValues, GLOSSARY } from './clauses.js';
 import { compareWording, smallNumbers, dayAndHour, KEY_WORDS } from './phrases.js';
 import { ownSides } from './sides.js';
 import { BACK_ROW, isBackRow } from './returns.js';
-import { ownerOf, chosenBy, choice } from './offers.js';
+import { ownerOf, chosenBy, choice, isComparison } from './offers.js';
 import { isProgress } from './progress.js';
 import { pairByMeaning, NOT_LOADED } from './meaning.js';
 import { TYPES, asksPayment, nameOf } from './doctype.js';
@@ -2245,7 +2245,7 @@ export function compareParties(docs, main, rules = []) {
       if (at && !known.some((o) => o !== s && compareOrgs(o.name, ownerOf(d)) !== 'different')) findings.push({ key: `party:${d.file}:supplier`, kind: 'party', status: S.disagrees, title: `The supplier is "${s.name}" in the ${titleOf(main)}, and the ${titleOf(d)} that it names is from "${ownerOf(d)}"`, detail: 'The contract must be with the company that made the offer.', evidence: [ev(main, s), at, ev(main, cited)], data: { a: s.name, b: ownerOf(d), docA: main.file, docB: d.file, role: 'supplier' } });
       continue;
     }
-    const seller = ['contract', 'purchase_order', 'order'].includes(main.type) && ['record', 'letter', 'purchase_request', 'order'].includes(d.type) ? known.filter((p) => p.role === 'supplier') : [];
+    const seller = ['contract', 'purchase_order', 'order'].includes(main.type) && (['record', 'letter', 'purchase_request', 'order'].includes(d.type) || isComparison(d)) ? known.filter((p) => p.role === 'supplier') : [];
     const pick = seller.length ? choice(d) : null;
     const arabic = (t) => /[\u0621-\u064A]/.test(t);
     const twin1 = pick && seller.find((p) => arabic(p.name) === arabic(pick.name));

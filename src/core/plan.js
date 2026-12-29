@@ -15,7 +15,7 @@ import { exceptionFits } from './policy.js';
 import { whereOf } from './memory.js';
 import { columnSums as columnSums_, plainSums as plainSums_ } from './tables.js';
 import { textSums as textSums_ } from './sums.js';
-import { chosenBy, listsOffers } from './offers.js';
+import { chosenBy, isComparison, listsOffers } from './offers.js';
 import { hasPayments as hasPayments_ } from './payments.js';
 import { hasRates as hasRates_ } from './rates.js';
 import { hasCounts as hasCounts_ } from './counts.js';
@@ -243,7 +243,7 @@ export function makePlan(docs, preset, { encoder = false, rules = [], goal = {} 
   if (deal && ['contract', 'purchase_order', 'order'].includes(deal.type) && agreedPrice(deal, mails)) add('price', [deal, ...mails.filter((d) => ['letter', 'record'].includes(d.type))], `Compare the price in the ${titleOf(deal)} with the last word in the letters`, 'The price that was agreed last must be the one in the contract.', { signed: inForce });
 
   // "The committee decided to buy from X LLC for AED 138,600" against the contract with X LLC, when the offer itself is not in the folder
-  if (deal && ['contract', 'purchase_order'].includes(deal.type)) for (const d of of('record', 'purchase_request')) if (!of('quote').some((q) => sameSupplier(deal, q)) && listsOffers(d, [deal])) add('offers', [d, deal], `Compare the price in "${d.file}" with the ${titleOf(deal)}`, 'The contract must have the price that was decided.', {}, 1);
+  if (deal && ['contract', 'purchase_order'].includes(deal.type)) for (const d of docs.filter((x) => ['record', 'purchase_request'].includes(x.type) || isComparison(x))) if (!of('quote').some((q) => sameSupplier(deal, q)) && listsOffers(d, [deal])) add('offers', [d, deal], `Compare the price in "${d.file}" with the ${titleOf(deal)}`, 'The contract must have the price that was decided.', {}, 1);
   if (deal) for (const d of of('letter', 'unknown', 'other', 'annex', 'quote', 'record', 'order', 'purchase_request')) if (d !== deal && !copies.includes(d) && hasNamed(deal, d)) add('named', [deal, d], `Compare the amounts with one name in the ${titleOf(deal)} and the ${titleOf(d)}`, 'The salary, the rent, the deposit or a payment must be the same.');
   for (const i of of('invoice')) for (const d of of('letter', 'unknown', 'other')) if (hasFinal(d, i)) add('named', [i, d], `Compare the final number in the ${titleOf(d)} with the ${titleOf(i)}`, 'The bill must be for the final number.');
   for (const d of docs) if (listsOffers(d, of('quote'))) add('offers', [d, ...of('quote')], `Compare the prices of the offers in "${d.file}" with the offers`, 'A price can be copied with a mistake.', {}, 1);
