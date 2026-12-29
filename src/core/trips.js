@@ -21,7 +21,9 @@ const GIVEN = /\b(?:given|handed (?:over|out)|handover|picked up|collected|deliv
 const CAME_BACK = /\b(?:returned|came back|back|return|brought back|collected on|end\w*|until)\b|اعاد|ارجاع|اعيد|حتي|نهايه/;
 export function daysCharged(bill, docs) {
   const unit = (x) => { const l = low(`${x.line?.unit?.value ?? x.line?.unit ?? ''} ${x.line?.qtyLabel ?? ''}`); const s = bill.sections.find((z) => z.lines.includes(x.line)); const head = s && s.at?.qty >= 0 ? low(s.cols[s.at.qty]?.label ?? '') : ''; return /^(?:no\.? of |number of |عدد (?:ال)?)?(?:days?|ايام|يوم)$/.test(head.trim().replace(/^ال/, '')) || /^\s*(?:days?|ايام|يوم)\s*$/.test(l); };
-  const rows = itemsOf(bill).filter((x) => !x.cancelled && Number.isInteger(x.qty?.value) && x.qty.value > 0 && unit(x));
+  // "Qty 2 | Days 6 | Rate 850": the days stand in a column of their own
+  const own = (x) => { const s = bill.sections.find((z) => z.lines.includes(x.line)); return s && s.at?.factor >= 0 && x.line?.factor && !x.line.factor.percent && /^(?:no\.? of |number of |عدد (?:ال)?)?(?:days?|ايام|يوم)$/.test(low(s.cols[s.at.factor]?.label ?? '').trim().replace(/^ال/, '')) ? { ...x, qty: x.line.factor } : x; };
+  const rows = itemsOf(bill).map(own).filter((x) => !x.cancelled && Number.isInteger(x.qty?.value) && x.qty.value > 0 && (x.qty === x.line?.factor || unit(x)));
   if (!rows.length) return [];
   const top = rows.reduce((m, x) => (x.qty.value > m.qty.value ? x : m));
   const out = [];
@@ -30,6 +32,12 @@ export function daysCharged(bill, docs) {
     const D = dates(d).filter((f) => !f.inGrid);
     const one = (test) => { const l = D.filter(test); return new Set(l.map((f) => f.iso)).size === 1 ? l[0] : null; };
     const deal = ['contract', 'purchase_order', 'order'].includes(d.type);
+    // "The rental period is 5 days", and the bill charges 6
+    const term = deal ? d.facts.filter((f) => f.type === 'duration' && f.role === 'term' && !f.inGrid) : [];
+    if (new Set(term.map((f) => `${f.value}${f.unit}`)).size === 1 && term[0].unit === 'day' && !term[0].limit && !term[0].working && top.qty.value > term[0].value) {
+      out.push({ key: `days-charged:${bill.file}|${d.file}`, kind: 'quantity', status: S.disagrees, title: `The ${titleOf(bill)} charges ${plural(top.qty.value, 'day')}, and the ${titleOf(d)} is for ${plural(term[0].value, 'day')}`, detail: '', calc: `${sayNumber(top.qty.value)} - ${sayNumber(term[0].value)} = ${sayNumber(top.qty.value - term[0].value)}`, evidence: [evidence(bill, top.qty.at, 0, null, { value: top.qty.value, item: short(top.desc ?? '', 80) }), evidence(d, term[0].at, term[0].s, term[0].e, { value: term[0].value })], data: { a: d.file, b: bill.file } });
+      continue;
+    }
     const s = one((f) => f.role === 'start') ?? (deal ? null : one((f) => GIVEN.test(lead(d, f)) && !CAME_BACK.test(lead(d, f))));
     const e = one((f) => f.role === 'end') ?? (deal ? null : one((f) => CAME_BACK.test(lead(d, f))));
     if (!s || !e || s === e || e.iso < s.iso || (bill.issued?.iso && s.iso > bill.issued.iso)) continue;

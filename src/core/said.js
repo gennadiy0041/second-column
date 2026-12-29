@@ -137,6 +137,8 @@ function withYear(doc, f) {
   return dayDiff(day, d) <= 300 && !Number.isNaN(Date.parse(d)) ? { ...f, iso: d, value: d, partial: false } : f;
 }
 // [{ key, f, old, ask, date }] in the order of the text
+// "A guard at night would be AED 190 per hour, if you want one": nobody has ordered it
+const MAYBE = /\bwould (?:be|cost)\b|\bif you (?:want|like|wish)\b|\boptional\b|(?:اذا|ان) (?:رغبتم|اردتم|احببتم)|اختياري/;
 export function saidIn(doc, deal = null) {
   const out = [];
   const S1 = sentences(doc);
@@ -158,7 +160,7 @@ export function saidIn(doc, deal = null) {
     const x = S1.find((y) => y.g.id === f.at && f.s >= y.s && f.e <= y.e + 1) ?? { s: 0, e: passageOf(doc, f.at)?.text.length ?? 0, text: passageOf(doc, f.at)?.text ?? '' };
     const t = low(x.text);
     const pos = f.s - x.s;
-    if (IF.test(t) || (doc.type === 'letter' && ABOUT_ME.test(t))) continue;
+    if (IF.test(t) || (doc.type === 'letter' && ABOUT_ME.test(t)) || (f.timed && MAYBE.test(t))) continue;
     // "Green Hands AED 26,500, Oasis Care AED 28,900, Desert Bloom AED 25,200 a month": the prices of several firms
     if (f.timed && doc.facts.filter((y) => y !== f && y.type === 'money' && y.at === f.at && y.s >= x.s && y.e <= x.e + 1 && y.value > f.value / 2 && y.value < f.value * 2).length > 1) continue;
     let key = f.timed ? (/\b(?:overtime|extra|additional|fine|penalt|delay|late|salary|allowance|budget|limit|up to|insurance|old|last year)\b|اضافي|غرامه|تاخير|راتب|بدل |ميزاني|تامين|الماضي/.test(t) ? null : `time:${f.per}`) : f.rateUnit ? `rate:${f.rateUnit}` : f.people ? `people:${stemOf(f.noun)}` : f.type === 'count' ? (f.told || COMMERCE.test(t) || MONEY.test(t) || !deal || /\b(?:number|quantity|total) of [^.\d]{0,40}$|(?:^|\s)عدد (?:ال)?[\u0621-\u064A]+(?: \S+)?\s*:?\s*$/.test(t.slice(0, pos)) ? `units:${f.head}` : null) : topic(f, t, pos, low(passageOf(doc, f.at)?.text ?? ''), deal, !deal);
@@ -208,8 +210,11 @@ function pricesIn(doc) {
     const x = S1.find((y) => y.g.id === f.at && f.s >= y.s && f.e <= y.e + 1);
     if (!x) continue;
     const t = low(x.text);
-    if (IF.test(t) || NOT_PRICE.test(t) || !(PRICE.test(t) || isFirm(t))) continue;
     const pos = f.s - x.s;
+    // "The fee is AED 48,000, and we also pay your travel up to AED 6,000": "up to" belongs to the other sum
+    const cut1 = [...t.matchAll(/,\s+(?:and|but)\s+(?=(?:we|you|the|they)\b)/g)].map((m) => m.index);
+    const own1 = t.slice(Math.max(0, ...cut1.filter((i) => i < pos)), Math.min(t.length, ...cut1.filter((i) => i > pos)));
+    if (IF.test(t) || NOT_PRICE.test(own1) || !(PRICE.test(t) || isFirm(t))) continue;
     out.push({ f, doc, old: f.role === 'old_total' || BEFORE_OLD.test(t.slice(Math.max(0, pos - 60), pos)), ask: asked.test(t) || (QUESTION.test(t) && !isFirm(t)), firm: isFirm(t) || f.role === 'new_total', date: when.get(f.at) ?? doc.issued?.iso ?? null });
   }
   return out;
@@ -224,11 +229,25 @@ export function agreedPrice(deal, papers, rate = 5) {
   const l = papers.filter(letters1).flatMap(pricesIn).map((x, i) => ({ ...x, i })).sort((a, b) => (a.date ?? '').localeCompare(b.date ?? '') || a.i - b.i);
   const firm = l.filter((x) => x.firm && !x.ask && !x.old);
   const last = firm[firm.length - 1];
-  if (!last) return null;
+  const firmOf = (x) => { const g = passageOf(x.doc, x.f.at).text; const a = Math.max(0, ...[...g.slice(0, x.f.s).matchAll(/[.;؛](?=\s)|\n/g)].map((m) => m.index + 1)); const t = ` ${orgKey(g.slice(a, x.f.s + 160))} `; return deal.parties.some((p) => ['supplier', 'party2'].includes(p.role) && orgKey(p.name).split(' ').filter((w) => w.length > 2).slice(0, 2).length > 1 && t.includes(` ${orgKey(p.name).split(' ').slice(0, 2).join(' ')}`)); };
+  if (!last) {
+    // "The fee is AED 45,000" in the only letter that names a price, and the contract has another one
+    const plain = l.filter((x) => !x.ask && !x.old && !x.f.limit && !OTHER_COST.test(low(passageOf(x.doc, x.f.at).text.slice(0, x.f.s).split(/[.;,،؛]\s/).pop())) && (!x.f.currency || !T[0].currency || x.f.currency === T[0].currency));
+    const said = (x) => /\b(?:the|our|your|total|whole|agreed) (?:\w+ )?(?:price|fee|sum|total|cost) (?:is|will be|of|stays|remains)\s*(?:now |at |still )?(?:[a-z]{3}\s*)?$|(?:^|\s)(?:ال)?(?:سعر|اتعاب|اجر|مبلغ|اجمالي|قيمه)(?: \p{L}+){0,2} (?:هو |هي )?$/u.test(low(passageOf(x.doc, x.f.at).text.slice(Math.max(0, x.f.s - 60), x.f.s)));
+    // "The board takes Blue Ladder LLC for AED 14,000": the price stands beside the name of the firm
+    const taken = (x) => ['record', 'order'].includes(x.doc.type) && firmOf(x) && /\b(?:for|at)\s*(?:[a-z]{3}\s*)?$|(?:^|\s)(?:بمبلغ|بسعر|بقيمه|مقابل)(?: \p{L}+)?\s*$/u.test(low(passageOf(x.doc, x.f.at).text.slice(Math.max(0, x.f.s - 30), x.f.s)));
+    const rest = plain.filter((x) => !mine(x.f.value));
+    if (new Set(rest.map((x) => x.f.value)).size !== 1 || !(said(rest[0]) || taken(rest[0])) || new Set(T.map((t) => t.value)).size > 2) return null;
+    const p = rest[0];
+    // The minutes have the price of the contract: only a newer letter can say something else.
+    if (plain.some((x) => mine(x.f.value) && !(x.date && p.date && x.date <= p.date))) return null;
+    const other = [...firmsIn(p.doc)].some((n) => !deal.parties.some((q) => firmKey(q.name) === n));
+    if (other || !agreed(p.doc) || p.f.value > T[0].value * (taken(p) ? 3 : 1.6) || p.f.value < T[0].value / (taken(p) ? 3 : 1.6) || deal.facts.some((f) => f.type === 'money' && Math.abs(f.value - p.f.value) < 0.011)) return null;
+    return { ok: false, last: p, t: T.find((t) => t.kind === 'subtotal') ?? T[0], alone: true, plain: true };
+  }
   // Both prices stand in the letters: one was the offer, the other one was agreed. A price that stands alone can be the price of something else.
   const before = l.filter((x) => x !== last && mine(x.f.value) && !(x.firm && !x.old && !x.ask && (x.date ?? '') === (last.date ?? '')));
   const hit = mine(last.f.value);
-  const firmOf = (x) => { const g = passageOf(x.doc, x.f.at).text; const a = Math.max(0, ...[...g.slice(0, x.f.s).matchAll(/[.;؛](?=\s)|\n/g)].map((m) => m.index + 1)); const t = ` ${orgKey(g.slice(a, x.f.s + 160))} `; return deal.parties.some((p) => ['supplier', 'party2'].includes(p.role) && orgKey(p.name).split(' ').filter((w) => w.length > 2).slice(0, 2).length > 1 && t.includes(` ${orgKey(p.name).split(' ').slice(0, 2).join(' ')}`)); };
   // The paper speaks of no other firm: "The owners accepted the new price of AED 30,500."
   const onlyOne = (x) => { const n = firmsIn(x.doc); return n.size === 1 && /\b(?:new|final|agreed|last) (?:price|total|sum|amount)\b|(?:السعر|المبلغ) (?:الجديد|النهايي|المتفق)/.test(low(passageOf(x.doc, x.f.at).text.slice(Math.max(0, x.f.s - 40), x.f.s))) && deal.parties.some((p) => ['supplier', 'party2'].includes(p.role) && [...n][0] === firmKey(p.name)); };
   const own = !hit && !before.length && last.f.value > T[0].value / 3 && last.f.value < T[0].value * 3 && (firmOf(last) || onlyOne(last));
@@ -250,7 +269,7 @@ export function comparePrice(deal, papers, { signed = false } = {}) {
   const later = signed && deal.issued?.iso && p.last.date > deal.issued.iso;
   const f = p.ok
     ? { key: `said-price:${deal.file}`, kind: 'price', status: S.agrees, title: `The price in the ${titleOf(deal)} is the price that was agreed in "${p.last.doc.file}"`, detail: '', evidence: [E(deal, p.t), E(p.last.doc, p.last.f)], data: { a: deal.file, b: p.last.doc.file } }
-    : { key: `said-price:${deal.file}`, kind: 'price', status: later ? S.explained : S.disagrees, title: `The ${titleOf(deal)} says ${sayMoney(p.t.value, c)}. The last agreed price in "${p.last.doc.file}" is ${sayMoney(p.last.f.value, c)}`, detail: later ? `The letter is newer than the ${titleOf(deal)}.` : p.alone ? 'This price was accepted for the same firm.' : 'The price in the contract was named earlier, and then it was changed.', ...(later ? { explainedBy: [p.last.doc.file] } : {}), calc: `${sayNumber(p.t.value, 2)} - ${sayNumber(p.last.f.value, 2)} = ${sayNumber(p.t.value - p.last.f.value, 2)}`, evidence: [E(deal, p.t), E(p.last.doc, p.last.f), E(p.was?.doc ?? p.last.doc, p.was?.f ?? p.last.f)], data: { a: deal.file, b: p.last.doc.file, what: 'price', va: p.t.value, vb: p.last.f.value } };
+    : { key: `said-price:${deal.file}`, kind: 'price', status: later ? S.explained : S.disagrees, title: `The ${titleOf(deal)} says ${sayMoney(p.t.value, c)}. ${p.plain ? `"${p.last.doc.file}" says` : `The last agreed price in "${p.last.doc.file}" is`} ${sayMoney(p.last.f.value, c)}`, detail: p.plain && !later ? 'No paper explains the difference.' : later ? `The letter is newer than the ${titleOf(deal)}.` : p.alone ? 'This price was accepted for the same firm.' : 'The price in the contract was named earlier, and then it was changed.', ...(later ? { explainedBy: [p.last.doc.file] } : {}), calc: `${sayNumber(p.t.value, 2)} - ${sayNumber(p.last.f.value, 2)} = ${sayNumber(p.t.value - p.last.f.value, 2)}`, evidence: [E(deal, p.t), E(p.last.doc, p.last.f), E(p.was?.doc ?? p.last.doc, p.was?.f ?? p.last.f)], data: { a: deal.file, b: p.last.doc.file, what: 'price', va: p.t.value, vb: p.last.f.value } };
   return { result: `${f.title}.`, findings: [f], none: false };
 }
 
@@ -261,6 +280,8 @@ const PAPERS = ['letter', 'record', 'purchase_request', 'other', 'unknown'];
 export const isPaper = (d) => PAPERS.includes(d.type);
 // "The advance must not be more than 40%", "for a rent of not more than AED 85,000 a year": the minutes give a limit, not a value.
 const LIMITED = { prepayment: 1, retention: 1, guarantee: 1, warranty: 1, payment_days: 1, notice: 1, delivery_days: 1, probation: 1, contract_term: 1 };
+const OTHER_COST = /\b(?:travel|hotels?|flights?|accommodation|expenses|transport|taxi|meals|training|insurance)\b|سفر|فندق|اقامه|مصاريف|نفقات|تذاكر|مواصلات/;
+const COST_OF = [['travel', /\btravel|\bflights?\b|سفر|تذاكر/], ['the hotel', /\bhotels?\b|\baccommodation|فندق|اقامه/], ['transport', /\btransport|\btaxi|مواصلات|نقل/], ['expenses', /\bexpenses|مصاريف|نفقات/]];
 function limitsSaid(deal, d) {
   const out = [];
   if (!['record', 'order', 'purchase_request', 'letter'].includes(d.type) || !agreed(d) && d.type !== 'order') return out;
@@ -276,16 +297,33 @@ function limitsSaid(deal, d) {
     const own = have[0]?.f ?? deal.facts.find((y) => y.type === 'date' && y.role === 'delivery' && y.iso && !y.partial && !y.inGrid);
     if (own) out.push({ key: 'delivery', f, d, x: own, bad: own.iso > f.iso, title: `The ${titleOf(deal)} allows the delivery until ${sayDate(own.iso)}. "${d.file}" speaks of goods that arrive by ${sayDate(f.iso)}` });
   }
+  // "travel, but not more than AED 6,000" in both papers: the same cost has one limit
+  const caps = (p) => { const S2 = sentences(p); return p.facts.filter((y) => y.type === 'money' && !y.inGrid && (y.limit === 'max' || y.role === 'limit')).map((f) => { const x = S2.find((y) => y.g.id === f.at && f.s >= y.s && f.e <= y.e + 1); const t = x ? low(x.text) : ''; return { f, k: IF.test(t) ? null : COST_OF.find(([, re]) => re.test(t))?.[0] }; }).filter((y) => y.k); };
+  const [C1, C2] = [caps(deal), caps(d)];
+  for (const k of new Set(C2.map((y) => y.k))) {
+    const [a, b] = [C1, C2].map((l) => l.filter((y) => y.k === k).map((y) => y.f));
+    if (!a.length || new Set(a.map((y) => y.value)).size !== 1 || new Set(b.map((y) => y.value)).size !== 1 || (a[0].currency && b[0].currency && a[0].currency !== b[0].currency)) continue;
+    out.push({ key: `cost:${k}`, f: b[0], d, x: a[0], bad: Math.abs(a[0].value - b[0].value) > 0.01, title: `The limit for ${k} is ${sayMoney(a[0].value, a[0].currency ?? deal.currency)} in the ${titleOf(deal)} and ${sayMoney(b[0].value, b[0].currency ?? d.currency)} in "${d.file}"` });
+  }
   for (const f of d.facts) {
     if (!(['max', 'min'].includes(f.limit) || (f.type === 'money' && f.role === 'limit')) || f.limit === 'min' && f.type === 'money' || f.inGrid) continue;
     const x = S1.find((y) => y.g.id === f.at && f.s >= y.s && f.e <= y.e + 1);
     if (!x || IF.test(low(x.text))) continue;
     // "for not more than AED 10,000": the most that the house pays for this contract
-    if (f.type === 'money' && ['record', 'order'].includes(d.type) && !/\b(?:each|per|every|purchases?|orders? (?:up|over)|signs?|penalt|damage|insur\w*|cover)\b|لكل|عن كل|غرام|تامين|(?:ي|ت)وقع/.test(low(x.text)) && d.facts.filter((y) => y.type === 'money' && (y.limit || y.role === 'limit')).length === 1) {
+    const yes = d.type === 'purchase_request' && /\bapprov|\bauthori[sz]|نوافق|اوافق|وافق|اعتماد/.test(low(`${d.label ?? ''} ${d.passages.slice(0, 6).map((g) => g.text).join(' ')}`));
+    // The paper has the price of the contract, or it speaks of the costs of a journey: the limit is for something else.
+    const beside = f.type === 'money' && (OTHER_COST.test(low(x.text)) || d.facts.some((y) => y.type === 'money' && y !== f && !y.limit && totalsOf(deal).some((t) => Math.abs(t.value - y.value) < 0.02)));
+    if (f.type === 'money' && !beside && (['record', 'order'].includes(d.type) || yes) && !/\b(?:each|per|every|purchases?|orders? (?:up|over)|signs?|penalt|damage|insur\w*|cover)\b|لكل|عن كل|غرام|تامين|(?:ي|ت)وقع/.test(low(x.text)) && d.facts.filter((y) => y.type === 'money' && (y.limit || y.role === 'limit')).length === 1) {
       const T = totalsOf(deal).filter((t) => t.kind !== 'old' && t.value > 0);
       if (!T.length || (T[0].currency && f.currency && T[0].currency !== f.currency)) continue;
-      const least = T.reduce((p, t) => (t.value < p.value ? t : p));
-      out.push({ key: 'price', f, d, x: least, bad: least.value > f.value + 0.01, title: `The price is ${sayMoney(least.value, least.currency ?? deal.currency)} in the ${titleOf(deal)}. "${d.file}" allows not more than ${sayMoney(f.value, f.currency ?? d.currency)}` });
+      // "up to AED 36,000 including VAT" is compared with the sum with VAT
+      const incl = f.vat === 'incl' || /\b(?:incl\w*|with) (?:of )?(?:the )?(?:\d+% )?vat\b|شامل\p{L}* (?:ال)?ضريبه|مع (?:ال)?ضريبه/u.test(low(x.text));
+      const most = T.filter((t) => t.kind === 'grand' || t.vat === 'incl');
+      const least = (incl && most.length ? most : T).reduce((p, t) => (t.value < p.value ? t : p));
+      // The contract gives only the price without VAT: the limit with VAT is compared with the price and its tax.
+      const rate = incl && !most.length && least.vat === 'excl' ? vatRate(deal) ?? 5 : 0;
+      const pay1 = Math.round(least.value * (100 + rate)) / 100;
+      out.push({ key: 'price', f, d, x: least, bad: pay1 > f.value + 0.01, title: `The price is ${sayMoney(pay1, least.currency ?? deal.currency)}${rate ? ` with ${rate}% VAT` : ''} in the ${titleOf(deal)}. "${d.file}" allows not more than ${sayMoney(f.value, f.currency ?? d.currency)}` });
       continue;
     }
     if (['percent', 'duration'].includes(f.type)) {
@@ -313,7 +351,7 @@ export function compareSaid(deal, papers, { amendments = [], signed = false, lis
   for (const x of papers.flatMap((d) => limitsSaid(deal, d))) {
     const E2 = [evidence(deal, x.x.at, x.x.s, x.x.e, { value: x.x.value }), evidence(x.d, x.f.at, x.f.s, x.f.e, { value: x.f.value })];
     if (x.bad) findings.push({ key: `limit:${deal.file}|${x.d.file}:${x.key}`, kind: 'term', status: S.disagrees, title: x.title, detail: '', evidence: E2, data: { a: deal.file, b: x.d.file } });
-    else kept.push({ e: E2, n: SAID[x.key] ?? 'price', d: x.d });
+    else kept.push({ e: E2, n: SAID[x.key] ?? (x.key.startsWith('cost:') ? `limit for ${x.key.slice(5)}` : 'price'), d: x.d });
   }
   for (const key of [...new Set(mine.map((x) => x.key))]) {
     const have = [...mine, ...changed].filter((x) => x.key === key);

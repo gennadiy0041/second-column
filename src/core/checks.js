@@ -1965,6 +1965,15 @@ export function compareParties(docs, main, rules = []) {
     if (twin1 && known.every((p) => compareOrgs(p.name, pick.name) === 'different')) findings.push({ key: `party:${d.file}:choice`, kind: 'party', status: S.disagrees, title: `"${d.file}" chooses "${pick.name}", and the ${titleOf(main)} is with "${twin1.name}"`, detail: 'The contract must be with the firm that was chosen.', evidence: [ev(main, twin1), evidence(d, pick.at, pick.s, pick.e)], data: { a: twin1.name, b: pick.name } });
     const bySide = {};
     for (const p of d.parties) (bySide[p.role] ||= []).push(p);
+    // "Second party: Lamaan Est." in the contract and "Supplier: Diyaa Est." on the bill: the other name on the bill is the first party
+    if (known.every((k) => /^party/.test(k.role))) for (const k of known) {
+      if (bySide[k.role]) continue;
+      const script = (t) => /[\u0621-\u064A]/.test(t);
+      const o = known.find((x) => x.role !== k.role && script(x.name) === script(k.name));
+      const hit = o && d.parties.find((p) => ['supplier', 'buyer'].includes(p.role) && ['same', 'spelling'].includes(compareOrgs(o.name, p.name)));
+      const rest = hit ? d.parties.filter((p) => ['supplier', 'buyer'].includes(p.role) && p.role !== hit.role && script(p.name) === script(k.name)) : [];
+      if (rest.length) bySide[k.role] = rest;
+    }
     for (const k of known.filter((x) => x.lang !== 'ar' || !known.some((y) => y.role === x.role && y.lang !== 'ar'))) {
       const at = findText(d, k.name);
       if (at) {
@@ -2222,6 +2231,16 @@ export function checkDates(docs, { order = null } = {}) {
       else if (end && hi(x) > lo(end) && (x.ambiguous || end.ambiguous)) push({ key: `date-late:${d.file}:${x.at}`, kind: 'date', status: S.look, title: `Delivery can be after the end of the contract: ${say(x)} and ${say(end)}`, detail: '', evidence: [E(d, x), E(d, end)], data: { doc: d.file } }, [x, end]);
       else if (start && hi(x) < lo(start)) push({ key: `date-early:${d.file}:${x.at}`, kind: 'date', status: S.look, title: `Delivery on ${say(x)} is before the start of the contract on ${say(start)}`, detail: '', evidence: [E(d, x), E(d, start)], data: { doc: d.file } }, []);
       else if (end) good.push(E(d, x));
+    }
+    // "Stage | Ready by": the launch or the handover stands before a stage above it
+    for (const t of ['contract', 'purchase_order', 'order', 'quote', 'annex'].includes(d.type) ? d.tables : []) {
+      const cell1 = (r, c) => (t.rows[r]?.[c] ? passageOf(d, t.rows[r][c]) : null);
+      if (!/\b(?:stage|phase|milestone|step)s?\b|(?:ال)?(?:مرحله|مراحل)(?!\p{L})/u.test(low(`${cell1(0, 0)?.text ?? ''} ${cell1(0, 1)?.text ?? ''}`))) continue;
+      const rows1 = t.rows.map((row, r) => { const l = r ? row.map((id) => ok.filter((x) => x.at === id && x.iso && !x.partial)) : []; const name = row.map((_, c) => cell1(r, c)).find((g) => g && /\p{L}{3}/u.test(g.text) && !d.facts.some((x) => x.at === g.id && x.type === 'date')); return l.flat().length === 1 && name ? { f: l.flat()[0], name: name.text.trim() } : null; }).filter(Boolean);
+      const last = rows1[rows1.length - 1];
+      if (rows1.length < 3 || !/\blaunch|\bfinal|hand-?\s?over|\bopening\b|go-?\s?live|\bcompletion\b|اطلاق|افتتاح|(?:ال)?نهايي|(?:ال)?تسليم/.test(low(last.name))) continue;
+      const over = rows1.slice(0, -1).filter((x) => x.f.iso > last.f.iso);
+      if (over.length === 1) push({ key: `date-order:${d.file}:${t.id ?? t.rows[0][0]}:stage`, kind: 'date-order', status: S.look, title: `"${short(last.name, 40)}" on ${say(last.f)} is before "${short(over[0].name, 40)}" on ${say(over[0].f)}`, detail: `Both dates stand in one table of the ${titleOf(d)}.`, evidence: [E(d, last.f), E(d, over[0].f)], data: { doc: d.file } }, [last.f, over[0].f]);
     }
     // A delivery or an end before the date of the document itself
     const own = d.issued && ok.find((x) => x.at === d.issued.at && x.s === d.issued.s);

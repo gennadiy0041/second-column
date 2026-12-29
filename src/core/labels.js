@@ -208,6 +208,16 @@ function namedDays(deal, paper) {
   }
   return null;
 }
+// "Launch | 31 January 2028" in the table of the contract and "launch on 31 January" in a letter, also without the year
+function rowDays(deal, paper) {
+  for (const [n, x] of dayRows(deal)) {
+    if (!/^\p{L}{4,}$/u.test(n) || PLAIN_NOUN.test(n)) continue;
+    const re = new RegExp(`(?<!\\p{L})(?:the |ال)?${n.replace(/^ال/, '')}(?: day| date)?\\s*(?::|-|–|is|will be|takes place|planned|on|by|the|يوم|في|بتاريخ|\\s)*$`, 'u');
+    const theirs = paper.facts.filter((f) => f.type === 'date' && !f.ambiguous && !f.inGrid && f.part !== 'footer' && re.test(low(passageOf(paper, f.at).text.slice(Math.max(0, f.s - 60), f.s)))).map((f) => (f.iso && !f.partial ? f : f.pd && f.pm ? { ...f, iso: `${x.f.iso.slice(0, 4)}-${String(f.pm).padStart(2, '0')}-${String(f.pd).padStart(2, '0')}` } : null)).filter(Boolean);
+    if (theirs.length && new Set(theirs.map((f) => f.iso)).size === 1) return { mine: [x.f], all: new Set([x.f.iso]), theirs, name: n };
+  }
+  return null;
+}
 function eventDays(deal, paper) {
   // "gives the hall for the conference on 14 October": the day stands right after the name of the event.
   const mine = daysOf(deal, (f) => { const t = sentence(deal, f); return EVENT.test(t) && (!NOT_EVENT.test(t) || EVENT_ON.test(low(passageOf(deal, f.at).text.slice(Math.max(0, f.s - 80), f.s)))); });
@@ -217,7 +227,7 @@ function eventDays(deal, paper) {
   return mine.length && theirs.length && new Set(theirs.map((f) => f.iso)).size <= 5 ? { mine, all, theirs } : null;
 }
 const TALKS = ['other', 'unknown', 'letter', 'annex', 'record', 'order', 'purchase_request'];
-const eventOf = (deal, d) => (isProgramme(d) ? eventDays(deal, d) : null) ?? (TALKS.includes(d.type) ? namedDays(deal, d) : null);
+const eventOf = (deal, d) => (isProgramme(d) ? eventDays(deal, d) : null) ?? (TALKS.includes(d.type) ? namedDays(deal, d) ?? rowDays(deal, d) : null);
 export const hasEventDay = (deal, d) => !!eventOf(deal, d);
 
 // ---------- Serial numbers ----------

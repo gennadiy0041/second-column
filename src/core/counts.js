@@ -9,7 +9,7 @@ import { sayNumber } from './say.js';
 
 // Units of time and size, people (they have their own check) and parts of a paper are not goods.
 const NOT_GOODS = /^(?:without|plus|incl|excl|including|excluding|before|after|within|working|calendar|business|more|less|each|other|times|dollar|euro|square|metre|meter|litre|gram|january|february|march|april|june|july|august|september|october|november|december|يناير|فبراير|مارس|ابريل|مايو|يونيو|يوليو|اغسطس|سبتمبر|اكتوبر|نوفمبر|ديسمبر|شامل|غير|دون|بدون|متر|كيلو|day|week|month|year|hour|minute|night|time|percent|per|and|the|for|from|with|copy of|page|clause|article|annex|floor|building|room|tower|part|party|person|people|employee|student|participant|guest|staff|worker|worker|trainee|dirham|aed|usd|eur|sar|fils|box|carton|package|pallet|parcel|kg|km|cm|mm|x|يوم|ايام|شهر|اشهر|سنه|سنوات|ساعه|ساعات|اسبوع|اسابيع|درهم|دراهم|شخص|موظف|موظفين|طالب|طلاب|مشارك|مشاركين|صفحه|صفحات|بند|نسخه من|صندوق|صناديق|كرتون|طابق|طوابق|غرفه|غرف|و\S*)$/;
-const noun = (w) => w.replace(/^ال(?=\p{L}{3})/u, '').replace(/ies$/, 'y').replace(/(?<=x|s|sh|ch|z)es$/, '').replace(/(?<=[a-z]{3})s$/, '').replace(/(?<=[\u0621-\u064A]{3})ا$/u, '');
+export const noun = (w) => w.replace(/^ال(?=\p{L}{3})/u, '').replace(/ies$/, 'y').replace(/(?<=x|s|sh|ch|z)es$/, '').replace(/(?<=[a-z]{3})s$/, '').replace(/(?<=[\u0621-\u064A]{3})ا$/u, '');
 
 const COUNT = /(?<![\d.,/:-])(\d{1,3}(?:,\d{3})+|\d{1,6})[ \t]+([a-z]{4,}|[\u0621-\u064A]{3,})(?![a-z\u0621-\u064A])/giu;
 export function countsIn(doc) {

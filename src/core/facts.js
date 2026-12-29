@@ -644,6 +644,9 @@ export function takeFacts(doc) {
     const taxed = facts.filter((f) => f.type === 'money' && !f.role && !f.limit && !f.inGrid && f.vat && f.value >= 100 && /\b(?:pays?|will pay|to pay|receives?)\s*(?:the [a-z]+ )?(?:[a-z]{3}\s*)?$|(?:^|\s)(?:ي|ت)دفع\S*(?: \S+){0,3}\s*$/.test(low(passageOf(doc, f.at).text.slice(0, f.s))));
     if (!full.length && type.type === 'contract' && taxed.length && new Set(taxed.map((f) => f.value)).size === 1) for (const f of taxed) { f.role = 'total'; f.strong = true; f.guess = true; }
     else if (!full.length && type.type === 'contract' && paid.length && new Set(paid.map((f) => f.value)).size === 1 && facts.every((f) => f.type !== 'money' || paid.includes(f) || f.role === 'unit_price' || f.value === paid[0].value)) for (const f of paid) { f.role = 'total'; f.strong = true; f.guess = true; }
+    // "The Contractor trains the guards for AED 14,000 without VAT", and beside it only a limit or a price for one hour
+    const work = facts.filter((f) => f.type === 'money' && !f.role && !f.limit && !f.inGrid && f.value >= 100 && (() => { const t = passageOf(doc, f.at).text; const [a, b] = sentenceAt(t, f.s, f.e); return /\b(?!is\b|was\b|has\b|this\b)[a-z]{3,}s\b[^.;%]{3,110}\bfor (?:the (?:price|sum|amount) of )?(?:[a-z]{3}\s*)?$/.test(low(t.slice(a, f.s))) && !/\bif\b|late|delay|penalt|deposit|advance|\b(?:first|second|each|every|per|extra|additional|insur\w*|liab\w*|damages?|option\w*)\b/.test(low(t.slice(a, b))); })());
+    if (!full.length && type.type === 'contract' && !facts.some((f) => f.type === 'money' && f.role === 'total') && work.length && new Set(work.map((f) => f.value)).size === 1 && facts.every((f) => f.type !== 'money' || work.includes(f) || f.value === work[0].value || f.limit || ['unit_price', 'limit', 'penalty', 'guarantee', 'deposit', 'vat', 'part', 'stage', 'prepayment'].includes(f.role) || f.per)) for (const f of work) { f.role = 'total'; f.strong = true; f.guess = true; }
     // "6 printers at AED 4,150 each: AED 24,900": one amount is the number times another one
     if (!full.length && type.type === 'quote') {
       const M = facts.filter((f) => f.type === 'money' && !f.inGrid && !f.limit && !['vat', 'discount', 'penalty', 'guarantee'].includes(f.role));
@@ -743,6 +746,18 @@ export function takeFacts(doc) {
     for (const x of next) if (['total', 'contract_total', 'grand', 'subtotal'].includes(x.role)) { x.role = null; x.strong = false; }
   }
   const out = { ...doc, type: type.type, typeSure: type.sure, typeReason: type.reason, typeAt: type.at, label: type.label ?? null, currency, vatBasis, facts, sections, pairs, parties, refs, people, approvers, unread, blanks: blanksIn(D, parties), bilingual: Object.values(tableOf).some((t) => t.bilingual) || twoLanguages(doc) };
+  // "within 4 weeks from the date of the contract, but not later than 12 July 2027": the last day, not the day of the paper
+  for (const f of facts) if (f.type === 'date' && f.role === 'issue' && /(?:not later than|no later than|at the latest(?: on)?|\bby|\bbefore|\buntil|في موعد اقصاه|حتي|قبل)\s*$/.test(low(doc.passages.find((x) => x.id === f.at)?.text.slice(0, f.s) ?? ''))) { f.role = /deliver|install|assembl|complet|finish|ready|تسليم|يسلم|توريد|انجاز|تركيب/.test(low(doc.passages.find((x) => x.id === f.at).text.slice(0, f.s))) ? 'delivery' : null; f.strong = !!f.role; }
+  // "3. Payment" and under it "40% in advance, 60% (AED 21,117) within 10 days after the delivery": the title says that the days are for the payment
+  for (const f of facts) {
+    if (f.type !== 'duration' || f.role || f.inGrid || !['day', 'week'].includes(f.unit)) continue;
+    const i = doc.passages.findIndex((x) => x.id === f.at);
+    const g = doc.passages[i];
+    const top = doc.passages[i - 1];
+    if (!top || top.table || g.table || !/^\s*(?:\(?[\d.]{1,5}[.)]?\s*)?(?:(?:terms? of |the )?payments?(?: terms?)?|price and payment|(?:شروط |طريقه )?(?:ال)?(?:دفع|سداد)(?: و(?:ال)?سداد)?)\s*[.:]?\s*$/.test(low(top.text))) continue;
+    const near1 = low(g.text.slice(Math.max(0, f.s - 90), f.s)).split(/[.;؛]\s/).pop();
+    if (/(?:%|aed|usd|eur|sar|درهم|balance|\brest\b|remain\w*|باقي)[^;]{0,30}(?:within|in|after|خلال|بعد)?\s*$/.test(near1) && !/retention|retain|deposit|\blate\b|delay|refund|محتجز|تاخ/.test(near1) && /^\s*\)?\s*(?:after|from|of|following|من|بعد)(?!\p{L})/u.test(low(g.text.slice(f.e, f.e + 30)))) f.role = 'payment_days';
+  }
   out.list = peopleList(out);
   out.number = ownNumber(out);
   // "No. OB/918 of 21 October 2027" at the top: the date after the own number is the date of the document.
@@ -752,7 +767,7 @@ export function takeFacts(doc) {
     const f = facts.find((x) => x.role === 'ref_date' && doc.passages.filter((g) => g.part === 'body' && g.text.trim()).slice(0, 5).some((g) => g.id === x.at && /[,،]\s*(?:dated|date|بتاريخ|المورخ\S*)?\s*$/.test(low(g.text.slice(0, x.s)))));
     if (f) f.role = 'issue';
   }
-  out.issued = facts.find((f) => f.type === 'date' && f.role === 'issue' && !f.partial && !f.hijri && f.part !== 'footer') ?? facts.find((f) => f.type === 'date' && f.role === 'signed') ?? null;
+  out.issued = facts.find((f) => f.type === 'date' && f.role === 'issue' && !f.partial && !f.hijri && f.part !== 'footer') ?? facts.find((f) => f.type === 'date' && f.role === 'signed' && !f.partial) ?? null;
   // "ORDER No. 41" and a line that is only a date under it: the date of the paper.
   if (!out.issued) {
     const body = doc.passages.filter((g) => g.part === 'body' && g.text.trim());

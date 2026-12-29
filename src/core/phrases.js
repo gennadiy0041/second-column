@@ -178,7 +178,9 @@ export function compareWording(en, ar) {
     const a = read(en, k.en);
     const b = read(ar, k.ar);
     if (!a.one || !b.one) continue;
-    if (k.alone && (k.alone.test(a.n) || k.alone.test(b.n))) continue; // "not before" and "only after" can say one thing
+    // "may not publish before" and "لا يجوز النشر بعد": both sentences say no in the same simple way
+    const no2 = k.kind === 'order' && ['before', 'after'].includes(a.one.is) && ['before', 'after'].includes(b.one.is) && /\b(?:may|must|shall|can) not\b|\bcannot\b/i.test(a.n) && /(?<!\p{L})(?:لا يجوز|لا يحق|لا يمكن|يحظر|يمنع)(?!\p{L})/u.test(b.n) && !/\b(?:until|unless|only|never|no)\b/i.test(a.n) && !/(?<!\p{L})(?:الا|ما لم|فقط|حتي|لن)(?!\p{L})/u.test(b.n) && (a.n.match(/\bnot\b/gi) ?? []).length <= 1;
+    if (k.alone && !no2 && (k.alone.test(a.n) || k.alone.test(b.n))) continue; // "not before" and "only after" can say one thing
     if (a.one.is === b.one.is) same.push([a.one, b.one, k.kind]);
     else if (k.clash(a.one.is, b.one.is, a.n, b.n)) differ.push({ kind: k.kind, a: a.one, b: b.one, say: k.say(a.one.is, b.one.is) });
   }

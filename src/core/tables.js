@@ -394,6 +394,13 @@ export function analyseTable(doc, t) {
       if (all3 > right(best) && all3 >= rows.length * 0.5) cols[qs[1]].kind = 'factor';
       else if (rows.length && right(best) >= rows.length * 0.5) for (const c of qs) if (c !== best) cols[c].kind = 'told';
     }
+    // "Number | Days | Price per day | Amount": the number of an unknown column x the days x the price are the amount.
+    if (qs.length === 1 && pc !== undefined && ac !== undefined) for (let c = 0; c < pc; c++) {
+      if (cols[c]?.kind || !text(h.r, c)) continue;
+      const V = [...Array(end - h.r - 1).keys()].map((i) => h.r + 1 + i).map((r) => [c, qs[0], pc, ac].map((k) => cellNumber(cell(r, k))?.value)).filter((v) => v.every((x) => typeof x === 'number'));
+      const fits = V.filter(([n, q, p, a]) => Math.abs(n * q * p - a) < 0.02 * Math.max(1, n * q)).length;
+      if (V.some(([n]) => n > 1) && fits === V.length && fits > V.filter(([, q, p, a]) => Math.abs(q * p - a) < 0.02 * Math.max(1, q)).length) { cols[c] = { kind: 'qty', label: text(h.r, c), currency: null, scale: 1, vat: null }; cols[qs[0]].kind = 'factor'; break; }
+    }
     // "Month | Lessons | Fee | Total": the numbers of the unknown column times the fee are the total.
     if (!Object.values(cols).some((x) => ['qty', 'qtyTime', 'qtyDelivered', 'qtyNew', 'qtyOrdered'].includes(x.kind))) {
       const M = Object.keys(cols).map(Number).filter((c) => ['amount', 'unitPrice'].includes(cols[c].kind));
