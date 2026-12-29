@@ -97,7 +97,10 @@ export function choice(doc) {
 function pricesFor(doc, q) {
   const key = ownerOf(q) ? firmKey(ownerOf(q)) : null;
   const code = q.number ? codeKey(q.number.code) : null;
-  const is = (text) => (key && key.length >= 4 && ` ${fold(text)} `.includes(` ${key} `)) || (code && code.length >= 3 && codeKey(text) === code);
+  // "شركة البريق لخدمات التنظيف" on the offer and "شركة البريق" in the minutes: the words with "for" say what the firm does
+  const bare = key && /^\p{Script=Arabic}{4,} ل\p{L}{3,}$/u.test(key) ? key.split(' ')[0] : null;
+  const short1 = (text) => { const w = fold(text).split(' ').filter((x) => !LEGAL.test(x)); const i = w.indexOf(bare); return i >= 0 && !/^ل\p{L}{3,}$/u.test(w[i + 1] ?? ''); };
+  const is = (text) => (key && key.length >= 4 && ` ${fold(text)} `.includes(` ${key} `)) || (bare && short1(text)) || (code && code.length >= 3 && codeKey(text) === code);
   const out = [];
   for (const t of doc.tables) {
     const cell = (r, c) => (t.rows[r]?.[c] ? passageOf(doc, t.rows[r][c]) : null);

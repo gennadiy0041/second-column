@@ -438,3 +438,55 @@ test('a delivery note that is not in the folder is named', async () => {
   const r = await go(make(gloves, [3, '771 and 802', '771, 802 and 815']), 'pay');
   assert.ok(r.not.some((x) => /delivery note 815, and it is not in the folder/.test(x)), r.not.join('\n'));
 });
+
+// ---------- 15. A bill for the finished work, sums in the text of a contract, a table and the words of the contract, loans ----------
+
+const wall = (o = {}) => D('Contract RC-8.docx', { b: 'CONSTRUCTION CONTRACT RC-8' }, 'Date: 10 January 2027', 'Employer: Olive Real Estate LLC', 'Contractor: Basalt Building LLC', `1. The Contractor builds a boundary wall for AED ${o.price ?? '240,000'} without VAT.`, '2. The Employer pays each month for the finished work. 10% of each payment is kept back until the handover.', '3. The work is finished by 30 June 2027.', 'Signed: (signed) (signed)');
+const finished = (title, { pct = '49%', done = '117,600.00', price = '240,000.00', kept = '-11,760.00' } = {}) => D('Payment 2.docx', { b: title }, 'Basalt Building LLC', 'To: Olive Real Estate LLC', 'Contract: RC-8', 'Date: 2 April 2027', [['', 'AED'], ['Contract price', price], [`Finished work, ${pct}`, done], ['Less retention 10%', kept], ['Less paid before (application 1)', '-54,000.00'], ['Due without VAT', '51,840.00'], ['VAT 5%', '2,592.00'], ['To pay', '54,432.00']]);
+const progress = (all = '49%', wallDone = '20%') => D('Progress report March.docx', { b: 'Progress report, March 2027' }, 'Contract: RC-8', 'Date: 31 March 2027', [['Work', 'Share of the price', 'Finished'], ['Foundation', '40%', '100%'], ['Wall', '45%', wallDone], ['Painting', '15%', '0%']], `Finished work in all: ${all} of the contract price.`, 'Site engineer: M. Costa');
+for (const title of ['PAYMENT APPLICATION No. 2', 'TAX INVOICE No. 72', 'INTERIM PAYMENT CERTIFICATE No. 2']) folder(`a bill for the finished work: ${title}`, 'pay', [wall(), progress(), finished(title)], [
+  [2, null, finished(title, { pct: '59%' }), /59% of AED 240,000\.00 is AED 141,600\.00/],
+  [2, null, finished(title, { price: '260,000.00' }), /price of the whole work is AED 240,000\.00.*AED 260,000\.00/],
+  [2, null, finished(title, { kept: '-10,760.00' }), /11,760\.00, not 10,760\.00/],
+  [1, null, progress('59%'), /make 49%, the text says 59%/],
+  [1, null, progress('58%', '40%'), /finished work is 49% .* 58%/],
+]);
+
+const meal = (...t) => D('C.docx', { b: 'CATERING CONTRACT 61' }, 'Date: 5 November 2027', 'Client: Horizon Foundation', 'Supplier: Basil Kitchen', ...t, 'Client: ____________  Supplier: ____________');
+const mealAr = (...t) => D('عقد.docx', { b: 'عقد ضيافة رقم 61' }, 'التاريخ: 5 نوفمبر 2027', 'العميل: مؤسسة الأفق', 'المورد: مطبخ الريحان', ...t, 'العميل: ____________  المورد: ____________');
+folder('the VAT and the total in the text of a contract', 'sign', [meal('1. The price is AED 85 per guest, that is AED 15,300 without VAT for 180 guests.', '2. VAT at 5% is AED 765, and the total is AED 16,065.')], [[0, 'AED 765', 'AED 756', /gives AED 765\.00, .*AED 756\.00/], [0, 'AED 16,065', 'AED 16,605', /gives AED 16,065\.00, .*AED 16,605\.00/], [0, '180 guests', '170 guests', /gives AED 14,450\.00/]]);
+folder('the VAT and the total in the text of an Arabic contract', 'sign', [mealAr('1. السعر 85 درهماً للضيف، أي 15,300 درهم دون الضريبة لعدد 180 ضيفاً.', '2. ضريبة القيمة المضافة 5% تساوي 765 درهماً، والمبلغ الإجمالي 16,065 درهماً.')], [[0, '765 درهماً', '756 درهماً', /gives AED 765\.00/], [0, '16,065', '16,605', /gives AED 16,065\.00/], [0, '180 ضيفاً', '170 ضيفاً', /gives AED 14,450\.00/]]);
+folder('a price for one, a number and a total in three clauses', 'sign', [mealAr('1. يقدم المورد العشاء لعدد 180 ضيفاً.', '2. سعر الضيف الواحد 85 درهماً.', '3. المبلغ الإجمالي 15,300 درهم.')], [[0, '180 ضيفاً', '170 ضيفاً', /gives AED 14,450\.00/], [0, '15,300', '13,500', /gives AED 15,300\.00/]]);
+for (const [say, ok, no] of [['one year', '1. The Contractor cleans the hall for one year from 1 June 2027 to 31 May 2028.', '31 May 2029'], ['one year in Arabic', '1. ينظف المورد القاعة لمدة سنة من 1 يونيو 2027 إلى 31 مايو 2028.', '31 مايو 2029'], ['one year after the dates in Arabic', '1. يسري العقد من 1 يونيو 2027 إلى 31 مايو 2028، أي لمدة سنة.', '31 مايو 2029']]) folder(`${say} and its last day`, 'sign', [(/[\u0621-\u064A]/.test(ok) ? mealAr : meal)(ok)], [[0, ok.includes('May') ? '31 May 2028' : '31 مايو 2028', no, /12 months from 1 June 2027 end on 31 May 2028/]]);
+
+const evening = (t) => T('Mail.txt', `From: Nora\nTo: Basil Kitchen\nDate: 1 November 2027\n\nWe confirm the dinner on 25 November 2027 for 180 guests.\n${t}\nNora`);
+folder('the hours of an evening', 'sign', [meal('1. The Supplier serves dinner on 25 November 2027 for 180 guests.', '2. The service starts at 18:00 and ends at 22:00.'), evening('Service is from 6 pm to 10 pm.')], [[0, '18:00', '19:00', /19:00.*18:00/], [1, '10 pm', '11 pm', /22:00.*23:00/]]);
+folder('the hours of an evening, in Arabic', 'sign', [mealAr('1. يقدم المورد العشاء يوم 25 نوفمبر 2027 لعدد 180 ضيفاً.', '2. يبدأ التقديم الساعة 18:00 وينتهي الساعة 22:00.'), T('رسالة.txt', 'من: نورة\nإلى: مطبخ الريحان\nالتاريخ: 1 نوفمبر 2027\n\nنؤكد الحفل يوم 25 نوفمبر 2027 لعدد 180 ضيفاً.\nالتقديم من الساعة 18:00 إلى الساعة 22:00.\nنورة')], [[0, '18:00', '19:00', /19:00.*18:00/]]);
+
+folder('a contract in words and the table of the offer', 'sign', [
+  D('Quotation Q-310.docx', { b: 'QUOTATION Q-310' }, 'Ankara Machine Works', 'Date: 3 February 2027', 'Buyer: Delta Packaging LLC', [['Item', 'Qty', 'Unit price (EUR)', 'Amount (EUR)'], ['Sealing machine SM-4', '2', '8,450.00', '16,900.00'], ['Spare parts kit', '2', '390.00', '780.00'], ['Total', '', '', '17,680.00']], 'Shipment: 6 weeks after the first payment. Warranty: 18 months.'),
+  D('Purchase contract DP-12.docx', { b: 'PURCHASE CONTRACT DP-12' }, 'Date: 15 February 2027', 'Buyer: Delta Packaging LLC', 'Seller: Ankara Machine Works', '1. The Seller sells two sealing machines SM-4 and two spare parts kits, as in the quotation Q-310.', '2. The price is EUR 17,680.', '3. The goods are shipped 6 weeks after the first payment.', '4. The warranty is 18 months.', 'Buyer: ____________  Seller: ____________'),
+], [[1, 'two sealing', 'three sealing', /text says 3, the table says 2/], [1, 'two spare', 'four spare', /text says 4, the table says 2/], [1, 'SM-4', 'SM-5', /text says SM-5, the table says SM-4/], [1, '6 weeks', '9 weeks', /shipment is 9 weeks .* 6 weeks/]]);
+folder('a proforma invoice comes before the contract', 'sign', [
+  D('Proforma PF-3.docx', { b: 'PROFORMA INVOICE PF-3' }, 'Ankara Machine Works', 'Date: 3 February 2027', 'Buyer: Delta Packaging LLC', 'Total: EUR 17,680'),
+  D('Contract DP-12.docx', { b: 'PURCHASE CONTRACT DP-12' }, 'Date: 15 February 2027', 'Buyer: Delta Packaging LLC', 'Seller: Ankara Machine Works', '1. The price is EUR 17,680.', 'Buyer: ____________  Seller: ____________'),
+], [[0, 'PROFORMA INVOICE', 'TAX INVOICE', /before the contract/], [1, '17,680', '17,860', /17,860\.00/]]);
+
+folder('borrowed things and the handover paper', 'sign', [
+  D('Loan EL-3.docx', { b: 'EQUIPMENT LOAN AGREEMENT EL-3' }, 'Date: 4 October 2027', 'Lender: North Lab Institute', 'Borrower: Salma Idris', '1. The Lender gives the Borrower the things in the list until 28 February 2028.', [['Item', 'Serial number', 'Value (AED)'], ['Laptop Zen 14', 'ZN14-88120', '4,200'], ['Field microscope', 'FM-2207', '3,150'], ['Total', '', '7,350']], 'Lender: ____________  Borrower: ____________'),
+  D('Handover protocol.docx', { b: 'Handover protocol' }, 'Date: 5 October 2027', 'Agreement: EL-3', 'Received by: Salma Idris', [['Item', 'Serial number', 'State'], ['Laptop Zen 14', 'ZN14-88120', 'good'], ['Field microscope', 'FM-2207', 'one scratch']], 'The things come back on 28 February 2028.'),
+], [[1, 'ZN14-88120', 'ZN14-88210', /ZN14-88120.*ZN14-88210/], [1, 'FM-2207', 'FM-2270', /FM-2207.*FM-2270/], [1, '28 February 2028', '31 March 2028', /come back on 28 February 2028.*31 March 2028/]]);
+
+const sponsorMail = (t) => T('Mail of 4 March.txt', `From: Rita Gomes, City Run\nTo: Omar Aziz, Lime Drinks\nDate: 4 March 2027\n\nDear Omar,\n${t}\nRita`);
+folder('a sponsor and the mail before the contract', 'sign', [
+  sponsorMail('thank you for your yes to the silver package: AED 40,000, a stand of 12 square metres and 10 race entries. The run is on 19 November 2027.'),
+  D('Sponsorship agreement.docx', { b: 'SPONSORSHIP AGREEMENT' }, 'Date: 15 March 2027', 'Organiser: City Run Club', 'Sponsor: Lime Drinks LLC', '1. The Sponsor supports the City Run on 19 November 2027 with the silver package.', '2. The Sponsor pays AED 40,000 without VAT by 30 June 2027.', '3. The Organiser gives the Sponsor a stand of 12 square metres and 10 race entries.', 'Organiser: ____________  Sponsor: ____________'),
+], [[1, 'AED 40,000', 'AED 45,000', /AED 45,000\.00.*AED 40,000\.00/], [1, '19 November', '20 November', /20 November 2027.*19 November 2027/], [1, 'silver package', 'bronze package', /bronze package.*silver package/]]);
+
+const winner = (p) => D('محضر فتح العروض.docx', { b: 'محضر فتح العروض' }, 'التاريخ: 12 مايو 2027', 'الموضوع: تنظيف مبنى الإدارة لمدة سنة', [['المورد', 'رقم العرض', 'السعر السنوي (درهم)'], ['شركة اللمعان', 'ل-20', '96,000'], ['شركة البريق', 'ب-7', p], ['شركة النقاء', 'ن-55', '104,000']], 'اختارت اللجنة شركة البريق لأنها الأقل سعراً.', 'رئيس اللجنة: (موقّع)');
+folder('the winner in Arabic minutes', 'sign', [
+  winner('91,200'),
+  D('عرض البريق.docx', { b: 'عرض سعر رقم ب-7' }, 'شركة البريق لخدمات التنظيف', 'التاريخ: 5 مايو 2027', 'السعر: 7,600 درهم شهرياً، أي 91,200 درهم في السنة، دون الضريبة.', 'مدة الإشعار: 30 يوماً'),
+  D('عقد تنظيف 33.docx', { b: 'عقد خدمات تنظيف رقم 33/2027' }, 'التاريخ: 20 مايو 2027', 'الطرف الأول: هيئة الواحات', 'الطرف الثاني: شركة البريق لخدمات التنظيف', '1. ينظف الطرف الثاني مبنى الإدارة لمدة سنة من 1 يونيو 2027 إلى 31 مايو 2028.', '2. قيمة العقد 91,200 درهم في السنة دون الضريبة، تُدفع 7,600 درهم كل شهر.', '3. يجوز لكل طرف إنهاء العقد بإشعار مدته 30 يوماً.', 'الطرف الأول: ____________  الطرف الثاني: ____________'),
+], [[0, null, winner('94,200'), /AED 94,200\.00/], [2, '91,200', '92,100', /AED 92,100\.00/], [2, '7,600', '7,900', /AED 7,900\.00/]]);
+folder('a tax that is a part of the sum', 'pay', [D('Invoice W-118.docx', 'Clear Spring LLC', { b: 'Tax invoice W-118' }, '31 March 2027', 'Vertex Architects LLC, contract WD-5', 'Water, March 2027: 35 bottles x AED 12.00 = AED 420.00', 'VAT 5% is included: AED 20.00', 'To pay: AED 420.00 by 15 April 2027'), D('Contract WD-5.docx', { b: 'Contract for the supply of drinking water' }, 'Contract WD-5, 28 December 2026', 'Customer: Vertex Architects LLC / Supplier: Clear Spring LLC', '1) The Supplier delivers bottles to the office of the Customer every Monday.', '2) One bottle costs AED 12 including VAT.', 'Signed by both sides')], [[0, 'AED 20.00', 'AED 25.00', /AED 20\.00.*AED 25\.00/]]);

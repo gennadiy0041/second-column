@@ -18,6 +18,7 @@ import { compareWording, smallNumbers, dayAndHour, KEY_WORDS } from './phrases.j
 import { ownSides } from './sides.js';
 import { BACK_ROW, isBackRow } from './returns.js';
 import { ownerOf, chosenBy, choice } from './offers.js';
+import { isProgress } from './progress.js';
 import { pairByMeaning, NOT_LOADED } from './meaning.js';
 import { TYPES, asksPayment, nameOf } from './doctype.js';
 import { sayMoney, sayNumber, sayPct, plural, list, cap, short } from './say.js';
@@ -1036,6 +1037,8 @@ function wholeTotals(docA, docB, lists = [], notes = []) {
     const calc = r.vat ? (r.vat === 'b' ? `${sayNumber(r.a.value, 2)} + ${rate}% VAT = ${sayNumber(r.b.value, 2)}` : `${sayNumber(r.b.value, 2)} + ${rate}% VAT = ${sayNumber(r.a.value, 2)}`) : null;
     return { result: `Both say ${sayMoney(r.a.value, c)}${r.vat ? ` (one of them with ${rate}% VAT)` : ''}.`, agree: true, data, findings: [{ key, kind: 'total', status: S.agrees, title: `The totals of the ${titleOf(docA)} and the ${titleOf(docB)} agree`, detail: r.vat ? 'One total is with VAT, the other is without VAT.' : `Both say ${sayMoney(r.a.value, c)}.`, calc, evidence: both, data }] };
   }
+  // "Finished work, 49%", less the retention and less what was paid before: it is a part of the price.
+  if (asksPayment(docB) && !asksPayment(docA) && docA.type !== 'invoice' && isProgress(docB) && r.b.value < r.a.value) return { result: `The ${titleOf(docB)} is for the finished work.`, agree: true, data, findings: [{ key, kind: 'total', status: S.unchecked, title: `The ${titleOf(docB)} of ${sayMoney(r.b.value, c)} is for a part of the price`, detail: `It is lower than the whole price of ${sayMoney(r.a.value, c)} in the ${titleOf(docA)}.`, evidence: both, data: { a: docA.file, b: docB.file } }] };
   if (asksPayment(docB) || asksPayment(docA)) {
     const [bill, ask, billDoc, askDoc] = asksPayment(docB) ? [r.a, r.b, docA, docB] : [r.b, r.a, docB, docA];
     // "First payment 30%: AED 5,400" stands in the deal
@@ -1276,14 +1279,14 @@ function sameFirst(d, name) {
 const LISTED1 = /\b(?:listed|as (?:per|in)|according to|see) (?:in )?(?:the )?(?:list|annex|appendix|schedule|attached|enclosed)|\b(?:annex|appendix|schedule) (?:no\.? ?)?[\da-z]\b|(?:ال)?(?:ملحق|جدول|كشف|قايمه) (?:رقم|المرفق|رقم)/;
 export const TERMS = {
   probation: 'probation period', leave: 'paid leave in a year',
-  vat: 'VAT rate', prepayment: 'advance payment', retention: 'retention', payment_days: 'payment term', warranty: 'warranty', delivery_days: 'delivery period', contract_term: 'term of the contract', guarantee: 'guarantee', notice: 'notice period', completion: 'time for the work',
+  vat: 'VAT rate', prepayment: 'advance payment', retention: 'retention', payment_days: 'payment term', warranty: 'warranty', delivery_days: 'delivery period', shipping_days: 'time until the shipment', contract_term: 'term of the contract', guarantee: 'guarantee', notice: 'notice period', completion: 'time for the work',
 };
 const length = (f) => (f.unit === 'year' ? ['month', f.value * 12] : f.unit === 'week' ? ['day', f.value * 7] : [f.unit, f.value]);
 export function termsOf(doc) {
   const out = {};
   for (const f of doc.facts) {
     const role = f.whole && doc.type !== 'invoice' ? 'contract_term' : f.work ? 'completion' : f.role;
-    if (!(role in TERMS) || f.limit || f.soft || f.inGrid || !['percent', 'duration'].includes(f.type) || (f.type === 'percent') === ['payment_days', 'warranty', 'delivery_days', 'contract_term', 'notice', 'completion', 'probation', 'leave'].includes(role)) continue;
+    if (!(role in TERMS) || f.limit || f.soft || f.inGrid || !['percent', 'duration'].includes(f.type) || (f.type === 'percent') === ['payment_days', 'warranty', 'delivery_days', 'shipping_days', 'contract_term', 'notice', 'completion', 'probation', 'leave'].includes(role)) continue;
     (out[role] ||= []).push(f);
   }
   for (const s of doc.sections) for (const x of s.sums) if (x.kind === 'vat' && x.rate && !out.vat) out.vat = [{ type: 'percent', role: 'vat', value: Number(x.rate), at: x.labelAt, s: 0, e: null }];
@@ -1839,7 +1842,7 @@ export function compareTextQuantities(doc, tableDoc) {
     // "60 × 60", "100 watt", "250 ml": a size, not a quantity
     if (/\d\s*(?:cm|mm|m)?\s*[x×*]\s*$/i.test(g.text.slice(0, f.s)) || /^\s*(?:(?:cm|mm|m)?\s*[x×*]\s*\d|(?:cm|mm|ml|kg|gb|tb|w|kw|watts?|litres?|liters?|inch(?:es)?|grams?|واط|سم|مم|مل|كغ|لتر|بوصة|غرام)(?![\p{L}]))/iu.test(g.text.slice(f.core?.[1] ?? f.e))) continue;
     const q = evidence(doc, f.at, f.s, f.e);
-    if (/\b(?:per|each|every|spare|replacement|additional|at least|up to|more|within)\b/i.test(q.quote)) continue;
+    if (/\b(?:per|each|every|spare|replacement|additional|at least|up to|more|within)\b/i.test(q.quote.replace(/\bspare parts?\b/gi, ' '))) continue;
     const after = bareWords(g.text.slice(f.core?.[1] ?? f.e, (f.core?.[1] ?? f.e) + 60).split(/[.,;:،؛\n]|\s+و(?=\S)|\s(?:بحال|بشكل|سليم)|\s(?:في|من|الي|إلى|على|لل|مع|خلال)(?=\s)|\b(?:and|in|for|to|at|on|by|with|of the)\b/i)[0]).slice(0, 5);
     // "700 metres of fence": the unit is not a part of the name.
     while (after.length > 1 && /^(?:met(?:re|er)|piece|unit|box|boxe|pack|set|pair|roll|bag|kg|ton|tonne|litre|liter|pcs|متر|قطعه|وحده|صندوق|عبوه)$/.test(after[0])) after.shift();
@@ -1892,6 +1895,15 @@ export function compareTextQuantities(doc, tableDoc) {
     const says = (list1 && !same(f.value, whole) && f.value > whole * 0.5 && f.value < whole * 2) || hit.length > 1 && hit.length === items.length && doc !== tableDoc && !same(f.value, whole) && f.value > whole * 0.5 && f.value < whole * 2 && /\b(?:confirm|order|deliver|supply|buy|sell)\w*\s+(?:you\s+)?$|(?:نوكد|نورد|نطلب|توريد)\s+$/.test(low(g.text.slice(0, f.s))) && !/\d{4}|\bon\b|\bby\b/.test(g.text.slice(f.e, to));
     if (says) { findings.push({ key: `textqty:${doc.file}:${f.at}:${f.s}|${tableDoc.file}`, kind: 'quantity', status: S.disagrees, title: `The text says ${sayNumber(f.value)} ${/^\s*([\p{L}-]+)/u.exec(g.text.slice(f.core?.[1] ?? f.e))?.[1] ?? after[0]}, the table has ${sayNumber(whole)} in ${plural(hit.length, 'row')}`, detail: `The text is in the ${titleOf(doc)}, the table is in the ${titleOf(tableDoc)}.`, calc: `${hit.map((x) => sayNumber(x.qty.value)).join(' + ')} = ${sayNumber(whole)}`, evidence: [q, evidence(tableDoc, hit[0].qty.at, 0, null, { value: hit[0].qty.value, item: short(hit[0].desc, 80) })], data: { a: doc.file, b: tableDoc.file } }); continue; }
     const ok = hit.find((x) => same(x.qty.value, f.value)) ?? (hit.length > 1 && same(hit.reduce((s, x) => s + x.qty.value, 0), f.value) ? hit[0] : null);
+    // "two sealing machines SM-5" in the text and "Sealing machine SM-4 | 2" in the table: the number is right, the model is another one
+    const model = (t) => [...t.matchAll(/(?<![\p{L}\d-])(\p{Lu}{1,5}[- ]?)(\d{1,5}\p{Lu}{0,2})(?![\p{L}\d.,-]*\d)/gu)].map((m) => ({ lead: m[1].replace(/[- ]/g, ''), code: m[0].replace(/[- ]/g, ''), raw: m[0], s: m.index }));
+    const own2 = g.text.slice(f.core?.[1] ?? f.e, (f.core?.[1] ?? f.e) + 60).split(/[.,;:،؛\n]|\b(?:and|as|in|for|to|at|on|by|with|from)\b|\s(?:و|في|من|الي|إلى|على|مع)(?=\s|\S*\d)/i)[0];
+    const [m1, m2] = [model(own2), ok ? model(ok.desc) : []];
+    if (ok && hit.length === 1 && doc !== tableDoc && m1.length === 1 && m2.length === 1 && m1[0].lead === m2[0].lead && m1[0].code !== m2[0].code && !items.some((x) => x !== ok && model(x.desc).some((z) => z.code === m1[0].code))) {
+      const s1 = (f.core?.[1] ?? f.e) + m1[0].s;
+      findings.push({ key: `textmodel:${doc.file}:${f.at}:${f.s}|${tableDoc.file}`, kind: 'quantity', status: S.disagrees, title: `The text says ${m1[0].raw}, the table says ${m2[0].raw}: "${short(ok.desc)}"`, detail: `The text is in the ${titleOf(doc)}, the table is in the ${titleOf(tableDoc)}.`, evidence: [evidence(doc, f.at, s1, s1 + m1[0].raw.length, { value: m1[0].raw }), evidence(tableDoc, ok.descAt ?? ok.qty.at, 0, null, { value: m2[0].raw })], data: { doc: doc.file, b: tableDoc.file, item: short(ok.desc, 80) } });
+      continue;
+    }
     if (ok) { good.push(q, evidence(tableDoc, ok.qty.at, 0, null, { value: ok.qty.value, item: short(ok.desc, 80) })); continue; }
     // A letter can speak of a part of the goods, of broken ones or of more of them: only worth a look.
     if (doc.type === 'letter' && (hit.length > 1 || /\b(?:more|other|broken|missing|damaged|wrong|of (?:the|them|these)|first|second|rest|each|every|per|instead|new|extra|additional|only)\b|اخري|ناقص|مكسور|تالف|بدلا|اضافي|فقط|لكل/.test(low(g.text.slice(from, to))))) continue;
@@ -2504,7 +2516,7 @@ export function checkDates(docs, { order = null } = {}) {
       else if (lo(e) < hi(s)) push({ key: `date-order:${d.file}:${e.at}`, kind: 'date', status: S.look, title: `The end can be before the start: ${say(s)} and ${say(e)}`, detail: '', evidence: [E(d, s), E(d, e)], data: { doc: d.file } }, [s, e]);
       else {
         good.push(E(d, s), E(d, e));
-        const term = d.facts.find((x) => x.type === 'duration' && x.role === 'term' && !x.soft && ((x.at === s.at && Math.abs(x.s - s.s) < 220) || (x.whole && s.at !== e.at)) && ['month', 'year'].includes(x.unit));
+        const term = d.facts.find((x) => x.type === 'duration' && x.role === 'term' && (!x.soft || (x.at === s.at && ((s.s >= x.e && s.s - x.e < 16) || (x.s >= e.s && e.at === x.at && x.s - e.e < 16)))) && ((x.at === s.at && Math.abs(x.s - s.s) < 220) || (x.whole && s.at !== e.at)) && ['month', 'year'].includes(x.unit));
         if (term && s.iso && e.iso) {
           const m = term.unit === 'year' ? term.value * 12 : term.value;
           const end = addMonths(s.iso, m);
@@ -2651,7 +2663,8 @@ export function checkDates(docs, { order = null } = {}) {
     const x = issued(d);
     if (!x?.iso) continue;
     if (['invoice', 'amendment', 'delivery_note'].includes(d.type)) {
-      if (x.iso < ci.iso) push({ key: `before:${d.file}`, kind: 'date', status: S.look, title: `The ${titleOf(d)} is dated ${sayDate(x.iso)}, before the contract of ${sayDate(ci.iso)}`, detail: '', evidence: [E(d, x), E(contract, ci)], data: { doc: d.file } }, []);
+      // A proforma invoice is an offer with the form of a bill: it comes before the contract.
+      if (x.iso < ci.iso && !(d.type === 'invoice' && d.passages.slice(0, 6).some((g) => /^\s*(?:pro-? ?forma\b|فاتوره (?:اوليه|مبدييه|مبدايه))/.test(low(g.text))))) push({ key: `before:${d.file}`, kind: 'date', status: S.look, title: `The ${titleOf(d)} is dated ${sayDate(x.iso)}, before the contract of ${sayDate(ci.iso)}`, detail: '', evidence: [E(d, x), E(contract, ci)], data: { doc: d.file } }, []);
       else good.push(E(d, x));
     }
     if (d.type === 'quote' && sameSupplier(contract, d)) {

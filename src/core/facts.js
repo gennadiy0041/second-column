@@ -7,6 +7,7 @@ import { findValues, cents, round2 } from './values.js';
 import { compareDates } from './dates.js';
 import { analyseTable, headKind, labelPairs, vatIn, currencyIn, scaleIn } from './tables.js';
 import { asksPayment, documentType, beforeCitation } from './doctype.js';
+import { markWhole } from './progress.js';
 import { partiesIn, sideWords, peopleIn, looksLikeName, between, orgLike } from './names.js';
 import { passageOf } from './read.js';
 import { markPartsOfGroup, SOME, titleOfList } from './people.js';
@@ -100,7 +101,7 @@ const HALF = [
 const PERIOD_AFTER = /^\s*\)?\s*(?:per|an?|each|every|\/) (?:day|week|month|quarter|year)\b/;
 // a comma and a new subject between a percent and an amount
 const OWN_WORD = /(?:[,;،؛\n]|\band\b)\s*(?:(?:and|the|a|an)\s+)*(?:penalt(?:y|ies)|fines?|(?:security |rent )?deposit|rent|salary|insurance|bonus|delivery charge|liquidated damages)\b[^%,;\n]*$|(?:[,;،؛\n]\s*و?|\sو)(?:ال)?(?:غرامه|غرامات|تامين|ايجار|راتب|مكافاه)(?!\p{L})[^%,;،\n]*$/u;
-export const YEARLY = /^\s*\)?\s*(?:per (?:year|annum)\b|a year\b|\/\s*year|yearly|annually|سنويا)/; // the price of a yearly contract
+export const YEARLY = /^\s*\)?\s*(?:per (?:year|annum)\b|a year\b|\/\s*year|yearly|annually|سنويا|(?:في|لكل|عن كل|كل) (?:ال)?(?:سنه|عام)(?!\p{L}))/u; // the price of a yearly contract
 
 // The nearest known word before the value, then after it.
 function nearest(list, before, after, reach = 60) {
@@ -284,6 +285,7 @@ export function takeFacts(doc) {
     tableOf[t.id] = { skip, bilingual: bilingualColumns(doc, t) };
     if (!tableOf[t.id].bilingual) for (const p of labelPairs(doc, t, skip)) { labels.set(p.at, p.label); pairs.push(p); }
   }
+  markWhole(sections);
   const D = { ...doc, sections };
   const type = documentType(D);
   if (type.type === 'delivery_note') markSummaries(doc, sections);
@@ -443,6 +445,8 @@ export function takeFacts(doc) {
             if (n.role === 'limit' && n.after && PER.test(after)) f.role = 'unit_price';
             if (n.role === 'total' && /\bprice\b|السعر/.test(n.word) && PER.test(after)) f.role = YEARLY.test(after) ? 'total' : 'unit_price';
           } else if (PER.test(after)) { f.role = 'unit_price'; f.strong = true; }
+          // "7,600 درهم شهرياً، أي 91,200 درهم في السنة"
+          if (f.role === 'unit_price' && YEARLY.test(after) && /شهر\S*\s*[،,]?\s*(?:اي|يعني|(?:ب)?ما يعادل)\s*$/.test(before)) { f.role = 'total'; f.word = 'amount'; f.strong = true; }
           // A price for each month is not the price of the contract.
           const month = YEARLY.test(after) || /^\s*\)?\s*(?:per|an?|each|every|\/) quarter\b/.test(after) ? false : /^\s*\)?\s*(?:per month\b|(?:for )?(?:a|each|every|one) month\b|\/\s*month|monthly|شهريا|(?:لكل|عن كل|كل|في) (?:ال)?شهر)/.test(after) || /\bmonthly\b[^.\d]{0,40}$|\b(?:per|each|every|one) month\b[^.\d]{0,40}$|شهري\S*[^.\d]{0,40}$/.test(before) || /monthly|per month|شهري/.test(low(label));
           // "SAR 9,000 each quarter", "AED 600 a week": also a price that comes again
@@ -597,6 +601,8 @@ export function takeFacts(doc) {
         // "more than 15 days late" is about a delay, "10 days after delivery to check the goods" is about the check: neither says when the goods come.
         const lateBy = /penalt|delay|\blate\b|overdue|غرام|تاخ/.test(near) || /^\s*\)?\s*(?:late\b|overdue|(?:of|in) (?:the )?(?:delay|arrears)|behind|past (?:the )?(?:due|deliver)|after the (?:agreed |due )?(?:delivery )?(?:date|deadline)|(?:من )?(?:ال)?تاخ)/.test(post);
         const comes = /deliver|lead time|تسليم|توريد/.test(near) && !/(?:after|upon|on|from|following|of) (?:the )?(?:date of )?(?:delivery|receipt)|cancel|terminat|withdraw|reject|\breturn|inspect|claim|complain|notif|بعد (?:ال)?(?:تسليم|توريد|استلام)|من (?:تاريخ )?(?:ال)?(?:تسليم|استلام|توريد)|الغاء|يلغي|فسخ|رفض|فحص|اشعار|اخطار|اعتراض/.test(near);
+        // "Shipment: 6 weeks after the first payment": the goods leave the factory, they do not arrive yet.
+        const ships = v.unit !== 'hour' && /\b(?:shipment|shipped|dispatch(?:ed)?)\b|(?:^|\s)(?:ت|ي)?(?:ال)?شحن(?!\p{L})/u.test(near) && !/\b(?:after|before|from|of|on|upon) (?:the )?(?:shipment|dispatch)|(?:بعد|قبل|من) (?:ال)?شحن|\bpay|cancel|دفع|الغاء/.test(near);
         // "During the warranty the Supplier repairs a fault within 5 days": the 5 days are not the warranty.
         const defects = ['month', 'year'].includes(v.unit) && /\bdefects? (?:(?:liability|notification|correction|repair) )?(?:period|time)\b|\b(?:repairs?|corrects?|fix(?:es)?|makes? good|mends?|puts? right) (?:(?!within|in\b)[a-z]+ ){0,4}(?:defects?|faults?|breakages?|seams)\b[^.;\d]{0,50}$|(?:ي|ت)?صلح (?:\S+ ){0,3}(?:ال)?عيوب|اصلاح (?:\S+ )?(?:ال)?عيوب|المسووليه عن العيوب/.test(all);
         const guarantee = defects || (['month', 'year'].includes(v.unit) && /(?<!\p{L})(?:ي|ت)ضمن(?!\p{L})/u.test(near)) || /warrant|guarantee|ضمان/.test(all) && (['month', 'year'].includes(v.unit) || /(?:warrant\w*|guarantee|ضمان)[^.,;،]{0,24}$/.test(payLine));
@@ -606,8 +612,8 @@ export function takeFacts(doc) {
         // "It is renewed for one year unless a side gives notice 60 days before the end": the year is not the notice.
         const renewed = /\b(?:renew\w*|extend\w*|prolong\w*) (?:\w+ ){0,3}?(?:for|by)\s*(?:a |an |another |a further |a new )?$|(?:(?:ي|ت)?(?:ت)?جدد\S*|(?:ي|ت)مدد\S*|تجديد\S*|تمديد\S*)(?: \S+){0,2}\s*$/.test(near);
         f.role = kept || (ofYear && pays) ? null : noticeHere && !renewed ? 'notice' : trial ? 'probation' : off ? 'leave' : dueBefore || (pays && !paidFor) || /(?:payment|credit|settlement) (?:terms?|period|days)\b|^\s*terms\s*:|شروط (?:ال)?(?:دفع|سداد)|مده (?:ال)?(?:دفع|سداد)/.test(all) && !/deliver|warrant|penalt/.test(near) || /(?:invoice|فاتوره)/.test(all) && /pay|due|دفع|تسدد|سداد|يستحق|credit|net\b/.test(all) ? 'payment_days'
-          : guarantee ? 'warranty' : lateBy ? 'penalty' : comes ? 'delivery_days'
-            : renewed ? null : /valid|صالح|سار/.test(all) ? 'validity' : /notice|اشعار/.test(all) ? 'notice' : /(?:term|period|duration|valid for|for a|for)\b|مده/.test(near) && !renewed ? 'term' : null;
+          : guarantee ? 'warranty' : lateBy ? 'penalty' : comes ? 'delivery_days' : ships ? 'shipping_days'
+            : renewed ? null : /valid|صالح|سار/.test(all) ? 'validity' : /notice|اشعار/.test(all) ? 'notice' : /(?:term|period|duration|valid for|for a|for)\b|مده/.test(near) && !renewed || (['month', 'year'].includes(v.unit) && !renewed && /^لمده /.test(low(g.text.slice(v.s, v.e)))) ? 'term' : null;
         // "from 6 September 2027 to 5 June 2028, nine months"
         const lastDate = values[i - 1];
         if (!f.role && ['month', 'year'].includes(v.unit) && lastDate?.type === 'date' && facts.some((x) => x.type === 'date' && x.at === g.id && x.s === lastDate.s && x.role === 'start') && /^[\s,(،]*(?:for|لمده)?\s*$/.test(low(g.text.slice(lastDate.e, v.s))) && !/^\s*(?:notice|warrant|probation|from|after|before|ago)/.test(low(g.text.slice(v.e, b)))) f.role = 'term';

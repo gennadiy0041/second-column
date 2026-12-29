@@ -64,7 +64,9 @@ export function unitSums(doc, { rates, things, one, done = [], rate = null, E })
   const out = [];
   const money = doc.facts.filter((f) => f.type === 'money' && !f.inGrid && !f.limit && f.value > 0 && f.role !== 'vat');
   const areas = areasOf(doc);
-  const list = rates.map((r) => ({ f: r.f, u: r.unit, n: [...new Set(things.filter((x) => x.b === one(r.unit) && x.b.length > 2).map((x) => x.f.value))], at: things.find((x) => x.b === one(r.unit))?.f }));
+  // The Arabic word without its vowels can have two letters: ضيف, ضيوف
+  const word = (b) => b.length > 2 || /^[\u0621-\u064A]{2}$/.test(b);
+  const list = rates.map((r) => ({ f: r.f, u: r.unit, n: [...new Set(things.filter((x) => x.b === one(r.unit) && word(x.b)).map((x) => x.f.value))], at: things.find((x) => x.b === one(r.unit))?.f }));
   // "AED 900 per day, AED 1,800 in total" and "2 days" in another sentence
   for (const p of money.filter((f) => !list.some((x) => x.f === f) || !list.find((x) => x.f === f).n.length)) {
     const u = f2unit(doc, p);
@@ -74,7 +76,7 @@ export function unitSums(doc, { rates, things, one, done = [], rate = null, E })
     const y = list.find((x) => x.f === p);
     if (y) { y.n = [l[0].value]; y.at = l[0]; y.total = true; y.u = u; } else list.push({ f: p, n: [l[0].value], at: l[0], total: true, u });
   }
-  for (const x of list) if (x.n.length !== 1) { const u = rates.find((r) => r.f === x.f).unit; const c = one(u).length > 2 && numberOf(doc, u, one); if (c) { x.n = [c.value]; x.at = c; } }
+  for (const x of list) if (x.n.length !== 1) { const u = rates.find((r) => r.f === x.f).unit; const c = word(one(u)) && numberOf(doc, u, one); if (c) { x.n = [c.value]; x.at = c; } }
   for (const f of money) {
     const k = PER_AREA.exec(low(passageOf(doc, f.at).text.slice(f.e, f.e + 40)));
     if (!k) continue;
@@ -472,4 +474,27 @@ export function compareNames(deal, docs, { findings = [] } = {}) {
     }
   }
   return out;
+}
+// "dinner for 170 guests", "the price for one guest is AED 85" and "the total is AED 15,300" in three sentences:
+// one price for one, one number of them and one total, and no other sum of money
+export function plainSums(doc, { rates, things, one, done = [], rate = null, E }) {
+  if (!['contract', 'purchase_order', 'order', 'quote'].includes(doc.type) || doc.sections.some((s) => s.kind === 'items')) return [];
+  const M = doc.facts.filter((f) => f.type === 'money' && !f.inGrid && f.value > 0 && !f.limit && !['vat', 'penalty', 'guarantee'].includes(f.role) && f.form !== 'words');
+  const R = rates.filter((r) => !r.f.limit && !r.f.per);
+  const T = M.filter((f) => ['total', 'contract_total', 'grand'].includes(f.role) && f.strong && !f.per);
+  if (R.length !== 1 || T.length !== 1 || M.some((f) => f !== R[0].f && f !== T[0] && f.value !== T[0].value) || T[0] === R[0].f) return [];
+  const [r, t] = [R[0], T[0]];
+  if (done.some((d) => d.at === t.at && d.s < t.e && d.e > t.s)) return [];
+  // "for each guest and night", "a month": the price has a second measure
+  const g = passageOf(doc, r.f.at).text;
+  const line = low(g.slice(Math.max(0, g.lastIndexOf('\n', r.f.s) + 1), (g.indexOf('\n', r.f.e) + 1 || g.length + 1) - 1));
+  if (/\b(?:hours?|days?|nights?|weeks?|months?|years?|visits?|daily|monthly|weekly|yearly)\b|(?:^|\s)(?:في |لكل |كل |عن كل )?(?:ال)?(?:ساعه|يوم|ليله|اسبوع|شهر|سنه|زياره)(?!\p{L})|شهريا|يوميا|سنويا/u.test(line)) return [];
+  const b = one(r.unit);
+  const N = things.filter((x) => x.b === b && b.length > 1 && x.f.value > 1);
+  if (new Set(N.map((x) => x.f.value)).size !== 1 || N.some((x) => x.f.limit)) return [];
+  const n = N[0].f;
+  const want = round2(n.value * r.f.value);
+  const ok = [1, 1 + (rate ?? 5) / 100].some((k) => near(want * k, t.value, 0.51));
+  if (!ok && (t.value > want * 1.6 || t.value < want / 1.6)) return [];
+  return [{ ok, keep: 'sure', sure: true, want, was: t.value, currency: t.currency, calc: `${sayNumber(n.value)} x ${say(r.f.value)} = ${say(want)}`, at: t.at, s: t.s, e: t.e, more: [E(r.f), evidence(doc, n.at, n.s, n.e, { value: n.value })] }];
 }

@@ -267,33 +267,72 @@ function bookedDays(deal, paper) {
   return new Set(mine.map((f) => f.iso)).size === 1 && new Set(theirs.map((f) => f.iso)).size === 1 ? { mine, all: new Set(deal.facts.filter((f) => f.type === 'date' && f.iso && f.role !== 'issue').map((f) => f.iso)), theirs } : null;
 }
 // An order for one day, and a mail with one day: "The trip is on Thursday 21 October". The noun stands in both papers.
-const OUTING = /\b(trip|excursion|outing|tour|visit|journey|cruise|hike|camp|event|conference|workshop|ceremony|wedding|dinner|lunch|gala|exhibition|seminar|training|course|match|tournament|race|concert|party|fair|festival|celebration|shoot|move|transfer|ride)s?\b|(?:^|\s)(?:و|ل|لل|ب)?(?:ال)?(رحله|جوله|زياره|نزهه|مخيم|حفل|حفله|فعاليه|ورشه|موتمر|ندوه|معرض|دوره|تدريب|مباراه|بطوله|سباق|مهرجان|تصوير|عشاء|غداء)(?!\p{L})/gu;
+const OUTING = /\b(trip|excursion|outing|tour|visit|journey|cruise|hike|camp|event|conference|workshop|ceremony|wedding|dinner|lunch|gala|exhibition|seminar|training|course|match|tournament|race|concert|party|fair|festival|celebration|shoot|transfer|ride|marathon|show|opening|launch|(?<=\b(?:the|city|fun|charity|school|park|night) )run)s?\b|(?:^|\s)(?:و|ل|لل|ب)?(?:ال)?(رحله|جوله|زياره|نزهه|مخيم|حفل|حفله|فعاليه|ورشه|موتمر|ندوه|معرض|دوره|تدريب|مباراه|بطوله|سباق|مهرجان|تصوير|عشاء|غداء)(?!\p{L})/gu;
 function oneDay(deal, d) {
-  const free = (p) => daysOf(p, (f) => !['issue', 'start', 'end', 'delivery', 'due', 'valid', 'signed'].includes(f.role) && !NOT_EVENT.test(sentence(p, f)));
+  const free = (p) => daysOf(p, (f) => !['issue', 'start', 'end', 'delivery', 'due', 'valid', 'signed'].includes(f.role) && !NOT_EVENT.test(sentence(p, f).replace(/\b(?:we|i) (?:hereby |gladly )?confirm(?:ed)?\b|(?<!\p{L})نوكد(?!\p{L})/gu, ' ')));
   const [mine, theirs] = [free(deal), free(d)];
   if (new Set(mine.map((f) => f.iso)).size !== 1 || new Set(theirs.map((f) => f.iso)).size !== 1) return null;
   const nouns = (t) => new Set([...t.matchAll(OUTING)].map((m) => m[1] ?? m[2]));
   const own = nouns(low(deal.passages.filter((g) => g.part !== 'footer').map((g) => g.text).join('\n')));
-  if (!theirs.some((f) => [...nouns(sentence(d, f))].some((n) => own.has(n)))) return null;
+  if (mine[0].iso !== theirs[0].iso && !theirs.some((f) => [...nouns(sentence(d, f))].some((n) => own.has(n)))) return null;
   return { mine, all: new Set(deal.facts.filter((f) => f.type === 'date' && f.iso).map((f) => f.iso)), theirs };
 }
 // "The bus leaves at 7:30 and is back at 15:00": one time for each act, or nothing
 const ACTS = [['start', 'starts?|begins?', 'يبدا|تبدا|بدايه|البدايه'], ['departure', 'leaves?|departs?|departure(?: time)?|sets? off', 'تنطلق|ينطلق|(?:ال)?انطلاق|تغادر|يغادر|(?:ال)?مغادره'], ['return', '(?:is |comes? |gets? )?back|returns?', 'تعود|يعود|(?:ال)?عوده'], ['end', 'ends?|finish(?:es)?', 'تنتهي|ينتهي|(?:ال)?نهايه'], ['arrival', 'arrives?|arrival(?: time)?', 'تصل|يصل|(?:ال)?وصول']];
+const CLOCK = '(\\d{1,2}[:.]\\d{2}(?!\\d)(?:\\s*(?:am|pm)\\b)?|\\d{1,2}\\s*(?:am\\b|pm\\b|صباحا|مساء|ظهرا|ص(?!\\p{L})|م(?!\\p{L})))(?!\\s*%)';
+const clock = (t) => { const m = /(\d{1,2})(?:[:.](\d{2}))?\s*(\S+)?/.exec(t); const h = Number(m[1]); const pm = /^(?:pm|مساء|ظهرا|م)$/.test(m[3] ?? ''); const am = /^(?:am|صباحا|ص)$/.test(m[3] ?? ''); return `${String(pm && h < 12 ? h + 12 : am && h === 12 ? 0 : h).padStart(2, '0')}:${m[2] ?? '00'}`; };
 function actTimes(p) {
   const out = new Map();
   const G = p.passages.filter((g) => (!g.part || g.part === 'body') && !g.table);
+  const E1 = (g, m, i) => { const at = m.index + m[0].lastIndexOf(m[i]); return { g, v: clock(m[i]), s: at, e: at + m[i].length }; };
   for (const [name, en, ar] of ACTS) {
-    const l = G.flatMap((g) => [...low(g.text).matchAll(new RegExp(`(?:\\b(?:${en})\\b(?: (?:is|will be|to|from) ?(?:the )?[a-z]{0,12})?(?: at|:)?|(?:^|\\s)(?:${ar})(?!\\p{L})(?: \\p{L}+)?(?: (?:في|عند))?(?: (?:ال)?ساعه)?:?)\\s+(\\d{1,2}[:.]\\d{2})(?!\\d)(?!\\s*%)`, 'gu'))].map((m) => ({ g, v: m[1].replace('.', ':').padStart(5, '0'), s: m.index + m[0].length - m[1].length, e: m.index + m[0].length })));
+    const l = G.flatMap((g) => [...low(g.text).matchAll(new RegExp(`(?:\\b(?:${en})\\b(?: (?:is|will be|to|from) ?(?:the )?[a-z]{0,12})?(?: at|:)?|(?:^|\\s)(?:و)?(?:${ar})(?!\\p{L})(?: \\p{L}+)?(?: (?:في|عند))?(?: (?:ال)?ساعه)?:?)\\s+${CLOCK}`, 'gu'))].map((m) => E1(g, m, 1)));
     if (new Set(l.map((x) => x.v)).size === 1) out.set(name, l[0]);
   }
+  // "Service is from 18:00 to 22:00": the start and the end in one place
+  const spans = G.flatMap((g) => [...low(g.text).matchAll(new RegExp(`(?:\\bfrom|(?:^|\\s)من)(?: (?:ال)?ساعه)?\\s+${CLOCK}\\s*(?:to|until|till|-|–|(?:و)?(?:الي|حتي))(?: (?:ال)?ساعه)?\\s+${CLOCK}`, 'gu'))].map((m) => { const first = m.index + m[0].indexOf(m[1]); return [{ g, v: clock(m[1]), s: first, e: first + m[1].length }, E1(g, m, 2)]; }));
+  if (new Set(spans.map((x) => `${x[0].v}-${x[1].v}`)).size === 1) { if (!out.has('start')) out.set('start', spans[0][0]); if (!out.has('end')) out.set('end', spans[0][1]); }
   return out;
 }
 const TALKS = ['other', 'unknown', 'letter', 'annex', 'record', 'order', 'purchase_request'];
 const eventOf = (deal, d) => (isProgramme(d) ? eventDays(deal, d) : null) ?? (TALKS.includes(d.type) ? namedDays(deal, d) ?? rowDays(deal, d) ?? timedDays(deal, d) ?? oneDay(deal, d) : null) ?? bookedDays(deal, d);
-export const hasEventDay = (deal, d) => !!eventOf(deal, d);
+// Borrowed things come back on one day: "until 28 February" in the loan, "Return date: 31 March" in the handover paper.
+const LOAN = /\b(?:loan|lends?|lender|borrow\w*)\b|(?:^|\s)(?:ال)?(?:اعاره|استعاره|معير|مستعير)(?!\p{L})/u;
+const ASKED = /[?؟]|\b(?:can|could|may|would like|please|extend\w*|chang\w*|instead|last year|old|previous|upgrad\w*|until now|currently|if)\b|(?:^|\s)(?:هل|يمكن|نرجو|ارجو|تمديد|بدلا|تعديل|السابق\S*|سابقا|اذا)(?!\p{L})/u;
+const BACK_ON = /\b(?:return(?:s|ed)?|comes? back|gives? back|given back|brings? back|brought back)\b[^.;\n]{0,40}$|(?:^|\s)(?:و|ب)?(?:(?:ال)?(?:اعاده|ارجاع)|(?:ي|ت)عيد\S*|(?:ي|ت)عاد|(?:ي|ت)رجع\S*|(?:ي|ت)رد)(?!\p{L})[^.؛\n]{0,40}$/u;
+function returnDays(deal, d) {
+  if (!['contract', 'order'].includes(deal.type) || !TALKS.includes(d.type) || !LOAN.test(low(deal.passages.slice(0, 8).map((g) => g.text).join('\n')))) return null;
+  const days = (p) => p.facts.filter((f) => f.type === 'date' && f.iso && !f.partial && !f.ambiguous && !f.invalid && !f.inGrid && BACK_ON.test(low(passageOf(p, f.at).text.slice(0, f.s))) && !ASKED.test(sentence(p, f) + passageOf(p, f.at).text.slice(f.e, f.e + 60)));
+  const own = days(deal);
+  const [A, C] = [own.length ? own : deal.facts.filter((f) => f.type === 'date' && f.iso && !f.partial && f.role === 'end' && f.strong), days(d)];
+  return new Set(A.map((f) => f.iso)).size === 1 && new Set(C.map((f) => f.iso)).size === 1 ? [A[0], C[0]] : null;
+}
+// "the silver package" in the mail and "the bronze package" in the contract
+const LEVEL = /\b(gold|golden|silver|bronze|platinum|diamond|basic|standard|premium|business|economy) (package|plan|sponsor(?:ship)?|membership|level|tier)\b|(?:^|\s)(?:ل|ب|و)*(?:ال)?(باقه|حزمه|عضويه|فيه|رعايه) (?:ال)?(ذهبيه|فضيه|برونزيه|ماسيه|بلاتينيه|اساسيه|مميزه)(?!\p{L})/gu;
+const LEVEL_EN = { ذهبيه: 'gold', فضيه: 'silver', برونزيه: 'bronze', ماسيه: 'diamond', بلاتينيه: 'platinum', اساسيه: 'basic', مميزه: 'premium', golden: 'gold' };
+function levels(deal, d) {
+  if (!TALKS.includes(d.type) && d.type !== 'quote') return null;
+  const of = (p) => p.passages.filter((g) => !g.table && g.part !== 'footer' && low(g.text).length === g.text.length && !ASKED.test(low(g.text))).flatMap((g) => [...low(g.text).matchAll(LEVEL)].map((m) => ({ g, v: LEVEL_EN[m[1] ?? m[4]] ?? m[1] ?? m[4], s: m.index + (m[0].length - m[0].trimStart().length), e: m.index + m[0].length })));
+  const [A, C] = [of(deal), of(d)];
+  return new Set(A.map((x) => x.v)).size === 1 && new Set(C.map((x) => x.v)).size === 1 ? [A[0], C[0]] : null;
+}
+export const hasEventDay = (deal, d) => !!eventOf(deal, d) || !!returnDays(deal, d) || !!levels(deal, d);
 
 // ---------- Serial numbers ----------
-const serials = (doc) => itemsOf(doc).filter((x) => x.line?.serial && !x.cancelled).map((x) => ({ x, no: x.line.serial, key: x.line.serial.toUpperCase().replace(/[^\p{L}\p{N}]/gu, ''), at: x.line.serialAt }));
+const bareNo = (t) => t.toUpperCase().replace(/[^\p{L}\p{N}]/gu, '');
+const SERIAL = /^(?:(?:serial|s n|imei|chassis|vin|asset|engine|plate|tag|inventory|batch|lot)(?: (?:no|nos|number|numbers|code|tag))?|(?:ال)?رقم (?:ال)?(?:تسلسلي|متسلسل|مسلسل|شاسيه|لوحه|تشغيله|جرد|اصل))$/;
+function serials(doc) {
+  const out = itemsOf(doc).filter((x) => x.line?.serial && !x.cancelled).map((x) => ({ x, no: x.line.serial, key: bareNo(x.line.serial), at: x.line.serialAt }));
+  // "Item | Serial number | State" in a handover paper: a list without a quantity
+  if (!out.length) for (const t of doc.tables) {
+    const cell = (r, c) => (t.rows[r]?.[c] ? passageOf(doc, t.rows[r][c]) : null);
+    const c = (t.rows[0] ?? []).findIndex((_, i) => SERIAL.test(fold(cell(0, i)?.text ?? '')));
+    if (c < 0 || t.rows.length < 2) continue;
+    const L = t.rows.slice(1).map((row, i) => ({ g: cell(i + 1, c), name: row.map((_, k) => (k === c ? null : cell(i + 1, k))).find((g) => g && /\p{L}{3}/u.test(g.text)) })).filter((x) => x.g && x.name && /\d/.test(x.g.text) && x.g.text.trim().length >= 4 && x.g.text.trim().length < 30);
+    if (L.length >= Math.max(1, (t.rows.length - 1) * 0.7)) out.push(...L.map(({ g, name }) => ({ x: { desc: name.text.trim(), cancelled: false }, no: g.text.trim(), key: bareNo(g.text), at: g.id })));
+  }
+  return out;
+}
 export const hasSerials = (a, b) => serials(a).length > 0 && serials(b).length > 0;
 
 // ---------- Bank accounts ----------
@@ -502,6 +541,19 @@ export function compareLabels(deal, papers, { amendments = [], findings: seen = 
     findings.push({ key: `label:${deal.file}|${o.d.file}:${key}`, kind: 'term', status: sure ? S.disagrees : S.look, soft: !sure, title: `"${short(x.label, 50)}" is ${short(x.say, 50)} in the ${titleOf(deal)} and ${short(y.say, 50)} in "${o.d.file}"`, detail: sure ? 'Both papers use the same words for it.' : 'The other paper asks for this value. No paper in the folder accepts it.', evidence: [E(deal, x), E(o.d, y)], data: { a: deal.file, b: o.d.file, what: x.label, va: x.say, vb: y.say } });
   }
   for (const o of others) findings.push(...compareWeek(deal, o.d, good), ...compareBreaks(deal, o.d, good), ...compareMinutes(deal, o.d, good), ...compareOften(deal, o.d, good));
+  for (const o of others) {
+    const [back, lv] = [returnDays(deal, o.d), levels(deal, o.d)];
+    if (back) {
+      const E3 = [evidence(deal, back[0].at, back[0].s, back[0].e, { value: back[0].iso }), evidence(o.d, back[1].at, back[1].s, back[1].e, { value: back[1].iso })];
+      if (back[0].iso === back[1].iso) good.push(...E3);
+      else findings.push({ key: `back:${deal.file}|${o.d.file}`, kind: 'date', status: S.disagrees, title: `The things come back on ${sayDate(back[0].iso)} in the ${titleOf(deal)} and on ${sayDate(back[1].iso)} in "${o.d.file}"`, detail: 'Both papers speak of the same things.', evidence: E3, data: { a: deal.file, b: o.d.file, what: 'day of the return', va: back[0].iso, vb: back[1].iso } });
+    }
+    if (lv) {
+      const E3 = [[deal, lv[0]], [o.d, lv[1]]].map(([p, x]) => evidence(p, x.g.id, x.s, x.e, { value: x.v }));
+      if (lv[0].v === lv[1].v) good.push(...E3);
+      else findings.push({ key: `level:${deal.file}|${o.d.file}`, kind: 'term', status: S.disagrees, title: `"${lv[0].g.text.slice(lv[0].s, lv[0].e)}" in the ${titleOf(deal)} is "${lv[1].g.text.slice(lv[1].s, lv[1].e)}" in "${o.d.file}"`, detail: 'Both papers speak of one deal.', evidence: E3, data: { a: deal.file, b: o.d.file, what: 'package', va: lv[0].v, vb: lv[1].v } });
+    }
+  }
   for (const o of others) {
     const ev = eventOf(deal, o.d);
     if (!ev) continue;

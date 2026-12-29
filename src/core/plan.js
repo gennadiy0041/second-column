@@ -23,6 +23,7 @@ import { worksPair as worksPair_ } from './works.js';
 import { hasLog as hasLog_ } from './logs.js';
 import { hasTrip as hasTrip_, hasEach as hasEach_ } from './trips.js';
 import { hasInsurance as hasInsurance_ } from './insurance.js';
+import { hasProgress } from './progress.js';
 import { hasMandate as hasMandate_ } from './mandate.js';
 import { hasLabels as hasLabels_, hasAccounts as hasAccounts_, hasEventDay as hasEventDay_, hasSerials as hasSerials_, hasWeek as hasWeek_, hasBreaks as hasBreaks_, hasMinutes as hasMinutes_ } from './labels.js';
 import { hasLoads as hasLoads_ } from './loads.js';
@@ -53,7 +54,7 @@ const GOAL_WORDS = [
 // Parts of the check that a person can ask for or leave out in the text of the goal
 const PARTS = {
   languages: { say: 'both languages', re: /language|translat|arabic|english|لغ|ترجم/, tools: ['languages', 'meaning'] },
-  amounts: { say: 'the amounts', re: /amount|price|total|\bsums?\b|money|figures|مبلغ|مبالغ|سعر|اسعار/, tools: ['payments', 'words', 'own', 'totals', 'rates', 'priced', 'table', 'parts', 'shares', 'amendment', 'invoice-sum', 'sums', 'offers', 'works', 'named', 'insurance', 'price'] },
+  amounts: { say: 'the amounts', re: /amount|price|total|\bsums?\b|money|figures|مبلغ|مبالغ|سعر|اسعار/, tools: ['payments', 'words', 'own', 'totals', 'rates', 'priced', 'table', 'parts', 'shares', 'amendment', 'invoice-sum', 'sums', 'offers', 'works', 'named', 'insurance', 'price', 'progress'] },
   dates: { say: 'the dates', re: /\bdates?\b|deadline|تاريخ|تواريخ/, tools: ['dates', 'said', 'trip', 'labels'] },
   goods: { say: 'the quantities', re: /quantit|goods|deliver|كمي|بضاع|تسليم/, tools: ['quantities', 'textqty', 'counts', 'log', 'each', 'loads', 'labels'] },
   names: { say: 'the names', re: /\bnames?\b|people|list of|اسم|اسماء/, tools: ['names', 'parties', 'headcount'] },
@@ -146,8 +147,8 @@ export function mainDoc(docs, test = () => true, prefer = null) {
 // ---------- Tasks ----------
 
 const WEIGHT = {
-  sign: { loose: 0.6, versions: 110, rates: 73.8, shares: 79, 'invoice-sum': 89, words: 100, languages: 96, own: 92, totals: 88, policy: 84, table: 80, sums: 79, offers: 77, named: 74, payments: 75, works: 75, terms: 76, said: 75.5, parts: 78, quantities: 74, textqty: 73, counts: 73, log: 73.5, loads: 72.5, each: 71, trip: 57, price: 76.5, mandate: 83, insurance: 58, labels: 51, headcount: 72, names: 70, parties: 60, dates: 56, references: 52, amendment: 50, blanks: 46, meaning: 20 },
-  pay: { loose: 0.6, priced: 0.5, versions: 110, rates: 95, 'invoice-sum': 101, shares: 65, totals: 100, quantities: 96, table: 92, sums: 90, offers: 60, named: 62, payments: 93, works: 94, words: 88, references: 84, dates: 80, parties: 76, terms: 74, said: 73, amendment: 72, own: 70, parts: 66, languages: 62, policy: 58, textqty: 54, counts: 91, log: 95, loads: 91.5, each: 92.5, trip: 82, price: 73.5, mandate: 57, insurance: 44, labels: 45, headcount: 50, names: 46, blanks: 40, meaning: 10 },
+  sign: { loose: 0.6, versions: 110, rates: 73.8, shares: 79, 'invoice-sum': 89, words: 100, languages: 96, own: 92, totals: 88, policy: 84, table: 80, sums: 79, offers: 77, named: 74, payments: 75, works: 75, terms: 76, said: 75.5, parts: 78, quantities: 74, textqty: 73, counts: 73, log: 73.5, loads: 72.5, each: 71, trip: 57, price: 76.5, progress: 87, mandate: 83, insurance: 58, labels: 51, headcount: 72, names: 70, parties: 60, dates: 56, references: 52, amendment: 50, blanks: 46, meaning: 20 },
+  pay: { loose: 0.6, priced: 0.5, versions: 110, rates: 95, 'invoice-sum': 101, shares: 65, totals: 100, quantities: 96, table: 92, sums: 90, offers: 60, named: 62, payments: 93, works: 94, words: 88, references: 84, dates: 80, parties: 76, terms: 74, said: 73, amendment: 72, own: 70, parts: 66, languages: 62, policy: 58, textqty: 54, counts: 91, log: 95, loads: 91.5, each: 92.5, trip: 82, price: 73.5, progress: 99, mandate: 57, insurance: 44, labels: 45, headcount: 50, names: 46, blanks: 40, meaning: 10 },
   languages: { versions: 110, languages: 100, words: 90, meaning: 80 },
 };
 
@@ -229,6 +230,7 @@ export function makePlan(docs, preset, { encoder = false, rules = [], goal = {} 
   if (talk.length) add('said', [deal, ...talk], `Compare what ${talk.length === 1 ? `"${talk[0].file}" says` : `${talk.length} letters and notes say`} with the terms of the ${titleOf(deal)}`, 'A date, a period or a percent that was agreed must be the one in the contract.', { signed: inForce, lists: docs.some((x) => x.list.length) });
 
   if (deal) for (const d of docs) if (!copies.includes(d) && hasMandate(deal, d)) add('mandate', [deal, d], `Compare the right to sign in "${d.file}" with the ${titleOf(deal)}`, 'The person who signs must be allowed to sign this sum on this day.');
+  if (deal) for (const d of docs) if (!copies.includes(d) && ['invoice', 'payment_table', 'purchase_request'].includes(d.type) && hasProgress(deal, d)) add('progress', [deal, d, ...docs.filter((x) => x !== deal && x !== d && !copies.includes(x))], `Compare the finished work in "${d.file}" with the ${titleOf(deal)}`, 'Only the finished share of the price is paid.');
   if (deal) for (const d of docs) if (!copies.includes(d) && hasInsurance(deal, d)) add('insurance', [deal, d], `Compare the insurance in "${d.file}" with the ${titleOf(deal)}`, 'The insured sum must be high enough, and the insurance must last to the end.');
   // At the end: a value that no check has met, against the value of the contract with the same meaning
   const rest1 = deal && (['contract', 'purchase_order', 'order'].includes(deal.type) || (deal.type === 'quote' && preset === 'pay')) ? docs.filter((d) => d !== deal && !copies.includes(d) && isLoose(deal, d) && !(d.type === 'quote' && otherFirm(deal, d))) : [];
@@ -320,7 +322,7 @@ export function makePlan(docs, preset, { encoder = false, rules = [], goal = {} 
   // "Check the draft bill of lading. I want to approve it.": the goal says which paper it is about.
   const paper = preset === 'sign' && !of('contract', 'purchase_order', 'order').length ? paperOf(docs, goal.text) : null;
   if ((preset === 'languages' || goal.also === 'languages') && !two.length) missing.push({ key: 'need:languages', title: 'No document in two languages was found', detail: 'The goal needs a document in English and Arabic, or two files of one document.' });
-  if (preset === 'pay' && !of('invoice').length && !asked.length) missing.push({ key: 'need:invoice', title: 'No invoice was found in the folder', detail: 'The goal needs an invoice.' });
+  if (preset === 'pay' && !of('invoice').length && !asked.length && !of('payment_table').some((d) => d.label === 'payment certificate')) missing.push({ key: 'need:invoice', title: 'No invoice was found in the folder', detail: 'The goal needs an invoice.' });
   if (preset === 'pay' && of('invoice').length && !of('contract', 'purchase_order', 'order', 'quote').length) missing.push({ key: 'need:deal', title: 'No contract or order was found in the folder', detail: 'The invoice could not be compared with the deal.' });
   if (preset === 'sign' && docs.length && !of('contract', 'purchase_order', 'order', 'amendment', 'quote', 'letter', 'purchase_request').length && !paper) missing.push({ key: 'need:contract', title: 'No contract or order was found in the folder', detail: 'The agent did not find the document to sign.' });
   for (const d of of('unknown')) outside.push({ title: `What "${d.file}" is`, why: d.typeReason || 'Its title and its structure do not say what it is.' });

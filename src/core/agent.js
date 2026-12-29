@@ -30,6 +30,7 @@ import { compareLog } from './logs.js';
 import { compareTrip, compareEach } from './trips.js';
 import { compareLabels } from './labels.js';
 import { compareInsurance } from './insurance.js';
+import { compareProgress } from './progress.js';
 import { compareMandate } from './mandate.js';
 import { compareLoads } from './loads.js';
 import { isInternal } from './doctype.js';
@@ -292,6 +293,7 @@ export function openDesk({ files = [], left = [], memory = null, encoder = null,
       case 'loads': return compareLoads(d);
       case 'price': return comparePrice(d[0], d.slice(1), { signed: t.args.signed });
       case 'insurance': return compareInsurance(d[0], d[1]);
+      case 'progress': return compareProgress(d[0], d[1], d.slice(2));
       case 'mandate': return compareMandate(d[0], d[1]);
       case 'labels': return compareLabels(d[0], d.slice(1), { amendments: live(s).filter((x) => x.type === 'amendment'), findings: s.findings.filter((f) => !f.key.startsWith('label')) });
       case 'headcount': return C.compareHeadcount(d);

@@ -11,9 +11,9 @@ import { sentences } from './changes.js';
 import { STATUS as S, titleOf, ratesIn } from './checks.js';
 import { stayOf } from './trips.js';
 import { spanSums } from './spans.js';
-import { forSums, unitSums, partSums, rentSums, clauseSums, PARTLY } from './units.js';
+import { forSums, unitSums, plainSums, partSums, rentSums, clauseSums, PARTLY } from './units.js';
 import { daySums } from './daily.js';
-import { thingsIn, bone } from './loose.js';
+import { thingsIn, bone as rootOf } from './loose.js';
 import { dayDiff } from './dates.js';
 import { sayMoney, sayNumber } from './say.js';
 
@@ -452,10 +452,11 @@ function moneySums(doc) {
   const quarterly = [...new Map(money.filter((f) => f.per === 'quarter' && !f.limit).map((f) => [f.value, f])).values()];
   if (quarterly.length === 1 && monthlyIn.length === 1) { const want = round2(3 * monthlyIn[0].value); const y = quarterly[0]; out.push({ ok: near(want, y.value, 0.51), sure: true, want, was: y.value, currency: y.currency, calc: `3 x ${say(monthlyIn[0].value)} = ${say(want)}`, at: y.at, s: y.s, e: y.e, more: [E(monthlyIn[0])] }); }
   if (doc.type !== 'invoice') out.push(...spanSums(doc, { rate, done: out, E }));
-  if (doc.type !== 'invoice') out.push(...unitSums(doc, { rates: ratesIn(doc), things: thingsIn(doc), one: bone, done: out, rate, E }));
+  if (doc.type !== 'invoice') out.push(...unitSums(doc, { rates: ratesIn(doc), things: thingsIn(doc), one: rootOf, done: out, rate, E }));
   if (['contract', 'purchase_order', 'order', 'quote'].includes(doc.type)) out.push(...rentSums(doc, { done: out, E }));
   out.push(...forSums(doc, { done: out, E }));
   out.push(...clauseSums(doc, { done: out, rate: vatRate(doc), E }));
+  out.push(...plainSums(doc, { rates: ratesIn(doc), things: thingsIn(doc), one: rootOf, done: out, rate, E }));
   if (['contract', 'purchase_order', 'order', 'quote'].includes(doc.type)) out.push(...daySums(doc, { done: out, rate, E }));
   if (['contract', 'purchase_order', 'order', 'quote'].includes(doc.type)) out.push(...partSums(doc, { done: out, rate, E }));
   // "Of this 5% VAT: AED 1,285.52": the tax inside the sum of the bill
@@ -661,6 +662,23 @@ function moneySums(doc) {
   const lead = (f) => { const t = passageOf(doc, f.at).text; const p = text.filter((x) => x.at === f.at && x.e <= f.s).pop(); return low(t.slice(Math.max(p?.e ?? 0, t.lastIndexOf('\n', f.s - 1) + 1), f.s)); };
   const gross = [...new Map(text.filter((f) => f.role === 'grand' || (f.role !== 'vat' && /\bgross\b|\b(?:with|incl\w*) (?:the )?(?:vat|tax)|(?<!غير )شامل|مع (?:ال)?ضريبه/.test(lead(f)) && !/\bnet\b/.test(lead(f))) || (f.vat === 'incl' && f.role !== 'vat')).map((f) => [f.value, f])).values()];
   const net = [...new Map([...text.filter((f) => f.role !== 'vat' && !gross.includes(f) && (f.role === 'subtotal' || f.vat === 'excl')).map((f) => ({ value: f.value, f })), ...(formulas.length === 1 && formulas[0].ok ? [{ value: formulas[0].was, f: formulas[0] }] : [])].map((x) => [x.value, x])).values()];
+  // "VAT at 5% is AED 765, and the total is AED 16,065": the total that stands right after the VAT is the sum with VAT
+  const open1 = !doc.sections.some((s) => s.kind === 'items' && s.sums.length) && !text.some((f) => f.role === 'discount')
+    // "VAT 5% is included: AED 20": this tax is a part of the sum and is not added
+    && !vat.some((v) => /\binclud|\bincl\b|\bof (?:this|which|it)\b|\bcontain|منها|من ذلك|(?<!غير )شامل|(?:ي|ت)شمل|متضمن|(?:ي|ت)تضمن/.test(lead(v)));
+  if (!gross.length && vat.length === 1 && net.length === 1 && open1) {
+    const order = doc.passages.map((g) => g.id);
+    const next = text.filter((f) => f !== vat[0] && f.role !== 'vat' && f.vat !== 'excl' && f.value > net[0].value * 0.8 && (f.at === vat[0].at ? f.s >= vat[0].e && f.s - vat[0].e < 90 : order.indexOf(f.at) === order.indexOf(vat[0].at) + 1) && /\btotal\b|\bsum\b|\btogether\b|\bin all\b|\bto pay\b|(?:^|\s)(?:و)?(?:ال)?(?:اجمالي|مجموع)(?!\p{L})/u.test(lead(f)));
+    if (next.length === 1) gross.push(next[0]);
+  }
+  if (vat.length === 1 && net.length === 1 && rate !== null && open1 && vat[0].at !== undefined) {
+    const want = round2((net[0].value * rate) / 100);
+    const ok = near(want, vat[0].value, 0.06);
+    if (!ok && vat[0].value > want / 2 && vat[0].value < want * 2 && !near((net[0].value * rate) / (100 + rate), vat[0].value, 0.06)) {
+      out.push({ ok, sure: true, want, was: vat[0].value, currency: vat[0].currency, calc: `${sayNumber(net[0].value, 2)} x ${sayNumber(rate)}% = ${sayNumber(want, 2)}`, at: vat[0].at, s: vat[0].s, e: vat[0].e, more: [evidence(doc, net[0].f.at, net[0].f.s, net[0].f.e, { value: net[0].value })] });
+      if (gross.length === 1 && near(net[0].value + want, gross[0].value, 0.06)) gross.length = 0; // the total is right, the VAT is wrong
+    }
+  }
   if (gross.length === 1 && net.length === 1 && !text.some((f) => f.role === 'discount') && (vat.length === 1 || (!vat.length && (rate !== null || LOCAL[gross[0].currency])))) {
     const add = vat.length ? vat[0].value : round2((net[0].value * (rate ?? LOCAL[gross[0].currency])) / 100);
     const want = round2(net[0].value + add);
