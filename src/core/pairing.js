@@ -100,6 +100,17 @@ export async function pairWithModel(doc, other, P, model) {
 const sentences = (t) => { const l = bare(t).split(/(?<=[.؛;!?؟])\s+|\n+/).map((x) => x.trim()).filter((x) => x.length >= 20); return l.length > 1 ? l : []; };
 const pieces = (t) => { const l = bare(t).split(/(?<=[.؛;!?؟،,])\s+|\n+|\s+(?:and|but)\s+|\s+(?=و[\u0621-\u064A]{3})/).map((x) => x.trim()).filter((x) => x.length >= 20); return l.length > 1 ? l : []; };
 
+// The texts of one paper that the model will probably read, the clauses first. The page lets it begin before the agent asks.
+export function textsAhead(doc) {
+  const all = (doc?.passages ?? []).filter((g) => (g.part ?? 'body') === 'body').flatMap(partsOf).filter(wholeClause);
+  const [en, ar] = ['en', 'ar'].map((l) => all.filter((p) => p.lang === l));
+  if (en.length < 3 || ar.length < 3) return [];
+  // Another number of clauses: one of them will have no partner, and then the model reads the sentences too.
+  const [long, short] = en.length > ar.length ? [en, ar] : [ar, en];
+  const more = en.length === ar.length ? [] : [...long.flatMap((p) => sentences(p.text)), ...short.flatMap((p) => [...sentences(p.text), ...pieces(p.text)])];
+  return [...new Set([...all.map((p) => bare(p.text)), ...more])];
+}
+
 // The clauses that have no partner: does one of them stand inside a longer clause of the other language, or is it nowhere?
 // A piece of text belongs to a clause when no other clause of the paper is nearer to it. -> Map(clause -> { none, inside: the pair })
 //   none    the pieces of the other language are nearer to other clauses, or none of them is near

@@ -55,6 +55,9 @@ export function createModel({ tell = () => {} } = {}) {
   return {
     embed,
     early() { if (early) encoder.start().catch(() => {}); },
+    // The clauses of a folder that was opened: the model reads them while the person chooses the goal, so the agent waits less.
+    // This is no reason to load the model on a slow or a paid connection, or to try again after a failure.
+    ahead(texts) { if (encoder.state.phase !== 'failed' && (early || encoder.state.phase === 'ready')) encoder.ahead(texts); },
     // A new run asks again, also after a failure.
     fresh() { this.drop(); skip = false; if (encoder.state.phase === 'failed') encoder.start().catch(() => {}); },
     drop() { for (const j of [...jobs]) j.stop(LINES.stopped); },

@@ -1,7 +1,8 @@
-// The language model for the page: { start, embed(texts) -> Promise<Float32Array[]>, close, state }. The work is done in a worker.
+// The language model for the page: { start, embed(texts) -> Promise<Float32Array[]>, ahead(texts), close, state }. The work is done in a worker.
 // Vectors are kept, so a text that comes again costs nothing.
 
 const BATCH = 16;
+const FEW = 4; // texts at a time while nobody waits, so that a question of the agent comes in soon
 const STILL = 20000; // ms without one new byte: the download does not move any more
 const SILENT = 60000; // ms without an answer while a text is read
 
@@ -52,20 +53,47 @@ export function createEncoder({ onState = () => {}, make = () => new Worker(new 
   }
 
   // onProgress(done, all): how many of the texts are read
-  async function embed(texts, { onProgress = () => {} } = {}) {
-    const todo = [...new Set(texts)].filter((t) => !kept.has(t));
-    if (todo.length) await start();
-    for (let i = 0; i < todo.length; i += BATCH) {
-      const part = todo.slice(i, i + BATCH);
-      const id = next++;
-      if (!w) throw new Error(state.why ?? 'the model was closed');
-      await new Promise((resolve, reject) => { open.set(id, { todo: part, resolve, reject }); w.postMessage({ id, texts: part }); watch(); });
-      onProgress(Math.min(todo.length, i + BATCH), todo.length);
-    }
-    return texts.map((t) => kept.get(t));
+  function embed(texts, { onProgress = () => {} } = {}) {
+    const p = (async () => {
+      // A few texts that are on the way already are not sent again.
+      if (now && texts.some((t) => !kept.has(t))) await now.catch(() => {});
+      const todo = [...new Set(texts)].filter((t) => !kept.has(t));
+      if (todo.length) await start();
+      for (let i = 0; i < todo.length; i += BATCH) {
+        await send(todo.slice(i, i + BATCH));
+        onProgress(Math.min(todo.length, i + BATCH), todo.length);
+      }
+      return texts.map((t) => kept.get(t));
+    })();
+    calls.add(p);
+    const end = () => calls.delete(p);
+    p.then(end, end);
+    return p;
+  }
+  function send(part) {
+    if (!w) return Promise.reject(new Error(state.why ?? 'the model was closed'));
+    const id = next++;
+    return new Promise((resolve, reject) => { open.set(id, { todo: part, resolve, reject }); w.postMessage({ id, texts: part }); watch(); });
+  }
+
+  // Reads texts before somebody asks for them. embed() goes first, and a new list takes the place of the old one.
+  const calls = new Set(); // the calls of embed() that are not finished
+  let list = null;
+  let now = null; // the few texts that are on the way
+  async function ahead(texts) {
+    const mine = list = [...new Set(texts)];
+    try {
+      if (mine.length) await start();
+      while (mine === list) {
+        while (calls.size) await Promise.allSettled([...calls]);
+        const part = mine.filter((t) => !kept.has(t)).slice(0, FEW);
+        if (!part.length || mine !== list) return;
+        await (now = send(part));
+      }
+    } catch { /* The agent asks again and gets the reason. */ } finally { if (mine === list) now = null; }
   }
 
   // Closes the worker and gives its memory back. The next call starts it again.
   function close() { clearTimeout(clock); w?.terminate(); w = null; ready = null; drop('the model was closed'); say({ phase: 'off', why: null }); }
-  return { embed, start, close, state };
+  return { embed, ahead, start, close, state };
 }

@@ -4,6 +4,7 @@
 // call(op, args) -> { value, rules }   rules: the rules that this call has added
 
 import { openDesk, readFile, createMemory } from '../core/index.js';
+import { textsAhead } from '../core/pairing.js';
 
 // encoder: the language model of the page, { embed(texts) }. It stands in the page, so a new folder does not load it again.
 export function createHands({ encoder = null } = {}) {
@@ -18,7 +19,7 @@ export function createHands({ encoder = null } = {}) {
       const names = Object.values(openDesk({ files }).start('sign').files).map((f) => f.name); // the desk gives two files with one name different names
       const docs = [];
       for (let i = 0; i < files.length; i++) docs.push(await readFile({ name: names[i], bytes: files[i].bytes }));
-      return { names, docs };
+      return { names, docs, ahead: encoder ? docs.flatMap(textsAhead) : [] };
     },
     start({ files, left, goal }) {
       desk = openDesk({ files, left, memory, encoder });

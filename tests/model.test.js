@@ -247,6 +247,45 @@ test('the encoder shows the bytes that came, answers in order and keeps the vect
   assert.equal(f.all[0].ended, true);
 });
 
+test('the model reads a folder ahead: a few texts at a time, the question of the agent goes first, and nothing is read two times', async () => {
+  const f = fakeWorker({ start: (w) => w.say({ type: 'ready', ms: 1 }), text: (w, m) => setTimeout(() => answer(w, m), 5) });
+  const e = createEncoder({ make: f.make });
+  const texts = Array.from({ length: 10 }, (_, i) => 'x'.repeat(i + 1));
+  e.ahead(texts);
+  for (let i = 0; i < 50 && !f.all[0]?.sent.length; i++) await wait(1);
+  const v = await e.embed(['xx', 'long text for the agent', 'x'.repeat(10)]);
+  assert.deepEqual(v.map((x) => x[0]), [2, 23, 10]);
+  assert.deepEqual(f.all[0].sent.map((m) => m.texts.length), [4, 2], 'the first four were on the way, and then came the two that the agent still needs');
+  await wait(60);
+  const sent = f.all[0].sent.flatMap((m) => m.texts);
+  assert.equal(new Set(sent).size, sent.length);
+  assert.equal(sent.length, 11, 'the rest was read after the answer');
+  // A new folder takes the place of the old one.
+  e.ahead(Array.from({ length: 40 }, (_, i) => `old ${i}`));
+  e.ahead(['new']);
+  await wait(60);
+  const names = f.all[0].sent.flatMap((m) => m.texts);
+  assert.ok(names.includes('new') && names.filter((t) => t.startsWith('old')).length <= 4);
+  e.close();
+  // A failure stays quiet here. The agent asks again and gets the reason.
+  const none = createEncoder({ make: () => { throw new Error('no workers here'); } });
+  await none.ahead(['a']);
+  await assert.rejects(none.embed(['a']), /no workers here/);
+});
+
+test('the clauses of a paper in two languages are ready before the agent asks for them', async () => {
+  const asked = [];
+  const call = createHands({ encoder: { embed: (t) => { asked.push(...t); return encoder.embed(t); } } });
+  const files = [paper(number(EN), number(AR))];
+  const { ahead } = (await call('read', { files })).value;
+  let state = (await call('start', { files, left: [], goal: 'sign' })).value;
+  for (let i = 0; i < 100 && !state.done; i++) state = (await call('next', { state: null })).value.state;
+  assert.deepEqual(asked.filter((t) => !ahead.includes(t)), []);
+  assert.ok(asked.length >= 14);
+  assert.deepEqual((await call('read', { files: [await T('Letter.txt', 'A letter in one language only.', 'It speaks of forty chairs for the office.', 'It says when they will come.')] })).value.ahead, []);
+  assert.deepEqual((await createHands()('read', { files })).value.ahead, [], 'without a model nothing is prepared');
+});
+
 test('a download that stops, or a file that is not there, gives an error, and the next try starts again', async () => {
   const f = fakeWorker({ start: (w, n) => { if (n === 1) w.say({ type: 'load', got: 1, all: 46 }); else if (n === 2) w.say({ type: 'error', why: 'model: 404' }); else w.say({ type: 'ready', ms: 1 }); }, text: answer });
   const e = createEncoder({ make: f.make, still: 40 });
