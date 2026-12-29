@@ -12,6 +12,7 @@ import { STATUS as S, titleOf, ratesIn } from './checks.js';
 import { stayOf } from './trips.js';
 import { spanSums } from './spans.js';
 import { unitSums, partSums } from './units.js';
+import { daySums } from './daily.js';
 import { thingsIn, bone } from './loose.js';
 import { dayDiff } from './dates.js';
 import { sayMoney, sayNumber } from './say.js';
@@ -416,6 +417,7 @@ export function textSums(doc) {
   if (quarterly.length === 1 && monthlyIn.length === 1) { const want = round2(3 * monthlyIn[0].value); const y = quarterly[0]; out.push({ ok: near(want, y.value, 0.51), sure: true, want, was: y.value, currency: y.currency, calc: `3 x ${say(monthlyIn[0].value)} = ${say(want)}`, at: y.at, s: y.s, e: y.e, more: [E(monthlyIn[0])] }); }
   if (doc.type !== 'invoice') out.push(...spanSums(doc, { rate, done: out, E }));
   if (doc.type !== 'invoice') out.push(...unitSums(doc, { rates: ratesIn(doc), things: thingsIn(doc), one: bone, done: out, rate, E }));
+  if (['contract', 'purchase_order', 'order', 'quote'].includes(doc.type)) out.push(...daySums(doc, { done: out, rate, E }));
   if (['contract', 'purchase_order', 'order', 'quote'].includes(doc.type)) out.push(...partSums(doc, { done: out, rate, E }));
   // "Of this 5% VAT: AED 1,285.52": the tax inside the sum of the bill
   if (['invoice', 'contract', 'order', 'quote'].includes(doc.type) && rate) {

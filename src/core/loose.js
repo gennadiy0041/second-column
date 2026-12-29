@@ -14,6 +14,7 @@ import { countsAt } from './counts.js';
 import { sayMoney, sayNumber } from './say.js';
 import { termMonths } from './spans.js';
 import { comparePlaces, compareNames, hasPlaces } from './units.js';
+import { compareDaily, hasDaily } from './daily.js';
 
 const near = (a, b) => Math.abs(a - b) < 0.006;
 // What a value is about. The nearest meaning before or after the value counts.
@@ -232,9 +233,9 @@ function spanOf(doc) {
   return { months, dates: true, facts: [one('start'), one('end')] };
 }
 const PAPERS = ['quote', 'letter', 'record', 'purchase_request', 'other', 'unknown', 'order', 'price_schedule', 'annex'];
-export const isLoose = (deal, d) => hasPlaces(deal, [d]) || (PAPERS.includes(d.type) && d.type !== 'other' && [spanOf(deal), spanOf(d)].every(Boolean)) || (PAPERS.includes(d.type) || d.type === 'people_list') && (columnsOf(d).length > 0 || thingsIn(d).length > 0) && thingsIn(deal).length > 0 || PAPERS.includes(d.type) && ((priceRows(d).length > 0 && saidPrices(deal).length > 0) || (priceRows(deal).length > 0 && (saidPrices(d).length > 0 || d.facts.some((f) => f.type === 'money' && !f.inGrid)))) || PAPERS.includes(d.type) && valuesOf(d).some((f) => !has(deal, f)) && valuesOf(deal).some((f) => !has(d, f));
+export const isLoose = (deal, d) => hasPlaces(deal, [d]) || hasDaily(deal, d) || (PAPERS.includes(d.type) && d.type !== 'other' && [spanOf(deal), spanOf(d)].every(Boolean)) || (PAPERS.includes(d.type) || d.type === 'people_list') && (columnsOf(d).length > 0 || thingsIn(d).length > 0) && thingsIn(deal).length > 0 || PAPERS.includes(d.type) && ((priceRows(d).length > 0 && saidPrices(deal).length > 0) || (priceRows(deal).length > 0 && (saidPrices(d).length > 0 || d.facts.some((f) => f.type === 'money' && !f.inGrid)))) || PAPERS.includes(d.type) && valuesOf(d).some((f) => !has(deal, f)) && valuesOf(deal).some((f) => !has(d, f));
 export function compareLoose(deal, docs, { findings = [], signed = false, all = docs } = {}) {
-  const out = [...comparePlaces(deal, docs), ...compareNames(deal, docs, { findings })];
+  const out = [...comparePlaces(deal, docs), ...compareNames(deal, docs, { findings }), ...compareDaily(deal, docs)];
   const good = [];
   const names = new Set([deal, ...docs].flatMap((d) => (d.parties ?? []).flatMap((p) => fold(p.name).split(' ').map(stemOf))));
   const live = findings.filter((f) => !f.gone && ![S.unchecked, S.missing].includes(f.status));

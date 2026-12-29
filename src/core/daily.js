@@ -1,0 +1,163 @@
+// The days of an event: "on 9, 10 and 11 November 2027" in the contract, "8 to 12 November" on the permit, one row for each
+// day in a list. Every day of the contract must stand there. Then the most people or cars of one day, and prices for a day.
+
+import { evidence, totalsOf } from './facts.js';
+import { low, fold } from './normal.js';
+import { passageOf } from './read.js';
+import { round2 } from './values.js';
+import { addDays, dayDiff, sayDate } from './dates.js';
+import { STATUS as S, titleOf, ratesIn } from './checks.js';
+import { list, sayMoney, sayNumber } from './say.js';
+
+const near = (a, b, tol = 0.011) => Math.abs(a - b) <= tol;
+const nameOf = (d) => (['letter', 'unknown', 'other'].includes(d.type) ? `"${d.file}"` : `the ${titleOf(d)}`);
+const PAPERS = ['letter', 'record', 'order', 'unknown', 'other', 'purchase_request', 'annex', 'quote'];
+
+// The days that a sentence counts one by one
+const daysIn = (doc) => doc.facts.filter((f) => f.type === 'date' && f.days && !f.inGrid && f.role !== 'due');
+// "8 to 12 November 2027" -> its first and last day
+function spansIn(doc) {
+  const out = [];
+  for (const f of doc.facts) {
+    if (f.type !== 'date' || !f.iso || f.partial || f.inGrid) continue;
+    const g = passageOf(doc, f.at);
+    const m = /(?:^|[\s,:(])(\d{1,2})(?:st|nd|rd|th)?\s*(?:to|until|till|-|–|الي|حتي)\s*(?:the\s+)?$/.exec(low(g.text.slice(0, f.s)));
+    const own = Number(f.iso.slice(8));
+    if (m && Number(m[1]) > 0 && Number(m[1]) < own) { out.push({ f, from: `${f.iso.slice(0, 8)}${m[1].padStart(2, '0')}`, to: f.iso, s: f.s - (m[0].length - m[0].search(/\d/)) }); continue; }
+    const p = doc.facts.filter((x) => x.type === 'date' && x.iso && !x.partial && x.at === f.at && x.e <= f.s).pop();
+    if (p && /^\s*(?:to|until|till|-|–|الي|حتي)\s*(?:the\s+)?$/.test(low(g.text.slice(p.e, f.s))) && dayDiff(p.iso, f.iso) > 0 && dayDiff(p.iso, f.iso) < 62) out.push({ f, from: p.iso, to: f.iso, s: p.s });
+  }
+  return out;
+}
+// A table with one row for each day
+function rowsOfDays(doc) {
+  for (const t of doc.tables ?? []) {
+    if (t.rows.length < 3) continue;
+    const wide = Math.max(...t.rows.map((r) => r.length));
+    for (let c = 0; c < wide; c++) {
+      const l = t.rows.map((r) => (r[c] ? doc.facts.find((f) => f.type === 'date' && f.at === r[c] && f.iso && !f.partial) : null));
+      const have = l.filter(Boolean);
+      if (have.length >= 2 && have.length >= t.rows.length - 2) return { t, days: have, of: l };
+    }
+  }
+  return null;
+}
+const PART_OF = /set-?\s?up|prepar|clean|rehears|build|dismantl|only|except|holiday|closed|free day|تجهيز|تنظيف|بروف|عدا|فقط|عطله/;
+const bone = (w) => (/[\u0621-\u064A]/.test(w) ? low(w).replace(/^(?:ال|لل)/, '').replace(/[اويهءئؤ]/g, '') : low(w).replace(/(?:ies|es|s|y|e)$/, ''));
+// "no more than 35 people and 9 vehicles", "a team of 12 people": the numbers of the contract that one day can have
+function mostOf(doc) {
+  const out = [];
+  for (const g of doc.passages) {
+    if (g.table && g.text.length < 40) continue;
+    const t = low(g.text);
+    if (t.length !== g.text.length) continue;
+    for (const m of t.matchAll(/(?:(?:no|not) more than|at most|up to|maximum(?: of)?|not exceed(?:ing)?|(?:لا|الا) (?:ي|ت)(?:زيد|تجاوز)(?: \p{L}+){0,2}(?: (?:عن|علي))?|(?:ب|ك)?حد اقصي)\s*:?\s*(\d[\d,]*)\s+(\p{L}{3,})(?:\s+(?:and|و)\s?(\d[\d,]*)\s+(\p{L}{3,}))?/gu)) {
+      if (/^\s*(?:per|each|every|for each|a|in (?:a|each)|لكل|في كل)(?!\p{L})(?! day| يوم)/u.test(t.slice(m.index + m[0].length))) continue;
+      for (const [n, w] of [[m[1], m[2]], [m[3], m[4]]]) if (n && !/^(?:days?|weeks?|months?|years?|hours?|minutes?|per|percent|aed|dirhams?|usd|eur|working|calendar|times|درهم\p{L}*|يوم\p{L}*|ايام|شهر\p{L}*|ساعه|ساعات)$/u.test(w)) out.push({ value: Number(n.replace(/,/g, '')), b: bone(w), word: w, at: g.id, s: m.index + m[0].indexOf(n), e: m.index + m[0].indexOf(n) + n.length });
+    }
+    // "People: up to 40"
+    const l = /^\s*(\p{L}[\p{L} ]{2,24})\s*:\s*(?:up to|at most|max(?:imum)?\.?|(?:no|not) more than|حتي|بحد اقصي|لا يزيد عن)\s*(\d[\d,]*)\s*\.?\s*$/u.exec(t);
+    if (l) out.push({ value: Number(l[2].replace(/,/g, '')), b: bone(l[1].trim().split(' ').pop()), word: l[1].trim().split(' ').pop(), at: g.id, s: t.lastIndexOf(l[2]), e: t.lastIndexOf(l[2]) + l[2].length });
+  }
+  return out;
+}
+const one = (l) => (new Set(l.map((x) => x.value)).size === 1 ? l[0] : null);
+
+export const hasDaily = (deal, d) => PAPERS.includes(d.type) && ((daysIn(deal).length > 0 && (spansIn(d).length > 0 || !!rowsOfDays(d) || daysIn(d).length > 0)) || (mostOf(deal).length > 0 && (mostOf(d).length > 0 || !!rowsOfDays(d))) || dayRates(d).length > 0 && daysIn(deal).length > 0);
+
+export function compareDaily(deal, docs) {
+  const out = [];
+  const L = daysIn(deal);
+  const E = (d, x, more) => evidence(d, x.at, x.s, x.e, more);
+  const my = one(L.map((f) => ({ value: f.days.join(), f })))?.f;
+  const most = mostOf(deal);
+  for (const d of docs) {
+    if (d === deal || !PAPERS.includes(d.type)) continue;
+    const rows = rowsOfDays(d);
+    if (my) {
+      const spans = spansIn(d).filter((x) => !PART_OF.test(low(passageOf(d, x.f.at).text)));
+      const yours = daysIn(d).filter((x) => !PART_OF.test(low(passageOf(d, x.at).text)));
+      const all = rows ? rows.days.map((f) => f.iso) : spans.length === 1 ? Array.from({ length: dayDiff(spans[0].from, spans[0].to) + 1 }, (_, i) => addDays(spans[0].from, i)) : yours.length === 1 ? yours[0].days : null;
+      const at = rows ? { at: rows.days[0].at, s: 0, e: null } : spans.length === 1 ? { at: spans[0].f.at, s: Math.max(0, spans[0].s), e: spans[0].f.e } : yours[0] && { at: yours[0].at, s: yours[0].s, e: yours[0].e };
+      if (all?.some((x) => my.days.includes(x))) {
+        const miss = my.days.filter((x) => !all.includes(x));
+        const say = rows ? 'has no row for this day' : spans.length === 1 ? `is for ${sayDate(spans[0].from)} to ${sayDate(spans[0].to)}` : `is for ${list(all.map(sayDate))}`;
+        const base = { kind: 'date', evidence: [E(deal, my), evidence(d, at.at, at.s, at.e)], data: { a: deal.file, b: d.file } };
+        if (miss.length) out.push({ ...base, key: `days:${deal.file}|${d.file}`, status: S.disagrees, title: `The ${titleOf(deal)} names ${list(miss.map(sayDate))}. ${nameOf(d).replace(/^the/, 'The')} ${say}`, detail: `The days in the ${titleOf(deal)} are ${list(my.days.map(sayDate))}.` });
+        else out.push({ ...base, key: `days-ok:${deal.file}|${d.file}`, status: S.agrees, title: `The days of the ${titleOf(deal)} stand in ${nameOf(d)}`, detail: '' });
+      }
+    }
+    for (const b of new Set(most.map((x) => x.b))) {
+      const x = one(most.filter((y) => y.b === b));
+      if (!x || b.length < 3) continue;
+      // A permit for 40 people, and the contract allows 55
+      const y = one(mostOf(d).filter((z) => z.b === b));
+      if (y && y.value !== x.value) {
+        const bad = x.value > y.value;
+        out.push({ key: `${bad ? 'most' : 'most-ok'}:${deal.file}|${d.file}:${b}`, kind: 'quantity', status: bad ? S.disagrees : S.agrees, title: bad ? `The ${titleOf(deal)} allows ${sayNumber(x.value)} ${x.word}, ${nameOf(d)} only ${sayNumber(y.value)}` : `${sayNumber(x.value)} ${x.word} in the ${titleOf(deal)} are not more than ${nameOf(d)} allows`, detail: '', evidence: [E(deal, x, { value: x.value }), E(d, y, { value: y.value })], data: { a: deal.file, b: d.file } });
+      }
+      if (!rows) continue;
+      const head = rows.t.rows.find((r) => r.filter(Boolean).length > 1) ?? [];
+      const cols = head.map((id, c) => ({ c, t: id ? passageOf(d, id)?.text ?? '' : '' })).filter((h) => fold(h.t).split(' ').map(bone).includes(b));
+      if (cols.length !== 1) continue;
+      const cells = rows.t.rows.map((r, i) => ({ g: r[cols[0].c] ? passageOf(d, r[cols[0].c]) : null, day: rows.of[i] })).filter((z) => z.g && z.day && /^\s*\d+\s*$/.test(low(z.g.text))).map((z) => ({ ...z, n: Number(low(z.g.text)) }));
+      if (cells.length < 2) continue;
+      const top = cells.reduce((p, z) => (z.n > p.n ? z : p));
+      const bad = top.n > x.value;
+      out.push({ key: `${bad ? 'daily' : 'daily-ok'}:${deal.file}|${d.file}:${b}`, kind: 'quantity', status: bad ? S.disagrees : S.agrees, title: bad ? `The ${titleOf(deal)} allows ${sayNumber(x.value)} ${x.word}, ${nameOf(d)} has ${sayNumber(top.n)} on ${sayDate(top.day.iso)}` : `${nameOf(d).replace(/^the/, 'The')} never has more than ${sayNumber(x.value)} ${x.word} on one day`, detail: '', evidence: [E(deal, x, { value: x.value }), evidence(d, top.g.id, 0, null, { value: top.n })], data: { a: deal.file, b: d.file } });
+    }
+    // "3 filming days at 7,000 and 2 days at 2,500" and the prices for a day in the contract
+    const said = dayRates(d);
+    const mine = [...new Map(ratesIn(deal).filter((r) => /^(?:day|يوم)$/.test(r.unit)).map((r) => [r.f.value, r.f])).values()];
+    if (said.length && said.length === mine.length) {
+      const [x, y] = [mine.filter((f) => !said.some((z) => near(z.price, f.value))), said.filter((z) => !mine.some((f) => near(f.value, z.price)))];
+      if (x.length === 1) out.push({ key: `day-price:${deal.file}|${d.file}`, kind: 'price', status: S.disagrees, title: `The price for a day is ${sayMoney(x[0].value, x[0].currency ?? deal.currency)} in the ${titleOf(deal)} and ${sayMoney(y[0].price, x[0].currency ?? deal.currency)} in ${nameOf(d)}`, detail: '', evidence: [E(deal, x[0], { value: x[0].value }), E(d, y[0], { value: y[0].price })], data: { a: deal.file, b: d.file, item: 'one day', pa: x[0].value, pb: y[0].price } });
+      else if (!x.length) out.push({ key: `day-price-ok:${deal.file}|${d.file}`, kind: 'price', status: S.agrees, title: `The prices for a day are the same in the ${titleOf(deal)} and in ${nameOf(d)}`, detail: '', evidence: [E(deal, mine[0], { value: mine[0].value }), E(d, said[0], { value: said[0].price })], data: { a: deal.file, b: d.file } });
+    }
+  }
+  return out;
+}
+
+const NUM = { one: 1, two: 2, three: 3, four: 4, five: 5, six: 6, seven: 7, eight: 8, nine: 9, ten: 10 };
+// "3 filming days at 7,000", "two days at AED 2,500"
+export function dayRates(doc) {
+  const out = [];
+  if (!['letter', 'record', 'unknown', 'other', 'purchase_request', 'order'].includes(doc.type)) return out;
+  for (const g of doc.passages) {
+    const t = low(g.text);
+    if (t.length !== g.text.length) continue;
+    for (const m of t.matchAll(/(?<![\d.,-])(\d{1,3}|one|two|three|four|five|six|seven|eight|nine|ten)\s+(?:[a-z]+\s+){0,2}days?\s+(?:at|for|x|à|of)\s+(?:aed|dhs|usd|eur|sar)?\s*(\d[\d,]*(?:\.\d+)?)(?![\d%])(?!\s*(?:people|guests|persons|days|hours|km))/g)) {
+      const price = Number(m[2].replace(/,/g, ''));
+      if (price < 50) continue;
+      const s = m.index + m[0].lastIndexOf(m[2]);
+      out.push({ n: NUM[m[1]] ?? Number(m[1]), price, at: g.id, s, e: s + m[2].length });
+    }
+  }
+  return out;
+}
+
+// "AED 7,000 for each day of filming and AED 2,500 for each of the two other days. Total AED 26,000", and the contract names
+// three days of filming. The form is that of sums.js.
+export function daySums(doc, { done = [], rate = null, E }) {
+  const my = one(daysIn(doc).map((f) => ({ value: f.days.join(), f })))?.f;
+  const R = my ? ratesIn(doc).filter((r) => /^(?:day|يوم)$/.test(r.unit) && !['penalty'].includes(r.f.role)) : [];
+  if (!R.length || new Set(R.map((r) => r.f.at)).size !== 1) return [];
+  const g = passageOf(doc, R[0].f.at);
+  const T = [...new Map(totalsOf(doc).filter((t) => t.kind !== 'old' && t.at && !R.some((r) => r.f.at === t.at && r.f.s === t.s)).map((t) => [t.value, t])).values()];
+  if (T.length !== 1) return [];
+  let want = 0;
+  const calc = [];
+  let plain = 0;
+  for (const { f } of R) {
+    const m = /^\s*\)?\s*(?:for each of|for every one of|for each|per day (?:for|on))\s+(?:the )?(two|three|four|five|six|\d{1,2})\s+(?:other |more |further )?days?\b/.exec(low(g.text.slice(f.e, f.e + 60)));
+    const n = m ? NUM[m[1]] ?? Number(m[1]) : (plain++, my.days.length);
+    want += n * f.value;
+    calc.push(`${sayNumber(n)} x ${sayNumber(f.value)}`);
+  }
+  want = round2(want);
+  const t = T[0];
+  if (plain !== 1 || done.some((x) => x.at === t.at && x.s < t.e && x.e > t.s)) return [];
+  const ok = [1, 1 + (rate ?? 5) / 100].some((k) => near(want * k, t.value, 0.51));
+  if (!ok && (t.value > want * 1.6 || t.value < want / 1.6)) return [];
+  return [{ ok, keep: 'sure', sure: true, want, was: t.value, currency: t.currency, calc: `${calc.join(' + ')} = ${sayNumber(want)}`, at: t.at, s: t.s, e: t.e, more: [E(R[0].f), evidence(doc, my.at, my.s, my.e)] }];
+}
