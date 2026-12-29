@@ -9,6 +9,7 @@ import { analyseTable, headKind, labelPairs, vatIn, currencyIn, scaleIn } from '
 import { asksPayment, documentType, beforeCitation } from './doctype.js';
 import { partiesIn, sideWords, peopleIn, looksLikeName, between, orgLike } from './names.js';
 import { passageOf } from './read.js';
+import { markPartsOfGroup, SOME, titleOfList } from './people.js';
 
 // ---------- Places and quotes ----------
 
@@ -642,6 +643,7 @@ export function takeFacts(doc) {
       }
     });
   }
+  markPartsOfGroup(facts, (x) => passageOf(D, x.at).text, sentenceAt);
   const currency = Object.entries(curCount).sort((a, b) => b[1] - a[1])[0]?.[0] ?? currencyIn(bodyText.slice(0, 20000));
   for (const s of sections) for (const x of s.sums) { x.currency ??= currency; }
   for (const f of facts) if (f.type === 'money') f.currency ??= currency;
@@ -1075,6 +1077,16 @@ function peopleList(doc) {
       }
     }
     done();
+  }
+  // "Allergies: | Name | Allergy | Chitra Pillai | nuts": a table with one person, under the list of everybody
+  if (lists.some((l) => l.rows.length > 2)) for (const t of doc.tables) {
+    if (t.rows.length !== 2 || lists.some((l) => l.table === t.id)) continue;
+    const cell = (r, c) => (t.rows[r]?.[c] ? passageOf(doc, t.rows[r][c]) : null);
+    const c = t.rows[0].findIndex((_, i) => cell(0, i) && /^(?:(?:full|guest|student|participant) )?names?$|^(?:guest|participant|student|pupil|person|who)$|^(?:ال)?(?:اسم|مشارك|ضيف|طالب|متدرب)(?: (?:ال)?كامل)?$/.test(fold(cell(0, i).text)));
+    const g = c >= 0 ? cell(1, c) : null;
+    if (!g || !looksLikeName(g.text.trim())) continue;
+    const l = { table: t.id, rows: [{ name: g.text.trim(), id: '', at: g.id, r: 1, cancelled: false }], sums: [] };
+    if (SOME.test(low(`${titleOfList(doc, l)} / ${t.rows[0].map((_, i) => cell(0, i)?.text ?? '').join(' / ')}`))) lists.push(l);
   }
   if (!lists.length) { const rows = namesInText(doc); if (rows.length >= 3) lists.push({ table: null, rows, sums: [], text: true }); }
   return lists;

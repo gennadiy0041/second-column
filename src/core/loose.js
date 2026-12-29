@@ -196,7 +196,9 @@ export function thingsIn(doc) {
       }
     }
   }
-  return out;
+  // "Three guests get a vegetarian menu": a number inside the group is no number of guests.
+  const some = doc.facts.filter((f) => f.role === 'part_of_group');
+  return some.length ? out.filter((x) => !some.some((f) => f.at === x.f.at && f.s < x.f.e && f.e > x.f.s)) : out;
 }
 const NUMBER_OF = /(?:\bnumber of|\bno\. of|(?:^|\s)(?:ال)?عدد)\s+(?:the )?(\p{L}{3,})\s*(?::|=|is|will be|-|هو)?\s*(\d[\d,]*)(?![\d.,]*\d|\s*%)/gu;
 // A column of numbers under a word: "Group | Children"

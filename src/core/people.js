@@ -18,8 +18,11 @@ export function titleOfList(doc, l) {
 const headsOfList = (doc, l) => { const t = l.table ? doc.tables.find((x) => x.id === l.table) : null; const s = t && doc.sections.find((x) => x.table === t.id && x.kind === 'people'); return s && s.head >= 0 ? t.rows[s.head].map((id) => (id ? passageOf(doc, id).text : '')).join(' / ') : ''; };
 
 // Lists that are made for some of the people only
-const SOME = /allerg|\bdiets?\b|dietary|vegetarian|vegan|gluten|halal|kosher|please avoid|does not eat|food (?:wish|need|request)|special (?:meals?|needs|requests?)|medic(?:al|ine)|health notes?|asthma|first[- ]?aid|\bdrivers?\b|driving|licen[cs]e holders|wheelchair|swimm|non-?swimmers|\bvisas? (?:needed|required)|who needs|needs? (?:a|an) |reserves?\b|stand-?by|waiting list|absent|not (?:coming|going)|حساسيه|نباتي|حميه|سايق|اسعاف|طبي|ادويه|احتياط|تاشيره مطلوبه|يحتاج|غايب|غياب/;
+export const SOME = /allerg|\bdiets?\b|dietary|vegetarian|vegan|gluten|halal|kosher|please avoid|does not eat|food (?:wish|need|request)|special (?:meals?|needs|requests?)|medic(?:al|ine)|health notes?|asthma|first[- ]?aid|\bdrivers?\b|driving|licen[cs]e holders|wheelchair|swimm|non-?swimmers|\bvisas? (?:needed|required)|who needs|needs? (?:a|an) |reserves?\b|stand-?by|waiting list|absent|not (?:coming|going)|حساسيه|نباتي|حميه|سايق|اسعاف|طبي|ادويه|احتياط|تاشيره مطلوبه|يحتاج|غايب|غياب/;
 
+// Who has an allergy or eats no meat is one of the people of the list. A driver or a replacement can come from somewhere else.
+const INSIDE = /allerg|\bdiets?\b|dietary|vegetarian|vegan|gluten|halal|kosher|please avoid|does not eat|food (?:wish|need|request)|special (?:meals?|needs)|asthma|wheelchair|non-?swimmers|حساسيه|نباتي|حميه|نظام غذايي/;
+export const isInside = (x) => INSIDE.test(low(`${x.title} / ${headsOfList(x.d, x.l)}`));
 export const matches = (a, b) => ['same', 'order', 'spelling', 'shorter'].includes(compareNames(a.name, b.name)) || !!(a.id && a.id === b.id) || titledSame(a.name, b.name);
 
 // [{ d, l, title, rows, live, part }]: part is the list with everybody, when this one names a few of its people.
@@ -45,3 +48,29 @@ export function listsOf(docs) {
 const KINDS = [/^(?:pupil|student|scholar|graduate|child|children|learner)s?$|^(?:ال)?(?:طالب|طلاب|طلبه|طالبات|تلميذ|تلاميذ)$/, /^(?:staff|teacher|employee|worker|leader|supervisor|chaperone?|escort|adult)s?$|^(?:ال)?(?:موظف|موظفين|موظفون|معلم|معلمين|معلمات|مشرف|مشرفين|مشرفون|مرافق|مرافقين|مرافقون|عامل|عمال)$/, /^(?:guest|visitor|invitee)s?$|^(?:ال)?(?:ضيف|ضيوف|ضيفا|مدعو|مدعوين|زاير|زوار)$/, /^(?:driver)s?$|^(?:ال)?(?:سايق|سايقين|سايقون)$/, /^(?:player|athlete)s?$|^(?:ال)?(?:لاعب|لاعبين|لاعبون)$/];
 export const groupWord = (w) => { const f = fold(w ?? '').split(' ').filter(Boolean); for (const x of f) { const i = KINDS.findIndex((re) => re.test(x)); if (i >= 0) return i; } return -1; };
 export const groupsIn = (text) => new Set(fold(text ?? '').split(' ').map((w) => KINDS.findIndex((re) => re.test(w))).filter((i) => i >= 0));
+
+// "14 guests ... Three guests get a vegetarian menu", "of whom 3 need a parking place": a number inside the group, not the size of the group.
+const PART_AFTER = /^\s*of (?:the|them|whom|these|our)\b|^\s*(?:of (?:the |them|whom|these|our )\S*(?: \p{L}+)?\s+)?(?:(?:will |can |must )?(?:gets?|needs?|wants?|eats?|drinks?|require|requires|prefers?|uses?|brings?|cannot|sleep|stays? (?:at|in)|comes? (?:by|with|from|alone|later))|ask(?:ed|s)? for|(?:have|has) (?:an?|no)|do(?:es)? not|will not|is (?!planned|expected)|are (?:vegetarians?|vegans?|allergic|not|under|children|women|men|new|from))\b|^\s*(?:من(?:هم| ال\p{L}+)\s+)?(?:نباتي\p{L}*|(?:ي|ت)حتاج\p{L}*|لا (?:ي|ت)\p{L}+|لدي\p{L}+|(?:ي|ت)عاني\p{L}*)/u;
+const PART_BEFORE = /\b(?:of (?:them|whom|these|the \p{L}+)|among them|including|incl\.?|thereof)\s*[,:]?\s*$|(?:^|\s)(?:منهم|بينهم|منها|(?:و|ف)?(?:ي|ت)حتاج)\s*$/u;
+export function markPartsOfGroup(facts, textOf, sentence) {
+  const L = facts.filter((f) => f.role === 'headcount' && f.value > 0 && (!f.limit || f.group) && !f.inGrid);
+  const top = Math.max(0, ...L.filter((f) => f.strong || f.group).map((f) => f.value));
+  for (const f of L) {
+    if (f.value >= top) continue;
+    const t = textOf(f);
+    const [a, b] = sentence(t, f.s, f.e);
+    const [before, after] = [low(t.slice(a, f.s)).replace(/^\s*\(?\d{1,2}[.)-]+\s+/, ''), low(t.slice(f.e, b))];
+    const some = SOME.test(`${before} ${after}`);
+    if (!some && f.value > top * 0.7) continue;
+    if (PART_AFTER.test(after) || PART_BEFORE.test(before) || (some && /^[^\d]*$/.test(before + after) && f.value <= top * 0.7)) { f.type = 'part_count'; f.role = 'part_of_group'; f.strong = false; }
+  }
+}
+// The list for some of the people that a sentence means: "Three guests get a vegetarian menu" and the list with "vegetarian" in it.
+export function partList(lists, doc, f, sentence) {
+  const t = passageOf(doc, f.at).text;
+  const [a, b] = sentence(t, f.s, f.e);
+  const root = (w) => w.replace(/(?:ies|ing|ed|es|s)$/, '').slice(0, 7);
+  const own = new Set(fold(t.slice(a, b)).split(' ').filter((w) => w.length > 3 && !/^(?:guest|people|person|pupil|student|staff|member|participant|need|gets?|have|with|from|them|whom|ضيوف|ضيف|اشخاص|طلاب|مشارك)/.test(w)).map(root));
+  const hit = lists.filter((x) => x.part && x.d !== doc).filter((x) => { const table = x.d.tables.find((y) => y.id === x.l.table); const words = fold(`${x.title} ${(table?.rows ?? []).flat().filter(Boolean).map((id) => passageOf(x.d, id).text).join(' ')}`).split(' ').map(root); return words.some((w) => own.has(w)); });
+  return hit.length === 1 ? hit[0] : null;
+}

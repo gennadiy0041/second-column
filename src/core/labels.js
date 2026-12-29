@@ -163,13 +163,18 @@ function textRows(deal, paper) {
 // "The Contractor services 6 analysers. The list is in Annex A", and a table with the heading "Analyser"
 const bone = (w) => low(w).replace(/^ال(?=\p{L}{3})/u, '').replace(/ies$/, 'y').replace(/(?<=x|s|sh|ch|z)es$/, '').replace(/(?<=[a-z]{3})s$/, '').replace(/(?:ات|ه)$/u, '');
 const LISTED = /\b(?:list(?:ed)?|annex|appendix|schedule|attach(?:ed|ment)|enclosed)\b|(?:^|\s)(?:ال)?(?:قايمه|كشف|ملحق|مرفق|جدول)/;
+// "The list is in Annex A" and the file "Annex A units.xlsx": the one number of this clause is the number of the things in the list, whatever they are called.
+const ANNEX_NO = /(?:\b(?:annex|appendix|schedule|attachment)|(?:^|\s)(?:ال|لل|بال)?(?:ملحق|مرفق|جدول))\s*(?:(?:no\.?|number|رقم)\s*)?\(?([a-z]|\d{1,2}|[\u0621-\u064A])\)?(?![\p{L}\d])/u;
 function listRows(deal, d) {
   if (!['annex', 'unknown', 'other', 'record'].includes(d.type)) return [];
   const out = [];
   const plain = plainSums(d);
   // A service report also has a table with a column "Analyser". Only a paper that calls itself a list is one.
   const aList = d.type === 'annex' || LISTED.test(low(`${d.file.replace(/[_.-]+/g, ' ')}\n${d.passages.filter((g) => !g.table).slice(0, 4).map((g) => g.text.slice(0, 80)).join('\n')}`));
-  for (const x of countsAt(deal)) {
+  const mine = countsAt(deal);
+  const nameOfList = ANNEX_NO.exec(low(`${d.file.replace(/[_.-]+/g, ' ')} | ${d.passages.filter((g) => !g.table).slice(0, 3).map((g) => g.text.slice(0, 60)).join(' | ')}`))?.[1] ?? null;
+  const byName = (x) => nameOfList !== null && mine.filter((y) => y.at === x.at).length === 1 && ANNEX_NO.exec(low(passageOf(deal, x.at).text))?.[1] === nameOfList;
+  for (const x of mine) {
     // "45 named users", and "Department | Users ... Total | 45"
     const y = plain.filter((p) => p.head.split(/\s+/).some((w) => bone(w) === bone(x.head)));
     if (y.length === 1) { out.push({ x, n: y[0].total, at: y[0].at, sum: true }); continue; }
@@ -181,7 +186,7 @@ function listRows(deal, d) {
       const sums1 = (r) => t.rows[r].some((_, k) => k < wide && !/\d/.test(text(r, k)) && text(r, k).length < 40 && /(?:^|\s)(?:totals?|sum|in all|altogether)(?:\s|$|:)|(?:^|\s)(?:ال)?(?:مجموع|اجمالي)(?:\s|$|:)/.test(low(text(r, k))));
       const body = t.rows.map((_, r) => r).filter((r) => r && t.rows[r].some((_, k) => text(r, k)) && !sums1(r));
       const q = [...Array(wide).keys()].find((k) => /\bunits?\b|\bqty\b|\bquantity\b|\bpieces\b|\bpcs\b|\bnumber of\b|\bhow many\b|\bcount\b|(?:^|\s)(?:ال)?(?:كميه|عدد|وحدات|قطع)(?:\s|$)/.test(low(text(0, k))) && body.length > 1 && body.every((r) => cellNumber(passageOf(d, t.rows[r][k]) ?? { text: '' })));
-      if (q !== undefined && (/^(?:unit|piece|pc|item|device|machine|وحد|قطع|جهاز|اجهز)$/.test(bone(x.head)) || text(0, q).split(/\s+/).some((w) => bone(w) === bone(x.head)))) {
+      if (q !== undefined && (/^(?:unit|piece|pc|item|device|machine|وحد|قطع|جهاز|اجهز)$/.test(bone(x.head)) || text(0, q).split(/\s+/).some((w) => bone(w) === bone(x.head)) || byName(x))) {
         const all = round2(body.reduce((a, r) => a + cellNumber(passageOf(d, t.rows[r][q])).value, 0));
         out.push({ x, n: x.value === body.length ? body.length : all, at: t.rows[body[body.length - 1]][q], added: true });
         continue;

@@ -41,7 +41,7 @@ function valuesOf(doc) {
     else if (f.type === 'date' && f.iso) out.push({ f, rank: 1, key: `d${f.iso}`, say: sayDate(f.iso) });
     else if (f.type === 'percent') out.push({ f, rank: 2, key: `p${f.value}`, say: `${sayNumber(f.value)}%` });
     else if (f.type === 'duration' && Number.isFinite(f.value) && unitDays[f.unit]) out.push({ f, rank: 3, key: `t${f.value}${f.unit}`, say: plural(f.value, f.working ? `working ${f.unit}` : f.unit) });
-    else if (f.type === 'count' && f.value > 1 && Number.isFinite(f.value) && !passageOf(doc, f.at).table && !(f.value > 1900 && f.value < 2100)) out.push({ f, rank: 4, key: `c${f.value}`, say: `${sayNumber(f.value)}${f.noun ? ` ${asWritten(doc, f)}` : ''}` });
+    else if (['count', 'part_count'].includes(f.type) && f.value > 1 && Number.isFinite(f.value) && !passageOf(doc, f.at).table && !(f.value > 1900 && f.value < 2100)) out.push({ f, rank: 4, key: `c${f.value}`, say: `${sayNumber(f.value)}${f.noun ? ` ${asWritten(doc, f)}` : ''}` });
   }
   return out.filter((x, i) => out.findIndex((y) => y.key === x.key) === i);
 }
@@ -118,6 +118,9 @@ export function notCompared(docs, findings, main = null) {
       const lone = d.facts.filter((f) => (f.type === 'money' ? ROLES.includes(f.role) && f.value >= 100 && f.form !== 'words' : f.type === 'date' && f.iso && f.role && !['issue', 'signed', 'ref_date'].includes(f.role) && !f.partial) && !f.inGrid && !f.limit && !f.invalid && !f.hijri && f.part !== 'footer' && !met.at.has(`${d.file}|${f.at}`)).filter((f) => ![...all].some(([o, y]) => o !== d && standsIn({ f }, y)));
       const said2 = [...new Set(lone.map((f) => (f.type === 'date' ? sayDate(f.iso) : sayMoney(f.value, f.currency ?? d.currency))))];
       if (said2.length) out.push({ title: `${said2.length === 1 ? 'One value' : cap(plural(said2.length, 'value'))} in ${name}`, why: `No other file has ${said2.length === 1 ? 'it' : 'them'}, so ${said2.length === 1 ? 'it was' : 'they were'} compared with no other file: ${list(said2.slice(0, 6))}${said2.length > 6 ? ` and ${said2.length - 6} more` : ''}.` });
+      // "Two guests come by train", and no list says who they are
+      const some = [...new Set(valuesOf(d).filter((x) => x.f.type === 'part_count' && !met.at.has(`${d.file}|${x.f.at}`)).map((x) => x.say))];
+      if (some.length) out.push({ title: `${some.length === 1 ? 'A number' : 'Some numbers'} of people in ${name}`, why: `No list for ${some.length === 1 ? 'it' : 'them'} was found, so ${some.length === 1 ? 'it was' : 'they were'} compared with nothing: ${list(some.slice(0, 5))}.` });
       if (said1.length) out.push({ title: `${said1.length === 1 ? 'One date' : `${cap(plural(said1.length, 'date'))}`} in ${name}`, why: `The agent does not know what ${said1.length === 1 ? 'it belongs' : 'they belong'} to, and no other file has ${said1.length === 1 ? 'it' : 'them'}, so ${said1.length === 1 ? 'it was' : 'they were'} compared with nothing: ${list(said1.slice(0, 5))}.` });
       continue;
     }

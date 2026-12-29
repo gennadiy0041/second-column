@@ -9,7 +9,8 @@
 import { STATUS } from './checks.js';
 
 export function needsPerson(f) {
-  if (f.kind === 'file' || f.status === STATUS.disagrees) return true;
+  // A check that broke down has checked nothing: the paper is not "ready" because of it.
+  if (f.kind === 'file' || f.kind === 'failed' || f.status === STATUS.disagrees) return true;
   if (f.status === STATUS.missing) return !!f.needed;
   return f.status === STATUS.look && !f.soft;
 }

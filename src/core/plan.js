@@ -3,7 +3,7 @@
 
 import { low } from './normal.js';
 import { totalsOf } from './facts.js';
-import { codeKey, titleOf, itemsOf, sameSupplier, supplierLink, hasTerms, findText, ratesIn, bareTable, shareTables, twinLines, namesInProse, titledNames, STATUS } from './checks.js';
+import { codeKey, titleOf, itemsOf, sameSupplier, supplierLink, hasTerms, findText, ratesIn, bareTable, shareTables, twinLines, namesInProse, titledNames, namesHere, STATUS } from './checks.js';
 import { hasShares as hasShares_ } from './shares.js';
 import { sameDocument } from './versions.js';
 import { billNames, isLetter } from './letters.js';
@@ -293,7 +293,7 @@ export function makePlan(docs, preset, { encoder = false, rules = [], goal = {} 
   for (const d of of('letter')) { const t = goods.find((x) => ['price_schedule', 'purchase_order', 'order', 'contract'].includes(x.type)); if (t && !hasQty(d)) add('textqty', [d, t], `Compare the quantities in the ${titleOf(d)} with the table`, 'A letter can speak of another number of units.', {}, 2); }
   for (const d of of('contract', 'order', 'purchase_order')) if (itemsOf(d).some((x) => x.qty) && !copies.includes(d)) add('textqty', [d, d], `Compare the quantities in the text of the ${titleOf(d)} with its own table`, 'A quantity in a sentence can differ from the table.', {}, 1);
 
-  const counted = docs.filter((d) => d.facts.some((f) => f.role === 'headcount' && f.strong && f.value > 1 && !f.inGrid));
+  const counted = docs.filter((d) => d.facts.some((f) => f.role === 'headcount' && (f.strong || (f.group && namesHere(d, f))) && f.value > 1 && !f.inGrid));
   const lists = docs.filter((d) => d.list.length);
   if (counted.length && lists.length) add('headcount', [...new Set([...counted, ...lists])], 'Compare the number of people with the list', 'The text gives a number of people, and the folder has a list of names.');
   else if (counted.length && preset !== 'languages') outside.push({ title: 'The number of people', why: 'The agent found no list of names that it could count.' });

@@ -4,7 +4,7 @@
 // "agrees" is given only when both sides were found. Weak evidence gives "to look at".
 
 import { spanDays } from './daily.js';
-import { evidence, totalsOf, vatRate, bilingualColumns, VALUE_WORD } from './facts.js';
+import { evidence, totalsOf, vatRate, bilingualColumns, sentenceAt, VALUE_WORD } from './facts.js';
 import { explainRow, listOff, moreFor, isCatalogue } from './changes.js';
 import { passageOf } from './read.js';
 import { fold, low, normal } from './normal.js';
@@ -12,7 +12,7 @@ import { findValues, round2 } from './values.js';
 import { sayDate, addDays, addMonths, dayDiff, daysIn, compareDates, resolve, orderShown, MONTH_LISTS, monthPattern } from './dates.js';
 import { rowLabel, columnSums, plainSums, cellNumber } from './tables.js';
 import { compareNames, compareOrgs, orgKey, editDistance, looksLikeName, titledSame } from './names.js';
-import { listsOf, matches, groupWord, groupsIn } from './people.js';
+import { listsOf, matches, groupWord, groupsIn, partList, isInside } from './people.js';
 import { pairClauses, compareValues, GLOSSARY } from './clauses.js';
 import { compareWording, smallNumbers, dayAndHour, KEY_WORDS } from './phrases.js';
 import { ownSides } from './sides.js';
@@ -1889,7 +1889,7 @@ const kindOfPeople = (w) => (/student|scholar|graduate|pupil|طالب|طلاب|�
 const stem = (w) => (low(w).match(/[\p{L}]+/gu) ?? []).pop()?.replace(/(?:ies|(?<=s|x|z|ch|sh)es|s)$/, '') ?? '';
 
 // "the camp for 26 pupils. The names are in our file": a booking for a group counts when the same place speaks of the names.
-const namesHere = (d, f) => /\bnames?\b|\blist(?:ed)?\b|\bannex\b|\battached\b|\benclosed\b|(?:^|\s)(?:ال|ب|و)*(?:اسماء|اسماو\S*|قايمه|كشف|مرفق\S*|ملحق)(?!\p{L})/u.test(low(passageOf(d, f.at).text));
+export const namesHere = (d, f) => /\bnames?\b|\blist(?:ed)?\b|\bannex\b|\battached\b|\benclosed\b|(?:^|\s)(?:ال|ب|و)*(?:اسماء|اسماو\S*|قايمه|كشف|مرفق\S*|ملحق)(?!\p{L})/u.test(low(passageOf(d, f.at).text));
 // "26 pupils and 4 members of staff" next to the lists "Pupils" and "Staff": each number belongs to the list with its word.
 // "Pupils going: 26" under a list: the paper counts its own names.
 function countedByName(counts, L) {
@@ -1957,6 +1957,15 @@ export function compareHeadcount(docs) {
   });
   if (!counts.length || !lists.length) return { result: !lists.length ? 'The agent found no list of names that it could count.' : 'No number of people was found in the text.', findings: [], none: true };
   const findings = [...byList, ...tallies];
+  // "Three guests get a vegetarian menu", and the list "Menus" has three names
+  for (const d of docs) for (const f of d.facts.filter((x) => x.role === 'part_of_group')) {
+    const x = partList(L, d, f, sentenceAt);
+    const n = x?.rows.length;
+    if (!n || findings.some((y) => y.data.part && y.data.a === d.file && y.data.count === f.value)) continue;
+    const name = x.title.split(' / ')[0] || x.d.file;
+    const last = x.rows[n - 1];
+    findings.push({ key: `part:${d.file}|${x.d.file}:${x.l.table}`, kind: 'headcount', status: f.value === n ? S.agrees : S.disagrees, title: `The ${titleOf(d)} says ${sayNumber(f.value)}, the list "${short(name, 40)}" has ${plural(n, 'name')}`, detail: `The list is in "${x.d.file}". It is a list for some of the people.`, evidence: [ev(d, f, { value: f.value }), evidence(x.d, last.at, last.s ?? 0, last.e ?? null, { value: n })], data: { a: d.file, b: x.d.file, count: f.value, names: n, fact: f, list: name, part: true } });
+  }
   for (const { d, l, live, escorts, tables, spares } of lists) {
     const about = `${titleText(d)} ${d.file}`;
     const k0 = kindOfPeople(about);
@@ -2068,7 +2077,8 @@ function answered(docs, names, re) {
     for (const [i, g] of d.passages.entries()) {
       if (g.table || !re.test(low([g.text, d.passages[i + 1] && !d.passages[i + 1].table ? d.passages[i + 1].text : ''].join(' ')))) continue;
       const near = fold([d.passages[i - 1]?.text ?? '', g.text, d.passages[i + 1]?.text ?? ''].join(' '));
-      if (names.some((n) => ` ${near} `.includes(` ${fold(n)} `))) return { file: d.file, ev: evidence(d, g.id) };
+      const own = [g, d.passages[i + 1], d.passages[i - 1]].find((x) => x && names.some((n) => ` ${fold(x.text)} `.includes(` ${fold(n)} `)));
+      if (names.some((n) => ` ${near} `.includes(` ${fold(n)} `))) return { file: d.file, ev: evidence(d, (own ?? g).id) };
     }
   }
   return null;
@@ -2119,7 +2129,8 @@ export function compareNameLists(docs, rules = []) {
     go((a, b) => titledSame(a.name, b.name));
     // One list names some of the people of the other one: "Allergies" next to "Pupils"
     const [few, whole] = A.part?.l === B.l ? [A, B] : B.part?.l === A.l ? [B, A] : [null, null];
-    if (pairs.length < Math.max(few ? 1 : 2, Math.min(A.rows.length, B.rows.length) * 0.5)) continue; // lists of different people
+    const inside = few && few.d === whole.d && few.rows.length <= 2 && isInside(few);
+    if (!inside && pairs.length < Math.max(few ? 1 : 2, Math.min(A.rows.length, B.rows.length) * 0.5)) continue; // lists of different people
     const days = pairs.map(([a, b]) => ({ a, b, x: dayOf(A.d, A.l, a), y: dayOf(B.d, B.l, b) })).filter((p) => p.x && p.y);
     if (days.length > 1 && days.filter((p) => p.x.iso === p.y.iso).length >= days.length * 0.5) for (const p of days.filter((q) => q.x.iso !== q.y.iso)) findings.push({ key: `day:${p.a.name}:${B.d.file}`, kind: 'date', status: S.disagrees, title: `The day of "${p.a.name}" is ${sayDate(p.x.iso)} in "${A.d.file}" and ${sayDate(p.y.iso)} in "${B.d.file}"`, detail: 'The other days in the two lists are the same.', evidence: [ev(A.d, p.x, { value: p.x.iso }), ev(B.d, p.y, { value: p.y.iso })], data: { a: A.d.file, b: B.d.file } });
     // Student numbers and passport numbers are different kinds of ID: they are compared when most of them are equal.

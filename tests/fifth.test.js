@@ -291,3 +291,40 @@ for (const [name, l, re] of [
 const museumOrder = D('Museum order.docx', { b: 'Booking order: museum day' }, 'Date: 5 April 2027', 'Dear Heron Tours team,', 'Please book the museum day for 6 pupils and 3 teachers. The names are in the file "Museum list".', 'The trip is on 4 May 2027.', [['What', 'For whom', 'Price each (AED)', 'How many', 'Cost (AED)'], ['Day ticket', 'pupils', '95', '6', '570'], ['Day ticket', 'teachers who pay', '95', '1', '95'], ['Lunch box', 'everybody', '32', '9', '288'], ['Total, VAT included', '', '', '', '953']], 'Two of our three teachers go free.');
 const museumList = X('Museum list.xlsx', { Pupils: [['No.', 'Name', 'Form'], ...['Daniyal Moreno', 'Ines Sandoval', 'Nour Wahba', 'Selim Demir', 'Xenia Galanis', 'Aisha Corvin'].map((n, i) => [i + 1, n, '5A'])], Teachers: [['No.', 'Name', 'Role'], [1, 'Olga Oyelaran', 'trip leader'], [2, 'Peter Whitcombe', 'sports'], [3, 'Rana Haddadin', 'Arabic']] });
 folder('one ticket for the one teacher who pays', 'sign', [museumOrder, museumList], [[0, ['Day ticket', 'pupils', '95', '6', '570'], ['Day ticket', 'pupils', '95', '7', '665'], /7 in the order/]]);
+
+// Two people with one name, each with a number of his own, and a note that says so
+const sameName = (note) => [
+  D('أمر إيفاد 71.docx', { b: 'قرار إداري رقم 71/2027' }, 'بشأن إيفاد متدربين إلى ورشة الخط', 'التاريخ: 2 مارس 2027', 'يوفد خمسة متدربين (5) إلى الورشة. الأسماء في الكشف المرفق.', 'المدير العام', 'التوقيع: ..............................'),
+  D('كشف الأسماء.docx', { b: 'كشف الأسماء' }, [['م', 'الاسم', 'رقم المتدرب', 'القسم'], ['1', 'راشد عمر الطويل', '5511', 'نجارة'], ['2', 'سالم حمد البحري', '5524', 'لحام'], ['3', 'طارق فهد الرملي', '5537', 'نجارة'], ['4', 'راشد عمر الطويل', '5540', 'كهرباء'], ['5', 'ماجد علي الواحي', '5553', 'لحام']]),
+  T('مذكرة.txt', 'مذكرة داخلية', note),
+];
+folder('two trainees with one name and two numbers', 'sign', sameName('للعلم: في الكشف متدربان يحملان الاسم نفسه، راشد عمر الطويل، وهما شخصان مختلفان.'), [
+  [2, 'للعلم: في الكشف متدربان يحملان الاسم نفسه، راشد عمر الطويل، وهما شخصان مختلفان.', 'الكشف جاهز للتوقيع.', /راشد عمر الطويل.*twice/], [1, '5540', '5511', /راشد عمر الطويل/],
+]);
+
+// ---------- 11. A number inside the group, a short list with one person, a list under the name of an annex ----------
+
+const eaters = ['Amal Darwish', 'Brent Oakley', 'Chitra Pillai', 'Dana Suleiman', 'Emil Novak', 'Farah Qasim', 'Gita Menon', 'Hugo Lindt', 'Iman Bakri', 'Jamal Otaibi', 'Kira Voss', 'Lina Haddad'];
+const dinner = (line) => D('Banquet contract.docx', { b: 'BANQUET CONTRACT BC-51' }, 'Date: 2 September 2027', 'Between Falcon Court Hotel (the Hotel) and Zahra Architects (the Client)', '1. The Hotel serves a dinner on 23 September 2027 for 12 guests. The guest list is in the file "Guests.xlsx".', '2. The price is AED 310 for each guest, in total AED 3,720 plus 5% VAT.', line, 'For the Hotel: ____________   For the Client: ____________');
+const eatersList = X('Guests.xlsx', { Guests: [['No.', 'Guest', 'Confirmed'], ...eaters.map((n, k) => [k + 1, n, 'yes'])], Menus: [['Guest', 'Menu'], ['Chitra Pillai', 'vegetarian'], ['Gita Menon', 'vegetarian'], ['Kira Voss', 'vegetarian']], Parking: [['Name', 'Car plate'], ['Brent Oakley', 'D 45120'], ['Emil Novak', 'F 88013']] });
+for (const [line, bad, re] of [
+  ['3. Three guests get a vegetarian menu.', '3. Four guests get a vegetarian menu.', /says 4, the list "Menus" has 3/],
+  ['3. 3 of the guests are vegetarians.', '3. 5 of the guests are vegetarians.', /says 5, the list "Menus" has 3/],
+  ['Vegetarian menu: 3 guests', 'Vegetarian menu: 2 guests', /says 2, the list "Menus" has 3/],
+  ['3. Two guests need a parking place.', '3. Four guests need a parking place.', /says 4, the list "Parking" has 2/],
+]) folder(`a number inside the group, ${line}`, 'sign', [dinner(line), eatersList], [[0, line, bad, re], [0, 'for 12 guests', 'for 13 guests', /says 13, the list "Guests" has 12|13.*12/]]);
+folder('a number inside the group and no list for it', 'sign', [dinner('3. Two guests come by train.'), eatersList], [], { not: /2 guests/ });
+const mawaed = ['أحمد سالم النعيمي', 'بدر خليفة الشامسي', 'جاسم راشد الكتبي', 'حمد ناصر المهيري', 'خالد عيسى الظاهري', 'راشد سعيد البلوشي'];
+folder('one person with a diet under the list, in Arabic', 'sign', [
+  D('عقد.docx', { b: 'عقد مأدبة رقم 55' }, 'التاريخ: 2 سبتمبر 2027', 'بين فندق النخيل (مقدم الخدمة) ومكتب زهرة للعمارة (العميل).', '1. يقدم الفندق عشاءً يوم 23 سبتمبر 2027 لعدد 6 ضيوف. القائمة في ملف "الضيوف".', '2. السعر 300 درهم للضيف، والإجمالي 1,800 درهم غير شامل الضريبة.', '3. يحتاج ضيف واحد إلى وجبة خالية من الغلوتين.', 'مقدم الخدمة: ____________   العميل: ____________'),
+  D('الضيوف.docx', { b: 'قائمة الضيوف' }, [['م', 'الاسم', 'الحضور'], ...mawaed.map((n, k) => [String(k + 1), n, 'نعم'])], 'من يحتاج إلى نظام غذائي خاص:', [['الاسم', 'الحمية'], ['جاسم راشد الكتبي', 'خالٍ من الغلوتين']]),
+], [[1, ['جاسم راشد الكتبي', 'خالٍ من الغلوتين'], ['جاسم راشد المنصوري', 'خالٍ من الغلوتين'], /المنصوري.*not in/], [0, 'لعدد 6 ضيوف', 'لعدد 7 ضيوف', /7.*6/]]);
+folder('things of an annex under other words', 'sign', [
+  D('Contract.docx', { b: 'MAINTENANCE CONTRACT MC-14' }, 'Date: 15 December 2026', 'Client: Tamarind School', 'Contractor: Northwind Cooling LLC', '1. The Contractor maintains the 32 air conditioners of the school. The list is in Annex A.', '2. The yearly price is AED 28,800. VAT of 5% is added.', 'Client: ____________   Contractor: ____________'),
+  X('Annex A units.xlsx', { Units: [['Location', 'Type', 'Units'], ['Classrooms', 'split', 18], ['Offices', 'split', 8], ['Sports hall', 'package', 4], ['Server room', 'precision', 2], ['Total', '', 32]] }),
+], [[0, 'the 32 air', 'the 36 air', /36.*32/], [1, 18, 16, /32.*30|30/]]);
+test('a check that breaks down is an open point', async () => {
+  const { needsPerson } = await import('../src/core/notes.js');
+  assert.equal(needsPerson({ kind: 'failed', status: 'could not check' }), true);
+  assert.equal(needsPerson({ kind: 'clauses', status: 'could not check' }), false);
+});
