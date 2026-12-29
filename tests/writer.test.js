@@ -22,7 +22,7 @@ test('one run is split, the rest of the part keeps every byte', async () => {
   assert.equal(r.applied.length, 1);
   assert.equal(await text(r.bytes, 'p2'), 'The price is AED 368,000.00 (net).');
   const x = await xml(r.bytes);
-  assert.ok(x.includes(`<w:r><w:rPr><w:b/></w:rPr><w:t xml:space="preserve">The price is AED </w:t></w:r><w:del w:id="1" w:author="Before You Sign" w:date="${now}"><w:r><w:rPr><w:b/></w:rPr><w:delText xml:space="preserve">386,000.00</w:delText></w:r></w:del><w:ins w:id="2" w:author="Before You Sign" w:date="${now}"><w:r><w:rPr><w:b/></w:rPr><w:t>368,000.00</w:t></w:r></w:ins><w:r><w:rPr><w:b/></w:rPr><w:t xml:space="preserve"> (net).</w:t></w:r>`), x);
+  assert.ok(x.includes(`<w:r><w:rPr><w:b/></w:rPr><w:t xml:space="preserve">The price is AED </w:t></w:r><w:del w:id="1" w:author="Second Column" w:date="${now}"><w:r><w:rPr><w:b/></w:rPr><w:delText xml:space="preserve">386,000.00</w:delText></w:r></w:del><w:ins w:id="2" w:author="Second Column" w:date="${now}"><w:r><w:rPr><w:b/></w:rPr><w:t>368,000.00</w:t></w:r></w:ins><w:r><w:rPr><w:b/></w:rPr><w:t xml:space="preserve"> (net).</w:t></w:r>`), x);
   const old = await xml(b);
   const cut = (s) => [s.slice(0, s.indexOf('Before</w:t>')), s.slice(s.indexOf('After'))];
   assert.deepEqual(cut(x), cut(old));

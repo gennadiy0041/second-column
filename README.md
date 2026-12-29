@@ -1,4 +1,6 @@
-# Before You Sign
+# Second Column
+
+**Try it: https://gennadiy0041.github.io/second-column/** (demo folders are inside, nothing to install)
 
 An agent for the last ten minutes before a signature. Give it a folder and a goal. It reads each document, finds the facts
 that do not agree, asks you which one is right, prepares the corrected copy or a letter, and checks the folder again.
@@ -92,10 +94,26 @@ python -X utf8 demo/make.py      builds the demo folders again (needs python-doc
 
 ## What was measured
 
-A set of 64 folders was made for a test and frozen before the run: 32 with planted mistakes (72 in all) and 32 without a mistake.
-All 64 are synthetic and were made by an AI agent. The first run was on 28 December 2026, with commit `1388086`, without a sentence model.
+All folders in the tests are synthetic and were made by AI agents. Nobody answers questions in these tests, and no sentence model was used.
+Each set was frozen before its first run, and only that first run is reported here.
 
-| First run, commit 1388086 | |
+**Second set, 29 December 2026, commit `867413f`.** 48 new folders: 24 with planted mistakes (60 in all) and 24 without a mistake.
+
+| First run on 48 folders that the program had never seen | |
+| --- | --- |
+| Planted mistakes found | 46 of 60 |
+| Shown as "to look at", not as a mistake | 2 of 60 |
+| Shown as "could not check" | 1 of 60 |
+| Missed | 11 of 60 |
+| Clean folders called ready | 8 of 24 |
+| Clean folders with at least one false alarm | 12 of 24 |
+| False alarms | 56 in 48 folders, 24 of them in one folder |
+| Folders with a mistake that were called ready | 2 of 24 |
+| Folders where the program stopped with an error | 0 of 48 |
+
+**First set, 28 December 2026, commit `1388086`.** 64 folders: 32 with planted mistakes (72 in all) and 32 without a mistake.
+
+| First run on 64 folders that the program had never seen | |
 | --- | --- |
 | Planted mistakes found | 51 of 72 |
 | Shown as "to look at", not as a mistake | 7 of 72 |
@@ -104,13 +122,14 @@ All 64 are synthetic and were made by an AI agent. The first run was on 28 Decem
 | Clean folders with at least one false alarm | 12 of 32 |
 | False alarms | 38 in 64 folders, 13 of them in one folder |
 | Folders with a mistake that were called ready | 3 of 32 |
-| Folders with a mistake that were called "not ready" | 0 of 32: in 29 of 32 the run stopped at an open question, and nobody answers questions in this test |
 | Folders where the program stopped with an error | 0 of 64 |
 
-The program was corrected after this run, more than once. All 64 folders were read for that, so the set is now a set for development.
-Other AI agents wrote 20 more folders to test the corrected version, and then 24 more. Both sets showed new mistakes, and the program was corrected after each of them. After that came 48 more folders, and about 40 small ones from an agent that acted as a stranger. They showed new mistakes again, and the program was corrected again.
-All these folders are now sets for development too.
-The numbers above describe the old version. None of these sets can prove the corrected version: that needs new folders.
+The program was corrected after each run, and the folders were read for that. Between the two runs, other AI agents wrote 44 more folders to look for mistakes in it.
+After the second run came about 60 more small folders, 42 of them from an agent that acted as a stranger. Again they showed new mistakes, and the program was corrected again.
+So all of these sets are now sets for development, and the numbers describe the versions named above, not the current one.
+A number for the current version needs new folders.
+
+What the numbers show: the program finds most planted mistakes, and it still stops too often at a folder that is in order. Common reasons in the second set were a second list of names, and offers from firms that were not chosen.
 The numbers say nothing about real contracts and real offices.
 
 ## Limits

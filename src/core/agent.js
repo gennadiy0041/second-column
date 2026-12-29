@@ -499,7 +499,7 @@ export function openDesk({ files = [], left = [], memory = null, encoder = null,
     f.current = fix.name;
     s.reread = fix.file;
     s.phase = 'check';
-    return { ...base, result: `${plural(r.applied.length, 'change')} written as tracked changes by "Before You Sign".${r.failed.length ? ` ${plural(r.failed.length, 'change')} could not be written: ${r.failed.map((x) => x.reason).join(' ')}` : ''}`, evidence: fix.edits.map((e) => e.evidence), output: fix.output };
+    return { ...base, result: `${plural(r.applied.length, 'change')} written as tracked changes by "Second Column".${r.failed.length ? ` ${plural(r.failed.length, 'change')} could not be written: ${r.failed.map((x) => x.reason).join(' ')}` : ''}`, evidence: fix.edits.map((e) => e.evidence), output: fix.output };
   }
 
   async function rereadStep(s) {

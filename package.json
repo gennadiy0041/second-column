@@ -1,5 +1,5 @@
 {
-  "name": "before-you-sign",
+  "name": "second-column",
   "version": "0.1.0",
   "description": "An agent for the last ten minutes before a signature. Runs in the browser; files never leave the computer.",
   "type": "module",

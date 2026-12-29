@@ -25,7 +25,7 @@ export function letterOf({ to, about, points, today, hidden = [], goal = 'sign',
     points: points.map((p, i) => ({ n: i + 1, finding: p.finding, text: p.text, calc: p.calc ?? null, evidence: p.evidence })),
     closing: 'Please send the corrected document, or tell us if we read something wrong.',
     sign: 'Kind regards,\n[your name]',
-    hidden, note: `Draft prepared by Before You Sign. It was not sent.${account ? ' It speaks of a changed bank account, and such a change can be a fraud. Do not use an address or a phone number from the new paper. Call a number that you already know first.' : ''}${hidden.length ? ` Quotes from your own papers were left out: ${hidden.map((n) => `"${n}"`).join(', ')}. Delete this line and read the text again before you send it.` : ''}`,
+    hidden, note: `Draft prepared by Second Column. It was not sent.${account ? ' It speaks of a changed bank account, and such a change can be a fraud. Do not use an address or a phone number from the new paper. Call a number that you already know first.' : ''}${hidden.length ? ` Quotes from your own papers were left out: ${hidden.map((n) => `"${n}"`).join(', ')}. Delete this line and read the text again before you send it.` : ''}`,
   };
 }
 export function letterText(l) {
@@ -65,7 +65,7 @@ export function sheetDocx(s, { now } = {}) {
     ...(s.decisions.length ? [{ style: 'heading', text: 'Your decisions' }, ...s.decisions.map((t) => ({ text: t }))] : []),
     ...(s.outputs.length ? [{ style: 'heading', text: 'Files prepared' }, ...s.outputs.map((t) => ({ text: t }))] : []),
     { space: 500, text: 'Name: ______________________     Signature: ______________________     Date: ______________' },
-    { style: 'small', text: 'Prepared by Before You Sign. The agent compares facts between documents. It does not give legal advice, does not sign and does not send.' },
+    { style: 'small', text: 'Prepared by Second Column. The agent compares facts between documents. It does not give legal advice, does not sign and does not send.' },
   ], { title: 'Sign sheet', now });
 }
 

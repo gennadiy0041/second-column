@@ -1,4 +1,4 @@
-# Before You Sign: brief
+# Second Column: brief
 
 An agent for the last ten minutes before a signature. You give it a folder and a goal ("Get this folder ready to sign").
 It reads every document, works out which facts must agree, checks them, asks you when only a person can decide,

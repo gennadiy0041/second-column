@@ -25,4 +25,4 @@ server.on('error', (e) => {
   console.error(e.code === 'EADDRINUSE' ? `Port ${port} is in use. Try another one: node serve.js ${port + 1}` : `The server did not start: ${e.message}`);
   process.exitCode = 1;
 });
-server.listen(port, '127.0.0.1', () => console.log(`Before You Sign: http://localhost:${port}/`));
+server.listen(port, '127.0.0.1', () => console.log(`Second Column: http://localhost:${port}/`));

@@ -8,7 +8,7 @@
 //   date-order        { order: 'dmy' | 'mdy' }
 //   dismiss           { sign, where }             a finding that is not a problem, with the same values in the same documents
 
-const KEY = 'before-you-sign.rules';
+const KEY = 'second-column.rules';
 
 export function createMemory(store = null) {
   let rules = [];

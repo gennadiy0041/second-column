@@ -5,7 +5,7 @@ import { openZip, repackZip, makeZip, ReadError, LIMITS } from './zip.js';
 import { walkDocx, parsePart } from './docx.js';
 import { escapeXml, kid } from './xml.js';
 
-export const AUTHOR = 'Before You Sign';
+export const AUTHOR = 'Second Column';
 const stamp = (now) => new Date(now ?? Date.now()).toISOString().replace(/\.\d+Z$/, 'Z');
 const EDGE = /^\s|\s$|\s\s/;
 const textNode = (W, tag, t) => `<${W}:${tag}${EDGE.test(t) || tag === 'delText' ? ' xml:space="preserve"' : ''}>${escapeXml(t)}</${W}:${tag}>`;
