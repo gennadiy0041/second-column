@@ -153,16 +153,21 @@ export function partSums(doc, { done = [], rate = null, E }) {
         continue;
       }
       // "One third is paid in advance (AED 9,100)": the part of the one price of the contract
-      const fr = SHARE.exec(t);
-      if (fr && mine.length === 1 && mine[0].s - m.index > fr.index && !mine[0].per && /\b(?:pa(?:id|ys?|yable|yment)|advance|due|deposit)\b|دفع|مقدم|سدد|عربون/.test(t)) {
+      // "One third (AED 8,200) at the start, two thirds (AED 16,400) after the work": each part has its own sum
+      const F = [...t.matchAll(new RegExp(SHARE.source, 'gu'))];
+      const own1 = F.map((x, i) => mine.filter((f) => f.s - m.index > x.index && f.s - m.index < (F[i + 1]?.index ?? 1e9)));
+      const each1 = F.length > 1 && own1.every((l) => l.length === 1) && mine.length === F.length;
+      let hits = 0;
+      for (const [i, fr] of (each1 ? F : F.slice(0, 1)).entries()) if ((each1 || (F.length === 1 && mine.length === 1)) && own1[i][0] && !own1[i][0].per && /\b(?:pa(?:id|ys?|yable|yment)|advance|due|deposit)\b|دفع|مقدم|سدد|عربون/.test(t)) {
         const share = SHARES[fr.slice(1).findIndex((x) => x !== undefined) % 5];
-        const f = mine[0];
+        const f = own1[i][0];
         const T = rest(mine).filter((x) => ['total', 'contract_total', 'grand'].includes(x.role));
         const hit = T.find((x) => ks.some((k) => near(x.value * k * share, f.value, 1)));
         const want = T.length === 1 ? round2(T[0].value * share) : 0;
         if (hit || (want && f.value < want * 1.4 && f.value > want / 1.4)) out.push({ ok: !!hit, sure: true, want: hit ? f.value : want, was: f.value, currency: f.currency, calc: `${fr[0].trim()} of ${say((hit ?? T[0]).value)} = ${say(hit ? f.value : want)}`, at: f.at, s: f.s, e: f.e, more: [E(hit ?? T[0])] });
-        if (hit || want) continue;
+        if (hit || want) hits++;
       }
+      if (hits) continue;
       const p = PARTS.exec(t);
       const n = p ? WORD[p[1] ?? p[2]] ?? Number(p[1]) : 0;
       const list = mine.filter((f) => p && f.s - m.index > p.index);

@@ -246,6 +246,9 @@ function byProduct(values, heads) {
   return whole(qty) || pa !== pb ? { qty, unitPrice: qty === a ? b : a, amount: m } : null;
 }
 
+// "Supplier | Quotation | Price": a comparison of offers, not a list of goods
+const BIDS = /supplier|vendor|bidder|\bfirm\b|company|contractor|\boffer|quotation|quote|المورد|الشركه|العارض|المقاول|العرض|عروض/;
+const PRICES = /^\s*(?:our |new |current )?(?:price ?list|prices|tariffs?|rates|rate card)\b|\bprice ?list\b|\bprices (?:for )?20\d\d\b|(?:^|\s)(?:قايمه|لايحه|جدول) (?:ال)?اسعار|^\s*(?:ال)?(?:اسعار|تعرفه)/m;
 export function analyseTable(doc, t) {
   const cell = (r, c) => { const id = t.rows[r]?.[c]; return id ? passageOf(doc, id) : null; };
   const text = (r, c) => cell(r, c)?.text?.trim() ?? '';
@@ -301,10 +304,10 @@ export function analyseTable(doc, t) {
       }
     }
     // "Test | Price of one test": two columns, words and prices for one unit
-    if (!heads.length && !numbers && !long && known === 1 && filled <= 2 && Object.values(kinds)[0] === 'unitPrice' && !kinds[0] && R - r > 2 && t.rows.slice(0, r).every((x, i) => x.filter((_, c) => text(i, c)).length <= 1)) {
+    if (!heads.length && !numbers && !long && known === 1 && (filled <= 2 || (top && filled <= 5 && !BIDS.test(fold(t.rows[r].map((_, c) => text(r, c)).join(' | '))))) && Object.values(kinds)[0] === 'unitPrice' && !kinds[0] && R - r > 2 && t.rows.slice(0, r).every((x, i) => x.filter((_, c) => text(i, c)).length <= 1)) {
       const c = Number(Object.keys(kinds)[0]);
       const v = under(0);
-      if (c > 0 && !v.some((g) => /^(?:grand |sub-?)?total(?![a-z])|^(?:ال)?(?:مجموع|اجمالي)/.test(low(g.text).trim())) && v.length > 1 && v.every((g) => !cellNumber(g) && !g.date && g.text.length < 90 && /\p{L}{2}/u.test(g.text)) && under(c).length >= v.length * 0.7 && under(c).every((g) => cellNumber(g) && !g.date)) { kinds[0] = 'desc'; known = 2; }
+      if (c > 0 && !v.some((g) => /^(?:grand |sub-?)?total(?![a-z])|^(?:ال)?(?:مجموع|اجمالي)/.test(low(g.text).trim())) && v.length > 1 && v.every((g) => !cellNumber(g) && !g.date && g.text.length < 90 && /\p{L}{2}/u.test(g.text)) && under(c).length >= v.length * 0.7 && under(c).every((g) => cellNumber(g) && !g.date)) { kinds[0] = 'desc'; known = filled; }
     }
     // "Learner", "اسم اللاعب": a column of people under a word that the list of headings does not have
     if (!numbers && !long && !Object.values(kinds).includes('name') && R - r > 3) {
@@ -463,6 +466,8 @@ export function analyseTable(doc, t) {
     if (kindAt('amountIncl') >= 0 && !Object.values(cols).some((x) => ['amount', 'unitPrice', 'vatAmt', 'qty', 'qtyTime', 'qtyOrdered', 'qtyDelivered', 'qtyNew', 'name'].includes(x.kind)) && Object.values(cols).filter((x) => x.kind === 'amountIncl').length === 1 && kindAt('desc') >= 0) { const k = kindAt('amountIncl'); cols[k].kind = 'amount'; cols[k].vat = 'incl'; }
     // "Item | Unit | AED" without a quantity and without a total: a list of prices for one unit
     if (kindAt('unit') >= 0 && kindAt('amount') >= 0 && !Object.values(cols).some((x) => ['unitPrice', 'amountIncl', 'qty', 'qtyTime', 'qtyOrdered', 'qtyDelivered', 'qtyNew', 'approver', 'name'].includes(x.kind)) && Object.values(cols).filter((x) => x.kind === 'amount').length === 1 && !t.rows.slice(h.r + 1, end).some((row) => row.some((id) => id && sumKind(passageOf(doc, id).text)))) cols[kindAt('amount')].kind = 'unitPrice';
+    // A price list with "Type | AED | Days": no quantity of goods and no total, so the money is the price for one
+    if (kindAt('amount') >= 0 && !Object.values(cols).some((x) => ['unitPrice', 'amountIncl', 'vatAmt', 'qty', 'qtyOrdered', 'qtyDelivered', 'qtyNew', 'approver', 'name', 'share'].includes(x.kind)) && Object.values(cols).filter((x) => x.kind === 'amount').length === 1 && PRICES.test(low(doc.passages.filter((g) => g.text.trim() && !g.table).slice(0, 4).map((g) => g.text).join('\n'))) && !t.rows.slice(h.r + 1, end).some((row) => row.some((id) => id && sumKind(passageOf(doc, id).text)))) cols[kindAt('amount')].kind = 'unitPrice';
     // "Order qty" with no other quantity in the table is the quantity.
     if (kindAt('qtyOrdered') >= 0 && !Object.values(cols).some((x) => ['qty', 'qtyTime', 'qtyDelivered', 'qtyBack', 'qtyNew'].includes(x.kind)) && (kindAt('unitPrice') >= 0 || kindAt('amount') >= 0)) cols[kindAt('qtyOrdered')].kind = 'qty';
     const MONEY_COLS = ['amount', 'unitPrice', 'amountIncl', 'vatAmt'];

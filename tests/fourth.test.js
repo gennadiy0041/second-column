@@ -275,3 +275,29 @@ test('the letter speaks of the payment or of the signature', async () => {
     assert.doesNotMatch(t, no);
   }
 });
+
+// ---------- 20. Sums and days inside one clause ----------
+
+const firm = (t, ...l) => D('Agreement.docx', { b: t }, 'Date: 4 March 2027', 'Client: Olive Court Owners Association', 'Contractor: Blue Ladder LLC', ...l);
+folder('the parts after a colon', 'sign', [firm('AGREEMENT', '1. The Contractor paints the stairs.', '2. The price is AED 18,600: paint AED 4,100, work AED 12,000, scaffold AED 2,500. VAT of 5% comes on top.')], [[0, '4,100', '1,400', /18,600/], [0, '18,600', '16,800', /18,600|16,800/]]);
+folder('the parts after a colon, Arabic', 'sign', [D('اتفاق.docx', { b: 'اتفاق صيانة' }, 'التاريخ: 4 مارس 2027', 'العميل: جمعية ملاك الزيتون', 'المقاول: السلم الأزرق ذ.م.م', '1. يدهن المقاول الدرج.', '2. السعر الإجمالي 16,000 درهم: الدهان 4,000 درهم والعمل 9,500 درهم والسقالة 2,500 درهم.')], [[0, '9,500', '5,900', /16,000/]]);
+folder('one third in advance', 'sign', [firm('AGREEMENT', '1. The Contractor repairs the roof.', '2. The total price is AED 24,600, without VAT.', '3. One third (AED 8,200) is due at the start, two thirds (AED 16,400) are paid after the work.')], [[0, '8,200', '8,600', /8,200|8,600/], [0, '16,400', '14,600', /16,400|14,600/]]);
+test('half of something else is not half of the price', async () => {
+  for (const t of ['The deposit is half of the monthly rent, AED 2,000.', 'In the second half, AED 7,000 is paid.']) { const r = await go(make([firm('AGREEMENT', '1. The Contractor repairs the roof.', '2. The total price is AED 24,600, without VAT.', `3. ${t}`)]), 'sign'); assert.deepEqual(r.open.filter((x) => /50%|calculation/.test(x)), [], t); }
+});
+folder('some weeks after the work', 'sign', [firm('AGREEMENT', '1. The building work is done from 3 to 14 May 2027.', '2. The final report is ready three weeks after the building work, on 4 June 2027.', '3. The price is AED 9,000, without VAT.')], [[0, '4 June', '14 June', /4 June 2027/], [0, 'three weeks', 'five weeks', /18 June 2027/]]);
+folder('the same days of another month', 'sign', [firm('AGREEMENT', '1. The Contractor washes the windows from 12 to 16 April 2027.', '2. The price is AED 3,300, without VAT.'), T('Note.txt', 'From: Olive Court\nTo: Blue Ladder\nDate: 1 March 2027\n\nThe roof is open for your people from 12 to 16 April.')], [[0, 'April', 'May', /12 to 16 April/], [1, 'April', 'August', /12 to 16 August/]]);
+
+// ---------- 21. The same goods in two tables, a mark, a timetable, two languages in two paragraphs ----------
+
+const lens = (n = '7 days') => [
+  D('Contract.docx', { b: 'CONTRACT No. LE-3' }, 'Date: 4 March 2027', 'Buyer: Sight Clinic LLC. Supplier: Clear Glass LLC.', '1. The Supplier makes lenses at these prices, without VAT.', [['Lens', 'Price for one, AED', 'Ready after'], ['Single', '90', '2 days'], ['Double', '160', '4 days'], ['Progressive', '340', n], ['Tinted', '120', '3 days']]),
+  D('Prices.docx', { b: 'PRICE LIST 2027' }, 'Clear Glass LLC', [['Type of lens', 'AED', 'Days'], ['Single', '90', '2'], ['Double', '160', '4'], ['Progressive', '340', '7'], ['Tinted', '120', '3']]),
+];
+folder('a column of days in two tables', 'sign', lens(), [[0, '7 days', '17 days', /17 days/], [1, '4', '8', /Double/], [0, '340', '430', /430/], [1, '160', '190', /190/]]);
+folder('the plate of the truck', 'pay', [
+  D('Estimate.docx', { b: 'REPAIR ESTIMATE No. R-88' }, 'Fast Brakes LLC', 'Date: 2 March 2027', 'Truck: K 51742', [['Work', 'Quantity', 'Price', 'Amount'], ['Brake pads', '4', '150.00', '600.00'], ['Brake oil', '2', '45.00', '90.00'], ['Total', '', '', '690.00']]),
+  D('Invoice.docx', { b: 'INVOICE No. 5501' }, 'Fast Brakes LLC', 'Date: 9 March 2027', 'Truck K 51742, estimate R-88', [['Work', 'Quantity', 'Price', 'Amount'], ['Brake pads', '4', '150.00', '600.00'], ['Brake oil', '2', '45.00', '90.00'], ['Total', '', '', '690.00']]),
+], [[1, 'K 51742', 'K 51472', /K 51472/], [1, 'R-88', 'R-86', /R-86/]]);
+folder('one teacher in many rows', 'sign', [firm('AGREEMENT', '1. The Contractor gives yoga lessons of 60 minutes on Sunday and Tuesday.', '2. The price is AED 200 for each lesson, without VAT.'), D('Timetable.docx', { b: 'TIMETABLE' }, [['Day', 'Time', 'Teacher'], ['Sunday', '17:00', 'Mira Haddad'], ['Tuesday', '17:00', 'Mira Haddad'], ['Tuesday', '19:00', 'Mira Haddad']])]);
+folder('one paragraph in English, one in Arabic', 'sign', [D('Order.docx', { b: 'ORDER No. 71 / طلبية رقم 71' }, 'Date: 4 March 2027', 'Buyer: Sight Clinic LLC. Supplier: Clear Glass LLC.', [['Item / الصنف', 'Quantity / الكمية', 'Price / السعر', 'Amount / المبلغ'], ['Mirror / مرآة', '6', '110.00', '660.00'], ['Total / المجموع', '', '', '660.00']], 'Delivery not later than 28 March 2027.', 'التسليم في موعد أقصاه 28 مارس 2027.', 'Payment 14 days after the invoice.', 'الدفع خلال 14 يوما من الفاتورة.')], [[0, '28 مارس', '18 مارس', /18 March 2027/], [0, '14 يوما', '45 يوما', /45 days/]]);

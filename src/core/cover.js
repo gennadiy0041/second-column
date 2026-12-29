@@ -30,7 +30,7 @@ function compared(findings) {
 const ID = /\b(?:no|nr|number|id|code|ref\w*|serial|phone|mobile|tel|room|passport|licen[cs]e|plate|page)\b\.?|^#|رقم|كود|رمز|هاتف|جوال|تسلسل|جواز|لوحه/;
 // Did a fact of this paper meet a fact of another file?
 export const meets = (docs, findings, file) => compared(findings.filter((f) => !['reference', 'party'].includes(f.kind))).files.has(file);
-const unitDays = { day: 1, week: 7, month: 30, year: 365 };
+const unitDays = { hour: 1 / 24, day: 1, week: 7, month: 30, year: 365 };
 const SKIP = new Set(['issue', 'signed', 'ref_date', 'vat', 'due']);
 // The values of a paper as a signer thinks of them: money, percents, days and periods
 function valuesOf(doc) {
