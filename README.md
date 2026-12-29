@@ -46,6 +46,8 @@ Between the files it compares, when both sides give the fact:
 - quantities, the number of people against a list of names, days and hours against a log;
 - start, end, delivery and due dates, periods, days of the week, times and the day of an event;
 - document numbers, names, places, sizes and serial numbers;
+- the finished share of the work in a bill against the report and the contract;
+- the chosen firm, its price and the number of its offer, when a table compares the offers;
 - limits: a policy, a decision, the right to sign, the cover and the last day of an insurance.
 
 It also makes the calculations in the text and in the tables again.
