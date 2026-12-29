@@ -67,7 +67,7 @@ const MONEY = [
   ['discount', /discount|rebate|خصم/g],
   ['limit', /liabilit\w+|not exceed\w*|exceed\w*|\blimit\w*|\bcap(?:ped)?\b|maximum|at most|threshold|\babove\b|\bbelow\b|up to|more than|less than|\bover\b|at least|minimum|لا يتجاوز|لا تتجاوز|تتجاوز|يتجاوز|الحد الاقصي|الحد الادني|يزيد عن|يزيد علي|تزيد|سقف|مسووليه|اكثر من|اقل من/g],
   ['change', /(?:increas\w+|decreas\w+|reduc\w+|rais\w+)[^.]{0,40}? by|additional (?:amount|sum|cost|price|value|payment)|increment|(?:يزداد|تزداد|زياده|بزياده|تزيد|يخفض|تخفيض)[^.]{0,30}?(?:بمقدار|بمبلغ|قدرها|مقدارها)|بمبلغ اضافي|مبلغ اضافي/g],
-  ['new_total', /(?:new|revised|amended|adjusted|updated)\s+(?:total\s+)?(?:contract\s+)?(?:price|value|total|amount|sum)|becomes?|(?:changed|increased|reduced|raised|amended|revised|from[^.]{3,60}?)\s+to|ليصبح|لتصبح|يصبح|تصبح|(?:القيمه|السعر|المبلغ|الثمن) (?:المعدل\S?|الجديد\S?)/g],
+  ['new_total', /(?:new|revised|amended|adjusted|updated)\s+(?:total\s+)?(?:contract\s+)?(?:price|value|total|amount|sum)|becomes?|(?:changed|increased|reduced|raised|amended|revised|from(?!\s+(?:\d{1,2}(?:st|nd|rd|th)?\s+)?(?:jan|feb|mar|apr|may|june?|july?|aug|sep|oct|nov|dec)[a-z]*\b)[^.]{3,60}?)\s+to|ليصبح|لتصبح|يصبح|تصبح|(?:القيمه|السعر|المبلغ|الثمن) (?:المعدل\S?|الجديد\S?)/g],
   ['contract_total', /contract\s+(?:price|value|sum|amount|total|cost|fee)|(?:price|value|cost|amount|sum) of (?:the|this) (?:contract|agreement)|(?:ال)?مقابل (?:ال)?(?:مالي|نقدي|اجمالي)|(?:قيمه|ثمن|سعر|مبلغ|اجمالي) (?:هذا |هذه )?(?:ال)?(?:عقد|اتفاقيه)|(?:القيمه|السعر|المبلغ|الثمن) الاجمالي\S? (?:ل|من )?(?:هذا |هذه )?(?:ل?ل?)?(?:عقد|اتفاقيه)/g],
   ['subtotal', /sub-?\s?total|net (?:total|amount)|المجموع الفرعي/g],
   ['grand', /grand total|(?:amount|sum) to (?:pay|be paid)|\bplease (?:pay|transfer|remit)\b|total (?:amount )?(?:due|payable)|amount (?:due|payable)|balance due|invoice total|net payable|المبلغ المستحق|الاجمالي المستحق|المجموع الكلي|الاجمالي العام|اجمالي الفاتوره|المبلغ الاجمالي المستحق/g],
@@ -560,7 +560,9 @@ export function takeFacts(doc) {
           if (!joined && (!f.role || (f.role === 'start' && !n?.after)) && /(?:^|[\s,:(])\d{1,2}(?:st|nd|rd|th)?\s*(?:to|until|till|-|–|الي|حتي)\s*(?:the\s+)?$/.test(low(g.text.slice(a, v.s))) && !/\d\s*(?:\/|\.)\s*\d{1,2}\s*(?:-|–)\s*$/.test(g.text.slice(a, v.s))) { f.role = 'end'; f.strong = false; f.span = true; }
           // "for two years from 1 April 2027"
           if (dur && ['month', 'year', 'week'].includes(dur.unit) && /(?:\bfor|\blasts?|\bterm of|لمده|مدته\S?|مده)\s*(?:a period of )?\s*$/.test(low(g.text.slice(a, dur.s))) && /^\s*,?\s*(?:(?:which )?(?:starting|beginning|commencing|starts?|begins?|counted) )?(?:from|on|من|(?:تبدا|يبدا|ابتداء|اعتبارا|بدءا) من)\s*(?:the |يوم |تاريخ )?$/.test(low(g.text.slice(dur.e, v.s)))) { f.role = 'start'; f.strong = true; }
-          if (f.role === 'end' && /valid|offer|quot|صالح|صلاحي|العرض/.test(nb) && !/contract|agreement|عقد|اتفاقيه/.test(nb)) f.role = 'valid';
+          // "Our offer: 2 vans from 10 May 2027 to 24 May 2027": the days of the vans, not of the offer
+          const hired = /(?:offer\p{L}*|quot\p{L}+|(?:ال)?عرض\S*)[^.;\n]*?(?::|\d \p{L}{3,})[^.;\n]*(?:\bfrom|(?:^|\s)من)\s[^.;\n]*(?:to|until|till|الي|حتي)\s*(?:the |يوم )?$/u.test(low(g.text.slice(a, v.s))) && !/valid|صالح|صلاحي|ساري/.test(nb);
+          if (f.role === 'end' && !hired && /valid|offer|quot|صالح|صلاحي|العرض/.test(nb) && !/contract|agreement|عقد|اتفاقيه/.test(nb)) f.role = 'valid';
           if (n?.role === 'due' && /payment|الدفع/.test(n.word) && n.dist > 25) f.strong = false;
         }
         // "Date of arrival", "تاريخ العودة": the day of an event, not of the paper

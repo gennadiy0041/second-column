@@ -1307,6 +1307,9 @@ const sameGroup = (a, b) => { const [x, y] = [groupsOf(a), groupsOf(b)]; return 
 export const hasTerms = (a, b) => { if (sameGroup(a, b).length) return true; const [x, y] = [termsOf(a), termsOf(b)]; return Object.keys(x).some((k) => y[k]) || [deliverBy(a, b), deliverBy(b, a)].some((z) => z && !z.ok); };
 // The offer says "four weeks after the order", and the order has a day
 const AFTER_ORDER = /^\s*\)?\s*(?:after|from|of) (?:the |your |receipt of (?:the |your )?)?(?:(?:signed|written|firm) )?(?:order|contract|purchase order|signature|p\.?o\b)|^\s*(?:من|بعد) (?:تاريخ |استلام )?(?:ال)?(?:طلب|امر|عقد|توقيع)/;
+const MONTH_NAMES = [['jan', 'يناير'], ['feb', 'فبراير'], ['mar', 'مارس'], ['apr', 'ابريل'], ['may', 'مايو'], ['jun', 'يونيو'], ['jul', 'يوليو'], ['aug', 'اغسطس'], ['sep', 'سبتمبر'], ['oct', 'اكتوبر'], ['nov', 'نوفمبر'], ['dec', 'ديسمبر']];
+const MONTH_WORD = '(january|february|march|april|may|june|july|august|september|october|november|december|يناير|فبراير|مارس|ابريل|مايو|يونيو|يوليو|اغسطس|سبتمبر|اكتوبر|نوفمبر|ديسمبر)';
+const MONTHS_FROM = new RegExp(`(?:\\bfrom|(?:^|\\s)من(?: شهر)?)\\s+${MONTH_WORD}(?:\\s+(20\\d\\d))?\\s+(?:to|until|till|up to|الي|حتي)(?: (?:the end of|شهر|نهايه))?\\s+${MONTH_WORD}\\s+(20\\d\\d)`, 'gu');
 function deliverBy(d, q) {
   if (q.type !== 'quote' || !['contract', 'order', 'purchase_order'].includes(d.type) || !d.issued?.iso || termsOf(d).delivery_days || q.facts.some((f) => f.type === 'date' && f.role === 'delivery')) return null; // two days are compared with the other dates
   const l = termsOf(q).delivery_days ?? [];
@@ -2499,6 +2502,18 @@ export function checkDates(docs, { order = null } = {}) {
       if (Number(p) <= Number(q) || Number(p) > 31) continue;
       const quote1 = g.text.length === low(g.text).length ? [m.index, m.index + m[0].length] : [0, null];
       findings.push({ key: `date-back:${d.file}:${g.id}:${m.index}`, kind: 'date', status: S.disagrees, title: `The period goes back in time: from ${p} to ${q} of one month`, detail: `It stands in the ${titleOf(d)}.`, evidence: [evidence(d, g.id, ...quote1)], data: { doc: d.file } });
+    }
+    // "from October 2027 to January 2028, that is 4 months"
+    for (const g of d.passages) for (const m of normal(g.text).n.toLowerCase().matchAll(MONTHS_FROM)) {
+      const no = (w) => MONTH_NAMES.findIndex((l) => l.some((n) => w.startsWith(n)));
+      const [m1, m2, y2] = [no(m[1]), no(m[3]), Number(m[4])];
+      const y1 = m[2] ? Number(m[2]) : m1 > m2 ? y2 - 1 : y2;
+      const all = (y2 - y1) * 12 + m2 - m1 + 1;
+      const [from, at] = normal(g.text).span(m.index, m.index + m[0].length);
+      const dur = d.facts.filter((x) => x.type === 'duration' && x.unit === 'month' && x.at === g.id && !x.limit && !['notice', 'warranty', 'probation'].includes(x.role) && ((x.s >= at && x.s - at < 30 && !/[.;؛]/.test(g.text.slice(at, x.s))) || (x.e <= from + 2 && from - x.e < 4)));
+      if (m1 < 0 || m2 < 0 || all < 2 || all > 60 || dur.length !== 1) continue;
+      if (dur[0].value === all) { good.push(ev(d, dur[0])); continue; }
+      findings.push({ key: `date-months:${d.file}:${g.id}:${from}`, kind: 'date', status: dur[0].value === all - 1 ? S.look : S.disagrees, title: `"${g.text.slice(from, at).trim()}" is ${plural(all, 'month')}, the text says ${plural(dur[0].value, 'month')}`, detail: `Both stand in the ${titleOf(d)}. The first and the last month were counted.`, evidence: [evidence(d, g.id, from, at), ev(d, dur[0])], data: { doc: d.file } });
     }
     for (const x of f) if (x.invalid) findings.push({ key: `date-bad:${d.file}:${x.at}:${x.s}`, kind: 'date', status: S.disagrees, title: `"${passageOf(d, x.at).text.slice(x.s, x.e)}" is not a date in the calendar`, detail: `It stands in the ${titleOf(d)}.`, evidence: [ev(d, x)], data: { doc: d.file } });
     const ok = f.filter((x) => !x.invalid && !x.hijri && (x.iso || x.alts));

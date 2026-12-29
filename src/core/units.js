@@ -482,6 +482,7 @@ export function plainSums(doc, { rates, things, one, done = [], rate = null, E }
   const M = doc.facts.filter((f) => f.type === 'money' && !f.inGrid && f.value > 0 && !f.limit && !['vat', 'penalty', 'guarantee'].includes(f.role) && f.form !== 'words');
   const R = rates.filter((r) => !r.f.limit && !r.f.per);
   const T = M.filter((f) => ['total', 'contract_total', 'grand'].includes(f.role) && f.strong && !f.per);
+  if (!R.length && T.length === 1) return monthsSum(doc, { M, t: T[0], things, done, rate, E });
   if (R.length !== 1 || T.length !== 1 || M.some((f) => f !== R[0].f && f !== T[0] && f.value !== T[0].value) || T[0] === R[0].f) return [];
   const [r, t] = [R[0], T[0]];
   if (done.some((d) => d.at === t.at && d.s < t.e && d.e > t.s)) return [];
@@ -497,4 +498,19 @@ export function plainSums(doc, { rates, things, one, done = [], rate = null, E }
   const ok = [1, 1 + (rate ?? 5) / 100].some((k) => near(want * k, t.value, 0.51));
   if (!ok && (t.value > want * 1.6 || t.value < want / 1.6)) return [];
   return [{ ok, keep: 'sure', sure: true, want, was: t.value, currency: t.currency, calc: `${sayNumber(n.value)} x ${say(r.f.value)} = ${say(want)}`, at: t.at, s: t.s, e: t.e, more: [E(r.f), evidence(doc, n.at, n.s, n.e, { value: n.value })] }];
+}
+// "a scholarship to 6 students", "AED 1,500 a month", "4 months" and "the total is AED 36,000": a price for a month, the months and the persons
+function monthsSum(doc, { M, t, things, done, rate, E }) {
+  const P = M.filter((f) => f.per === 'month');
+  if (new Set(P.map((f) => f.value)).size !== 1 || M.some((f) => f.per !== 'month' && f.value !== t.value) || done.some((d) => d.at === t.at && d.s < t.e && d.e > t.s)) return [];
+  const D = doc.facts.filter((f) => f.type === 'duration' && ['month', 'year'].includes(f.unit) && !f.limit && !f.inGrid && !f.soft && [null, 'term'].includes(f.role));
+  const N = things.filter((x) => x.f.value > 1 && !x.f.limit);
+  if (new Set(D.map((f) => f.value * (f.unit === 'year' ? 12 : 1))).size !== 1 || new Set(N.map((x) => x.f.value)).size !== 1) return [];
+  const [p, m, n] = [P[0], D[0].value * (D[0].unit === 'year' ? 12 : 1), N[0].f];
+  const same = (v) => [1, 1 + (rate ?? 5) / 100].some((k) => near(v * k, t.value, 0.51));
+  if ([p.value * m, p.value * n.value].some(same)) return []; // the price is for all of them, or for one month
+  const want = round2(p.value * m * n.value);
+  const ok = same(want);
+  if (!ok && (t.value > want * 1.35 || t.value < want / 1.35)) return [];
+  return [{ ok, keep: 'sure', sure: true, want, was: t.value, currency: t.currency, calc: `${sayNumber(n.value)} x ${sayNumber(m)} x ${say(p.value)} = ${say(want)}`, at: t.at, s: t.s, e: t.e, more: [E(p), evidence(doc, n.at, n.s, n.e, { value: n.value }), evidence(doc, D[0].at, D[0].s, D[0].e, { value: m })] }];
 }
