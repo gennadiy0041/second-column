@@ -2445,6 +2445,20 @@ export function checkDates(docs, { order = null } = {}) {
   for (const d of docs) {
     if (!['contract', 'order', 'purchase_order', 'quote', 'amendment'].includes(d.type)) continue;
     const D = d.facts.filter((f) => f.type === 'date' && f.iso && !f.partial && !f.ambiguous && !f.invalid && !f.hijri);
+    // "begins on 3 July 2028 and takes 10 working days, until 14 July 2028": Friday or Sunday can be a working day, so all usual weeks are tried
+    for (const w of d.facts) {
+      if (w.type !== 'duration' || !w.working || w.unit !== 'day' || w.limit || !(w.value > 1 && w.value < 100)) continue;
+      const g = passageOf(d, w.at);
+      const e = D.filter((f) => f.at === w.at && f.s >= w.e).sort((x, y) => x.s - y.s)[0];
+      const s = D.filter((f) => f.at === w.at && f.e <= w.s && w.s - f.e < 80 && f.role === 'start').pop();
+      if (!e || !s || s.iso >= e.iso || !UNTIL_THEN.test(low(g.text.slice(w.e, e.s)))) continue;
+      const last = (off, first) => { let day = s.iso; let left = w.value - first; while (left > 0) { day = addDays(day, 1); if (!off.includes(new Date(`${day}T00:00:00Z`).getUTCDay())) left--; } return day; };
+      const ends = [[0, 6], [5, 6], [0], [5]].flatMap((off) => [last(off, 1), last(off, 0)]).sort();
+      const near2 = (x) => dayDiff(ends[0], x) >= 0 && dayDiff(x, ends[ends.length - 1]) >= 0;
+      if (near2(e.iso)) { good.push(E(d, s), E(d, e)); continue; }
+      const free = Math.max(dayDiff(e.iso, ends[0]), dayDiff(ends[ends.length - 1], e.iso)); // holidays can move the last day a little
+      push({ key: `date-work:${d.file}:${w.at}:${w.s}`, kind: 'date', status: e.iso > ends[ends.length - 1] && free <= 3 ? S.look : S.disagrees, title: `${plural(w.value, 'working day')} from ${sayDate(s.iso)} end on ${sayDate(last([0, 6], 1))}, the text says ${sayDate(e.iso)}`, detail: `All three stand in the ${titleOf(d)}. Saturday and Sunday are not counted here. With another weekend the day is not ${sayDate(e.iso)} either.`, evidence: [E(d, s), evidence(d, w.at, w.s, w.e, { value: w.value }), E(d, e)], data: { doc: d.file } }, [s, e]);
+    }
     for (const w of d.facts) {
       if (w.type !== 'duration' || w.working || !['day', 'week', 'month'].includes(w.unit) || !Number.isInteger(w.value)) continue;
       const g = passageOf(d, w.at);

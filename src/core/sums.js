@@ -232,7 +232,8 @@ function moneySums(doc) {
     // four equal payments of AED 12,000
     if (EQUAL.test(low(text)) && !/%/.test(text)) {
       const i = low(text).search(EQUAL);
-      const n = counts.filter((v) => v.s <= i + 12 && v.s >= i - 40 && v.value <= 120).pop() ?? null;
+      const two = /(?:دفعت|قسط|شيك|جزء)(?:ين|ان)(?!\p{L})/u.exec(low(text)); // "دفعتين متساويتين": the word itself says two
+      const n = counts.filter((v) => v.s <= i + 12 && v.s >= i - 40 && v.value <= 120).pop() ?? (two && Math.abs(two.index - i) < 40 ? { value: 2, s: two.index, e: two.index + two[0].length } : null);
       const part = n && mine.find((f) => f.s - x.s > n.e);
       if (part) {
         const big = mine.filter((f) => f !== part && f.value > part.value);
