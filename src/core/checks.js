@@ -13,7 +13,7 @@ import { sayDate, addDays, addMonths, dayDiff, daysIn, compareDates, resolve, or
 import { rowLabel, columnSums, plainSums, cellNumber } from './tables.js';
 import { compareNames, compareOrgs, orgKey, editDistance, looksLikeName, orgLike, titledSame } from './names.js';
 import { listsOf, matches, groupWord, groupsIn, partList, columnTally, groupTables, isInside, titleOfList } from './people.js';
-import { pairClauses, compareValues, onlyHere, GLOSSARY } from './clauses.js';
+import { pairClauses, compareValues, onlyHere, valuesIn, GLOSSARY } from './clauses.js';
 import { compareWording, smallNumbers, dayAndHour, KEY_WORDS } from './phrases.js';
 import { ownSides } from './sides.js';
 import { compareVerbs, whoPays } from './verbs.js';
@@ -259,11 +259,15 @@ async function compareTwoLanguages(doc, other, { model, order = null } = {}) {
         findings.push({ key: `lang-word:${doc.file}:${x.en.at}:${x.en.num ?? x.en.s}:${d.kind}${d.verb ? `:${d.verb}` : ''}`, kind: 'language-wording', status: S.disagrees, title: `${where}: ${d.say}`, detail: 'The numbers can be the same while the two texts ask for different things.', evidence: [evidence(docOf(x.en), x.en.at, x.en.s + d.a.s, x.en.s + d.a.e), evidence(docOf(x.ar), x.ar.at, x.ar.s + d.b.s, x.ar.s + d.b.e)], data: { doc: doc.file, clause: x.en.num, word: d.kind, ea: d.a.is, eb: d.b.is } });
       }
     }
+    // The value stands in another clause of the other language: "not in the Arabic text" would not be true then.
+    const elsewhere = (o) => { const k = o.side === 'en' ? 'ar' : 'en'; const q = o.side === 'en' ? x.en : x.ar; const l = [...P.pairs.map((z) => z[k]), ...P[`${k}Alone`]].filter((z) => z !== x[k]); return valuesIn(q, l, { order }).some((v) => v.s === o.v.s && (v.at ?? q.at) === (o.v.at ?? q.at)); };
+    // Each clause has what the other text says in another clause: the order is another one, and no value is missing.
+    const moved = ['en', 'ar'].every((k) => c.one.some((o) => o.side === k)) && c.one.every((o) => o.cls === 'code' || elsewhere(o));
     for (const o of c.one) {
       const p = o.side === 'en' ? x.en : x.ar;
       const q = o.side === 'en' ? x.ar : x.en;
       if (o.cls === 'code') continue;
-      findings.push({ key: `lang-one:${doc.file}:${p.at}:${o.v.s}`, kind: 'language-value', status: S.look, soft: !['money', 'percent'].includes(o.cls), title: `${where}: "${passageOf(docOf(p), o.v.at ?? p.at).text.slice(o.v.s, o.v.e)}" was found in the ${o.side === 'en' ? 'English' : 'Arabic'} text and not in the ${o.side === 'en' ? 'Arabic' : 'English'} text`, detail: 'The other text may say it in another way. Read the two side by side.', evidence: [E(p, o.v), E(q)], data: { doc: doc.file, clause: x.en.num, cls: o.cls } });
+      findings.push({ key: `lang-one:${doc.file}:${p.at}:${o.v.s}`, kind: 'language-value', status: S.look, soft: moved || !['money', 'percent'].includes(o.cls), title: `${where}: "${passageOf(docOf(p), o.v.at ?? p.at).text.slice(o.v.s, o.v.e)}" was found in the ${o.side === 'en' ? 'English' : 'Arabic'} ${elsewhere(o) ? 'clause' : 'text'} and not in the ${o.side === 'en' ? 'Arabic' : 'English'} ${elsewhere(o) ? 'clause' : 'text'}`, detail: elsewhere(o) ? `The ${o.side === 'en' ? 'Arabic' : 'English'} text has it in another clause. The clauses may have another order in the two languages. Read both.` : 'The other text may say it in another way. Read the two side by side.', evidence: [E(p, o.v), E(q)], data: { doc: doc.file, clause: x.en.num, cls: o.cls } });
     }
   }
   // The tables of two files: row after row
@@ -608,6 +612,14 @@ function ownBase(doc, f) {
   return before.some((t) => [...normal(t).n.matchAll(/(?<![\d.,/-])\d{1,3}(?:,\d{3})+(?:\.\d{1,2})?(?![\d,/])|(?<![\d.,/-])\d{3,}(?:\.\d{1,2})?(?![\d,/-])/g)].filter((m) => !/%\s*(?:of|من)\s+(?:\p{L}+\s*)?$/u.test(low(normal(t).n.slice(0, m.index)))).some((m) => { const v = Number(m[0].replace(/,/g, '')); return v > Math.abs(f.value) && near((v * f.pct) / 100, Math.abs(f.value), 0.51); }));
 }
 
+const PIECE = /\d\s*(?:\p{L}+\s+){0,2}[x×*]\s*(?:[a-z]{3}\s*)?$/u;
+const LESS = /\b(?:less|minus|discount|rebate|off)\b|خصم|ناقص|تخفيض/;
+function rightHere(doc, f) {
+  const lead = passageOf(doc, f.at).text.slice(0, f.s);
+  if (!/(?:=|\bthat is|\bi\.e\.?|(?<!\p{L})اي)\s*(?:[a-z]{3}\s*)?$/u.test(low(lead)) || !LESS.test(low(lead))) return false;
+  return doc.facts.some((x) => x !== f && x.type === 'money' && x.at === f.at && x.e <= f.s && x.value > f.value && [f.pct, 100 - f.pct].some((p) => near((x.value * p) / 100, f.value, 0.011)));
+}
+
 export function recomputeParts(doc, base = null) {
   const findings = [];
   const good = [];
@@ -636,6 +648,9 @@ export function recomputeParts(doc, base = null) {
     if (hit) { good.push(ev(doc, f)); continue; }
     // "5% discount on 18,000.00 | -900.00": the amount is the sum before the discount, and the discount stands behind it
     if (/%\s*\)?\s*(?:discount|rebate|reduction|off|خصم|تخفيض)\s+(?:on|of|from|من|علي)\s+(?:the\s+)?(?:[a-z]{3}\s*)?$/u.test(low(passageOf(doc, f.at).text.slice(0, f.s))) && doc.passages.slice(doc.passages.findIndex((g) => g.id === f.at), doc.passages.findIndex((g) => g.id === f.at) + 4).some((g, k) => [...normal(k ? g.text : g.text.slice(f.e)).n.matchAll(/\d[\d,]*(?:\.\d+)?/g)].some((m) => near((f.value * f.pct) / 100, Number(m[0].replace(/,/g, '')), 0.011)))) { good.push(ev(doc, f)); continue; }
+    // "450 chairs x AED 6.00 = AED 2,700.00, less 10% = AED 2,430.00": the price of one thing, and a calculation that stands there with its own base
+    if (PIECE.test(low(passageOf(doc, f.at).text.slice(0, f.s)))) continue;
+    if (rightHere(doc, f)) { good.push(ev(doc, f)); continue; }
     // "work done until now 60,000 / retention 10% -6,000": the percent belongs to another sum of this paper
     if (ownBase(doc, f)) { good.push(ev(doc, f)); continue; }
     // "40% of AED 20,800": the amount is the whole price, not the part.
@@ -763,7 +778,7 @@ export function ratesIn(doc) {
     const before = /=\s*(?:[a-z]{3}\s*)?$/.test(low(g.text.slice(Math.max(0, f.s - 8), f.s))) ? '' : low(g.text.slice(Math.max(0, f.s - 60), f.s)).split(/[.;:,،\n]\s|\d/).pop();
     const after = low(g.text.slice(f.e, f.e + 40)).split(/[.;,،\n]|\d/)[0];
     // "insured up to AED 250,000 for each trip", "a fine of AED 50 for each day": not a price
-    if (/up to|at most|maximum|not more than|insur|damage|penalt|\bfine\b|\bdelay|تامين|غرامه|كحد اقصي/.test(low(g.text.slice(Math.max(0, f.s - 70), f.s)).split(/[.;](?=\s)/).pop())) continue;
+    if (/up to|at most|maximum|not more than|insur|\bcover(?:age)?\s*(?:is\s*|of\s*)?:?\s*(?:[a-z]{3}\s*)?$|damage|penalt|\bfine\b|\bdelay|تامين|تغطيه|غرامه|كحد اقصي/.test(low(g.text.slice(Math.max(0, f.s - 70), f.s)).split(/[.;](?=\s)/).pop())) continue;
     // "Each extra hour costs AED 3,000", "extra hour AED 3,000", "food for 36 guests at AED 185 each"
     const x1 = /(?:^|\s)(?:extra|additional)\s+(hour|day|week|night|guest|person|page|trip|visit|kilomet(?:re|er)|km)\s*(?:costs?|is|at|:|for)?\s*(?:[a-z]{3}\s*)?$/.exec(before);
     if (x1) { out.push({ f, unit: `extra ${x1[1]}` }); continue; }

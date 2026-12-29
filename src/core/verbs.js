@@ -8,7 +8,7 @@ import { negatedBefore } from './phrases.js';
 // [name, English present, English participle, Arabic present, Arabic noun of the verb]
 const VERBS = [
   ['pay', 'pays?', 'paid', 'دفع|سدد', 'دفع|سداد|تسديد'],
-  ['return', 'returns?|refunds?|reimburses?|gives? back|pays? back|repays?|hands? back', 'returned|refunded|reimbursed|given back|paid back|repaid|handed back', 'رد|سترد|رجع|سترجع|عيد|عاد|ستعيد|ستعاد', 'رد|اعاده|ارجاع|استرداد'],
+  ['return', 'returns?|refunds?|reimburses?|gives? back|pays? back|repays?|hands? back|gets? (?:\\p{L}+ ){1,3}back', 'returned|refunded|reimbursed|given back|paid back|repaid|handed back', 'رد|سترد|رجع|سترجع|عيد|عاد|ستعيد|ستعاد', 'رد|اعاده|ارجاع|استرداد'],
   ['keep', 'keeps?|retains?', 'kept|retained', 'حتفظ|ستبقي', 'احتفاظ|استبقاء'],
   ['delete', 'deletes?|destroys?|erases?', 'deleted|destroyed|erased', 'حذف|تلف|محو|مسح', 'حذف|اتلاف|محو|مسح'],
   ['advertise', 'advertises?|publish(?:es)?|announces?', 'advertised|published|announced', 'نشر|علن', 'نشر|اعلان'],
@@ -199,14 +199,18 @@ const R_EN = ROLES.flatMap((r) => r[0]).sort((x, y) => y.length - x.length).join
 const R_AR = ROLES.flatMap((r) => r[1]).sort((x, y) => y.length - x.length).join('|');
 const roleOf = (w, k) => ROLES.find((r) => r[k].includes(w))?.[0][0];
 const P_EN = [new RegExp(`\\b(${R_EN})\\s+(?:(?:shall|must|will|has to|is to|agrees to)\\s+)?(?:(?:also|alone|then)\\s+)?(?:pays?|bears?|covers?|settles?|reimburses?)\\b`, 'g'), new RegExp(`\\b(?:paid|borne|covered|settled)\\s+by\\s+(?:the\\s+)?(${R_EN})\\b(?!['’])`, 'g'), new RegExp(`\\bat\\s+the\\s+(?:expense|cost)\\s+of\\s+(?:the\\s+)?(${R_EN})\\b`, 'g')];
-const P_AR = [new RegExp(`(?<!\\p{L})(?:و|ف)?س?(?:ي|ت)(?:دفع|سدد|تحمل|غطي)(?:ه|ها|هم|هما)?\\s+(?:ال)?(${R_AR})(?!\\p{L})`, 'gu'), new RegExp(`(?<!\\p{L})(?:و|ف)?(?:ال)?(${R_AR})\\s+(?:هو من\\s+|هي من\\s+|وحده\\s+)?س?(?:ي|ت)(?:دفع|سدد|تحمل)`, 'gu'), new RegExp(`علي\\s+(?:نفقه|حساب|عاتق)\\s+(?:ال)?(${R_AR})(?!\\p{L})`, 'gu')];
+const P_AR = [new RegExp(`(?<!\\p{L})(?:و|ف)?س?(?:ي|ت)(?:دفع|سدد|تحمل|غطي)(?:ه|ها|هم|هما)?\\s+(?:ال)?(${R_AR})(?!\\p{L})`, 'gu'), new RegExp(`(?<!\\p{L})(?:و|ف)?(?:ال)?(${R_AR})\\s+(?:هو من\\s+|هي من\\s+|وحده\\s+)?س?(?:ي|ت)(?:دفع|سدد|تحمل)`, 'gu'), new RegExp(`علي\\s+(?:نفقه|حساب|عاتق)\\s+(?:ال)?(${R_AR})(?!\\p{L})`, 'gu'), new RegExp(`(?<!\\p{L})(?:و|ف)?(?:ال)?(?:اجره|اجور|تكلفه|كلفه|تكاليف|نفقات|نفقه|مصاريف|رسوم|ثمن)\\s+(?:(?!علي)\\p{L}+\\s+){0,3}علي\\s+(?:ال)?(${R_AR})(?!\\p{L})`, 'gu')];
+const HE_EN = /\b(?:he|she|it|they)\s+(?:(?:shall|must|will|also|alone|then)\s+){0,2}(?:pays?|bears?|covers?)\b/;
+const HE_AR = /(?<!\p{L})و?(?:هو|هي)\s+(?:من\s+|الذي\s+|التي\s+)?(?:ي|ت)(?:دفع|سدد|تحمل|غطي)(?!\p{L})/u;
 // whole: { en, ar } all the text of the contract. Both sides must stand in both languages: then the two words cannot be two names of one side.
 export function whoPays(en, ar, whole) {
   const [E, A] = [normal(en), normal(ar)];
   const e = E.n.toLowerCase();
   if (e.length !== E.n.length) return null;
   const read = (n, res, k) => { const l = res.flatMap((re) => [...n.matchAll(re)]).filter((m) => !(k === 0 && (SUB.test(n.slice(startOf(n, m.index), m.index)) || negatedBefore(n, m.index)))).map((m) => ({ is: roleOf(m[1], k), s: m.index, e: m.index + m[0].length })); return new Set(l.map((x) => x.is)).size === 1 ? l[0] : null; };
-  const [x, y] = [read(e, P_EN, 0), read(A.n, P_AR, 1)];
+  // "The Contractor has the permit. He pays the fee": one side stands before the "he", so it is this one.
+  const he = (n, re, all, k) => { const m = re.exec(n); if (!m) return null; const r = new Set([...n.slice(0, m.index).matchAll(all)].map((z) => roleOf(z[1], k))); return r.size === 1 ? { is: [...r][0], s: m.index, e: m.index + m[0].length } : null; };
+  const [x, y] = [read(e, P_EN, 0) ?? he(e, HE_EN, new RegExp(`\\b(${R_EN})\\b`, 'g'), 0), read(A.n, P_AR, 1) ?? he(A.n, HE_AR, new RegExp(`(?<!\\p{L})(?:و|ف|ب)?(?:ال|لل)(${R_AR})(?!\\p{L})`, 'gu'), 1)];
   if (!x || !y) return null;
   const has = (role) => { const r = ROLES.find((z) => z[0][0] === role); return new RegExp(`\\b(?:${r[0].join('|')})\\b`).test(whole.en) && new RegExp(`(?<!\\p{L})(?:و|ف|ب)?(?:ال|لل|ل)?(?:${r[1].join('|')})(?!\\p{L})`, 'u').test(whole.ar); };
   const [s, t] = [E.span(x.s, x.e), A.span(y.s, y.e)];
@@ -221,6 +225,9 @@ export function whoPays(en, ar, whole) {
 }
 
 // "does not pay more than 2,000" and "pays at most 2,000" say one thing
+// "is not liable, unless" and "is liable, unless": the same condition stands behind two opposite rules. "Only" turns a rule around, so it is left out.
+const SAME_IF = [/\bunless\b|\bexcept (?:if|when|where|in case)\b/, /(?<!\p{L})(?:و|ف)?(?:ما لم|الا\s+(?:اذا|في حال\p{L}*))(?!\p{L})/u];
+const turns = (line, k) => SAME_IF[k].test(line) && !ONLY.test(line);
 const LIMIT = /^(?:\s+\S+){0,6}?\s+(?:more|less|fewer|later|longer|higher|earlier|other) than\b/;
 const LIMIT_AR = /^(?:\s+\S+){0,6}?\s+(?:اكثر|اقل|ازيد|اعلي|ابعد|اطول)\s+من(?!\p{L})/u;
 const neg = (x) => x.is === 'no' || x.is === 'not';
@@ -228,6 +235,7 @@ function clash(a, b) {
   if (neg(a) !== neg(b)) {
     const yes = neg(a) ? b : a;
     if (a.is === 'free' || b.is === 'free') return false;
+    if (a.unless && b.unless && !a.even && !b.even) return true;
     return a.exc || b.exc ? yes.even && !(neg(a) ? a : b).even : true;
   }
   const pair = [a.is, b.is].sort().join(' ');
@@ -251,7 +259,7 @@ export function compareVerbs(en, ar) {
   const [e, a] = [E.n.toLowerCase(), A.n];
   const differ = [];
   if (e.length !== E.n.length) return { differ };
-  const line = (n, x, re, more) => { const t = n.slice(startOf(n, x.s), endOf(n, x.e)); const least = (n === e ? LIMIT : LIMIT_AR).test(n.slice(x.e, endOf(n, x.e))); return { ...x, is: least && neg(x) ? 'yes' : x.is, exc: x.exc ?? re.test(t), even: x.even ?? more.test(t) }; };
+  const line = (n, x, re, more) => { const t = n.slice(startOf(n, x.s), endOf(n, x.e)); const least = (n === e ? LIMIT : LIMIT_AR).test(n.slice(x.e, endOf(n, x.e))); return { ...x, is: least && neg(x) ? 'yes' : x.is, exc: x.exc ?? re.test(t), even: x.even ?? more.test(t), unless: turns(t, n === e ? 0 : 1) }; };
   for (const v of [...VERBS, null]) {
     const x = v ? [...english(e, v), ...(extra[v[0]]?.en(e) ?? [])] : ANSWERS.en(e);
     const y = v ? (x.length ? [...arabic(a, v), ...(extra[v[0]]?.ar(a) ?? [])] : []) : ANSWERS.ar(a);

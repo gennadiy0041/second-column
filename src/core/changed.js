@@ -8,6 +8,7 @@ import { STATUS as S, codeKey } from './checks.js';
 import { cellNumber } from './tables.js';
 import { stemOf } from './rates.js';
 import { sayNumber } from './say.js';
+import { sayDate } from './dates.js';
 import { sameDocument } from './versions.js';
 
 // ---------- "seven cleaners instead of five", "from 96 to 108" ----------
@@ -19,6 +20,15 @@ function changesIn(d) {
   for (const g of d.passages) {
     const t = low(g.text);
     const N = d.facts.filter((f) => f.at === g.id && typeof f.value === 'number' && f.type !== 'date').sort((a, b) => a.s - b.s);
+    // "on 3 May 2027 instead of 1 April 2027"
+    const D = d.facts.filter((f) => f.at === g.id && f.type === 'date' && f.iso && !f.partial).sort((a, b) => a.s - b.s);
+    for (let i = 0; i + 1 < D.length; i++) {
+      const [p, q] = [D[i], D[i + 1]];
+      const between = low(g.text.slice(p.e, q.s));
+      if (between.length > 40 || /[.;؛]\s/.test(between)) continue;
+      if (INSTEAD.test(between)) out.push({ now: p.iso, old: q.iso, at: g.id, s: p.s, e: q.e, t });
+      else if (TO.test(between) && FROM.test(low(g.text.slice(0, p.s))) && MOVED.test(t)) out.push({ now: q.iso, old: p.iso, at: g.id, s: p.s, e: q.e, t });
+    }
     for (let i = 0; i + 1 < N.length; i++) {
       const [p, q] = [N[i], N[i + 1]];
       const between = low(g.text.slice(p.e, q.s));
@@ -30,7 +40,10 @@ function changesIn(d) {
   return out;
 }
 const wordsOf = (t) => new Set(fold(t).split(' ').filter((w) => w.length > 3 && !/\d/.test(w)).map(stemOf).filter((w) => w.length > 2 && !/^(?:number|contract|client|contractor|price|month|day|year|عدد|عقد|سعر|شهر|يوم)$/.test(w)));
-const KINDS = ['headcount', 'quantity', 'term'];
+const KINDS = ['headcount', 'quantity', 'term', 'date'];
+const MOVED = /\b(?:mov|chang|postpon|shift|extend|new)\w*|(?:ي|ت)?(?:وجل|نقل|عدل|غير|مدد)|تاجيل|تعديل|تغيير|تمديد/;
+
+const say = (v) => (typeof v === 'string' ? sayDate(v) : sayNumber(v));
 
 export function explainChanged(findings, docs) {
   const papers = docs.filter((d) => d.type === 'amendment');
@@ -40,6 +53,8 @@ export function explainChanged(findings, docs) {
     const d = docs.find((x) => x.file === e.file);
     const g = d && passageOf(d, e.at);
     if (!g) return null;
+    const day = d.facts.find((x) => x.at === e.at && x.type === 'date' && x.iso && !x.partial && (e.s === undefined || e.s === null || (x.s < (e.e ?? 1e9) && e.s < x.e)));
+    if (day) return day.iso;
     const f = d.facts.find((x) => x.at === e.at && typeof x.value === 'number' && (e.s === undefined || e.s === null || (x.s < (e.e ?? 1e9) && e.s < x.e)));
     return typeof e.value === 'number' ? e.value : f?.value ?? cellNumber(g)?.value ?? null;
   };
@@ -51,7 +66,7 @@ export function explainChanged(findings, docs) {
       const W = wordsOf([f.title, ...f.evidence.map((e) => e.quote ?? '')].join(' '));
       for (const { d, l } of all) {
         const c = l.find((z) => z.old === x.v && z.now === y.v && [...wordsOf(z.t)].some((w) => [...W].some((v) => v === w || (Math.min(v.length, w.length) > 3 && (v.startsWith(w) || w.startsWith(v))))));
-        if (c) return { ...f, status: S.explained, title: `${f.title}. "${d.file}" changes ${sayNumber(c.old)} to ${sayNumber(c.now)}`, detail: `Explained by "${d.file}".`, explainedBy: [d.file], evidence: [...f.evidence, evidence(d, c.at, c.s, c.e)] };
+        if (c) return { ...f, status: S.explained, title: `${f.title}. "${d.file}" changes ${say(c.old)} to ${say(c.now)}`, detail: `Explained by "${d.file}".`, explainedBy: [d.file], evidence: [...f.evidence, evidence(d, c.at, c.s, c.e)] };
       }
     }
     return f;

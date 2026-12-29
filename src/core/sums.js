@@ -410,7 +410,7 @@ function moneySums(doc) {
   if (new Set(singles.map((f) => f.value)).size === 1 && wholes.length === 1 && !doc.sections.some((s) => s.kind === 'items')) {
     const [p, t] = [singles[0], wholes[0]];
     const [pre, post] = [low(textOf(doc, p).slice(Math.max(0, p.s - 60), p.s)).split(/[.;:]\s/).pop(), low(textOf(doc, p).slice(p.e, p.e + 40))];
-    const w = (/(?:^|\s)(?:one|each|an?|every|single|per)\s+(\p{L}{3,})(?:\s+(?:costs?|is|will cost|for))?\s*(?:[a-z]{3}\s*)?$/u.exec(pre) ?? /^\s*(?:per|for (?:one|each|every|an?)|each|an?)\s+(\p{L}{3,})/u.exec(post))?.[1];
+    const w = (/(?:^|\s)(?:one|each|an?|every|single|per)\s+(\p{L}{3,})(?:\s+(?:costs?|is|will cost|for))?\s*(?:[a-z]{3}\s*)?$/u.exec(pre) ?? /^\s*(?:per|for (?:one|each|every|an?)|each|an?)\s+(\p{L}{3,}|kg)(?!\p{L})/u.exec(post))?.[1];
     // "A cook costs AED 400 per day, in total AED 2,400": the price is for a time, see unitSums
     if (w && !/^(?:day|week|month|year|hour|quarter)$/.test(w) && !/^\s*(?:per|an?|each|every)\s+(?:day|hour|night|visit)\b/.test(post)) {
       const stem = w.replace(/y$/, '').replace(/s$/, '');
@@ -434,6 +434,24 @@ function moneySums(doc) {
     if (!m || m[2].toLowerCase().replace(/s$/, '') === m[4].toLowerCase().replace(/s$/, '')) continue;
     const s = x.s + m.index + m[0].lastIndexOf(m[5]);
     out.push({ ok: Number(m[1]) * Number(m[3]) === Number(m[5]), sure: true, want: Number(m[1]) * Number(m[3]), was: Number(m[5]), unit: m[4], currency: null, calc: `${m[1]} x ${m[3]} = ${Number(m[1]) * Number(m[3])}`, at: x.g.id, s, e: s + m[5].length, more: [] });
+  }
+  // "delivers 120 tents at AED 480 for each tent, that is AED 57,600": the three stand in one sentence
+  for (const x of sentences(doc)) {
+    const mine = money.filter((f) => f.at === x.g.id && f.s >= x.s && f.e <= x.e).sort((a, b) => a.s - b.s);
+    for (let i = 0; i + 1 < mine.length; i++) {
+    const [p, t] = [mine[i], mine[i + 1]];
+    if (p.role !== 'unit_price' || p.limit || t.limit || out.some((y) => y.at === t.at && y.s === t.s)) continue;
+    const from = i ? mine[i - 1].e : x.s;
+    const text = passageOf(doc, x.g.id).text;
+    const between = low(text.slice(p.e, t.s));
+    if (!/(?:\bthat is|\bi\.e\.?|\bwhich (?:is|makes|gives)|\bso|=|(?<!\p{L})(?:اي|يعني|بما يعادل|باجمالي|بمجموع|ما مجموعه))\s*(?:[a-z]{3}\s*)?$/u.test(between) || /\d|(?:day|night|week|month|year|hour|visit)s?\b|\b(?:and|x)\b|يوم|ليله|اسبوع|شهر|سنه|ساعه|زياره/.test(between)) continue;
+    const vals = findValues(text.slice(from, p.s)).filter((v) => v.type !== 'code');
+    const n = vals.filter((v) => ['number', 'count'].includes(v.type) && Number.isInteger(v.value) && v.value > 1 && !(/^\s*(?:clause\s+|البند\s+)?$/.test(low(text.slice(from, from + v.s))) && /^\s*[-.)]/.test(text.slice(from + v.e))));
+    if (n.length !== 1 || vals.some((v) => ['duration', 'percent'].includes(v.type))) continue;
+    const want = round2(n[0].value * p.value);
+    const ok = [1, 1 + (rate ?? 5) / 100].some((k) => near(want * k, t.value, 0.02));
+    if (ok || (t.value > want / 3 && t.value < want * 3)) out.push({ ok, sure: true, want, was: t.value, currency: t.currency, calc: `${sayNumber(n[0].value)} x ${say(p.value)} = ${say(want)}`, at: t.at, s: t.s, e: t.e, more: [E(p)] });
+    }
   }
   // "USD 14 for each user per month, which makes USD 1,190 per month" with 85 users
   for (const x of sentences(doc)) {
@@ -538,7 +556,7 @@ function moneySums(doc) {
     const noun = STEM(m[1] ?? m[3]);
     // "for one bus for one month": these two belong to the price.
     // "The deposit is returned within 7 days": a last day for something, not the time that is paid for
-    const deadline = (f) => unit === 'day' && (!!f.from || /\b(?:within|in|after|before|not later than)\s+(?:the\s+)?(?:first\s+|next\s+)?(?:\S+\s*)?$|(?:خلال|بعد|قبل|في غضون)\s*(?:\S+\s*)?$/.test(low(textOf(doc, f).slice(Math.max(0, f.s - 24), f.core?.[0] ?? f.s + 1))));
+    const deadline = (f) => unit === 'day' && (!!f.from || /\b(?:within|in|after|before|not later than)\s+(?:the\s+)?(?:first\s+|next\s+)?(?:\S+\s*)?$|(?:خلال|بعد|قبل|في غضون)\s*(?:\S+\s*)?$/.test(low(textOf(doc, f).slice(Math.max(0, f.s - 24), f.core?.[0] ?? f.s + 1))) || /^\s*(?:before|after|ahead of|قبل|بعد)(?!\p{L})/u.test(low(textOf(doc, f).slice(f.e))));
     const own = (f) => f.value === 1 && double.some(({ f: q }) => f.at === q.at && f.s >= q.e && f.s - q.e < 45);
     const N1 = [...new Set(free.filter((f) => ['number', 'count'].includes(f.type) && Number.isInteger(f.value) && f.value > 0 && !f.limit && !own(f) && low(textOf(doc, f).slice(f.core?.[1] ?? f.e, (f.core?.[1] ?? f.e) + 60)).replace(/^\s*\([^)]*\)/, ' ').split(/[.,;:()\d]/)[0].trim().split(/\s+/).slice(0, 3).some((w) => STEM(w) === noun)).map((f) => f.value))];
     const D0 = unit === 'night' ? [...new Set([...low(doc.passages.map((g) => g.text).join('\n')).matchAll(/(?<![\d.,])(\d{1,2}) nights?\b|(?<![\d.,])(\d{1,2}) ليال/g)].map((x) => Number(x[1] ?? x[2])))] : [...new Set(free.filter((f) => f.type === 'duration' && !f.limit && !own(f) && !deadline(f) && (f.unit === unit || (unit === 'month' && f.unit === 'year')) && !['payment_days', 'warranty', 'delivery_days', 'penalty', 'notice'].includes(f.role)).map((f) => f.value * (f.unit === unit ? 1 : 12)))];
@@ -766,8 +784,21 @@ function addsUp(doc, x) {
   return run(t.rows.slice(0, r).map((y) => (y[c] ? cellNumber(passageOf(doc, y[c]))?.value : null)).filter((v) => typeof v === 'number')) >= 3;
 }
 
+// "tunes 14 pianos twice a year", 14 x 350 = 4,900 and "9,800 a year": the paper has one more number for this calculation
+const TIMES = [[2, /\b(?:twice|two|both|second)\b|مرتين|مرتان|زيارتين|زيارتان|اثن/], [3, /\bthree\b|\bthrice\b|ثلاث/], [4, /\bfour\b|quarter|اربع|ربع/], [5, /\bfive\b|خمس/], [6, /\bsix\b/], [12, /month|twelve|شهر/], [52, /week|اسبوع/]];
+function moreTimes(doc, x) {
+  const k = x.want ? x.was / x.want : 0;
+  const n = [k, k / (1 + 5 / 100)].map(Math.round).find((v, i) => v >= 2 && v <= 366 && near(x.want * v * (i ? 1.05 : 1), x.was, 0.02));
+  if (!n) return false;
+  const text = low(doc.passages.filter((g) => !g.table).map((g) => g.text.replace(/^\s*\(?\d{1,2}[.)-]/, ' ')).join('\n'));
+  // "on Friday, 5 March and on Saturday, 6 March": two days
+  const days = (g) => new Set(doc.facts.filter((f) => f.type === 'date' && f.at === g.id).flatMap((f) => f.days ?? [f.iso ?? `${f.pm}-${f.pd}`])).size;
+  if (n < 11 && doc.passages.some((g) => days(g) === n)) return true;
+  return TIMES.some(([v, re]) => v === n && re.test(text)) || new RegExp(`(?<![\\d.,/:-])${n}(?![\\d/:%]|[.,]\\d)`).test(text);
+}
+
 export function compareTextSums(doc) {
-  const all = textSums(doc).filter((x) => x.ok || !addsUp(doc, x));
+  const all = textSums(doc).filter((x) => x.ok || (!addsUp(doc, x) && !moreTimes(doc, x)));
   const findings = all.filter((x) => !x.ok).map((x) => ({
     key: `text-sum:${doc.file}:${x.at}:${x.s}`, kind: 'arithmetic', status: S.disagrees, title: `The calculation gives ${x.unit ? `${sayNumber(x.want)} ${x.unit}` : sayMoney(x.want, x.currency)}, and the ${titleOf(doc)} says ${x.unit ? `${sayNumber(x.was)} ${x.unit}` : sayMoney(x.was, x.currency)}`, detail: 'The numbers stand in one text and do not fit together.', calc: x.calc,
     evidence: [evidence(doc, x.at, x.s, x.e, { value: x.was }), ...x.more], data: { doc: doc.file, at: x.at, s: x.s, e: x.e, was: x.was, right: x.keep === true ? undefined : x.want, currency: x.currency },

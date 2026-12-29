@@ -174,13 +174,16 @@ function sharesOf(docs) {
   }
   return out;
 }
-// "37,200 | 37,200 | 32,700 | 37,200": equal payments, and one of them has two digits in another order
+// "37,200 | 37,200 | 32,700 | 37,200": equal payments, and one of them has two digits in another order.
+// The plates of the cars in a list of trips are no payments: the head of the column or the way of writing must say that it is money.
+const MONEY_HEAD = /\b(?:amounts?|price|total|sum|rent|pay(?:ments?|able)?|value|salary|wage|fees?|cost|instal?ments?|due|aed|usd|eur|sar|dhs?)\b|مبلغ|مبالغ|قيمه|سعر|اجمالي|مجموع|ايجار|دفع|قسط|اقساط|راتب|اجر(?:ه)?(?!\p{L})|رسوم|درهم/u;
 function columns(docs) {
   const out = [];
   for (const d of docs) for (const t of d.tables) {
     const wide = Math.max(0, ...t.rows.map((r) => r.length));
     for (let c = 0; c < wide; c++) {
       const l = t.rows.map((r) => r[c]).filter(Boolean).map((id) => ({ g: passageOf(d, id), n: cellNumber(passageOf(d, id)) })).filter((x) => x.n && Number.isFinite(x.n.value) && !x.n.percent && !x.g.date);
+      if (!l.some((x) => x.n.currency || /\d,\d{3}(?!\d)|\d\.\d{2}$/.test(normal(x.g.text).n.trim())) && !t.rows.slice(0, 3).some((r) => r[c] && !cellNumber(passageOf(d, r[c])) && MONEY_HEAD.test(low(passageOf(d, r[c]).text)))) continue;
       const n = new Map();
       for (const x of l) n.set(x.n.value, (n.get(x.n.value) ?? 0) + 1);
       const most = [...n].sort((a, b) => b[1] - a[1])[0];

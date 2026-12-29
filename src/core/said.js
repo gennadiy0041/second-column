@@ -22,13 +22,13 @@ const NOT_ALL = /\b(?:first|second|third|fourth|partial|part|sample|samples|test
 const PART_PAY = /\b(?:first|second|third|fourth|partial|part|remaining|rest|balance)\b|الاولي|الثانيه|الثالثه|جزء|الباقي|المتبقي/;
 // "cost AED 580 per pupil, now it is AED 620": the first number is the old one
 export const NOW_AFTER = /^[^.;؛\n]{0,40}?(?:[,،;]| and| but)\s*(?:and |but )?(?:it is now|now|today|this (?:year|time|season)|والان|الان|اليوم|هذا العام)(?!\p{L})[^.;؛\n]{0,40}?\d/u;
-export const BEFORE_OLD = /(?:instead of|rather than|\bnot|\bwas|\bwere|had been|previously|formerly|until now|earlier|\bold(?: \w+)?(?: is| was)?|\bfirst (?:offer|proposal|draft)[^.\d]{0,30}|\blast (?:year|time|season|summer|winter|spring|autumn|month)\b[^.;,:]{0,50}|(?:العام|السنه|الموسم|الشهر) (?:الماضي|السابق)ه?[^.;,،:]{0,40}|بدلا من|بدل|عوضا عن|وليس|(?:^|\s)(?:لا|كان|كانت)|سابقا)\s*(?:only )?(?:on |by |the |a |an |of |for |within |after |يوم |في |عن |خلال )*$/;
+export const BEFORE_OLD = /(?:instead of|rather than|\bnot|\bwas|\bwere|had been|previously|formerly|until now|earlier|\bold(?: \w+)?(?: is| was)?|\b(?:old|former|previous) \w+ had (?:an? )?(?:\w+ ){0,3}?(?:of|for)|\bfirst (?:offer|proposal|draft)[^.\d]{0,30}|\blast (?:year|time|season|summer|winter|spring|autumn|month)\b[^.;,:]{0,50}|(?:العام|السنه|الموسم|الشهر) (?:الماضي|السابق)ه?[^.;,،:]{0,40}|بدلا من|بدل|عوضا عن|وليس|(?:^|\s)(?:لا|كان|كانت)|سابقا)\s*(?:only )?(?:on |by |the |a |an |of |for |within |after |يوم |في |عن |خلال )*$/;
 // "The course starts on ...", "We start on ..."
 const BEGINS = /\b(?:we|you|(?:the )?(?:course|training|lessons?|classes|rental|hire|maintenance|support|subscription|coverage|policy|campaign|tenancy|cleaning|catering|transport|duty)) (?:will |shall |can )?(?:start|begin|end)s?\b|(?:يبدا|تبدا|نبدا|بدايه|بدء|ينتهي|تنتهي)\S* (?:ال)?(?:دوره|تدريب|دروس|صيانه|دعم|اشتراك|حمله|تنظيف|نقل|تامين)/;
 const MOVES = /mov|chang|postpon|exten|shift|reschedul|bring|brought|increas|reduc|\bcut\b|rais|lower|\bgoes\b|\bgo\b|تاجيل|يوجل|نوجل|نقل|تغيير|تتغير|يتغير|تمديد|يمدد|تعديل|يعدل|تعدل|زياده|يزيد|رفع|يرفع|تخفيض|يخفض|خفض|تقديم/;
 const PAST = /\b(?:was|were|had been|has been|have been|already)\b[^.]{0,20}\b(?:delivered|received|sent|paid|supplied)\b|(?<!\b(?:are|is|be|being) )\bdelivered on\b|(?<!\b(?:are|is|be|being) )\breceived on\b|(?:^|\s)(?:تم|تمت|سبق)(?:\s|$)/;
 const IF = /^\s*(?:\d+[.)]\s*)?(?:but |and |و)?(?:if|unless|in case|should you|اذا|لو|في حال)(?!\p{L})/u;
-export const QUESTION = /\?\s*$|؟\s*$|^\s*(?:hello|hi|dear)?[^.]{0,30}\b(?:can|could|would|will) (?:you|we|it)\b[^.]*\?|\bis it possible\b|\bwe (?:would like|ask|propose|suggest|hope|want|request)\b|\bplease (?:consider|check|tell|say)\b|(?:^|\s)(?:هل|نقترح|نامل|نود|نطلب|نرجو(?! (?:ال)?(?:دفع|سداد|تحويل|تسليم|التزام)))(?:\s|$)/;
+export const QUESTION = /\?\s*$|؟\s*$|^\s*(?:hello|hi|dear)?[^.]{0,30}\b(?:can|could|would|will) (?:you|we|it)\b[^.]*\?|\bis it possible\b|\bwe (?:(?:also|really|kindly) )?(?:would (?:(?:also|really|much|very much) )?(?:like|prefer)|ask|propose|suggest|hope|want|request)\b|\bplease (?:consider|check|tell|say)\b|(?:^|\s)(?:هل|نقترح|نامل|نود|نطلب|نرجو(?! (?:ال)?(?:دفع|سداد|تحويل|تسليم|التزام)))(?:\s|$)/;
 const YES = /(?:^|\n|[.,!]\s*)\s*(?:yes|ok|okay|sure|fine|of course|agreed|نعم|حسنا|تمام|بالتاكيد)(?!\p{L})|\byes[,.]/u;
 const ABOUT_ME = /\bmy (?:(?:current|old|present|last) )?(?:notice|contract|job|employer)(?: period)? (?:here|there|now)\b|\bmy (?:current|old|present|last) (?:job|employer|contract|notice|company)|\b(?:i|my)\b[^.]{0,40}\b(?:leave|holiday|travel|flight|fly|return|back|arrive|trip)|سفري|عودتي|اجازتي|رحلتي/;
 
@@ -111,6 +111,8 @@ function topic(f, t, pos, whole, deal = null, own = false) {
     if (/\b(?:his|her|their|my) (?:new |first )?(?:job|work|position|post)\b|(?:عمله|عملها|وظيفته|وظيفتها) (?:ال)?جديد|\breceived (?:your|the|our|an?) (?:\w+ )?(?:message|letter|e-?mail|mail|offer|call|request|order|payment|invoice|question|documents?|signed)\b/.test(t)) return null;
     // "We pay when the school receives it by 31 May": a last day, see limitsSaid.
     if (LAST_IN.test(t) && comesBy(t, pos)) return null;
+    // "brings 85 lunches every school day from 1 February to 24 June": a time of many deliveries, not the day of one
+    if (/\b(?:every|each) (?:\w+ ){0,2}?(?:day|morning|evening|week|month)\b|\bdaily\b|(?<!\p{L})كل (?:يوم|اسبوع|شهر|صباح)(?!\p{L})/u.test(t)) return ['start', 'end'].includes(f.role) ? f.role : null;
     if (f.role === 'delivery' || (COMES.test(t) && !/pay|invoice|visit|meet|دفع|فاتوره|زياره|اجتماع/.test(t) && (!f.role || MOVES.test(t)))) return COMES.test(t) || f.role === 'delivery' ? 'delivery' : null;
     if (f.span && own && SPAN_OF.test(near.slice(-110)) && !NOT_SPAN.test(near.slice(-110))) return f.role;
     if (f.span && !own && THE_DEAL.test(near) && !NOT_SPAN.test(near)) return f.role;

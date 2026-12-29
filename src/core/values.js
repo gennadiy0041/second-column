@@ -119,7 +119,7 @@ export function findValues(text, opts = {}) {
   for (const m of src.matchAll(IBAN)) if (/\d{6}/.test(m[0].replace(/\s/g, ''))) mark(m.index, m.index + m[0].length, 'id');
   // "as we said on the phone: 24 months": a period is not a number of a phone.
   // "Swift pays 50,000": a firm with this name and a sentence behind it
-  for (const m of src.matchAll(LABELLED)) { if (/(?:^|\s)[a-z]{2,}\s+[a-z]{2,}\s/.test(m[1])) continue; const s = m.index + m[0].length - m[1].length; if (m[1].length < 4 && /^\s*(?:working |calendar )?(?:days?|weeks?|months?|years?|hours?|يوما?|ايام|اسبوع|اسابيع|شهرا?|اشهر|سنه|سنوات)(?!\p{L})/u.test(src.slice(s + m[1].length))) continue; mark(s, s + m[1].length, 'id'); }
+  for (const m of src.matchAll(LABELLED)) { if (/(?:^|\s)[a-z]{2,}\s+[a-z]{2,}\s/.test(m[1]) || /^(?:pays?|gives?|gets?|has|will|shall|must|may|can|sells?|buys?|orders?|rents?|sends?|takes?|brings?|needs?|delivers?|offers?|keeps?|does)\s/.test(m[1])) continue; const s = m.index + m[0].length - m[1].length; if (m[1].length < 4 && /^\s*(?:working |calendar )?(?:days?|weeks?|months?|years?|hours?|يوما?|ايام|اسبوع|اسابيع|شهرا?|اشهر|سنه|سنوات)(?!\p{L})/u.test(src.slice(s + m[1].length))) continue; mark(s, s + m[1].length, 'id'); }
   for (const m of src.matchAll(PHONE)) mark(m.index, m.index + m[0].length, 'phone');
   for (const m of src.matchAll(TIME)) mark(m.index, m.index + m[0].length, 'time');
   // "the employees of the annex (8 persons)": 8 is not the number of the annex.

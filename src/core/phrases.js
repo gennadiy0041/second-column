@@ -138,6 +138,7 @@ const SORTS = [
   [['summer', 'صيف\\p{L}*'], ['winter', 'شتاء|شتوي\\p{L}*']],
   [['mornings?', 'صباح\\p{L}*'], ['evenings?|nights?', 'مساء|مسايي\\p{L}*|ليل\\p{L}*']],
   [['gold(?:en)?', 'ذهب\\p{L}*'], ['silver', 'فضه|فضي\\p{L}*']],
+  [['once (?=(?:an?|per|each|every|in)\\b)', 'مره(?= (?:واحده|كل|في))'], ['twice|two times', 'مرتين|مرتان'], ['three times|thrice', '(?:ثلاث|3) مرات'], ['four times', '(?:اربع|4) مرات'], ['five times', '(?:خمس|5) مرات'], ['six times', '(?:ست|6) مرات']],
   [['in advance', 'مقدما|سلفا'], ['in arrears|afterwards', 'موخرا|لاحقا']],
 ].map((l) => l.map(([e, a]) => [new RegExp(`(?<![\\p{L}-])(?:${e})(?!\\p{L})`, 'gu'), new RegExp(`(?<!\\p{L})(?:و|ب|ل)?(?:ال|لل)?(?:${a})(?!\\p{L})`, 'gu')]));
 export function dayAndHour(en, ar) {
@@ -168,6 +169,20 @@ export function dayAndHour(en, ar) {
   const whole = (N) => { const t = N.n.replace(/\s+$/, ''); const s = Math.max(0, t.search(/\p{L}{3}/u)); return { s, e: Math.min(t.length, s + 60 + Math.max(0, t.slice(s + 60).search(/\s|$/))) }; };
   if (no[0] && !sayNo[1].test(A.n)) { const m = no[0]; put('not', { v: 1, s: m.index, e: m.index + m[0].length }, whole(A), false); out.differ[out.differ.length - 1].say = `English says "${m[0]}", and Arabic has no word for "not"`; }
   else if (no[1] && !sayNo[0].test(E.n.toLowerCase())) { const m = no[1]; put('not', whole(E), { v: 1, s: m.index, e: m.index + m[0].length }, false); const d9 = out.differ[out.differ.length - 1]; d9.say = `Arabic says "${d9.b.text}" (not), and English has no word for "not"`; }
+  else {
+    // "Only water is allowed. Soap is forbidden" and an Arabic text that allows both
+    const [f0, f1] = [/\b(?:is|are|be) (?:strictly )?(?:forbidden|prohibited|banned)\b/.exec(E.n.toLowerCase()), /(?<!\p{L})(?:و|ف)?(?:يحظر|يمنع|ممنوع\p{L}*|محظور\p{L}*)(?!\p{L})/u.exec(A.n)];
+    const [a0, a1] = [/\b(?:is|are|be) (?:also )?(?:allowed|permitted)\b/.exec(E.n.toLowerCase()), /(?<!\p{L})(?:و|ف)?(?:يسمح|يجوز|مسموح)(?!\p{L})/u.exec(A.n)];
+    const never = [/\b(?:not|no|never|nobody|nothing|none|cannot|forbid\w*|prohibit\w*|banned|without|unless|except)\b/, /(?<!\p{L})(?:و|ف)?(?:لا|لن|ليس\p{L}*|غير|عدم|دون|بدون|الا|ما لم|يحظر|يمنع|ممنوع\p{L}*|محظور\p{L}*)(?!\p{L})/u];
+    const at = (m) => ({ v: 1, s: m.index, e: m.index + m[0].length });
+    if (f0 && a1 && !never[1].test(A.n)) { put('not', at(f0), at(a1), false); out.differ[out.differ.length - 1].say = `English says "${f0[0]}", and Arabic allows it`; }
+    // "printed again free of charge" and "على نفقة الناشر"
+    const [n0, n1] = [/\b(?:free of charge|for free|without (?:any )?charge|at no (?:cost|charge))\b/.exec(E.n.toLowerCase()), /(?<!\p{L})(?:و|ف|ب)?(?:مجان\p{L}*|(?:دون|بدون|بلا) (?:اي )?(?:مقابل|رسوم|تكلفه|كلفه|اجر))(?!\p{L})/u.exec(A.n)];
+    const [c0, c1] = [/\bat the (?:cost|expense) of\b|\bat (?:his|her|its|their|the [a-z]+'s) (?:own )?(?:cost|expense)\b/.exec(E.n.toLowerCase()), /(?<!\p{L})علي (?:نفقه|حساب)(?!\p{L})/u.exec(A.n)];
+    if (n0 && c1 && !n1 && !c0) { put('not', at(n0), at(c1), false); out.differ[out.differ.length - 1].say = `English says "${n0[0]}", and Arabic says who pays`; }
+    else if (n1 && c0 && !n0 && !c1) { put('not', at(c0), at(n1), false); const d7 = out.differ[out.differ.length - 1]; d7.say = `Arabic says "${d7.b.text}" (free of charge), and English says who pays`; }
+    else if (f1 && a0 && !never[0].test(E.n.toLowerCase())) { put('not', at(a0), at(f1), false); const d8 = out.differ[out.differ.length - 1]; d8.say = `Arabic says "${d8.b.text}" (forbidden), and English allows it`; }
+  }
   if (de.length === 1 && da.length === 1) put('day', de[0], da[0], de[0].v === da[0].v);
   else if (!de.length || !da.length) {
     const we = [...E.n.toLowerCase().matchAll(new RegExp(`\\b(${WEEK_EN.join('|')})s?\\b`, 'g'))].map((m) => ({ v: WEEK_EN.indexOf(m[1]), s: m.index, e: m.index + m[0].length }));

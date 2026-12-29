@@ -61,7 +61,7 @@ Between the files it compares, when both sides give the fact in words that it kn
 - start, end, delivery and due dates, periods, days of the week, times and the day of an event;
 - document numbers, names, places, sizes and serial numbers, plates and card numbers, also when two digits changed their places or one digit is another one;
 - the names of people with one role in two papers, for example the driver, when the two names are close but not the same;
-- conditions in the text: a period for the same thing, before or after an event, a limit of temperature, and if a contract is renewed by itself;
+- conditions in the text: a period for the same thing, before or after an event, the time of day, the days of the week, a limit of temperature, and if a contract is renewed by itself;
 - the finished share of the work in a bill against the report and the contract;
 - the chosen firm, its price and the number of its offer, when a table compares the offers;
 - cheques and instalments: the number, each amount, the days and the deposit;

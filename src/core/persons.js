@@ -171,6 +171,8 @@ const MAY_SIGN = /\b(?:authori[sz]e[sd]?|empower(?:s|ed)?|entitled|allowed|appoi
 const MAY_NOT = /\b(?:not|no longer|never)\b|(?<!\p{L})(?:لا|لم يعد|ليس)(?!\p{L})/u;
 const STANDS_FOR = /\brepresented (?:here(?:in)? )?by\b|(?<!\p{L})(?:و)?(?:(?:ي|ت)مثل(?:ه|ها)?)(?!\p{L})/u;
 const sameMan = (a, b) => ar(a) !== ar(b) || ['same', 'order', 'shorter'].includes(compareNames(a, b)) || (compareNames(a, b) === 'spelling' && !nearNames(a, b));
+// "Signed for the Client: Mr. Salem Rashid"
+const SIGNS_FOR = /(?:\b(?:for|on behalf of) (?:and on behalf of )?(?:the )?|(?<!\p{L})(?:عن|نيابه عن) (?:ال)?)(?:(client|customer|buyer|purchaser|tenant|عميل|مشتري|مستاجر)|(contractor|supplier|seller|landlord|developer|مقاول|مورد|بايع|موجر))\s*:/u;
 function signers(deal, docs) {
   const reps = [];
   const known = (deal.parties ?? []).filter((p) => orgKey(p.name).length > 3);
@@ -184,11 +186,20 @@ function signers(deal, docs) {
       if (near) reps.push({ ...p, at: g.id, org: near.name });
     }
   }
+  for (const g of deal.passages) {
+    const t = normal(g.text);
+    const m = SIGNS_FOR.exec(t.n.toLowerCase());
+    if (!m) continue;
+    const e = t.span(m.index, m.index + m[0].length)[1];
+    const p = peopleIn(g.text).find((x) => x.s >= e && x.s - e < 12);
+    const own = known.filter((k) => k.role === (m[1] ? 'buyer' : 'supplier'));
+    if (p && own.length === 1 && !reps.some((r) => r.org === own[0].name)) reps.push({ ...p, at: g.id, org: own[0].name });
+  }
   if (!reps.length) return [];
   const papers = docs.filter((d) => d !== deal && d.type !== 'contract').map((d) => {
     const allowed = [];
     for (const g of d.passages) {
-      const l = low(g.text);
+      const l = low(g.text).replace(/\b(mrs?|ms|dr|engr?|capt|prof)\./g, '$1 ');
       if (!MAY_SIGN.test(l) || MAY_NOT.test(l)) continue;
       allowed.push(...peopleIn(g.text).map((p) => ({ ...p, at: g.id })));
     }

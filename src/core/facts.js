@@ -536,7 +536,7 @@ export function takeFacts(doc) {
           const mid = pd ? low(g.text.slice(pd.e, v.s)).replace(/\b(?:sun|mon|tues|wednes|thurs|fri|satur)day\b,?\s*|(?:يوم )?(?:ال)(?:احد|اثنين|ثلاثاء|اربعاء|خميس|جمعه|سبت)[،,]?\s*/g, '').replace(/^\s*,?\s*(?:at |الساعه )?\d{1,2}[:.]\d{2}(?:\s*(?:am|pm|hours))?/, '') : '';
           const joined = pd && (/^\s*(?:,|and)?\s*(?:to|until|till|-|–|and ends? on|الي|حتي|وحتي)\s*(?:the\s+)?$/.test(mid) || (/(?:\bbetween|(?:^|\s)بين)\s*(?:the\s+)?$/.test(between) && /^\s*(?:and|و)\s*(?:the\s+)?$/.test(low(g.text.slice(pd.e, v.s)))));
           // "The delivery moves from 30 August to 22 August": an old and a new date, not a period
-          const moved = joined && /(?:\b(?:mov|chang|postpon|shift|reschedul|brought|bring|advanc)\w*|تاجيل|(?:ي|ت|ن)وجل|نقل|(?:ي|ت|ن)نقل|تغيير|(?:ي|ت)تغير|تعديل|(?:ي|ت)عدل|تقديم)[^.;]{0,60}(?:from|من)\s*(?:the |يوم )?$/.test(between);
+          const moved = joined && /(?:\b(?:(?:mov|chang|postpon|shift|reschedul|brought|advanc)\w*|bring\w* forward)|تاجيل|(?:ي|ت|ن)وجل|نقل|(?:ي|ت|ن)نقل|تغيير|(?:ي|ت)تغير|تعديل|(?:ي|ت)عدل|تقديم)[^.;]{0,60}(?:from|من)\s*(?:the |يوم )?$/.test(between);
           if (moved) {
             const kind = /deliver|arriv|suppl|hand|ship|تسليم|توريد|وصول/.test(between) ? 'delivery' : /start|begin|بدء|بدايه/.test(between) ? 'start' : /\bend|expir|انتهاء|نهايه/.test(between) ? 'end' : null;
             const p = facts.find((x) => x.type === 'date' && x.at === g.id && x.s === pd.s);
@@ -619,7 +619,7 @@ export function takeFacts(doc) {
         const renewed = /\b(?:renew\w*|extend\w*|prolong\w*) (?:\w+ ){0,3}?(?:for|by)\s*(?:a |an |another |a further |a new )?$|(?:(?:ي|ت)?(?:ت)?جدد\S*|(?:ي|ت)مدد\S*|تجديد\S*|تمديد\S*)(?: \S+){0,2}\s*$/.test(near);
         f.role = kept || (ofYear && pays) ? null : noticeHere && !renewed ? 'notice' : trial ? 'probation' : off ? 'leave' : dueBefore || (pays && !paidFor) || /(?:payment|credit|settlement) (?:terms?|period|days)\b|^\s*terms\s*:|شروط (?:ال)?(?:دفع|سداد)|مده (?:ال)?(?:دفع|سداد)/.test(all) && !/deliver|warrant|penalt/.test(near) || /(?:invoice|فاتوره)/.test(all) && /pay|due|دفع|تسدد|سداد|يستحق|credit|net\b/.test(all) ? 'payment_days'
           : guarantee ? 'warranty' : lateBy ? 'penalty' : comes ? 'delivery_days' : ships ? 'shipping_days'
-            : renewed ? null : /valid|صالح|سار/.test(all) ? 'validity' : /notice|اشعار/.test(all) ? 'notice' : /(?:term|period|duration|valid for|for a|for)\b|مده/.test(near) && !renewed || (['month', 'year'].includes(v.unit) && !renewed && /^لمده /.test(low(g.text.slice(v.s, v.e)))) ? 'term' : null;
+            : renewed ? null : /valid|صالح|سار/.test(all) ? 'validity' : /notice|اشعار/.test(all) ? 'notice' : /(?:term|period|duration|valid for|for a|for)\b|مده/.test(near) && !renewed && !/(?:قبل|بعد) (?:نهايه|انتهاء|بدايه|بدء) (?:\S+ ){1,3}(?:ب|بحوالي )$|\b(?:before|after) the (?:end|start) of (?:the |this )?(?:\w+ )?(?:term|period)\b[^.;\d]*$/.test(near) || (['month', 'year'].includes(v.unit) && !renewed && /^لمده /.test(low(g.text.slice(v.s, v.e)))) ? 'term' : null;
         // "from 6 September 2027 to 5 June 2028, nine months"
         const lastDate = values[i - 1];
         if (!f.role && ['month', 'year'].includes(v.unit) && lastDate?.type === 'date' && facts.some((x) => x.type === 'date' && x.at === g.id && x.s === lastDate.s && x.role === 'start') && /^[\s,(،]*(?:for|لمده)?\s*$/.test(low(g.text.slice(lastDate.e, v.s))) && !/^\s*(?:notice|warrant|probation|from|after|before|ago)/.test(low(g.text.slice(v.e, b)))) f.role = 'term';

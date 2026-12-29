@@ -372,6 +372,8 @@ export function compareLoose(deal, docs, { findings = [], signed = false, all = 
       const about = yours.filter((z) => !notNow(d, deal, z.f, clauseOf(d, z.f)));
       const y = whole(about, x.b)[0];
       if (!y || !alone(about, x.b) || met(d, y.f) || near(x.f.value, y.f.value) || !close(x.f.value, y.f.value) || taken(d, x.b, x.f.value) || gift(x.f, y.f, deal, d) || within(deal, x.f, d, y.f) || taken(deal, x.b, y.f.value) || notNow(d, deal, y.f, clauseOf(d, y.f))) continue;
+      // "Two lamps are ready on 10 April, the third one on 20 April": a part of them
+      if (y.f.value < x.f.value && /^[^.;\n]*(?:\b(?:the|and|a) (?:third|fourth|fifth|sixth|last|others?|rest|remaining)\b|(?<!\p{L})(?:و|اما )?(?:ال)?(?:باقي|بقيه|متبقي)\p{L}*)/u.test(low(passageOf(d, y.f.at).text.slice(y.f.e)))) continue;
       settle(x, d, y.f.value, { ...base, status: S.disagrees, title: `The ${titleOf(deal)} says ${x.said}, ${where} says ${y.said}`, detail: 'Both papers speak of one deal.', evidence: [E1, evidence(d, y.f.at, y.f.s, y.f.e, { value: y.f.value })] });
     }
   }

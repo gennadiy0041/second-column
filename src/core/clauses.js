@@ -338,6 +338,13 @@ function match(a, b) {
   return a.type === 'number' || b.type === 'number';
 }
 
+// The values of a clause that stand in one of the other texts, too
+export function valuesIn(p, others, { order = null } = {}) {
+  const take = (x) => (x.parts ?? [x]).flatMap((q) => findValues(q.text).filter((v) => CLASS[v.type] && !v.soft).map((v) => ({ ...(v.type === 'date' ? resolve(v, order) : v), s: v.s + q.s, e: v.e + q.s, at: q.at })));
+  const there = others.flatMap(take);
+  return take(p).filter((v) => there.some((w) => match(v, w)));
+}
+
 // Amounts, percents and dates of a clause that stand in none of the other texts: [{ ...value, s, e, at }]
 export function onlyHere(p, others, { order = null } = {}) {
   const take = (x, types) => (x.parts ?? [x]).flatMap((q) => findValues(q.text).filter((v) => types.includes(v.type) && !v.soft).map((v) => ({ ...(v.type === 'date' ? resolve(v, order) : v), s: v.s + q.s, e: v.e + q.s, at: q.at })));
