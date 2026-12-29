@@ -112,6 +112,11 @@ export function notCompared(docs, findings, main = null) {
       // A day without a known meaning, in no other paper: "the final match on 20 February"
       const days = d.facts.filter((f) => f.type === 'date' && f.iso && !f.role && !f.inGrid && !f.partial && !f.invalid && !f.hijri && f.part !== 'footer' && !met.at.has(`${d.file}|${f.at}`) && ![...all].some(([o, y]) => o !== d && y.dates.has(f.iso)));
       const said1 = [...new Set(days.map((f) => sayDate(f.iso)))];
+      // The price and the days of the paper to sign: no other file has them, and no check put them beside another file
+      const ROLES = ['total', 'contract_total', 'grand', 'new_total', 'subtotal'];
+      const lone = d.facts.filter((f) => (f.type === 'money' ? ROLES.includes(f.role) && f.value >= 100 && f.form !== 'words' : f.type === 'date' && f.iso && f.role && !['issue', 'signed', 'ref_date'].includes(f.role) && !f.partial) && !f.inGrid && !f.limit && !f.invalid && !f.hijri && f.part !== 'footer' && !met.at.has(`${d.file}|${f.at}`)).filter((f) => ![...all].some(([o, y]) => o !== d && standsIn({ f }, y)));
+      const said2 = [...new Set(lone.map((f) => (f.type === 'date' ? sayDate(f.iso) : sayMoney(f.value, f.currency ?? d.currency))))];
+      if (said2.length) out.push({ title: `${said2.length === 1 ? 'One value' : cap(plural(said2.length, 'value'))} in ${name}`, why: `No other file has ${said2.length === 1 ? 'it' : 'them'}, so ${said2.length === 1 ? 'it was' : 'they were'} compared with no other file: ${list(said2.slice(0, 6))}${said2.length > 6 ? ` and ${said2.length - 6} more` : ''}.` });
       if (said1.length) out.push({ title: `${said1.length === 1 ? 'One date' : `${cap(plural(said1.length, 'date'))}`} in ${name}`, why: `The agent does not know what ${said1.length === 1 ? 'it belongs' : 'they belong'} to, and no other file has ${said1.length === 1 ? 'it' : 'them'}, so ${said1.length === 1 ? 'it was' : 'they were'} compared with nothing: ${list(said1.slice(0, 5))}.` });
       continue;
     }

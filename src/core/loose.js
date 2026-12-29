@@ -26,11 +26,11 @@ const MEANS = {
     ['paid leave', /(?:annual|yearly|paid|vacation|calendar days of|working days of|days of) (?:leave|holiday)|\bleave\s*(?::|is\b|of\b|per\b|-)|\bvacation|اجازه/],
     ['support', /\bsupport\b|دعم (?:ال)?فني/], ['warranty', /warrant|guarantee|\bdefects?\b|\bfaults?\b|repairs?\b[^.]{0,60}\bfree\b|\bfree\b[^.]{0,30}\brepair|ضمان|كفاله|عيوب|(?:ي|ت)صلح|(?<!\p{L})(?:ي|ت)ضمن(?!\p{L})/],
     ['time for a repair', /\brepair|\bfix(?:es|ed)?\b|\bbroken\b|\bbreakdown|(?:ي|ت)صلح|اصلاح|عطل|اعطال/],
-    ['time to replace', /\breplac|\bexchang|(?:ي|ت)ستبدل|استبدال/], ['time to answer', /\brespon[ds]|\banswers?\b|\brepl(?:y|ies)\b|(?<!\p{L})(?:ي|ت)رد(?!\p{L})|(?<!\p{L})(?:ال)?رد علي|\breact|\breaches the|\bcomes? (?:to the|within)|استجابه|(?:ي|ت)حضر|(?:ي|ت)صل الفني/u],
+    ['time to replace', /\breplac|\bexchang|(?:ي|ت)ستبدل|استبدال/], ['time to answer', /\brespon[ds]|\banswers?\b|\brepl(?:y|ies)\b|(?<!\p{L})(?:ي|ت)رد(?!\p{L})|(?<!\p{L})(?:ال)?رد علي|\breact|\breaches the|\bcomes? (?:to the|within)|\bon[ -]?site within|استجابه|(?:ي|ت)حضر|(?:ي|ت)صل الفني/u],
     ['payment term', /\bpa(?:y|ys|id|yable|yments?)\b|\binvoices?\b|\bsettle|\bbills?\b|(?:ي|ت|ن)دفع|دفع|سداد|(?:ي|ت)سدد|فاتوره|فواتير/],
     ['delivery time', /deliver|\barriv|hand(?:ed|s)? over|lead time|\bready\b|\bship|تسليم|توريد|(?:ي|ت|ن)سلم|(?:ي|ت|ن)ورد|وصول/],
     ['length of the contract', /\bterm\b|\bruns?\b|\blasts?\b|\bin force\b|\bvalid\b|made for|signed for|مده|(?:ي|ت)سري|ساري/],
-    ['hours of work', /^\s*(?:a|per|each|every|in (?:a|each)) (?:week|day)\b|^\s*(?:في|كل) (?:ال)?(?:اسبوع|يوم)|^\s*(?:اسبوعيا|يوميا)|\bhours? (?:a|per|each|every) (?:week|day)|working (?:week|hours|time)|ساعات (?:ال)?عمل|ساعه (?:في|اسبوعيا|يوميا)/],
+    ['hours of work', /^\s*(?:a|per|each|every|in (?:a|each)) (?:week|day)\b|^\s*(?:في|كل) (?:ال)?(?:اسبوع|يوم)|^\s*(?:اسبوعيا|يوميا)|\bhours? (?:a|per|each|every) (?:week|day)|working (?:week|hours|time)|\bwork\b[^.;]{0,40}\b(?:week|day)\b|ساعات (?:ال)?عمل|ساعه (?:في|اسبوعيا|يوميا)/],
   ],
   percent: [
     ['advance payment', /advance|prepay|deposit|\bdown payment|on sign|at sign|(?:with|after) the signature|before (?:the )?(?:start|work|deliver)|up ?front|first (?:part|payment|instal?ment)|مقدم|عند (?:ال)?توقيع|عربون|الدفعه الاولي/],
@@ -97,7 +97,8 @@ function meaning(f, c0) {
   if (type === 'date' && f.strong) { const i = hits.findIndex((h) => h[0] === ROLE_MEANS[f.role]); if (i > 0) hits.unshift(...hits.splice(i, 1)); }
   // "The goods are delivered at a time not later than ...": the time of the work is only a guess
   if (hits.length > 1) { const i = hits.findIndex((h) => h[0] === 'date of the work'); if (i >= 0) hits.splice(i, 1); }
-  return hits.map((h) => h[0]).filter((n) => !FITS[n] || type !== 'duration' || FITS[n](f, c0));
+  // 48 hours in a week and 8 hours in a day are two things.
+  return hits.map((h) => h[0]).filter((n) => !FITS[n] || type !== 'duration' || FITS[n](f, c0)).map((n) => (n === 'hours of work' && f.value > 16 ? 'hours of work a week' : n));
 }
 const wordsIn = (c, names) => new Set(fold(`${c.before} ${c.after}`).split(' ').filter((w) => w.length > 2 && !/\d/.test(w)).map(stemOf).filter((w) => w.length > 2 && !GENERIC.has(w) && !names.has(w)));
 const DAYS = { day: 1, week: 7, month: 30, year: 365, hour: 1 / 24 };
@@ -172,12 +173,15 @@ export function thingsIn(doc) {
   }
   // "Palm trees | 310", "Team | 5 gardeners": a small table with a name and a value
   for (const t of doc.tables ?? []) {
-    if (doc.sections?.some((s) => s.table === t.id && ['items', 'people'].includes(s.kind))) continue;
+    // "Number of guides | 5" can stand in a table with a column of values
+    const kind9 = doc.sections?.find((s) => s.table === t.id && ['items', 'people'].includes(s.kind))?.kind;
+    if (kind9 === 'people') continue;
     for (const r of t.rows) {
       const c = r.filter(Boolean).map((id) => passageOf(doc, id)).filter((g) => g?.text.trim());
       if (c.length !== 2) continue;
       const [a, b] = c;
       const label = fold(a.text);
+      if (kind9 && !/^(?:number of|no of|how many|(?:ال)?عدد) /.test(label)) continue;
       const n = cellNumber(b);
       const v = n ? null : /^\s*(\d[\d,]*)\s+((?:[\p{Ll}\u0621-\u064A]+\s+)?[\p{Ll}\u0621-\u064A]{3,})(?=\s*(?:[,،;.]|$))/u.exec(b.text);
       if (v) {
@@ -273,7 +277,7 @@ const TIME_PER = /^\s*\)?\s*(?:per|an?|each|every|for (?:each|every|one|an?)|\/)
 const PAPERS = ['quote', 'letter', 'record', 'purchase_request', 'other', 'unknown', 'order', 'price_schedule', 'annex'];
 // "Shipment: by the end of April 2027": the last day of a month, with what it is for
 const endsOf = (doc) => doc.passages.filter((g) => !g.part || g.part === 'body').flatMap((g) => monthEnds(g.text, doc.issued?.iso ?? null).map((x) => { const f = { type: 'date', at: g.id, ...x, value: x.iso, role: null }; const c = clauseOf(doc, f); return { f, c, m: meaning(f, c).filter((n) => n === 'delivery date' || n === 'end date') }; })).filter((x) => x.m.length);
-const CAP = /(?:up to|at most|not more than|no more than|maximum|بحد اقصي|لا يزيد عن|لا يتجاوز)\s+\d{1,5}\s+\p{L}{3}/u;
+const CAP = /(?:up to|at most|not more than|no more than|maximum|allows?(?: only)?|room for|بحد اقصي|لا يزيد عن|لا يتجاوز)\s+\d{1,5}\s+\p{L}{3}/u;
 const sayCap = (doc) => doc.passages.some((g) => CAP.test(low(g.text)));
 const FOR_TIME = /\d\s*(?:[a-z]{3}\s*)?for (?:the )?[a-z0-9]+ (?:hours?|days?|weeks?|months?|nights?)\b/;
 // "Group | From | To": the rows of a timetable
@@ -291,15 +295,19 @@ function timetable(doc) {
   return [];
 }
 const sayTime = (doc) => doc.passages.some((g) => FOR_TIME.test(low(g.text)));
-export const isLoose = (deal, d) => (PAPERS.includes(d.type) && ((endsOf(d).length > 0) || (sayCap(deal) && sayCap(d)) || (sayTime(deal) && sayTime(d)))) || timetable(d).length > 1 || hasPlaces(deal, [d]) || hasDaily(deal, d) || compareColumns(deal, d).length > 0 || (PAPERS.includes(d.type) && d.type !== 'other' && [spanOf(deal), spanOf(d)].every(Boolean)) || (PAPERS.includes(d.type) || d.type === 'people_list') && (columnsOf(d).length > 0 || thingsIn(d).length > 0) && thingsIn(deal).length > 0 || PAPERS.includes(d.type) && ((priceRows(d).length > 0 && saidPrices(deal).length > 0) || (saidPrices(d).length > 0 && saidPrices(deal).length > 0) || (priceRows(deal).length > 0 && (saidPrices(d).length > 0 || d.facts.some((f) => f.type === 'money' && !f.inGrid)))) || PAPERS.includes(d.type) && valuesOf(d).some((f) => !has(deal, f)) && valuesOf(deal).some((f) => !has(d, f));
+const INSURED = /insur\w* (?:value|sum|amount)|insured|value for (?:the )?insurance|قيمه (?:ال)?تامين|(?:ال)?قيمه (?:ال)?تاميني/;
+const insuredAt = (d, t) => (t.rows[0] ?? []).findIndex((id) => id && INSURED.test(low(passageOf(d, id).text)));
+export const isLoose = (deal, d) => (d.tables ?? []).some((t) => insuredAt(d, t) >= 0) || (PAPERS.includes(d.type) && ((endsOf(d).length > 0) || (sayCap(deal) && sayCap(d)) || (sayTime(deal) && sayTime(d)))) || timetable(d).length > 1 || hasPlaces(deal, [d]) || hasDaily(deal, d) || compareColumns(deal, d).length > 0 || (PAPERS.includes(d.type) && d.type !== 'other' && [spanOf(deal), spanOf(d)].every(Boolean)) || (PAPERS.includes(d.type) || d.type === 'people_list') && (columnsOf(d).length > 0 || thingsIn(d).length > 0) && thingsIn(deal).length > 0 || PAPERS.includes(d.type) && ((priceRows(d).length > 0 && saidPrices(deal).length > 0) || (saidPrices(d).length > 0 && saidPrices(deal).length > 0) || (priceRows(deal).length > 0 && (saidPrices(d).length > 0 || d.facts.some((f) => f.type === 'money' && !f.inGrid)))) || PAPERS.includes(d.type) && valuesOf(d).some((f) => !has(deal, f)) && valuesOf(deal).some((f) => !has(d, f));
 export function compareLoose(deal, docs, { findings = [], signed = false, all = docs } = {}) {
   const out = [...comparePlaces(deal, docs), ...compareNames(deal, docs, { findings }), ...compareDaily(deal, docs), ...docs.filter((d) => d !== deal).flatMap((d) => compareColumns(deal, d))];
   const good = [];
   const names = new Set([deal, ...docs].flatMap((d) => (d.parties ?? []).flatMap((p) => fold(p.name).split(' ').map(stemOf))));
   const live = findings.filter((f) => !f.gone && ![S.unchecked, S.missing].includes(f.status));
-  // A value that a check has already put next to another paper, or into a question
-  const met = (doc, f) => live.some((x) => (x.status !== S.agrees || new Set((x.evidence ?? []).map((e) => e.file)).size > 1) && !['date-ok', 'blanks-ok'].includes(x.key) && (x.evidence ?? []).some((e) => e.file === doc.file && e.at === f.at && (e.s === undefined || e.s === null || (e.s < f.e && f.s < (e.e ?? 1e9)))));
-  const metWith = (doc, f, d) => live.some((x) => (x.status !== S.agrees || (x.evidence ?? []).some((e) => e.file === d.file)) && !['date-ok', 'blanks-ok'].includes(x.key) && (x.evidence ?? []).some((e) => e.file === doc.file && e.at === f.at && (e.s === undefined || e.s === null || (e.s < f.e && f.s < (e.e ?? 1e9)))));
+  // A value that a check has already put next to another paper, or into a question.
+  // The name of a party in the same line says nothing about the values of the line.
+  const noValue = (x) => ['date-ok', 'blanks-ok'].includes(x.key) || (['party', 'reference'].includes(x.kind) && x.status === S.agrees);
+  const met = (doc, f) => live.some((x) => (x.status !== S.agrees || new Set((x.evidence ?? []).map((e) => e.file)).size > 1) && !noValue(x) && (x.evidence ?? []).some((e) => e.file === doc.file && e.at === f.at && (e.s === undefined || e.s === null || (e.s < f.e && f.s < (e.e ?? 1e9)))));
+  const metWith = (doc, f, d) => live.some((x) => (x.status !== S.agrees || (x.evidence ?? []).some((e) => e.file === d.file)) && !noValue(x) && (x.evidence ?? []).some((e) => e.file === doc.file && e.at === f.at && (e.s === undefined || e.s === null || (e.s < f.e && f.s < (e.e ?? 1e9)))));
   const cache = new Map();
   const readAll = (doc) => {
     if (!cache.has(doc)) cache.set(doc, valuesOf(doc).map((f) => { const c = clauseOf(doc, f); return { f, c, m: meaning(f, c), w: wordsIn(c, names) }; }).filter((x) => !(x.f.type === 'duration' && (NOT_A_TERM.test(x.c.before) || LATE.test(x.c.after))) && !(x.f.type === 'date' && BREAK.test(x.c.sentence))));
@@ -319,7 +327,10 @@ export function compareLoose(deal, docs, { findings = [], signed = false, all = 
   // "two languages" does not say anything about "three rounds"
   const T9 = new Map();
   const things9 = (doc) => { if (!T9.has(doc)) T9.set(doc, thingsIn(doc)); return T9.get(doc); };
-  const taken = (doc, b, v) => numbers(doc).has(v) && (doc.passages.some((g) => g.table && near(cellNumber(g)?.value ?? NaN, v)) || !doc.facts.filter((f) => ['number', 'count'].includes(f.type) && near(f.value, v)).every((f) => things9(doc).some((z) => z.f.at === f.at && z.f.s < f.e && f.s < z.f.e && z.b !== b) || /^\s*(?:languages|copies|parts|sides|parties)\b/.test(low(passageOf(doc, f.at).text.slice(f.e, f.e + 14))) || /^\s*(?:languages|copies|parts|sides|parties)\b/.test(low(passageOf(doc, f.at).text.slice(f.s).replace(/^\S+/, '').slice(0, 14)))));
+  // "one guide for every 8 pupils" does not say anything about 8 teachers
+  const nounAfter = (doc, f) => bone(noun(/^[\s\d.,]*(\p{L}{4,})/u.exec(low(passageOf(doc, f.at).text.slice(f.s, f.e + 24)))?.[1] ?? ''));
+  const known9 = new Set(docs.flatMap((d) => things9(d).map((z) => z.b)));
+  const taken = (doc, b, v) => numbers(doc).has(v) && (doc.passages.some((g) => g.table && near(cellNumber(g)?.value ?? NaN, v)) || !doc.facts.filter((f) => ['number', 'count'].includes(f.type) && near(f.value, v)).every((f) => things9(doc).some((z) => z.f.at === f.at && z.f.s < f.e && f.s < z.f.e && z.b !== b) || (known9.has(nounAfter(doc, f)) && nounAfter(doc, f) !== b) || /^\s*(?:languages|copies|parts|sides|parties)\b/.test(low(passageOf(doc, f.at).text.slice(f.e, f.e + 14))) || /^\s*(?:languages|copies|parts|sides|parties)\b/.test(low(passageOf(doc, f.at).text.slice(f.s).replace(/^\S+/, '').slice(0, 14)))));
   // "at least 20 photos" and "24 photos": both can be right
   const bound = (doc, f) => { const g = low(passageOf(doc, f.at).text); return /(?:at least|(?:not|no) (?:less|fewer) than|minimum(?: of)?|more than|\bover|لا يقل عن|لا تقل عن|اكثر من|حد ادني)\s*$/.test(g.slice(Math.max(0, f.s - 30), f.s)) || /^(?:\+|[^.;,،]{0,30}(?:\bor more\b|\bat least\b|علي الاقل|او اكثر|فاكثر))/.test(g.slice(f.e, f.e + 50)) ? 'min' : /(?:up to|at most|(?:not|no) more than|maximum(?: of)?|\bmax\.?|لا يزيد عن|لا تزيد عن|لا يتجاوز|لا تتجاوز|حتي|حد اقصي)\s*$/.test(g.slice(Math.max(0, f.s - 30), f.s)) || /^[^.;,،]{0,30}(?:\bat (?:the )?most\b|علي الاكثر|كحد اقصي)/.test(g.slice(f.e, f.e + 50)) ? 'max' : null; };
   const within = (p, a, q, b) => { const [x, y] = [bound(p, a), bound(q, b)]; return x === y ? false : (x === 'min' && b.value >= a.value) || (x === 'max' && b.value <= a.value) || (!x && y === 'min' && a.value >= b.value) || (!x && y === 'max' && a.value <= b.value); };
@@ -430,6 +441,33 @@ export function compareLoose(deal, docs, { findings = [], signed = false, all = 
       out.push({ key: `loose:${deal.file}|${d.file}:t:${per}`, kind: 'price', status: S.disagrees, title: `The price for one ${per} is ${sayMoney(a[0].value, a[0].currency ?? deal.currency)} in the ${titleOf(deal)} and ${sayMoney(b[0].value, b[0].currency ?? d.currency)} in ${['letter', 'unknown', 'other'].includes(d.type) ? `"${d.file}"` : `the ${titleOf(d)}`}`, detail: 'Both papers speak of one deal.', evidence: E2, data: { a: deal.file, b: d.file, item: per, pa: a[0].value, pb: b[0].value } });
     }
   }
+  // "The monthly amount is not more than AED 6,000" in the minutes, and one price for a month in the contract
+  for (const d of docs) {
+    if (d === deal || !['letter', 'record', 'order', 'purchase_request'].includes(d.type)) continue;
+    const AHEAD = [['month', /\bmonthly\b[^.;\d]{0,60}$|شهري(?!\p{L}{3})[^.؛\d]{0,40}$/u], ['year', /\b(?:yearly|annual)\b[^.;\d]{0,60}$|سنوي(?!\p{L}{3})[^.؛\d]{0,40}$/u]];
+    const perOf = (p, f) => f.per ?? TIME_PER.exec(low(passageOf(p, f.at).text.slice(f.e, f.e + 24)))?.[1] ?? AHEAD.find(([, re]) => re.test(low(passageOf(p, f.at).text.slice(0, f.s))))?.[0];
+    for (const b of d.facts.filter((f) => f.type === 'money' && !f.inGrid && (f.limit === 'max' || (f.role === 'limit' && /(?:not (?:be )?more than|no more than|not exceed|at most|up to|(?:لا|الا|لن) (?:ي|ت)(?:زيد|تجاوز)[^.؛\d]{0,40})\s*(?:[a-z]{3}\s*)?$/.test(low(passageOf(d, f.at).text.slice(0, f.s))))) && ['month', 'year', 'week', 'day', 'hour'].includes(perOf(d, f)))) {
+      const per = perOf(d, b);
+      const a = [...new Map(deal.facts.filter((f) => f.type === 'money' && !f.inGrid && !f.limit && !['penalty', 'discount', 'deposit', 'old_total'].includes(f.role) && perOf(deal, f) === per).map((f) => [f.value, f])).values()];
+      if (a.length !== 1 || met(d, b) || (a[0].currency && b.currency && a[0].currency !== b.currency) || !(a[0].value < b.value * 3 && a[0].value > b.value / 3)) continue;
+      const E2 = [evidence(deal, a[0].at, a[0].s, a[0].e, { value: a[0].value }), evidence(d, b.at, b.s, b.e, { value: b.value })];
+      if (a[0].value <= b.value) { good.push(...E2); continue; }
+      out.push({ key: `loose:${deal.file}|${d.file}:m:${per}`, kind: 'term', status: S.disagrees, title: `The price for one ${per} is ${sayMoney(a[0].value, a[0].currency ?? deal.currency)} in the ${titleOf(deal)}. "${d.file}" allows not more than ${sayMoney(b.value, b.currency ?? d.currency)}`, detail: 'The price of the contract is above the limit.', evidence: E2, data: { a: deal.file, b: d.file, what: `price for one ${per}` } });
+    }
+  }
+  // "The works are insured for AED 890,000" and the column "Insurance value" of the list
+  for (const d of docs) for (const t of d === deal ? [] : d.tables ?? []) {
+    const c = insuredAt(d, t);
+    const covers = readAll(deal).filter((z) => z.f.type === 'money' && z.m[0] === 'cover of the insurance' && !z.f.limit);
+    if (c < 0 || new Set(covers.map((z) => z.f.value)).size !== 1) continue;
+    const rows = t.rows.slice(1).map((r) => ({ id: r[c], n: r[c] ? cellNumber(passageOf(d, r[c])) : null, sum: r.some((id, k) => k !== c && id && TOTAL_ROW.test(low(passageOf(d, id).text))) })).filter((r) => r.n && Number.isFinite(r.n.value));
+    const all = round2(rows.filter((r) => !r.sum).reduce((s, r) => s + r.n.value, 0));
+    const x = covers[0].f;
+    if (!rows.length || !close(x.value, all)) continue;
+    const E2 = [evidence(deal, x.at, x.s, x.e, { value: x.value }), evidence(d, rows[rows.length - 1].id, 0, null, { value: rows[rows.length - 1].n.value })];
+    if (near(all, x.value)) good.push(...E2);
+    else out.push({ key: `loose:${deal.file}|${d.file}:cover`, kind: 'term', status: S.disagrees, title: `The cover of the insurance is ${sayMoney(x.value, x.currency ?? deal.currency)} in the ${titleOf(deal)}, the values in "${d.file}" add up to ${sayMoney(all, x.currency ?? d.currency)}`, detail: 'The insurance must cover the whole list.', evidence: E2, data: { a: deal.file, b: d.file, what: 'cover of the insurance' } });
+  }
   // "Shipment: by the end of April 2027" in the offer and "not later than 30 April 2027" in the contract
   for (const d of docs) {
     if (d === deal || !PAPERS.includes(d.type)) continue;
@@ -485,7 +523,7 @@ export function compareLoose(deal, docs, { findings = [], signed = false, all = 
     }
   }
   // "up to 40 guests" in both papers: the same limit
-  const caps = (p) => { const m = new Map(); for (const g of p.passages) { if (g.part && g.part !== 'body') continue; const t = low(g.text); if (t.length !== g.text.length) continue; for (const x of t.matchAll(/(?<!\p{L})(?:up to|at most|not more than|no more than|a maximum of|maximum|بحد اقصي|لا يزيد عن|لا يتجاوز)\s+(\d{1,5})\s+((?:[a-z]+ )?)([a-z]{4,}|[\u0621-\u064A]{3,})/gu)) { if (/s\s$|(?:people|children)\s$/.test(x[2])) x[3] = x[2].trim(); const b = bone(noun(x[3])); if (b.length < 3 || NOT_THING.test(stemOf(x[3])) || /^(?:days?|hours?|weeks?|months?|years?|per|times?|percent|working|calendar|business)$/.test((x[2] || x[3]).trim())) continue; const s = x.index + x[0].indexOf(x[1]); m.set(b, [...(m.get(b) ?? []), { at: g.id, s, e: s + x[1].length, value: Number(x[1]), word: x[3] }]); } } return m; };
+  const caps = (p) => { const m = new Map(); for (const g of p.passages) { if (g.part && g.part !== 'body') continue; const t = low(g.text); if (t.length !== g.text.length) continue; for (const x of t.matchAll(/(?<!\p{L})(?:up to|at most|not more than|no more than|a maximum of|maximum|(?:rules|permit|licen[cs]e|law|police|authority)(?: \p{L}+){0,2} allows?(?: only)?|room for|بحد اقصي|لا يزيد عن|لا يتجاوز|يتسع ل|تتسع ل)\s+(\d{1,5})\s+((?:[a-z]+ )?)([a-z]{4,}|[\u0621-\u064A]{3,})/gu)) { if (/s\s$|(?:people|children)\s$/.test(x[2])) x[3] = x[2].trim(); const b = bone(noun(x[3])); if (b.length < 3 || NOT_THING.test(stemOf(x[3])) || /^(?:days?|hours?|weeks?|months?|years?|per|times?|percent|working|calendar|business)$/.test((x[2] || x[3]).trim())) continue; const s = x.index + x[0].indexOf(x[1]); m.set(b, [...(m.get(b) ?? []), { at: g.id, s, e: s + x[1].length, value: Number(x[1]), word: x[3] }]); } } return m; };
   for (const d of docs) {
     if (d === deal || !PAPERS.includes(d.type)) continue;
     const [A, B] = [caps(deal), caps(d)];
@@ -536,7 +574,7 @@ export function compareLoose(deal, docs, { findings = [], signed = false, all = 
         const one = x.m[0] && x.m[0] === y.m[0];
         if ((x.m.length && y.m.length && !one) || same(x.f, y.f)) return null;
         if (y.f.type === 'date' && (ELSEWHERE.test(y.c.before) || ELSEWHERE.test(x.c.before) || (x.f.role && y.f.role && x.f.strong && y.f.strong && x.f.role !== y.f.role))) return null;
-        if (y.f.type === 'money' && (!one || (x.f.per && y.f.per && x.f.per !== y.f.per) || [1.05, 1 / 1.05].some((k) => Math.abs(x.f.value * k - y.f.value) < 1) || (!close(x.f.value, y.f.value) && !/insurance/.test(x.m[0])))) return null;
+        if (y.f.type === 'money' && (!one || (x.f.per && y.f.per && x.f.per !== y.f.per) || [1.05, 1 / 1.05].some((k) => Math.abs(x.f.value * k - y.f.value) < 1) || (!close(x.f.value, y.f.value) && (!/insurance/.test(x.m[0]) || Math.max(x.f.value, y.f.value) > 30 * Math.min(x.f.value, y.f.value))))) return null; // the price of the insurance is not its cover
         const part = shared / Math.max(1, Math.min(x.w.size, y.w.size));
         const score = (one ? 3 : 0) + shared;
         return one || (shared === 1 && y.f.type === 'percent' && y.w.size === 1 && [...y.w][0].length > 5) || (shared >= 3 && part >= 0.5) || (shared >= 2 && part >= 0.67) ? { x, y, score, what: one ? x.m[0] : null } : null;

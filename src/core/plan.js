@@ -6,7 +6,7 @@ import { totalsOf } from './facts.js';
 import { codeKey, titleOf, itemsOf, sameSupplier, supplierLink, hasTerms, findText, ratesIn, bareTable, shareTables, twinLines, namesInProse, titledNames, STATUS } from './checks.js';
 import { hasShares } from './shares.js';
 import { sameDocument } from './versions.js';
-import { isLetter } from './letters.js';
+import { billNames, isLetter } from './letters.js';
 import { hasNamed, hasFinal, finalCount } from './named.js';
 import { explainRow, turned } from './changes.js';
 import { agreedPrice, hasSaid, isPaper } from './said.js';
@@ -24,7 +24,7 @@ import { hasLog } from './logs.js';
 import { hasTrip, hasEach } from './trips.js';
 import { hasInsurance } from './insurance.js';
 import { hasMandate } from './mandate.js';
-import { hasLabels, hasAccounts, hasEventDay, hasSerials } from './labels.js';
+import { hasLabels, hasAccounts, hasEventDay, hasSerials, hasWeek, hasBreaks, hasMinutes } from './labels.js';
 import { hasLoads } from './loads.js';
 import { asksPayment, isInternal, nameOf } from './doctype.js';
 import { list, plural } from './say.js';
@@ -223,7 +223,7 @@ export function makePlan(docs, preset, { encoder = false, rules = [], goal = {} 
   const rest1 = deal && (['contract', 'purchase_order', 'order'].includes(deal.type) || (deal.type === 'quote' && preset === 'pay')) ? docs.filter((d) => d !== deal && !copies.includes(d) && isLoose(deal, d) && !(d.type === 'quote' && otherFirm(deal, d))) : [];
   if (rest1.length) add('loose', [deal, ...rest1], `Look at the values that no other step has compared with the ${titleOf(deal)}`, 'Two papers can say one thing with other words.', { signed: inForce });
   // One label in two papers of the deal: "Transit time: 26 days"
-  const near2 = hub ? docs.filter((d) => d !== hub && !copies.includes(d) && !['policy', 'amendment', 'credit_note', 'people_list'].includes(d.type) && !(d.type === 'quote' && otherFirm(hub, d)) && (hasLabels(hub, d) || hasEventDay(hub, d) || hasSerials(hub, d) || hasAccounts(hub, d))) : [];
+  const near2 = hub ? docs.filter((d) => d !== hub && !copies.includes(d) && !['policy', 'amendment', 'credit_note', 'people_list'].includes(d.type) && !(d.type === 'quote' && otherFirm(hub, d)) && (hasLabels(hub, d) || hasEventDay(hub, d) || hasSerials(hub, d) || hasAccounts(hub, d) || hasWeek(hub, d) || hasBreaks(hub, d) || hasMinutes(hub, d))) : [];
   if (near2.length) add('labels', [hub, ...near2], `Compare the values with the same name in the ${titleOf(hub)} and in ${near2.length === 1 ? `"${near2[0].file}"` : `${near2.length} other papers`}`, 'One name in two papers of one deal must have one value.');
 
   const mails = deal ? docs.filter((d) => d !== deal && !copies.includes(d)) : [];
@@ -365,7 +365,7 @@ export function react(task, res, docs, plan) {
   // A letter or a note in the folder can explain a difference.
   // "with a 10% discount from the price list" stands in the contract itself.
   const listed = task.tool === 'quantities' && task.files.map(get).some((d) => d?.type === 'price_schedule');
-  const letters = docs.filter((d) => !task.files.includes(d.file) && (isLetter(d) || (listed && ['contract', 'order', 'purchase_order'].includes(d.type) && d.facts.some((f) => f.type === 'percent') && OFF_LIST.test(low(d.passages.map((g) => g.text).join('\n'))))));
+  const letters = docs.filter((d) => !task.files.includes(d.file) && (isLetter(d) || docs.some((b) => billNames(b, d)) || (listed && ['contract', 'order', 'purchase_order'].includes(d.type) && d.facts.some((f) => f.type === 'percent') && OFF_LIST.test(low(d.passages.map((g) => g.text).join('\n'))))));
   // No amendment was found: the difference of the totals is still open, and a letter can explain it.
   const open = task.tool === 'find-amendment' && !res.findings.length && task.args.parent ? [{ key: task.args.parent, kind: 'total' }] : bad.filter((f) => ['price', 'quantity', 'total', 'date', 'term'].includes(f.kind));
   const rows = bad.filter((f) => ['price', 'quantity'].includes(f.kind));

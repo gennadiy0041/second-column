@@ -56,11 +56,21 @@ function numberOf(doc, unit, one) {
   if (v.length === 1 || (v.length > 2 && near(v.slice(1).reduce((p, q) => p + q, 0), v[0]))) return out.find((x) => x.value === v[0]);
   return null;
 }
+const f2unit = (doc, f) => /^\s*\)?\s*(?:per|a|each|for (?:each|every|one|a)|\/)\s*(day|night|week)\b/.exec(low(passageOf(doc, f.at).text.slice(f.e, f.e + 24)))?.[1] ?? (/^\s*(?:في |لكل |عن كل )(?:ال)?(يوم|اسبوع|ليله)(?!\p{L})/u.exec(low(passageOf(doc, f.at).text.slice(f.e, f.e + 24)).replace(/^\s*(?:درهم\S*|ريال\S*)/, '')) ? { يوم: 'day', اسبوع: 'week', ليله: 'night' }[/(يوم|اسبوع|ليله)/.exec(low(passageOf(doc, f.at).text.slice(f.e, f.e + 30)))[1]] : null);
 export function unitSums(doc, { rates, things, one, done = [], rate = null, E }) {
   const out = [];
   const money = doc.facts.filter((f) => f.type === 'money' && !f.inGrid && !f.limit && f.value > 0 && f.role !== 'vat');
   const areas = areasOf(doc);
-  const list = rates.map((r) => ({ f: r.f, n: [...new Set(things.filter((x) => x.b === one(r.unit) && x.b.length > 2).map((x) => x.f.value))], at: things.find((x) => x.b === one(r.unit))?.f }));
+  const list = rates.map((r) => ({ f: r.f, u: r.unit, n: [...new Set(things.filter((x) => x.b === one(r.unit) && x.b.length > 2).map((x) => x.f.value))], at: things.find((x) => x.b === one(r.unit))?.f }));
+  // "AED 900 per day, AED 1,800 in total" and "2 days" in another sentence
+  for (const p of money.filter((f) => !list.some((x) => x.f === f) || !list.find((x) => x.f === f).n.length)) {
+    const u = f2unit(doc, p);
+    if (!u) continue;
+    const l = doc.facts.filter((f) => f.type === 'duration' && f.unit === u && !f.limit && !f.per && !f.inGrid && !f.work && [null, 'term'].includes(f.role) && f.value > 1 && !/(?:within|after|before|every|each|at least|up to|than)\s*(?:the )?$/.test(low(passageOf(doc, f.at).text.slice(Math.max(0, f.s - 20), f.s))));
+    if (new Set(l.map((f) => f.value)).size !== 1) continue;
+    const y = list.find((x) => x.f === p);
+    if (y) { y.n = [l[0].value]; y.at = l[0]; y.total = true; y.u = u; } else list.push({ f: p, n: [l[0].value], at: l[0], total: true, u });
+  }
   for (const x of list) if (x.n.length !== 1) { const u = rates.find((r) => r.f === x.f).unit; const c = one(u).length > 2 && numberOf(doc, u, one); if (c) { x.n = [c.value]; x.at = c; } }
   for (const f of money) {
     const k = PER_AREA.exec(low(passageOf(doc, f.at).text.slice(f.e, f.e + 40)));
@@ -68,7 +78,7 @@ export function unitSums(doc, { rates, things, one, done = [], rate = null, E })
     const l = areas.filter((x) => x.kind === (/f|قدم/.test(k[1]) ? 'foot' : 'metre'));
     list.push({ f, n: [...new Set(l.map((x) => x.value))], at: l[0] });
   }
-  for (const { f: p, n, at } of list) {
+  for (const { f: p, n, at, total, u } of list) {
     if (n.length !== 1 || !at) continue;
     const g = passageOf(doc, p.at);
     if (g.table && g.text.length < 40) continue;
@@ -85,7 +95,12 @@ export function unitSums(doc, { rates, things, one, done = [], rate = null, E })
     const per2 = second && ({ شهر: 'month', اسبوع: 'week', يوم: 'day' }[second[2]] ?? second[1]);
     // "AED 38 per student and year, AED 34,200 for the first year"
     const said2 = second && new RegExp(`^\\s*(?:for|in) (?:the |each |every )?(?:first |whole |full |one )?${per2}\\b`).test(low(g.text.slice(big.e, b)));
-    if (second && big.per !== per2 && !said2) continue;
+    // "A cook costs AED 400 per day, in total AED 2,400" with 3 cooks and "for two days": the days count too
+    const overall = second && !total && p.e <= big.s && /\b(?:in total|in all|altogether|total)\b|اجمال|مجموع/.test(low(g.text.slice(p.e, big.s))) && !/^\s*(?:درهم\S*\s*)?(?:per|a|each|every|في|كل|لكل)\s/.test(low(g.text.slice(big.e, b)));
+    const span9 = overall ? [...new Set(doc.facts.filter((x) => x.type === 'duration' && x.unit === per2 && !x.inGrid && !x.limit && !x.working && !['payment_days', 'notice', 'warranty', 'probation', 'leave'].includes(x.role)).map((x) => x.value))] : [];
+    if (overall && span9.length !== 1) continue;
+    const times9 = overall ? span9[0] : 1;
+    if (second && big.per !== per2 && !said2 && !overall && !(total && per2 === u)) continue;
     const rest = here.filter((x) => x !== big);
     if (rest.length && !/\btotal|\bin all|altogether|together|اجمال|مجموع/.test(low(g.text.slice(a, b)))) continue;
     // "AED 540 per user, AED 24,300 per year"
@@ -95,42 +110,82 @@ export function unitSums(doc, { rates, things, one, done = [], rate = null, E })
     const word = rates.find((r) => r.f === p)?.unit;
     const counted = !!word && !rest.length && lead.some((w) => { const x = w.replace(/^و?(?:ال)?(?=[\u0621-\u064A]{3})/, ''); return [x, x.replace(/ات$/, 'ه'), x.replace(/ات$/, '')].some((y) => one(y) === one(word)); }) && lead.some((w) => (WORD[w.replace(/^(?:و|ب|ل)?(?:ال)?/, '')] ?? Number(w)) === n[0]);
     if (!beside && !counted && !LINK.test(low(g.text.slice(Math.min(p.e, big.e), Math.max(p.s, big.s)))) && !LINK.test(low(g.text.slice(big.e, Math.min(b, big.e + 14)))) || done.concat(out).some((d) => d.at === big.at && d.s < big.e && d.e > big.s)) continue;
-    const own = round2(n[0] * p.value);
+    if (total && !/\btotal|\bin all\b|altogether|together|اجمال|مجموع/.test(low(g.text.slice(Math.min(p.e, big.e), Math.max(p.s, big.s)) + g.text.slice(big.e, Math.min(b, big.e + 20))))) continue;
+    const own = round2(n[0] * p.value * times9);
     const want = round2(own + rest.reduce((z, x) => z + x.value, 0));
     const ks = [1, 1 + (rate ?? 5) / 100];
     const ok = ks.some((k) => near(want * k, big.value, 0.51));
     // 840 and 480: the same digits in another order
     const turned = [...String(big.value)].sort().join('') === [...String(want)].sort().join('');
     if (!ok && ((months ?? 0) > 13 || (!turned && (big.value > want * 1.6 || big.value < want / 1.6)))) continue;
-    out.push({ ok, keep: 'sure', sure: true, want, was: big.value, currency: big.currency, calc: `${sayNumber(n[0])} x ${say(p.value)}${rest.map((x) => ` + ${say(x.value)}`).join('')} = ${say(want)}`, at: big.at, s: big.s, e: big.e, more: [E(p), evidence(doc, at.at, at.s, at.e, { value: n[0] })] });
+    out.push({ ok, keep: 'sure', sure: true, want, was: big.value, currency: big.currency, calc: `${sayNumber(n[0])} x ${times9 > 1 ? `${sayNumber(times9)} x ` : ''}${say(p.value)}${rest.map((x) => ` + ${say(x.value)}`).join('')} = ${say(want)}`, at: big.at, s: big.s, e: big.e, more: [E(p), evidence(doc, at.at, at.s, at.e, { value: n[0] })] });
   }
   return out;
 }
 
 const WORD = { two: 2, three: 3, four: 4, five: 5, six: 6, twelve: 12, دفعتين: 2, قسطين: 2, شيكين: 2, ثلاث: 3, ثلاثه: 3, اربع: 4, اربعه: 4, خمس: 5, خمسه: 5, ست: 6, سته: 6 };
 const PARTS = /(?<!\p{L})(two|three|four|five|six|ثلاث|ثلاثه|اربع|اربعه|خمس|خمسه|ست|سته|\d)\s+(?:equal |separate )?(?:parts|instal?ments|payments|stages|transfers|دفعات|اقساط|مراحل)(?!\p{L})|(?<!\p{L})(?:علي |في )?(دفعتين|قسطين)(?!\p{L})/u;
-const EACH = /(?<!\p{L})(two|three|four|five|six|twelve|شيكين|ثلاثه|اربعه|خمسه|سته|\d{1,2})\s+(?:post-?dated |bank |equal )?(cheques|checks|instal?ments|payments|شيكات|اقساط|دفعات)(?!\p{L})/u;
+const EACH = /(?<!\p{L})(?:ب|علي |في )?(two|three|four|five|six|twelve|شيكين|ثلاثه|اربعه|خمسه|سته|\d{1,2})\s+(?:post-?dated |bank |equal )?(cheques|checks|instal?ments|payments|شيكات|اقساط|دفعات)(?!\p{L})/u;
 // "pays in three parts: 90,000 after the signature, 54,000 after the first report and 36,000 at the end" and
 // "with four cheques of AED 42,600 each": the parts must make the one sum of the contract.
 // "The Club pays a deposit of two monthly rents, AED 7,480" and the rent of one month in the text or in the total of the table
 // "The price is AED 21,000 for six hours. ... Food, AED 6,660. ... All together AED 27,660": the parts of the text make the sum
-const ALL9 = /\b(?:all together|altogether|in all|in total|together|the sum of both|both together)\s*(?:is|are|this is|it is|that is|:|makes?)?\s*(?:[a-z]{3}\s*)?$|(?:^|\s)(?:(?:ال)?مجموع(?: (?:ال)?(?:كلي|مبلغين))?|معا)\s*(?:هو|:)?\s*$/;
+const ALL9 = /\b(?:all together|altogether|in all|in total|together|the sum of both|both together)\s*(?:is|are|this is|it is|that is|:|makes?)?\s*(?:[a-z]{3}\s*)?$|(?:^|[.;\n]\s*)(?:the )?sum\s*(?:is|:)?\s*(?:[a-z]{3}\s*)?$|(?:^|\s)(?:(?:ال)?مجموع(?: (?:ال)?(?:كلي|مبلغين))?|معا)\s*(?:هو|:)?\s*$/;
 const NOT_PART9 = /deposit|insur|penalt|\bfine\b|guarantee|refund|advance|\blate\b|delay|limit|discount|until|instead|budget|\bextra\b|additional|\bper\b|\beach\b|\bevery\b|half|third|quarter|%|عربون|تامين|غرام|ضمان|خصم|مقدم|تاخير|اضافي|لكل|نصف|ربع/;
+// "The rent is AED 95 per hour. For 12 hours a week this is AED 1,140 per week."
+export function forSums(doc, { done = [], E }) {
+  if (!['contract', 'purchase_order', 'order', 'invoice'].includes(doc.type)) return [];
+  const out = [];
+  const M = doc.facts.filter((f) => f.type === 'money' && !f.inGrid && !f.limit && f.value > 0 && f.form !== 'words');
+  // "in total AED 2,400", "the oven AED 900", "The Client pays AED 3,800"
+  if (doc.paidFrom && !done.some((d) => d.at === doc.paidFrom.whole.at)) {
+    const { whole: w, parts } = doc.paidFrom;
+    const want = round2(parts.reduce((s, x) => s + x.value, 0));
+    out.push({ ok: near(want, w.value), keep: 'sure', sure: true, want, was: w.value, currency: w.currency, calc: `${parts.map((x) => say(x.value)).join(' + ')} = ${say(want)}`, at: w.at, s: w.s, e: w.e, more: parts.map(E) });
+  }
+  // "50% of AED 84,000 | AED 42,000": a row of a bill that says how it was calculated
+  for (const t of doc.tables ?? []) for (const r of t.rows) {
+    const c = r.filter(Boolean).map((id) => passageOf(doc, id)).filter((g) => g?.text.trim());
+    const m = c.length === 2 ? /(?:^|\s)(\d{1,2}(?:\.\d+)?)\s?% (?:of|من) (?:[a-z]{3} )?(\d[\d,]*(?:\.\d+)?)(?: (?:aed|درهم\S*))?\s*$/.exec(low(c[0].text)) : null;
+    const v = m && doc.facts.find((f) => f.type === 'money' && f.at === c[1].id) ;
+    const n = m && (v?.value ?? Number(/^\s*(?:[a-z]{3} )?(\d[\d,]*(?:\.\d+)?)\s*$/.exec(low(c[1].text))?.[1]?.replace(/,/g, '')));
+    if (!m || !(n > 0) || done.some((d) => d.at === c[1].id)) continue;
+    const base = Number(m[2].replace(/,/g, ''));
+    const want = round2(base * Number(m[1]) / 100);
+    if (n > want * 2 || n < want / 2) continue;
+    out.push({ ok: near(want, n, 0.02 * Math.max(1, want / 1000)), keep: 'sure', sure: true, want, was: n, currency: v?.currency ?? doc.currency, calc: `${m[1]}% of ${say(base)} = ${say(want)}`, at: c[1].id, s: v?.s ?? 0, e: v?.e ?? c[1].text.length, more: [evidence(doc, c[0].id, 0, c[0].text.length)] });
+  }
+  for (const f of M) {
+    const g = passageOf(doc, f.at).text;
+    const m = /(?:\bfor|\bwith|\bin|(?:^|\s)(?:ل|عن|مقابل))\s*(\d{1,4})\s+(hours?|days?|weeks?|months?|visits?|lessons?|nights?|ساعه|ساعات|يوما?|ايام|شهرا?|اشهر|زياره|زيارات|درسا?|دروس)[^.;؛\d]{0,24}?\s(?:this|that|it) (?:is|makes|gives|comes to|will be)\s*(?:[a-z]{3}\s*)?$|(?:^|\s)(?:ل|عن|مقابل)\s*(\d{1,4})\s+(ساعه|ساعات|يوما?|ايام|شهرا?|اشهر|زياره|زيارات|درسا?|دروس)[^.;؛\d]{0,24}?\s(?:يكون|يصبح|يبلغ)(?: (?:ال)?(?:مبلغ|مجموع|اجر))?\s*$/u.exec(low(g.slice(Math.max(0, f.s - 90), f.s)));
+    if (!m) continue;
+    const u = (m[2] ?? m[4]).replace(/s$/, '');
+    const unit = { ساعه: 'hour', ساعات: 'hour', يوم: 'day', يوما: 'day', ايام: 'day', شهر: 'month', شهرا: 'month', اشهر: 'month', زياره: 'visit', زيارات: 'visit', درس: 'lesson', درسا: 'lesson', دروس: 'lesson' }[u] ?? u;
+    const each = M.filter((x) => x !== f && (x.per === unit || new RegExp(`^\\s*\\)?\\s*(?:درهم\\S*\\s*)?(?:per|an?|each|every|for (?:each|every|one|an?)) (?:\\w+ )?${unit}\\b`).test(low(passageOf(doc, x.at).text.slice(x.e, x.e + 40)))));
+    if (new Set(each.map((x) => x.value)).size !== 1 || done.some((d) => d.at === f.at && d.s < f.e && d.e > f.s)) continue;
+    const n = Number(m[1] ?? m[3]);
+    const want = round2(n * each[0].value);
+    if (f.value > want * 2 || f.value < want / 2) continue;
+    out.push({ ok: near(want, f.value, 0.51), keep: 'sure', sure: true, want, was: f.value, currency: f.currency, calc: `${sayNumber(n)} x ${say(each[0].value)} = ${say(want)}`, at: f.at, s: f.s, e: f.e, more: [E(each[0])] });
+  }
+  return out;
+}
 export function clauseSums(doc, { done = [], rate = null, E }) {
   if (!['contract', 'purchase_order', 'order'].includes(doc.type)) return [];
   const L = doc.facts.filter((f) => f.type === 'money' && !f.inGrid && f.value > 0 && f.role !== 'vat' && f.form === 'figures' && !(f.fig && f.twin === undefined && f.inWords));
   const T = L.filter((f) => ALL9.test(low(passageOf(doc, f.at).text.slice(Math.max(0, f.s - 40), f.s))));
-  if (T.length !== 1 || L[L.length - 1].value > T[0].value) return [];
+  if (T.length !== 1 || (L[L.length - 1].value > T[0].value && L[L.length - 1].at !== T[0].at)) return [];
   const t = T[0];
   const i = L.indexOf(t);
   const part = (f) => { const g = passageOf(doc, f.at).text; const [a, b] = [Math.max(0, ...[...g.slice(0, f.s).matchAll(/[.;؛]\s|\n/g)].map((m) => m.index + 1)), f.e + ((/[.;؛](?=\s|$)|\n/.exec(g.slice(f.e))?.index) ?? g.length)]; return low(g.slice(a, b)); };
-  const l = L.slice(0, i).filter((f) => !f.limit && f.role !== 'unit_price' && f.per !== 'extra' && f.value < t.value);
-  const good = l.filter((f) => { const m = part(f); const own = m.replace(/\bat (?:[a-z]{3} )?[\d.,]+ (?:each|per \w+)/g, ' '); return !NOT_PART9.test(own); });
+  const turned9 = L.slice(0, i).every((f) => f.at === t.at);
+  const l = L.slice(0, i).filter((f) => !f.limit && (f.role !== 'unit_price' || (f.at === t.at && f.per === 'month')) && (f.value < t.value || turned9));
+  const good = l.filter((f) => { const m = part(f); const own = m.replace(/(?:\bat )?(?:[a-z]{3} )?[\d.,]+ (?:each|per \w+)/g, ' ').replace(/\bper (?:month|year)\s*:/g, ' '); return !NOT_PART9.test(own); });
   if (good.length < 2 || good.length > 5 || good.length !== l.filter((f) => !/deposit|insur|penalt|\bextra\b|additional|عربون|تامين|غرام|اضافي/.test(part(f))).length || new Set(good.map((f) => f.value)).size !== good.length || new Set([t, ...good].map((f) => f.currency ?? doc.currency)).size !== 1) return [];
   if (done.some((d) => d.at === t.at && d.s < t.e && d.e > t.s)) return [];
   const want = round2(good.reduce((z, f) => z + f.value, 0));
   const ok = [1, 1 + (rate ?? 5) / 100].some((k) => near(want * k, t.value, 0.51));
-  if (!ok && (t.value > want * 1.4 || t.value < want / 1.4)) return [];
+  if (!ok && [...String(t.value)].sort().join() !== [...String(want)].sort().join() && (t.value > want * 1.4 || t.value < want / 1.4)) return [];
   return [{ ok, keep: 'sure', sure: true, want, was: t.value, currency: t.currency, calc: `${good.map((f) => say(f.value)).join(' + ')} = ${say(want)}`, at: t.at, s: t.s, e: t.e, more: good.slice(0, 3).map(E) }];
 }
 export function rentSums(doc, { done = [], E }) {
@@ -223,7 +278,7 @@ export function partSums(doc, { done = [], rate = null, E }) {
       const q = EACH.exec(t);
       const k0 = q ? WORD[q[1]] ?? Number(q[1]) : 0;
       const one = q && mine.filter((f) => f.s - m.index > q.index);
-      if (k0 > 1 && one.length === 1 && (/^\s*(?:each|every one|لكل|كل)\b|^\s*(?:لكل|كل)(?!\p{L})/u.test(low(g.text.slice(one[0].e, one[0].e + 12))) || /(?:cheques|checks|instal?ments|payments) of (?:[a-z]{3}\s*)?$|(?:قيمه|مبلغ) كل(?: \S+)?\s*$|كل (?:منها|شيك|دفعه|قسط)[^\d]{0,12}$/.test(low(g.text.slice(m.index, one[0].s))))) {
+      if (k0 > 1 && one.length === 1 && (/^\s*(?:each|every one|لكل|كل)\b|^\s*(?:لكل|كل)(?!\p{L})/u.test(low(g.text.slice(one[0].e, one[0].e + 12))) || /(?:cheques|checks|instal?ments|payments) of (?:[a-z]{3}\s*)?$|(?:قيمه|مبلغ) كل(?: \S+)?\s*$|\beach (?:cheque |one |payment |instal?ment )?(?:is |for |of |over )?(?:[a-z]{3}\s*)?$|كل (?:منها|شيك|دفعه|قسط)[^\d]{0,12}$/.test(low(g.text.slice(m.index, one[0].s))))) {
         const T = rest(one);
         const want = round2(k0 * one[0].value);
         const hit = T.find((f) => ks.some((k) => near(f.value * k, want, 0.51 * k0)));
@@ -305,8 +360,26 @@ function codeRanges(doc) {
 const scales = (doc) => doc.passages.flatMap((g) => [...g.text.matchAll(/(?<![\d:.,])1\s?:\s?(\d{2,3}(?:,\d{3})+|\d{2,6})(?![\d:])/g)].map((m) => ({ at: g.id, s: m.index, e: m.index + m[0].length, value: Number(m[1].replace(/,/g, '')), text: m[0] })));
 // "plate D 48210", "Vehicle D 48210": the mark of one vehicle or machine
 const plates = (doc) => doc.passages.flatMap((g) => [...g.text.matchAll(/(?<![\p{L}\d])(?:plate|vehicle|car|van|truck|bus|machine|boat|crane|registration|(?:ال)?لوحة|(?:ال)?مركبة|(?:ال)?سيارة|(?:ال)?شاحنة)\s*(?:no\.?|number|رقم|plate)?\s*:?\s*(\p{Lu}{1,3}[ -]?\d{3,6}|\d{3,6}[ -]?\p{Lu}{1,3})(?![\p{L}\d])/giu)].filter((m) => /\p{Lu}|[\u0621-\u064A]/u.test(m[1])).map((m) => { const s = m.index + m[0].lastIndexOf(m[1]); return { at: g.id, s, e: s + m[1].length, value: m[1].replace(/[ -]/g, '').toUpperCase(), text: m[1] }; }));
+// "chassis number JX9VB22K7P0041836", and the same in two cells of a table
+const FRAME = /(?:\b(?:chassis|vin|frame|serial|engine|imei|hull)(?: (?:no|number|nr|code))?\.?|(?:رقم )?(?:ال)?(?:شاسيه|هيكل|قاعدة|تسلسلي|محرك)|الرقم التسلسلي)\s*[:#]?\s*$/iu;
+const inCells = (doc) => (doc.tables ?? []).filter((t) => !doc.sections?.some((s) => s.table === t.id && ['items', 'people'].includes(s.kind))).flatMap((t) => t.rows).map((r) => r.filter(Boolean).map((id) => passageOf(doc, id)).filter((g) => g?.text.trim())).filter((c) => c.length === 2);
+function frames(doc) {
+  const out = [];
+  const add = (g, s, raw) => { const v = raw.toUpperCase().replace(/[^A-Z0-9]/g, ''); if (v.length >= 6 && /\d{3}/.test(v)) out.push({ at: g.id, s, e: s + raw.length, value: v, text: raw }); };
+  for (const g of doc.passages) if (!g.table && (!g.part || g.part === 'body')) for (const m of g.text.matchAll(/(?<![\p{L}\d])([A-Z0-9][A-Z0-9-]{5,24})(?![\p{L}\d])/gu)) if (FRAME.test(g.text.slice(Math.max(0, m.index - 40), m.index))) add(g, m.index, m[1]);
+  for (const [a, b] of inCells(doc)) if (FRAME.test(a.text.trim()) && /^\s*[A-Z0-9][A-Z0-9 -]{5,24}\s*$/.test(b.text)) add(b, b.text.search(/\S/), b.text.trim());
+  return out;
+}
+const VEHICLE = /\b(?:vehicle|car|van|truck|bus|lorry|chassis|forklift|tractor|motorcycle|boat|machine)s?\b|سياره|مركبه|شاحنه|حافله/;
+function builtIn(doc) {
+  const out = [];
+  if (!VEHICLE.test(low(doc.passages.slice(0, 40).map((g) => g.text).join('\n')))) return out;
+  for (const g of doc.passages) if (!g.table && (!g.part || g.part === 'body')) for (const m of g.text.matchAll(/(?:\b(?:model(?: year)?|year of (?:manufacture|construction|make)|made in|built in|year)|موديل|سنة الصنع)\s*:?\s*((?:19|20)\d\d)(?![\d-])/giu)) { const s = m.index + m[0].length - 4; if (VEHICLE.test(low(g.text)) || !/year\s*:?\s*\d+$/i.test(m[0])) out.push({ at: g.id, s, e: s + 4, value: m[1], text: m[1] }); }
+  for (const [a, b] of inCells(doc)) if (/^(?:model|year|model year|year of (?:manufacture|construction|make)|built|موديل|سنة الصنع|السنة)$/iu.test(a.text.trim()) && /^\s*(?:19|20)\d\d\s*$/.test(b.text)) out.push({ at: b.id, s: 0, e: b.text.length, value: b.text.trim(), text: b.text.trim() });
+  return out;
+}
 function compareMarks(deal, d, E, where, out, good) {
-  for (const [what, read] of [['scale', scales], ['number of the vehicle', plates]]) {
+  for (const [what, read] of [['scale', scales], ['number of the vehicle', plates], ['chassis or serial number', frames], ['year of the vehicle', builtIn]]) {
     const [A, B] = [read(deal), read(d)];
     if (!A.length || !B.length || A.some((x) => B.some((y) => y.value === x.value))) { if (A.length && B.length) good.push(E(deal, A.find((x) => B.some((y) => y.value === x.value))), E(d, B.find((y) => A.some((x) => y.value === x.value)))); continue; }
     if (new Set(A.map((x) => x.value)).size !== 1 || new Set(B.map((x) => x.value)).size !== 1) continue;
@@ -333,7 +406,7 @@ function compareRanges(deal, d, E, where, out, good) {
   }
 }
 const PAPERS = ['quote', 'letter', 'record', 'purchase_request', 'other', 'unknown', 'order', 'purchase_order', 'annex', 'invoice', 'amendment', 'delivery_note'];
-export const hasPlaces = (deal, docs) => docs.some((d) => d !== deal && PAPERS.includes(d.type) && ((placesOf(d).length > 0 && placesOf(deal).length > 0) || (dimsOf(d).length > 0 && dimsOf(deal).length > 0) || codeRanges(deal).some((x) => codeList(d, x.head)) || [scales, plates].some((f) => f(deal).length && f(d).length) || (areasOf(d).length > 0 && areasOf(deal).length > 0)));
+export const hasPlaces = (deal, docs) => docs.some((d) => d !== deal && PAPERS.includes(d.type) && ((placesOf(d).length > 0 && placesOf(deal).length > 0) || (dimsOf(d).length > 0 && dimsOf(deal).length > 0) || codeRanges(deal).some((x) => codeList(d, x.head)) || [scales, plates, frames, builtIn].some((f) => f(deal).length && f(d).length) || (areasOf(d).length > 0 && areasOf(deal).length > 0)));
 export function comparePlaces(deal, docs) {
   const out = [];
   const good = [];
@@ -386,7 +459,7 @@ export function compareNames(deal, docs, { findings = [] } = {}) {
           if (off.length !== 1 || off[0] === 0 && w.length < 4) continue;
           const y = x[off[0]].t;
           const ar = /[\u0621-\u064A]/.test(y);
-          if (/^[a-z]/.test(y) || (ar && (y.length < 4 || /^(?:على|الى|إلى|التي|الذي|هذه|هذا|خلال|لمدة|بعد|قبل)$/.test(y) || (/^ال/.test(w[off[0]]) !== /^ال/.test(y)))) || y.length < 3 || TAIL.test(y) || /[\n.;:]/.test(g.text.slice(x[0].s, x.at(-1).s))) continue;
+          if (/^[a-z]/.test(y) || (ar && (y.length < 4 || /^(?:على|الى|إلى|التي|الذي|هذه|هذا|خلال|لمدة|بعد|قبل)$/.test(y) || (/^ال/.test(w[off[0]]) !== /^ال/.test(y)))) || y.length < 3 || TAIL.test(y) || (/^لل/.test(y) && off[0] === w.length - 1 && !/^\s*(?:$|[.,،؛\n)])/.test(g.text.slice(x.at(-1).e))) || /[\n.;:]/.test(g.text.slice(x[0].s, x.at(-1).s))) continue;
           hits.push({ at: g.id, s: x[0].s, e: x.at(-1).e, text: g.text.slice(x[0].s, x.at(-1).e) });
         }
       }

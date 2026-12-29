@@ -195,9 +195,9 @@ const daysOf = (doc, test) => doc.facts.filter((f) => f.type === 'date' && f.iso
 const isProgramme = (d) => ['other', 'unknown', 'letter', 'annex', 'record'].includes(d.type) && PROGRAMME.test(low(`${d.file.replace(/[_.-]+/g, ' ')}\n${d.passages.slice(0, 4).map((g) => g.text.slice(0, 80)).join('\n')}`));
 const sentence = (doc, f) => { const t = passageOf(doc, f.at).text; const a = Math.max(t.lastIndexOf('. ', f.s) + 1, t.lastIndexOf('\n', f.s) + 1, 0); const m = /[.;؛]\s|\n/.exec(t.slice(f.e)); return low(t.slice(a, m ? f.e + m.index : t.length)); };
 // "The regatta is on 14 November": any noun can be the name of an event, when the other paper has a day with this noun, too.
-const NAME_ON = /\bthe (?:[a-z-]+ ){0,2}?([a-z-]{4,}(?: (?:day|night|week))?)\s+(?:(?:is|will be|takes place|held|planned)\s+)*on\s*(?:(?:sun|mon|tues|wednes|thurs|fri|satur)day,?\s*)?$|(?:^|\s)(?:ال|لل|بال|وال)([\u0621-\u064A]{3,})\s+(?:(?:هو|هي|(?:ت|ي)قام|(?:ت|ي)عقد|ستقام|سيقام)\s+)?(?:يوم|بتاريخ|في)\s*$/u;
+const NAME_ON = /\bthe (?:[a-z-]+ ){0,2}?([a-z-]{4,}(?: (?:day|night|week))?)(?: of (?:the |our |this )?[a-z]+(?: [a-z]+)?)?\s+(?:(?:is|will be|takes place|held|planned)\s+)*on\s*(?:(?:sun|mon|tues|wednes|thurs|fri|satur)day,?\s*)?$|(?:^|\s)(?:ال|لل|بال|وال)([\u0621-\u064A]{3,})\s+(?:(?:هو|هي|(?:ت|ي)قام|(?:ت|ي)عقد|ستقام|سيقام)\s+)?(?:يوم|بتاريخ|في)\s*$/u;
 const PLAIN_NOUN = /^(?:starts?|begins?|commences?|ends?|expires?|arrives?|leaves?|opens?|closes?|works?|comes?|goes|signed|agreed|given|made|done|ready|again|only|contract|agreement|lease|order|offer|quotation|goods|work|works|services?|price|rent|date|start|end|first|last|next|same|other|company|firm|supplier|buyer|client|contractor|seller|landlord|tenant|agreed|visit|period|term|months?|weeks?|minutes|letter|mail|invoices?|handover|delivery|payment|report|notice|عقد|طلب|عرض|بضاعه|عمل|اعمال|خدم\u0627?ت?|سعر|ايجار|تاريخ|بدايه|نهايه|شركه|مورد|مشتري|عميل|مقاول|فاتوره|تسليم|دفع|زياره|اجتماع|محضر|خطاب|صباح|مساء)$/;
-const nameOn = (doc, f) => { const m = NAME_ON.exec(low(passageOf(doc, f.at).text.slice(Math.max(0, f.s - 90), f.s))); const n = m?.[1] ?? m?.[2]; return n && !PLAIN_NOUN.test(n) && !NOT_EVENT.test(n) ? n : null; };
+const nameOn = (doc, f) => { const m = NAME_ON.exec(low(passageOf(doc, f.at).text.slice(Math.max(0, f.s - 90), f.s)).replace(/(?:\d{1,2}(?:st|nd|rd|th)?\s*(?:,|and|to|-|–|و|الي|حتي)\s*)+$/, '')); const n = m?.[1] ?? m?.[2]; return n && !PLAIN_NOUN.test(n) && !NOT_EVENT.test(n) ? n : null; };
 function namedDays(deal, paper) {
   const mine = daysOf(deal, (f) => !['start', 'end', 'delivery', 'due', 'valid'].includes(f.role)).map((f) => ({ f, n: nameOn(deal, f) })).filter((x) => x.n);
   for (const n of new Set(mine.map((x) => x.n))) {
@@ -283,6 +283,154 @@ export function accounts(doc) {
 const sameAccount = (a, b) => a.key === b.key || (a.iban !== b.iban && (a.iban ? a : b).key.endsWith((a.iban ? b : a).key.replace(/^0+/, '')));
 export const hasAccounts = (a, b) => accounts(a).length > 0 && accounts(b).length > 0;
 
+// ---------- The days of the week and their hours ----------
+// "on Mondays and Wednesdays from 16:30 to 20:30": the same days and hours in the contract, in the letter and in the plan
+const WEEK = [['Sunday', /^(?:sundays?|(?:ال)?احد)$/], ['Monday', /^(?:mondays?|(?:ال)?اثنين)$/], ['Tuesday', /^(?:tuesdays?|(?:ال)?ثلاثاء)$/], ['Wednesday', /^(?:wednesdays?|(?:ال)?اربعاء)$/], ['Thursday', /^(?:thursdays?|(?:ال)?خميس)$/], ['Friday', /^(?:fridays?|(?:ال)?جمعه)$/], ['Saturday', /^(?:saturdays?|(?:ال)?سبت)$/]];
+const WEEKDAY = /(?<!\p{L})(?:(?:sun|mon|tues|wednes|thurs|fri|satur)days?|ال(?:احد|اثنين|ثلاثاء|اربعاء|خميس|جمعه|سبت))(?!\p{L})/gu;
+const HOURS2 = /(?<![\d:])(\d{1,2})[:.](\d{2})\s*(?:to|until|till|and|-|–|الي|حتي|و)\s*(\d{1,2})[:.](\d{2})(?!\s*(?:am|pm)|\d|[:.]\d)/gu;
+const dayNo = (w) => WEEK.findIndex(([, re]) => re.test(w));
+function weekOf(doc) {
+  const out = new Map();
+  const add = (n, a, b, at, s, e) => { if (b > a && b <= 1440) out.set(n, [...(out.get(n) ?? []), { a, b, at, s, e }]); };
+  for (const g of doc.passages) {
+    if (g.table || (g.part && g.part !== 'body')) continue;
+    const t = low(g.text);
+    if (t.length !== g.text.length) continue;
+    let from = 0;
+    for (const m of t.matchAll(HOURS2)) {
+      const cut = Math.max(from, ...[...t.slice(0, m.index).matchAll(/[;؛\n]|\.\s/g)].map((x) => x.index + 1));
+      from = m.index + m[0].length;
+      const w = [...t.slice(cut, m.index).matchAll(WEEKDAY)];
+      if (!w.length || /\d{4}/.test(t.slice(cut, m.index))) continue;
+      const days = [];
+      w.forEach((x, i) => { const n = dayNo(x[0]); const between = i ? t.slice(cut + w[i - 1].index + w[i - 1][0].length, cut + x.index) : ''; if (/^\s*(?:to|until|-|–|الي|حتي)\s*$/.test(between)) for (let k = (days[days.length - 1] + 1) % 7; k !== n; k = (k + 1) % 7) days.push(k); days.push(n); });
+      for (const n of days) add(n, m[1] * 60 + Number(m[2]), m[3] * 60 + Number(m[4]), g.id, cut + w[0].index, m.index + m[0].length);
+    }
+  }
+  return out;
+}
+function weekRows(doc) {
+  const out = [];
+  for (const t of doc.tables ?? []) for (const r of t.rows) {
+    const c = r.filter(Boolean).map((id) => passageOf(doc, id)).filter(Boolean);
+    const d = c.find((g) => dayNo(low(g.text).trim()) >= 0);
+    const h = c.map((g) => ({ g, m: new RegExp(`^\\s*${HOURS2.source}\\s*$`, 'u').exec(low(g.text)) })).find((x) => x.m);
+    if (d && h) out.push({ n: dayNo(low(d.text).trim()), a: h.m[1] * 60 + Number(h.m[2]), b: h.m[3] * 60 + Number(h.m[4]), d, h: h.g });
+  }
+  return out;
+}
+export const hasWeek = (a, b) => weekOf(a).size > 0 && (weekOf(b).size > 0 || weekRows(b).length > 0);
+function compareWeek(deal, d, good) {
+  const A = weekOf(deal);
+  if (!A.size || [...A.values()].some((l) => new Set(l.map((x) => `${x.a}-${x.b}`)).size > 2)) return [];
+  const say = (x) => `${sayHour(x.a)} to ${sayHour(x.b)}`;
+  const E = (p, x) => evidence(p, x.at, x.s, x.e);
+  const out = [];
+  const where = `"${d.file}"`;
+  const B = weekOf(d);
+  const both = [...B.keys()].filter((n) => A.has(n));
+  if (both.length) {
+    const equal = (n) => B.get(n).every((y) => A.get(n).some((x) => x.a === y.a && x.b === y.b));
+    const bad = both.filter((n) => !equal(n));
+    const extra = [...B.keys()].filter((n) => !A.has(n));
+    const lost = [...A.keys()].filter((n) => !B.has(n));
+    if (bad.length && B.get(bad[0]).length === 1 && A.get(bad[0]).length === 1) {
+      const [x, y] = [A.get(bad[0])[0], B.get(bad[0])[0]];
+      out.push({ key: `week:${deal.file}|${d.file}:${bad[0]}`, kind: 'date', status: S.disagrees, title: `${WEEK[bad[0]][0]} is from ${say(x)} in the ${titleOf(deal)} and from ${say(y)} in ${where}`, detail: 'Both papers give the hours of this day.', evidence: [E(deal, x), E(d, y)], data: { a: deal.file, b: d.file, what: `hours on ${WEEK[bad[0]][0]}`, va: say(x), vb: say(y) } });
+    } else if (extra.length === 1 && lost.length && lost.some((n) => A.get(n).some((x) => B.get(extra[0]).some((y) => x.a === y.a && x.b === y.b)))) {
+      const n = lost.find((k) => A.get(k).some((x) => B.get(extra[0]).some((y) => x.a === y.a && x.b === y.b)));
+      const [x, y] = [A.get(n)[0], B.get(extra[0])[0]];
+      out.push({ key: `week:${deal.file}|${d.file}:day`, kind: 'date', status: S.disagrees, title: `The ${titleOf(deal)} names ${WEEK[n][0]}, and ${where} names ${WEEK[extra[0]][0]}`, detail: `The hours are the same: ${say(x)}.`, evidence: [E(deal, x), E(d, y)], data: { a: deal.file, b: d.file, what: 'day of the week', va: WEEK[n][0], vb: WEEK[extra[0]][0] } });
+    } else if (!bad.length && !extra.length) for (const n of both) good.push(E(deal, A.get(n)[0]), E(d, B.get(n)[0]));
+  }
+  // A plan of lessons: every lesson stands in the hours of the contract
+  const rows = weekRows(d);
+  const inside = (r) => (A.get(r.n) ?? []).some((x) => x.a <= r.a && x.b >= r.b);
+  const off = rows.filter((r) => !inside(r));
+  if (rows.length > 1 && off.length && off.length <= rows.length / 2) {
+    const r = off[0];
+    const x = (A.get(r.n) ?? [...A.values()][0])[0];
+    out.push({ key: `week:${deal.file}|${d.file}:row`, kind: 'date', status: S.disagrees, title: `${where} has ${WEEK[r.n][0]}, ${say(r)}. ${A.has(r.n) ? `The ${titleOf(deal)} gives ${WEEK[r.n][0]} from ${say(x)}` : `The ${titleOf(deal)} does not name ${WEEK[r.n][0]}`}`, detail: off.length > 1 ? `${off.length} rows are outside the hours of the ${titleOf(deal)}.` : `The other rows are inside the hours of the ${titleOf(deal)}.`, evidence: [E(deal, x), evidence(d, r.h.id, 0, r.h.text.length)], data: { a: deal.file, b: d.file, what: `hours on ${WEEK[r.n][0]}`, va: A.has(r.n) ? say(x) : 'not in the contract', vb: say(r) } });
+  } else if (rows.length && !off.length) good.push(E(deal, [...A.values()][0][0]), evidence(d, rows[0].h.id, 0, rows[0].h.text.length));
+  return out;
+}
+
+// ---------- The days without work ----------
+// "There are no lessons from 13 December to 2 January" and "The centre is closed from 13 December to 2 January"
+const REST = /\bno (?:lessons?|class(?:es)?|work|service|training|visits?|deliver\w*)\b|\bclosed\b|\bholidays?\b|\b(?:winter|summer|spring) break\b|(?:^|\s)(?:لا (?:توجد )?(?:دروس|حصص|عمل)|بدون (?:دروس|حصص)|(?:م|ت|ي)غلق\S*|(?:ال)?(?:عطله|اجازه (?:ال)?(?:شتاء|صيف|ربيع)))/;
+const dm = (f) => (f.iso && !f.ambiguous ? `${Number(f.iso.slice(5, 7))}-${Number(f.iso.slice(8))}` : f.pd && f.pm ? `${f.pm}-${f.pd}` : null);
+function breaksOf(doc) {
+  const out = [];
+  for (const y of doc.facts.filter((f) => f.type === 'date' && !f.inGrid && !f.invalid && dm(f))) {
+    const x = doc.facts.filter((f) => f.type === 'date' && f.at === y.at && f.e <= y.s && dm(f)).pop();
+    if (!x || !/^\s*(?:to|until|till|-|–|الي|حتي)\s*(?:the |يوم )?$/.test(low(passageOf(doc, x.at).text.slice(x.e, y.s))) || !REST.test(sentence(doc, y))) continue;
+    out.push({ x, y, k: [x, y].map(dm), s: x.s, e: y.e, at: x.at });
+  }
+  return out;
+}
+export const hasBreaks = (a, b) => breaksOf(a).length === 1 && breaksOf(b).length === 1;
+function compareBreaks(deal, d, good) {
+  const [A, B] = [breaksOf(deal), breaksOf(d)];
+  if (A.length !== 1 || B.length !== 1) return [];
+  const [a, b] = [A[0], B[0]];
+  const E2 = [evidence(deal, a.at, a.s, a.e), evidence(d, b.at, b.s, b.e)];
+  const same = a.k.filter((k, i) => k === b.k[i]).length;
+  if (same === 2) { good.push(...E2); return []; }
+  if (!same) return [];
+  const say = (p, z) => passageOf(p, z.at).text.slice(z.s, z.e);
+  return [{ key: `break:${deal.file}|${d.file}`, kind: 'date', status: S.disagrees, title: `The days without work are ${say(deal, a)} in the ${titleOf(deal)} and ${say(d, b)} in "${d.file}"`, detail: 'One day is the same and the other one is not.', evidence: E2, data: { a: deal.file, b: d.file, what: 'days without work', va: say(deal, a), vb: say(d, b) } }];
+}
+
+// ---------- Minutes ----------
+// "a talk of 40 minutes and 15 minutes for questions" in both papers: one of the two numbers is different
+function minutesOf(doc) {
+  const out = new Map();
+  for (const g of doc.passages) { if (g.table || (g.part && g.part !== 'body')) continue; for (const m of low(g.text).matchAll(/(?<![\d.,:])(\d{1,3})[\s-](?:minutes?|min|دقيقه|دقايق)(?!\p{L})/gu)) if (!out.has(m[1])) out.set(m[1], { at: g.id, s: m.index, e: m.index + m[0].length, t: g.text.slice(m.index, m.index + m[0].length) }); }
+  return out;
+}
+export const hasMinutes = (a, b) => (minutesOf(a).size > 1 && minutesOf(a).size === minutesOf(b).size) || oftenOf(a).some((x) => oftenOf(b).some((y) => x.k === y.k));
+// "three days a week", "twice a month", "ثلاثة أيام في الأسبوع": how often, in both papers
+const TIMES_EN = { once: 1, twice: 2, one: 1, two: 2, three: 3, four: 4, five: 5, six: 6, seven: 7 };
+const TIMES_AR = { ثلاثه: 3, ثلاث: 3, اربعه: 4, اربع: 4, خمسه: 5, خمس: 5, سته: 6, ست: 6, سبعه: 7, يومان: 2, يومين: 2, مرتان: 2, مرتين: 2, زيارتان: 2, زيارتين: 2 };
+function oftenOf(doc) {
+  const out = [];
+  for (const g of doc.passages) {
+    if (g.table && !/\p{L}{3}.*\s.*\p{L}{3}/u.test(g.text)) continue;
+    if (g.part && g.part !== 'body') continue;
+    const t = low(g.text);
+    if (t.length !== g.text.length) continue;
+    for (const m of t.matchAll(/(?<![\p{L}\d.,-])(?:(one|two|three|four|five|six|seven|\d{1,2}) (days?|times?|visits?|lessons?|cleanings?|deliveries|delivery)|(once|twice)) (?:a|per|each|every|in a) (week|month|year)\b/gu)) out.push({ k: `${(m[2] ?? 'time').replace(/ies$/, 'y').replace(/s$/, '')}|${m[4]}`, v: TIMES_EN[m[1] ?? m[3]] ?? Number(m[1]), at: g.id, s: m.index, e: m.index + m[0].length });
+    for (const m of t.matchAll(/(?<![\p{L}\d.,-])(?:(ثلاثه|ثلاث|اربعه|اربع|خمسه|خمس|سته|ست|سبعه|\d{1,2}) (ايام|يوما?|مرات|مره|زيارات|زياره)|(يومان|يومين|مرتان|مرتين|زيارتان|زيارتين)) (?:في ال|كل |ب?ال)(اسبوع|شهر|سنه|عام)(?!\p{L})/gu)) out.push({ k: `${/ايام|يوم/.test(m[2] ?? m[3]) ? 'day' : /زيار/.test(m[2] ?? m[3]) ? 'visit' : 'time'}|${{ اسبوع: 'week', شهر: 'month', سنه: 'year', عام: 'year' }[m[4]]}`, v: TIMES_AR[m[1] ?? m[3]] ?? Number(m[1]), at: g.id, s: m.index, e: m.index + m[0].length });
+  }
+  return out;
+}
+function compareOften(deal, d, good) {
+  const [A, B] = [oftenOf(deal), oftenOf(d)];
+  const out = [];
+  for (const k of new Set(A.map((x) => x.k))) {
+    const [a, b] = [A, B].map((l) => l.filter((x) => x.k === k));
+    if (!b.length || new Set(a.map((x) => x.v)).size !== 1 || new Set(b.map((x) => x.v)).size !== 1) continue;
+    const E2 = [evidence(deal, a[0].at, a[0].s, a[0].e), evidence(d, b[0].at, b[0].s, b[0].e)];
+    if (a[0].v === b[0].v) { good.push(...E2); continue; }
+    const say = (p, z) => passageOf(p, z.at).text.slice(z.s, z.e);
+    // "one day a week on site" can be another thing than "five days a week open"
+    const words = (p, z) => new Set(sentence(p, z).split(/[^\p{L}]+/u).filter((w) => w.length > 3 && !/^(?:days?|times?|visits?|week|month|year|once|twice|two|three|four|five|seven|from|with|that|this|each|every|ايام|اسبوع|الاسبوع|شهر|الشهر|ثلاثه|اربعه|خمسه|يومين|يومان)$/.test(w)).map((w) => w.replace(/^(?:وال|بال|لل|ال)/, '').slice(0, 5)));
+    const [w1, w2] = [words(deal, a[0]), words(d, b[0])];
+    if (![...w1].some((w) => w2.has(w))) continue;
+    out.push({ key: `often:${deal.file}|${d.file}:${k}`, kind: 'term', status: S.disagrees, title: `The ${titleOf(deal)} says "${say(deal, a[0])}", "${d.file}" says "${say(d, b[0])}"`, detail: 'Both papers say how often.', evidence: E2, data: { a: deal.file, b: d.file, what: 'number for how often', va: say(deal, a[0]), vb: say(d, b[0]) } });
+  }
+  return out;
+}
+function compareMinutes(deal, d, good) {
+  const [A, B] = [minutesOf(deal), minutesOf(d)];
+  if (A.size < 2 || A.size > 4 || A.size !== B.size) return [];
+  const [p, q] = [[...A.keys()].filter((k) => !B.has(k)), [...B.keys()].filter((k) => !A.has(k))];
+  if (!p.length) { for (const k of A.keys()) good.push(evidence(deal, A.get(k).at, A.get(k).s, A.get(k).e), evidence(d, B.get(k).at, B.get(k).s, B.get(k).e)); return []; }
+  if (p.length !== 1) return [];
+  const [x, y] = [A.get(p[0]), B.get(q[0])];
+  return [{ key: `minutes:${deal.file}|${d.file}`, kind: 'term', status: S.disagrees, title: `The ${titleOf(deal)} says ${p[0]} minutes, "${d.file}" says ${q[0]} minutes`, detail: 'The other times in minutes are the same in both papers.', evidence: [evidence(deal, x.at, x.s, x.e), evidence(d, y.at, y.s, y.e)], data: { a: deal.file, b: d.file, what: 'number of minutes', va: `${p[0]} minutes`, vb: `${q[0]} minutes` } }];
+}
+
 export function compareLabels(deal, papers, { amendments = [], findings: seen = [] } = {}) {
   const findings = [];
   const good = [];
@@ -317,12 +465,16 @@ export function compareLabels(deal, papers, { amendments = [], findings: seen = 
     const sure = agreed(o.d);
     findings.push({ key: `label:${deal.file}|${o.d.file}:${key}`, kind: 'term', status: sure ? S.disagrees : S.look, soft: !sure, title: `"${short(x.label, 50)}" is ${short(x.say, 50)} in the ${titleOf(deal)} and ${short(y.say, 50)} in "${o.d.file}"`, detail: sure ? 'Both papers use the same words for it.' : 'The other paper asks for this value. No paper in the folder accepts it.', evidence: [E(deal, x), E(o.d, y)], data: { a: deal.file, b: o.d.file, what: x.label, va: x.say, vb: y.say } });
   }
+  for (const o of others) findings.push(...compareWeek(deal, o.d, good), ...compareBreaks(deal, o.d, good), ...compareMinutes(deal, o.d, good), ...compareOften(deal, o.d, good));
   for (const o of others) {
     const ev = eventOf(deal, o.d);
     if (!ev) continue;
     const iso = ev.mine.map((f) => f.iso).sort();
     const bad = ev.theirs.filter((f) => !ev.all.has(f.iso) && !(iso.length > 1 && f.iso >= iso[0] && f.iso <= iso[iso.length - 1]));
     const F = (d, f) => evidence(d, f.at, f.s, f.e, { value: f.iso });
+    // "start at 19:30" in both papers about one day
+    const [s1, s2] = [deal, o.d].map((p) => { const l = p.passages.filter((g) => !g.part || g.part === 'body').flatMap((g) => [...low(g.text).matchAll(/\b(?:starts?|begins?)\b(?: is| will be)?(?: at|:)?\s+(\d{1,2}[:.]\d{2})(?!\d)/g)].map((m) => ({ g, v: m[1].replace('.', ':').padStart(5, '0'), s: m.index + m[0].length - m[1].length, e: m.index + m[0].length }))); return new Set(l.map((x) => x.v)).size === 1 ? l[0] : null; });
+    if (!bad.length && s1 && s2 && s1.v !== s2.v) { findings.push({ key: `start-of-day:${deal.file}|${o.d.file}`, kind: 'date', status: S.disagrees, title: `The start is at ${s1.v} in the ${titleOf(deal)} and at ${s2.v} in "${o.d.file}"`, detail: 'Both papers speak of one day.', evidence: [evidence(deal, s1.g.id, s1.s, s1.e, { value: s1.v }), evidence(o.d, s2.g.id, s2.s, s2.e, { value: s2.v })], data: { a: deal.file, b: o.d.file, what: 'start', va: s1.v, vb: s2.v } }); continue; }
     // "16:00 to 22:00" in the contract and "from 5 pm to 10 pm" in the mail, for one day
     const h = !bad.length && (ev.hours ?? timedDays(deal, o.d)?.hours);
     if (h && h[0].join() !== h[1].join() && !(BOOKED.test(low(o.d.file.replace(/[_.-]+/g, ' '))) && h[1][0] <= h[0][0] && h[1][1] >= h[0][1])) { findings.push({ key: `hours-of-day:${deal.file}|${o.d.file}`, kind: 'date', status: S.disagrees, title: `The time is ${h[0].map(sayHour).join(' to ')} in the ${titleOf(deal)} and ${h[1].map(sayHour).join(' to ')} in "${o.d.file}"`, detail: 'Both papers speak of one day.', evidence: [F(deal, ev.mine[0]), F(o.d, ev.theirs[0])], data: { a: deal.file, b: o.d.file, what: 'time', va: h[0].map(sayHour).join(' to '), vb: h[1].map(sayHour).join(' to ') } }); continue; }

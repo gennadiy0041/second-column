@@ -29,6 +29,40 @@ function spansIn(doc) {
   }
   return out;
 }
+// "4 days, from 14 to 16 May 2027", "from 14 May 2027, 10:00 to 16 May 2027, 10:00 (2 days)": the number of days beside its first and last day
+const CLOCK = '(?:\\s*,?\\s*(?:at |الساعه )?\\d{1,2}[:.]\\d{2}(?:\\s*(?:am|pm|hours))?)?';
+const JOIN = new RegExp(`^${CLOCK}\\s*,?\\s*(?:to|until|till|-|–|الي|حتي)\\s*(?:and including )?(?:the\\s+)?(?:(?:يوم )?(?:\\p{L}+day|ال\\p{L}+),?\\s*)?$`, 'u');
+export function spanDays(doc) {
+  const out = [];
+  const L = spansIn(doc).filter((x) => x.s !== undefined);
+  for (const f of doc.facts) {
+    if (f.type !== 'date' || !f.iso || f.partial || f.inGrid || L.some((x) => x.f === f)) continue;
+    const p = doc.facts.filter((x) => x.type === 'date' && x.iso && !x.partial && x.at === f.at && x.e <= f.s).pop();
+    if (p && JOIN.test(low(passageOf(doc, f.at).text.slice(p.e, f.s))) && dayDiff(p.iso, f.iso) > 0 && dayDiff(p.iso, f.iso) < 62) L.push({ f, from: p.iso, to: f.iso, s: p.s });
+  }
+  for (const x of L) {
+    const g = passageOf(doc, x.f.at);
+    const n = dayDiff(x.from, x.to);
+    if (!(n > 0) || n > 61) continue;
+    for (const d of doc.facts) {
+      if (d.type !== 'duration' || d.at !== x.f.at || !['day', 'week'].includes(d.unit) || d.limit || d.per || !Number.isInteger(d.value) || d.value < 2) continue;
+      const lead = low(g.text.slice(Math.max(0, d.s - 24), d.s));
+      if (/(?:within|after|before|every|each|at least|up to|least|most|than|another|first|last|خلال|بعد|قبل|كل|اول|اخر)\s*(?:the |of )?$/.test(lead)) continue;
+      const tight = d.s >= x.f.e ? new RegExp(`^${CLOCK}\\s*[,،(:–-]*\\s*(?:that is|this is|i\\.e\\.|=|in all|together|for|or|so|وهي|اي|لمده|مده)?\\s*[:,]?\\s*$`).test(low(g.text.slice(x.f.e, d.s)))
+        : d.e <= x.s && /^\s*[,،(:–-]*\s*(?:(?:it is|it lasts|the work is|and is|, )\s*)?(?:from|on|starting|من)?\s*(?:the\s+)?(?:(?:يوم )?(?:\p{L}+day|ال\p{L}+),?\s*)?$/u.test(low(g.text.slice(d.e, x.s)));
+      if (!tight) continue;
+      const after = low(g.text.slice(d.e, d.e + 30));
+      if (/^\s*(?:of |and |per |a |after|before|later|earlier|notice|من |بعد|قبل)/.test(after) && d.s >= x.f.e) continue;
+      const worked = d.working || /^\s*(?:working|training|teaching|business|عمل)|working|business/.test(low(g.text.slice(d.s, d.e + 20)));
+      // "from 14 May, 10:00 to 16 May, 10:00" is two days, not three.
+      const hours9 = [low(g.text.slice(x.s, x.f.s)), low(g.text.slice(x.f.e, x.f.e + 16))].map((t) => /^[^\d]*?(\d{1,2})[:.](\d{2})/.exec(t.replace(/^\s*\d{1,2}\s+\p{L}+\s+\d{4}/u, '')));
+      if (d.unit === 'day' && hours9.every(Boolean)) { const [p1, q1] = hours9.map((m) => Number(m[1]) * 60 + Number(m[2])); const v = q1 > p1 ? [n, n + 1] : [n]; out.push({ ok: v.includes(d.value), n: v[0], d, x, clock: true }); continue; }
+      const ok = d.unit === 'day' ? d.value === n || d.value === n + 1 || ((worked || n > 6) && d.value < n) : Math.abs((n + 1) / 7 - d.value) <= 0.72;
+      out.push({ ok, n: d.unit === 'day' ? n + 1 : Math.round(((n + 1) / 7) * 10) / 10, d, x });
+    }
+  }
+  return out;
+}
 // A table with one row for each day
 function rowsOfDays(doc) {
   for (const t of doc.tables ?? []) {

@@ -11,7 +11,7 @@ import { sentences } from './changes.js';
 import { STATUS as S, titleOf, ratesIn } from './checks.js';
 import { stayOf } from './trips.js';
 import { spanSums } from './spans.js';
-import { unitSums, partSums, rentSums, clauseSums, PARTLY } from './units.js';
+import { forSums, unitSums, partSums, rentSums, clauseSums, PARTLY } from './units.js';
 import { daySums } from './daily.js';
 import { thingsIn, bone } from './loose.js';
 import { dayDiff } from './dates.js';
@@ -375,7 +375,8 @@ export function textSums(doc) {
     const [p, t] = [singles[0], wholes[0]];
     const [pre, post] = [low(textOf(doc, p).slice(Math.max(0, p.s - 60), p.s)).split(/[.;:]\s/).pop(), low(textOf(doc, p).slice(p.e, p.e + 40))];
     const w = (/(?:^|\s)(?:one|each|an?|every|single|per)\s+(\p{L}{3,})(?:\s+(?:costs?|is|will cost|for))?\s*(?:[a-z]{3}\s*)?$/u.exec(pre) ?? /^\s*(?:per|for (?:one|each|every|an?)|each|an?)\s+(\p{L}{3,})/u.exec(post))?.[1];
-    if (w && !/^(?:day|week|month|year|hour|quarter)$/.test(w)) {
+    // "A cook costs AED 400 per day, in total AED 2,400": the price is for a time, see unitSums
+    if (w && !/^(?:day|week|month|year|hour|quarter)$/.test(w) && !/^\s*(?:per|an?|each|every)\s+(?:day|hour|night|visit)\b/.test(post)) {
       const stem = w.replace(/y$/, '').replace(/s$/, '');
       const n = [...new Set(doc.passages.filter((g) => !g.table).flatMap((g) => [...low(g.text).matchAll(new RegExp(`(?<![\\d.,/-])(\\d{1,3}(?:,\\d{3})+|\\d{1,6})\\s+(?:[a-z]+\\s+)?${stem}(?:y|s|es|ies)?(?![a-z])`, 'g'))].filter((m) => !/\b(?:of|per|each|every|clause|no\.?)\s*$/.test(low(g.text).slice(0, m.index))).map((m) => Number(m[1].replace(/,/g, '')))))].filter((x) => x > 1);
       const at0 = out.some((x) => x.at === t.at && x.s === t.s);
@@ -418,6 +419,7 @@ export function textSums(doc) {
   if (doc.type !== 'invoice') out.push(...spanSums(doc, { rate, done: out, E }));
   if (doc.type !== 'invoice') out.push(...unitSums(doc, { rates: ratesIn(doc), things: thingsIn(doc), one: bone, done: out, rate, E }));
   if (['contract', 'purchase_order', 'order', 'quote'].includes(doc.type)) out.push(...rentSums(doc, { done: out, E }));
+  out.push(...forSums(doc, { done: out, E }));
   out.push(...clauseSums(doc, { done: out, rate: vatRate(doc), E }));
   if (['contract', 'purchase_order', 'order', 'quote'].includes(doc.type)) out.push(...daySums(doc, { done: out, rate, E }));
   if (['contract', 'purchase_order', 'order', 'quote'].includes(doc.type)) out.push(...partSums(doc, { done: out, rate, E }));

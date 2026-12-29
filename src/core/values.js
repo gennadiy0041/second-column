@@ -253,7 +253,7 @@ export function findValues(text, opts = {}) {
       let end = ne + du[0].length;
       const w = /^\s+(عمل)(?![\p{L}])/u.exec(src.slice(end));
       if (w) end += w[0].length;
-      return mark(x.ns, end, 'duration', { ...more, value, unit: UNITS[i], working: WORK.test(du[0]) || !!w, core: [x.ns, x.ne] });
+      return mark(x.ns, end, 'duration', { ...more, value, unit: UNITS[i], working: WORK.test(du[0]) || !!w || (UNITS[i] === 'hour' && /^\s+of work\b/i.test(src.slice(end))), core: [x.ns, x.ne] });
     }
     const p = PERSON.exec(tail) || PERSON_AR.exec(tail);
     if (p && Number.isInteger(value)) return mark(x.ns, ne + p[0].length, 'number', { ...more, value, noun: 'person', nounText: p[1], core: [x.ns, x.ne] });

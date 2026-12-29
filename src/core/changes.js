@@ -14,7 +14,7 @@ export const FIRM = /\bno problem\b|\b(?:is|are) (?:fine|ok|okay)\b|\bthat works
 const NO_FIRM = /\b(?:not|never|cannot|can't|unable to|refus\w*(?: to)?|declin\w*(?: to)?|without|nobody|no one)\b(?: \S+){0,3}? (?:confirm|agree|accept|approve|award|decid)\w*|\b(?:do|does|did|was|were|is|are|has|have|could|would|will)(?:n't| not)(?: \S+){0,2} (?:confirm|agree|accept|approve|award)\w*|(?:لا|لم|لن|لسنا|ليس|غير) (?:\S+ )?(?:نوافق|يوافق|توافق|اوافق|نوكد|يوكد|يقبل|تقبل|نقبل|موافق\S*|معتمد\S*|يعتمد|تعتمد|يتم (?:ال)?(?:موافقه|قبول|اعتماد))|(?:رفض|رفضت|رفضنا)(?: \S+){0,3}/g;
 export const isFirm = (t) => FIRM.test(t.replace(NO_FIRM, ' '));
 export function agreed(doc) {
-  if (['amendment', 'annex', 'contract', 'purchase_order', 'order'].includes(doc.type)) return true;
+  if (doc.ordered || ['amendment', 'annex', 'contract', 'purchase_order', 'order'].includes(doc.type)) return true;
   const t = low(doc.passages.map((g) => g.text).join('\n'));
   if (!t.match(ASKS)) return true; // a plain message: "from 1 May the price is ..."
   return isFirm(t.replace(ASKS, ' ').replace(/\b(?:not|never|cannot|can't|do not) (?:confirm|agree|accept|approve)\w*|لا (?:نوافق|نقبل)/g, ' ').replace(/^.*(?:subject|re|الموضوع)\s*:.*$/gm, ' '));
@@ -193,7 +193,7 @@ export function explainRow(f, docs, others = [], turn = false) {
   let other = null;
   for (const d of docs) for (const c of changesOf(d, mine, others, x.kind === 'price' ? x : null)) {
     // "AED 325, not AED 340" says it with the two values.
-    if (d.type !== 'amendment' && !c.change && !(x.kind === 'price' && c.money.some((v) => near(v.value, x.from)) && c.money.length > 1) && !(c.service && agreed(d) && d.type !== 'quote') && !(x.kind === 'only' && !c.service && c.money.length && d.type !== 'quote' && CHANGE.test(low(d.passages.map((g) => g.text).join('\n'))))) continue;
+    if (d.type !== 'amendment' && !c.change && !d.ordered && !(x.kind === 'price' && c.money.some((v) => near(v.value, x.from)) && c.money.length > 1) && !(c.service && agreed(d) && d.type !== 'quote') && !(x.kind === 'only' && !c.service && c.money.length && d.type !== 'quote' && CHANGE.test(low(d.passages.map((g) => g.text).join('\n'))))) continue;
     const v = gives(c, x);
     if (v && agreed(d)) return { ...f, status: 'explained', soft: false, detail: `Explained by "${d.file}".`, explainedBy: [d.file], evidence: [f.evidence[0], quote(c, v), ...f.evidence.slice(1)] };
     if (v) asked ??= { d, q: quote(c, v) };

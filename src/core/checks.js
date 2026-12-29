@@ -3,6 +3,7 @@
 // A finding: { key, kind, status, title, detail, calc, evidence, data, decide? }
 // "agrees" is given only when both sides were found. Weak evidence gives "to look at".
 
+import { spanDays } from './daily.js';
 import { evidence, totalsOf, vatRate, bilingualColumns, VALUE_WORD } from './facts.js';
 import { explainRow, listOff, moreFor, isCatalogue } from './changes.js';
 import { passageOf } from './read.js';
@@ -954,10 +955,13 @@ function wholeTotals(docA, docB, lists = []) {
     const less = ask.value < bill.value;
     return { result: `${title}.`, agree: !!part, data, findings: [{ key, kind: 'total', status: part ? S.agrees : less && billDoc.type !== 'invoice' ? S.look : S.disagrees, title: part ? `The ${titleOf(askDoc)} asks for a payment that stands in the ${titleOf(billDoc)}` : title, detail: part ? '' : less ? 'The request asks for less.' : 'The request asks for more.', calc: part ? null : `${sayNumber(ask.value, 2)} - ${sayNumber(bill.value, 2)} = ${sayNumber(round2(ask.value - bill.value), 2)}`, evidence: both, data }] };
   }
-  // The amount in a request is an estimate: the deal must not be higher.
-  if (docB.type === 'purchase_request' || docA.type === 'purchase_request') {
-    const [deal, ask] = docB.type === 'purchase_request' ? [r.a, r.b] : [r.b, r.a];
-    const names = docB.type === 'purchase_request' ? [titleOf(docA), titleOf(docB)] : [titleOf(docB), titleOf(docA)];
+  // The amount in a request is an estimate: the deal must not be higher. "The budget is USD 8,500" in a decision of the board is one too.
+  const budget = (d, o, t) => d.type === 'order' && ['contract', 'quote'].includes(o.type) && !t.table && /\bbudget\b[^.\d]{0,40}$|ميزاني[^.\d]{0,40}$/.test(low(passageOf(d, t.at)?.text.slice(0, t.s ?? 0) ?? ''));
+  const [boardA, boardB] = [budget(docA, docB, r.a), budget(docB, docA, r.b)];
+  if (docB.type === 'purchase_request' || docA.type === 'purchase_request' || boardA !== boardB) {
+    const asksB = boardA !== boardB ? boardB : docB.type === 'purchase_request';
+    const [deal, ask] = asksB ? [r.a, r.b] : [r.b, r.a];
+    const names = asksB ? [titleOf(docA), titleOf(docB)] : [titleOf(docB), titleOf(docA)];
     // "Price: AED 16,300" for the offer that the request names: this is not an estimate, the two prices are one.
     const [asks, offer1, ask1] = docB.type === 'purchase_request' ? [docB, docA, r.b] : [docA, docB, r.a];
     const line = low(passageOf(asks, ask1.at)?.text.slice(0, ask1.s ?? 0).split(/\n|[.;؛]\s/).pop() ?? '');
@@ -966,7 +970,7 @@ function wholeTotals(docA, docB, lists = []) {
       return { result: `The ${titleOf(asks)} gives another price than the offer that it names.`, data, findings: [{ key, kind: 'total', status: S.disagrees, title: `The ${titleOf(asks)} says ${sayMoney(ask1.value, c)}, the offer that it names (${titleOf(offer1)}) says ${sayMoney(deal.value, c)}`, detail: 'The request names this offer, so the two prices must be the same.', calc: `${sayNumber(ask.value, 2)} - ${sayNumber(deal.value, 2)} = ${sayNumber(d0, 2)}`, evidence: both, data: { ...data, diff: d0 } }] };
     }
     const inside = deal.value <= ask.value;
-    return { result: `The ${names[0]} is ${inside ? 'inside' : 'above'} the amount of the ${names[1]}.`, agree: inside, data, findings: [{ key, kind: 'total', status: inside ? S.agrees : S.look, title: `The ${names[0]} says ${sayMoney(deal.value, c)}, the ${names[1]} asks for ${sayMoney(ask.value, c)}`, detail: inside ? 'The price is not higher than the request.' : 'The price is higher than the request.', calc: `${sayNumber(ask.value, 2)} - ${sayNumber(deal.value, 2)} = ${sayNumber(round2(ask.value - deal.value), 2)}`, evidence: both, data }] };
+    return { result: `The ${names[0]} is ${inside ? 'inside' : 'above'} the amount of the ${names[1]}.`, agree: inside, data, findings: [{ key, kind: 'total', status: inside ? S.agrees : S.look, title: `The ${names[0]} says ${sayMoney(deal.value, c)}, the ${names[1]} ${boardA !== boardB ? 'has a budget of' : 'asks for'} ${sayMoney(ask.value, c)}`, detail: `The price is ${inside ? 'not ' : ''}higher than the ${boardA !== boardB ? 'budget' : 'request'}.`, calc: `${sayNumber(ask.value, 2)} - ${sayNumber(deal.value, 2)} = ${sayNumber(round2(ask.value - deal.value), 2)}`, evidence: both, data }] };
   }
   // "Rent 5,400" and "Deposit 10,800" in the invoice: each line is an amount of the contract.
   if (docB.type === 'invoice' && ['contract', 'order', 'purchase_order'].includes(docA.type)) {
@@ -1653,7 +1657,9 @@ export function compareTextQuantities(doc, tableDoc) {
   const partsOf = (f, nounAt, noun) => { const g = passageOf(doc, f.at); const line = lineAt1(g.text, f.s); return doc.facts.filter((x) => x.at === f.at && !x.inGrid && ['number', 'count'].includes(x.type) && Number.isInteger(x.value) && x.value > 1 && lineAt1(g.text, x.s) === line && nounAt(x).includes(noun)); };
   for (const f of doc.facts) {
     if (doc === tableDoc && ['number', 'count'].includes(f.type) && !f.inGrid && PART.test(low((passageOf(doc, f.at)?.text ?? '').slice(0, f.s).split(/[.;:\n](?=\s|$)/).pop() + ' ' + (passageOf(doc, f.at)?.text ?? '').slice(f.e).split(/[.;:\n](?=\s|$)/)[0]))) continue;
-    if (f.inGrid || !['number', 'count'].includes(f.type) || f.role === 'headcount' || f.limit || !Number.isInteger(f.value) || f.value < 2) continue;
+    // "4 interpreters" in the contract and the row "Interpreters | 4" in the offer
+    const crew = f.role === 'headcount' && doc !== tableDoc && ['quote', 'price_schedule', 'annex'].includes(tableDoc.type) && items.some((x) => bareWords(x.desc).length === 1 && bareWords(x.desc)[0] === bareWords(f.noun ?? '').pop());
+    if (f.inGrid || !['number', 'count'].includes(f.type) || (f.role === 'headcount' && !crew) || f.limit || !Number.isInteger(f.value) || f.value < 2) continue;
     const g = passageOf(doc, f.at);
     if (!g || (g.table && !['contract', 'order', 'purchase_order'].includes(doc.type))) continue;
     // "Wall paint, two coats": the number is a part of the name.
@@ -1666,7 +1672,8 @@ export function compareTextQuantities(doc, tableDoc) {
     // "700 metres of fence": the unit is not a part of the name.
     while (after.length > 1 && /^(?:met(?:re|er)|piece|unit|box|boxe|pack|set|pair|roll|bag|kg|ton|tonne|litre|liter|pcs|متر|قطعه|وحده|صندوق|عبوه)$/.test(after[0])) after.shift();
     if (!after.length) continue;
-    const hit = items.filter((x) => { const w = bareWords(x.desc); const n = after.filter((a) => (a.length > 3 || /\d/.test(a)) && w.includes(a)).length; return n >= 2 || (n === 1 && after.length === 1 && headWords(x.desc).includes(after[0])); });
+    const hit = items.filter((x) => { const w = bareWords(x.desc); const n = after.filter((a) => (a.length > 3 || /\d/.test(a)) && w.includes(a)).length; return n >= 2 || (n === 1 && after.length === 1 && headWords(x.desc).includes(after[0])) || (w.length === 1 && w[0] === after[0] && w[0].length > 3); });
+    if (!hit.length && crew) continue;
     if (!hit.length) {
       // "45 machines" in the text, a list of machines with 45 units in all
       const all = items.reduce((s, x) => s + x.qty.value, 0);
@@ -1997,7 +2004,7 @@ export function compareParties(docs, main, rules = []) {
       let best = rest.sort((a, b) => ['spelling', 'close', 'different'].indexOf(a.c) - ['spelling', 'close', 'different'].indexOf(b.c))[0];
       if (!best || best.c === 'different') { const l = nearLine(d, k.name); if (l) best = l; }
       // A person as a side of the deal: "Dear Samira Nouri" in the offer, "Samira Naoum" in the contract
-      if (!best && !isCompany(k.name)) { const l = sameFirst(d, k.name); if (l && !known.some((o) => fold(o.name) === fold(l.name))) { findings.push({ key: `party:${d.file}:${k.role}`, kind: 'party', status: S.disagrees, title: `"${k.name}" in the ${titleOf(main)} is "${l.name}" in ${['letter', 'unknown', 'other'].includes(d.type) ? `"${d.file}"` : `the ${titleOf(d)}`}`, detail: 'The first name is the same and the family name is not.', evidence: [ev(main, k), evidence(d, l.at, l.s, l.e)], data: { a: k.name, b: l.name, docA: main.file, docB: d.file, role: k.role } }); continue; } }
+      if (!best && !isCompany(k.name) && !/^(?:ال)?(?:موسسه|شركه|مدرسه|نادي|جمعيه|مكتب|مركز|روضه|دار|معهد|متحف|بلديه|مطعم|فندق|عياده|مستشفي|مصنع|متجر|مجموعه)(?!\p{L})/u.test(fold(k.name))) { const l = sameFirst(d, k.name); if (l && !known.some((o) => fold(o.name) === fold(l.name))) { findings.push({ key: `party:${d.file}:${k.role}`, kind: 'party', status: S.disagrees, title: `"${k.name}" in the ${titleOf(main)} is "${l.name}" in ${['letter', 'unknown', 'other'].includes(d.type) ? `"${d.file}"` : `the ${titleOf(d)}`}`, detail: 'The first name is the same and the family name is not.', evidence: [ev(main, k), evidence(d, l.at, l.s, l.e)], data: { a: k.name, b: l.name, docA: main.file, docB: d.file, role: k.role } }); continue; } }
       if (!best || sameBy(k.name, best.p.name)) continue;
       // The label can stand for the other side of the deal: check that the name is not the other party.
       if (best.c === 'different' && known.some((o) => o !== k && compareOrgs(o.name, best.p.name) !== 'different')) continue;
@@ -2067,10 +2074,13 @@ function nearLine(doc, name) {
   return null;
 }
 // 'same', 'other', or 'unknown': the contract does not say who sells, or the offer does not say who made it.
+const JOB_DEAL = /\bemploy(?:er|ee|ment)\b|\bwork contract\b|\bjob contract\b|عقد (?:ال)?عمل(?!\p{L})|صاحب (?:ال)?عمل/u;
 export function supplierLink(main, quote) {
   if (sameSupplier(main, quote)) return 'same';
   const s = main.parties.filter((p) => ['supplier', 'party2', 'party1'].includes(p.role));
   const owner = ownerOf(quote);
+  // The offer of a job comes from the employer, and he is a party of the contract.
+  if (owner && main.parties.some((p) => ['same', 'spelling'].includes(compareOrgs(p.name, owner)))) return JOB_DEAL.test(low(main.passages.slice(0, 12).map((g) => g.text).join('\n'))) ? 'same' : 'unknown';
   const cited = quote.number && main.refs.some((r) => r.type === 'quote' && codeKey(r.code) === codeKey(quote.number.code));
   if (!s.length || !owner) return cited ? 'same' : 'unknown';
   // A Latin and an Arabic name cannot be compared letter by letter.
@@ -2145,6 +2155,13 @@ export function checkDates(docs, { order = null } = {}) {
     if (!x.iso || !/\breturn(?:ed)?(?: date)?\s*(?:on|by|:)?\s*(?:the )?$|(?:ارجاع|اعاده|ارجاعها)[^.\d]{0,20}$/.test(low(passageOf(d, x.at).text.slice(0, x.s)))) continue;
     const y = f.filter((z) => z.iso && z.at === x.at && z.e <= x.s && /\b(?:pick(?:ed)?[- ]?up|collect(?:ed|ion)?|handed over|hand-?over)(?: date)?\s*(?:on|:)?\s*(?:the )?$|(?:استلام|تسلم)[^.\d]{0,20}$/.test(low(passageOf(d, z.at).text.slice(0, z.s)))).pop();
     if (y && y.iso > x.iso) push({ key: `date-order:${d.file}:${x.at}:return`, kind: 'date-order', status: S.disagrees, title: `The return is on ${say(x)}, before the pick up on ${say(y)}`, detail: `Both dates stand in the ${titleOf(d)}.`, evidence: [E(d, y), E(d, x)], data: { doc: d.file } }, []);
+  }
+  // "The hire lasts 4 days, from 14 to 16 May 2027"
+  for (const d of docs) for (const { ok, n, d: t, x, clock } of d.type === 'policy' ? [] : spanDays(d)) {
+    const e = [ev(d, t, { value: t.value }), evidence(d, x.f.at, x.s, x.f.e, { value: `${x.from} to ${x.to}` })];
+    if (ok) { good.push(...e); continue; }
+    if (findings.some((f) => f.key.startsWith(`span-days:${d.file}`) && f.data.was === t.value)) continue; // the other language says the same
+    push({ key: `span-days:${d.file}:${t.at}`, kind: 'date', status: S.disagrees, title: `${sayDate(x.from)} to ${sayDate(x.to)} is ${plural(n, t.unit)}, the text says ${plural(t.value, t.unit)}`, detail: `Both stand in the ${titleOf(d)}. ${clock ? 'The days are counted from hour to hour.' : 'The first and the last day are counted.'}`, evidence: e, data: { doc: d.file, was: t.value } }, []);
   }
   // "start on 14 June 2027 and are completed within 8 weeks, not later than 9 August 2027"
   for (const d of docs) {
@@ -2223,7 +2240,8 @@ export function checkDates(docs, { order = null } = {}) {
           const m = term.unit === 'year' ? term.value * 12 : term.value;
           const end = addMonths(s.iso, m);
           const gap = Math.abs(dayDiff(end, e.iso));
-          if (gap <= 1) good.push(ev(d, term));
+          // One year that ends on 28 February of a leap year: nobody means another day
+          if (gap <= 1 || (/-02-28$/.test(e.iso) && /-03-01$/.test(end) && gap === 2)) good.push(ev(d, term));
           else push({ key: `date-term:${d.file}:${term.at}`, kind: 'date', status: gap > 5 ? S.disagrees : S.look, title: `${plural(m, 'month')} from ${sayDate(s.iso)} end on ${sayDate(addDays(end, -1))}, the text says ${sayDate(e.iso)}`, detail: `Both stand in the ${titleOf(d)}.`, calc: `${sayDate(s.iso)} + ${plural(m, 'month')} = ${sayDate(addDays(end, -1))}`, evidence: [ev(d, term), E(d, e)], data: { doc: d.file, was: e.iso, right: [end, addDays(end, -1)] } }, []);
         }
       }
@@ -2272,6 +2290,14 @@ export function checkDates(docs, { order = null } = {}) {
           const eDay = E(came[0], came[0].issued);
           if (want === due.iso) good.push(E(d, due), eDay);
           else if (due.iso < want) push({ key: `due:${d.file}`, kind: 'due', status: dayDiff(due.iso, want) > 2 ? S.disagrees : S.look, title: `${sayNumber(t.value)} days from the delivery on ${sayDate(came[0].issued.iso)} is ${sayDate(want)}, the invoice says ${sayDate(due.iso)}`, detail: `The payment term stands in the ${TYPES[x.type]}.`, calc: `${sayDate(came[0].issued.iso)} + ${t.value} days = ${sayDate(want)}`, evidence: [E(d, due), ev(x, t), eDay], data: { doc: d.file } }, []);
+        }
+        // "14 days after the installation": any paper of the folder can give this day
+        const other = terms.filter(({ t }) => t.unit === 'day' && !t.working && t.from === 'other');
+        if (!usable.length && other.length && issue.iso && due.iso && !findings.some((f) => f.key === `due:${d.file}`)) {
+          const days = docs.flatMap((x) => [x.issued?.iso ? E(x, x.issued) : null, ...x.facts.filter((f) => f.type === 'date' && f.iso && !f.partial && !f.ambiguous && f.part !== 'footer' && !(x === d && f.s === due.s && f.at === due.at)).map((f) => ({ ...E(x, f), iso1: f.iso }))].filter(Boolean).map((e, i) => ({ e, iso: e.iso1 ?? x.issued.iso })));
+          const hit = days.find((z) => other.some(({ t }) => addDays(z.iso, t.value) === due.iso));
+          if (hit) good.push(E(d, due), hit.e);
+          else if (!late.length || came.length !== 1) push({ key: `due:${d.file}`, kind: 'due', status: S.unchecked, title: `The due date ${sayDate(due.iso)} was not calculated`, detail: `The ${TYPES[other[0].x.type]} counts the ${other[0].t.value} days from another day than the date of the invoice.`, evidence: [E(d, due), ev(other[0].x, other[0].t)], data: { doc: d.file } }, []);
         }
         if (issue.iso && due.iso && usable.length) {
           const hit = usable.find(({ t }) => addDays(issue.iso, t.value) === due.iso);

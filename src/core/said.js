@@ -20,6 +20,8 @@ const COMES = /\breceiv(?:e|es|ing)\b|\breach(?:es)?\b|(?:ي|ت|ن)ستلم|اس
 const THE_DEAL = /contract|agreement|\blease|\bworks?\b|services?\b|\bproject\b|\brent\b|\bjob\b|\blicen[cs]es?\b|(?:ال)?(?:عقد|اتفاقيه|اعمال|عمل|خدمه|خدمات|ايجار|مشروع|تنفيذ)/;
 const NOT_ALL = /\b(?:first|second|third|fourth|partial|part|sample|samples|test|trial|proof|draft|drawings?|remaining|rest|batch|documents?|invoice|reply|answer|spare)\b|الاولي|الثانيه|الثالثه|جزء|جزيي|عينه|عينات|تجريبي|الباقي|المتبقي|المستندات|مسوده|الرد/;
 const PART_PAY = /\b(?:first|second|third|fourth|partial|part|remaining|rest|balance)\b|الاولي|الثانيه|الثالثه|جزء|الباقي|المتبقي/;
+// "cost AED 580 per pupil, now it is AED 620": the first number is the old one
+const NOW_AFTER = /^[^.;؛\n]{0,40}?(?:[,،;]| and| but)\s*(?:and |but )?(?:it is now|now|today|this (?:year|time|season)|والان|الان|اليوم|هذا العام)(?!\p{L})[^.;؛\n]{0,40}?\d/u;
 const BEFORE_OLD = /(?:instead of|rather than|\bnot|\bwas|\bwere|had been|previously|formerly|until now|earlier|\bold(?: \w+)?(?: is| was)?|\bfirst (?:offer|proposal|draft)[^.\d]{0,30}|\blast (?:year|time|season|summer|winter|spring|autumn|month)\b[^.;,:]{0,50}|(?:العام|السنه|الموسم|الشهر) (?:الماضي|السابق)ه?[^.;,،:]{0,40}|بدلا من|بدل|عوضا عن|وليس|(?:^|\s)(?:لا|كان|كانت)|سابقا)\s*(?:only )?(?:on |by |the |a |an |of |for |within |after |يوم |في |عن |خلال )*$/;
 // "The course starts on ...", "We start on ..."
 const BEGINS = /\b(?:we|you|(?:the )?(?:course|training|lessons?|classes|rental|hire|maintenance|support|subscription|coverage|policy|campaign|tenancy|cleaning|catering|transport|duty)) (?:will |shall |can )?(?:start|begin|end)s?\b|(?:يبدا|تبدا|نبدا|بدايه|بدء|ينتهي|تنتهي)\S* (?:ال)?(?:دوره|تدريب|دروس|صيانه|دعم|اشتراك|حمله|تنظيف|نقل|تامين)/;
@@ -92,7 +94,9 @@ function topic(f, t, pos, whole, deal = null, own = false) {
     if (f.span && own && SPAN_OF.test(near.slice(-110)) && !NOT_SPAN.test(near.slice(-110))) return f.role;
     if (f.span && !own && THE_DEAL.test(near) && !NOT_SPAN.test(near)) return f.role;
     if (f.role === 'start' && !own && dealStarts(t, deal, pos)) return 'start';
-    if (['start', 'end'].includes(f.role) && f.strong && (THE_DEAL.test(t) || BEGINS.test(t)) && /^(?:ends?$|ending|expir|terminat|commenc|start|begin|effective|in force|with effect|ينتهي|تنتهي|الانتهاء|انتهاء|نهايه|يبدا|تبدا|البدء|البدايه|بدايه|يسري|تسري|ابتداء|اعتبارا)/.test(f.word ?? '')) return f.role;
+    // "the position of gardener from 1 April 2027 for two years"
+    if (f.role === 'start' && /\bposition\b|\bjob (?:of|as)\b|\bworks? as an?\b|\bemploy (?:you|him|her)\b|(?:^|\s)(?:ال)?وظيفه/.test(near) && /(?:\bfrom|\bas of|\bstarting(?: on)?|(?:^|\s)(?:من|ابتداء من|اعتبارا من|بدءا من))\s*(?:the |يوم |تاريخ )?$/.test(near)) return 'start';
+    if (['start', 'end'].includes(f.role) && f.strong && (THE_DEAL.test(t) || BEGINS.test(t) || /\bposition\b|\bemploy|(?:^|\s)(?:ال)?وظيفه/.test(t)) && /^(?:ends?$|ending|expir|terminat|commenc|start|begin|effective|in force|with effect|ينتهي|تنتهي|الانتهاء|انتهاء|نهايه|يبدا|تبدا|البدء|البدايه|بدايه|يسري|تسري|ابتداء|اعتبارا)/.test(f.word ?? '')) return f.role;
     return null;
   }
   if (f.type === 'percent') {
@@ -175,7 +179,7 @@ export function saidIn(doc, deal = null) {
     const next = all.find((y) => y !== f && y.at === f.at && y.type === f.type && y.s >= f.e && y.s < x.e);
     const to = next && /^\s*(?:days|months|weeks|يوما|ايام|شهرا|اشهر)?\s*(?:to|until|الي|ليصبح|لتصبح|حتي)\s*(?:the |يوم )?$/.test(low(passageOf(doc, f.at).text.slice(f.e, next.s)));
     // "from 30 August to 22 August", "22 August instead of 30 August": the old value
-    const old = BEFORE_OLD.test(before) || !!(to && MOVES.test(t) && !(f.type === 'date' && /\bto\b/.test(t) && !COMES.test(t) && THE_DEAL.test(t)));
+    const old = BEFORE_OLD.test(before) || NOW_AFTER.test(low(passageOf(doc, f.at).text.slice(f.e, x.e + 1))) || !!(to && MOVES.test(t) && !(f.type === 'date' && /\bto\b/.test(t) && !COMES.test(t) && THE_DEAL.test(t)));
     const again = all.some((y) => y !== f && y.at === f.at && y.type === f.type && y.s >= x.s && y.e <= x.e + 1);
     if (old && !again && /(?:\bnot|لا)\s*$/.test(before)) continue; // "not 5%" without another value
     const ask = QUESTION.test(t) && !isFirm(t.replace(QUESTION, ' ')) ? !(YES.test(whole) || isFirm(whole.replace(t, ' ').replace(/\b(?:please|kindly)\b[^.\n]*/g, ' '))) : !agreed(doc);
@@ -187,7 +191,7 @@ export function saidIn(doc, deal = null) {
 // Is a sentence of another paper not a word about the deal as it is now: a condition, a question, an old value, another firm?
 export function notNow(doc, deal, f, c) {
   const t = c.sentence;
-  if (IF.test(t) || (doc.type === 'letter' && ABOUT_ME.test(t)) || BEFORE_OLD.test(c.before.slice(-60)) || (f.type === 'date' && PAST.test(t))) return true;
+  if (IF.test(t) || (doc.type === 'letter' && ABOUT_ME.test(t)) || BEFORE_OLD.test(c.before.slice(-60)) || NOW_AFTER.test(low(passageOf(doc, f.at).text.slice(f.e, c.b))) || (f.type === 'date' && PAST.test(t))) return true;
   if (otherFirm(doc, deal, passageOf(doc, f.at).text.slice(c.a, c.b))) return true;
   if (MOVES.test(t) && doc.facts.some((x) => x !== f && x.at === f.at && x.type === f.type && x.s >= c.a && x.e <= c.b)) return true;
   if (['date', 'duration', 'percent'].includes(f.type) && NOT_ALL.test(f.unit === 'hour' ? t.replace(/\b(?:reply|answer)\b|الرد/g, ' ') : t)) return true;
@@ -215,7 +219,7 @@ function pricesIn(doc) {
     const cut1 = [...t.matchAll(/,\s+(?:and|but)\s+(?=(?:we|you|the|they)\b)/g)].map((m) => m.index);
     const own1 = t.slice(Math.max(0, ...cut1.filter((i) => i < pos)), Math.min(t.length, ...cut1.filter((i) => i > pos)));
     if (IF.test(t) || NOT_PRICE.test(own1) || !(PRICE.test(t) || isFirm(t))) continue;
-    out.push({ f, doc, old: f.role === 'old_total' || BEFORE_OLD.test(t.slice(Math.max(0, pos - 60), pos)), ask: asked.test(t) || (QUESTION.test(t) && !isFirm(t)), firm: isFirm(t) || f.role === 'new_total', date: when.get(f.at) ?? doc.issued?.iso ?? null });
+    out.push({ f, doc, old: f.role === 'old_total' || BEFORE_OLD.test(t.slice(Math.max(0, pos - 60), pos)) || NOW_AFTER.test(low(passageOf(doc, f.at).text.slice(f.e, x.e + 1))), ask: asked.test(t) || (QUESTION.test(t) && !isFirm(t)), firm: isFirm(t) || f.role === 'new_total', date: when.get(f.at) ?? doc.issued?.iso ?? null });
   }
   return out;
 }
@@ -233,7 +237,7 @@ export function agreedPrice(deal, papers, rate = 5) {
   if (!last) {
     // "The fee is AED 45,000" in the only letter that names a price, and the contract has another one
     const plain = l.filter((x) => !x.ask && !x.old && !x.f.limit && !OTHER_COST.test(low(passageOf(x.doc, x.f.at).text.slice(0, x.f.s).split(/[.;,،؛]\s/).pop())) && (!x.f.currency || !T[0].currency || x.f.currency === T[0].currency));
-    const said = (x) => /\b(?:the|our|your|total|whole|agreed) (?:\w+ )?(?:price|fee|sum|total|cost) (?:is|will be|of|stays|remains)\s*(?:now |at |still )?(?:[a-z]{3}\s*)?$|(?:^|\s)(?:ال)?(?:سعر|اتعاب|اجر|مبلغ|اجمالي|قيمه)(?: \p{L}+){0,2} (?:هو |هي )?$/u.test(low(passageOf(x.doc, x.f.at).text.slice(Math.max(0, x.f.s - 60), x.f.s)));
+    const said = (x) => /\b(?:the|our|your|total|whole|agreed|an?) (?:\w+ )?(?:price|fee|sum|total|cost) (?:is|will be|of|stays|remains)\s*(?:now |at |still )?(?:[a-z]{3}\s*)?$|(?:^|\s)(?:ال)?(?:سعر|اتعاب|اجر|مبلغ|اجمالي|قيمه)(?: \p{L}+){0,2} (?:هو |هي )?$/u.test(low(passageOf(x.doc, x.f.at).text.slice(Math.max(0, x.f.s - 60), x.f.s)));
     // "The board takes Blue Ladder LLC for AED 14,000": the price stands beside the name of the firm
     const taken = (x) => ['record', 'order'].includes(x.doc.type) && firmOf(x) && /\b(?:for|at)\s*(?:[a-z]{3}\s*)?$|(?:^|\s)(?:بمبلغ|بسعر|بقيمه|مقابل)(?: \p{L}+)?\s*$/u.test(low(passageOf(x.doc, x.f.at).text.slice(Math.max(0, x.f.s - 30), x.f.s)));
     const rest = plain.filter((x) => !mine(x.f.value));
@@ -281,18 +285,18 @@ export const isPaper = (d) => PAPERS.includes(d.type);
 // "The advance must not be more than 40%", "for a rent of not more than AED 85,000 a year": the minutes give a limit, not a value.
 const LIMITED = { prepayment: 1, retention: 1, guarantee: 1, warranty: 1, payment_days: 1, notice: 1, delivery_days: 1, probation: 1, contract_term: 1 };
 const OTHER_COST = /\b(?:travel|hotels?|flights?|accommodation|expenses|transport|taxi|meals|training|insurance)\b|سفر|فندق|اقامه|مصاريف|نفقات|تذاكر|مواصلات/;
-const COST_OF = [['travel', /\btravel|\bflights?\b|سفر|تذاكر/], ['the hotel', /\bhotels?\b|\baccommodation|فندق|اقامه/], ['transport', /\btransport|\btaxi|مواصلات|نقل/], ['expenses', /\bexpenses|مصاريف|نفقات/]];
+const COST_OF = [['spare parts', /\bspare parts?|\bsmall parts|قطع (?:ال)?غيار/], ['food', /\bfood\b|\bmeals?\b|طعام|وجبات/], ['fuel', /\bfuel\b|\bpetrol\b|\bdiesel\b|وقود/], ['parking', /\bparking|مواقف/], ['travel', /\btravel|\bflights?\b|سفر|تذاكر/], ['the hotel', /\bhotels?\b|\baccommodation|فندق|اقامه/], ['transport', /\btransport|\btaxi|مواصلات|نقل/], ['expenses', /\bexpenses|مصاريف|نفقات/]];
 function limitsSaid(deal, d) {
   const out = [];
-  if (!['record', 'order', 'purchase_request', 'letter'].includes(d.type) || !agreed(d) && d.type !== 'order') return out;
+  if (!['record', 'order', 'purchase_request', 'letter', 'quote'].includes(d.type) || !agreed(d) && d.type !== 'order') return out;
   const days1 = (f) => f.value * ({ day: 1, week: 7, month: 30, year: 365 }[f.unit] ?? 1);
   const S1 = sentences(d);
   const mine = saidIn(deal);
-  for (const f0 of d.facts.filter((y) => y.type === 'date' && !y.inGrid)) {
+  for (const f0 of d.type === 'quote' ? [] : d.facts.filter((y) => y.type === 'date' && !y.inGrid)) {
     const f = withYear(d, f0);
     const x = f.iso && !f.partial ? S1.find((y) => y.g.id === f.at && f.s >= y.s && f.e <= y.e + 1) : null;
     const t = x ? low(x.text) : '';
-    if (!x || !LAST_IN.test(t) || !comesBy(t, f.s - x.s)) continue;
+    if (!x || !(LAST_IN.test(t) || (d.type === 'purchase_request' && /\bmust\b|\bneed|\bhas to\b|\bhave to\b|(?:^|\s)(?:يجب|نحتاج|لا بد|ينبغي)/.test(t))) || !comesBy(t, f.s - x.s)) continue;
     const have = mine.filter((y) => y.key === 'delivery' && !y.old && y.f.iso).sort((p, q) => q.f.iso.localeCompare(p.f.iso));
     const own = have[0]?.f ?? deal.facts.find((y) => y.type === 'date' && y.role === 'delivery' && y.iso && !y.partial && !y.inGrid);
     if (own) out.push({ key: 'delivery', f, d, x: own, bad: own.iso > f.iso, title: `The ${titleOf(deal)} allows the delivery until ${sayDate(own.iso)}. "${d.file}" speaks of goods that arrive by ${sayDate(f.iso)}` });
@@ -408,7 +412,7 @@ export function compareSaid(deal, papers, { amendments = [], signed = false, lis
     });
   }
   if (kept.length) findings.push({ key: `limit-ok:${deal.file}`, kind: 'term', status: S.agrees, title: `The ${list([...new Set(kept.map((x) => x.n))])} in the ${titleOf(deal)} ${new Set(kept.map((x) => x.n)).size === 1 ? 'keeps' : 'keep'} the limit in ${list([...new Set(kept.map((x) => `"${x.d.file}"`))])}`, detail: '', evidence: kept.flatMap((x) => x.e).slice(0, 8), data: { a: deal.file } });
-  if (good.length) findings.push({ key: `said-ok:${deal.file}`, kind: 'term', status: S.agrees, title: `The ${list([...new Set(names)])} ${new Set(names).size === 1 ? 'is' : 'are'} the same in the ${titleOf(deal)} and in the letters and notes`, detail: '', evidence: good.slice(0, 8), data: { a: deal.file } });
+  if (good.length) findings.push({ key: `said-ok:${deal.file}`, kind: 'term', status: S.agrees, title: `The ${list([...new Set(names)])} ${new Set(names).size === 1 ? 'is' : 'are'} the same in the ${titleOf(deal)} and in the letters and notes`, detail: '', evidence: [...new Set([...good.filter((e, i) => good.findIndex((y) => y.file === e.file) === i), ...good])].slice(0, 8), data: { a: deal.file } });
   const bad = findings.filter((f) => [S.disagrees, S.look].includes(f.status));
   return { result: findings.length ? `${(bad.length ? bad : findings).map((f) => f.title).join('; ')}.` : `The other papers do not speak of the terms of the ${titleOf(deal)}.`, findings, none: !findings.length };
 }

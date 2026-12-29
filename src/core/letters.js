@@ -3,6 +3,7 @@
 
 import { evidence } from './facts.js';
 import { low } from './normal.js';
+import { passageOf } from './read.js';
 import { findValues, round2 } from './values.js';
 import { STATUS, itemsOf } from './checks.js';
 import { list, sayMoney, sayNumber } from './say.js';
@@ -15,6 +16,8 @@ export const isLetter = (d) => { const t = low(d.passages.map((g) => g.text).joi
 // "The final number of guests is 270"
 const FINAL = /\bfinal (?:number|count|head-?count|list)\b|العدد النهائي/;
 
+// "Order SG-1450 and your mail of 10 October 2027" on the bill
+export const billNames = (b, d) => b.type === 'invoice' && !!d.issued?.iso && ['letter', 'unknown', 'other', 'purchase_request'].includes(d.type) && b.facts.some((f) => f.type === 'date' && f.iso === d.issued.iso && /\b(?:(?:e-?)?mail|letter|message|request|change)s? (?:of|dated|from)(?: the)?\s*$|(?:رساله|رسالت|بريد|طلب)\S*(?: \S+)? (?:في|بتاريخ|المورخ\S*(?: في)?)\s*$/.test(low(passageOf(b, f.at).text.slice(Math.max(0, f.s - 40), f.s))));
 // The two values of a finding about the whole deal, and what kind of value it is
 function sides(f) {
   const d = f.data ?? {};
@@ -29,6 +32,8 @@ export function findLetter(findings, letters, main = []) {
   const out = [];
   const seen = [];
   const others = main.flatMap((d) => itemsOf(d));
+  // "Order SG-1450 and your mail of 10 October 2027" on the bill: the supplier worked as this mail asked.
+  for (const d of letters) if (!d.ordered) d.ordered = main.some((b) => billNames(b, d));
   for (const f of findings) {
     // "We can send the 60 t crane": the letter names the other thing, and the other side agreed.
     if (f.data?.other) {

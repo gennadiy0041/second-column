@@ -27,7 +27,7 @@ const PAY_AR = [
   new RegExp(`(?<![\\p{L}])(?:و)?(?:س)?(?!(?:ي|ت)(?:دفع|سدد|تحمل))(?:ي|ت)[\\u0621-\\u064A]{2,}\\s+${AR}(?:(?!${BUYER_AR}|${SELLER_AR})[^.;؛\\n]){0,120}?علي\\s+(?:نفقته|نفقتها|حسابه|حسابها)(?![\\p{L}])`, 'gu'),
 ];
 // What each kind is called on the sheet
-export const KEY_WORDS = { payer: 'who pays', duty: 'must or may', vat: 'with or without VAT', without: 'without', order: 'before or after', rate: 'for each day, week, month or year', bound: 'at least or at most', keep: 'keeps or gives back', clock: 'times of the day', day: 'days of the week or of the month', sort: 'meals, colours, directions and seasons' };
+export const KEY_WORDS = { payer: 'who pays', duty: 'must or may', vat: 'with or without VAT', without: 'without', order: 'before or after', rate: 'for each day, week, month or year', bound: 'at least or at most', keep: 'keeps or gives back', clock: 'times of the day', day: 'days of the week or of the month', sort: 'meals, colours, directions, seasons and in advance', not: 'not' };
 const party = (m) => WHO[(m.slice(1).findIndex((x) => x !== undefined)) % 4];
 
 const plain = (say) => () => say;
@@ -49,7 +49,7 @@ const KINDS = [
   { kind: 'payer', en: PAY_EN.map((re) => [re, party]), ar: PAY_AR.map((re) => [re, party]), clash: (a, b) => AGAINST[a] === b,
     say: (a, b) => `English says that the ${a} pays, Arabic says that the ${b} pays` },
   { kind: 'duty',
-    en: [[/\b(?:may|must|shall|can)\s+not\b|\bcannot\b|\bis\s+not\s+(?:allowed|permitted|entitled)\b|\bprohibited\b|\bforbidden\b/gi, plain('must not')], [/\b(?:must|shall|has\s+to|have\s+to|is\s+obliged\s+to|is\s+required\s+to)\b(?!\s+not)/gi, modal('must')], [/\b(?:may|can)\b(?!\s+not)|\bis\s+entitled\s+to\b|\bhas\s+the\s+right\s+to\b/gi, modal('may')]],
+    en: [[/\b(?:may|must|shall|can)\s+not\b|\bcannot\b|\bis\s+not\s+(?:allowed|permitted|entitled)\b|\bprohibited\b|\bforbidden\b/gi, plain('must not')], [/\b(?:must|shall|has\s+to|have\s+to|is\s+obliged\s+to|is\s+required\s+to)\b(?!\s+not)/gi, modal('must')], [/\b(?:may|can)\b(?!\s+not)|\bis\s+entitled\s+to\b|\bhas\s+the\s+right\s+to\b/gi, (m) => (/\b(?:not|no) (?:more|fewer|less|longer|later) than [^.;]{1,60}$|\bat most [^.;]{1,60}$/i.test(m.input.slice(0, m.index).split(/[.;]\s/).pop()) ? 'must not' : modal('may')(m))]],
     ar: [[/لا\s+(?:يجوز|يحق|يمكن|يسمح)|(?<![\p{L}])(?:يحظر|يمنع|ممنوع)|(?<![\p{L}])ليس\s+ل\S+(?:\s+\S+){0,4}?\s+(?:ان|الحق)(?![\p{L}])|(?:يجب|يلتزم|يتعين|يلزم|يتعهد)\s+(?:(?:علي\s+|ل|ب)?(?!ان(?![\p{L}]))[\p{L}]+\s+){0,4}?(?:الا|ب?عدم)(?![\p{L}])|ليس\s+له/gu, plain('must not')], [/(?<!لا\s)(?<![\p{L}])(?:يجب|يلتزم|يتعين|يلزم|يتعهد)(?!\s+(?:(?:علي\s+|ل|ب)?(?!ان(?![\p{L}]))[\p{L}]+\s+){0,4}?(?:الا|ب?عدم)(?![\p{L}]))/gu, plain('must')], [/(?<!لا\s)(?<![\p{L}])(?:يجوز|يحق|يمكن|له\s+الحق|بامكان)/gu, plain('may')]],
     clash: (a, b, x, y) => a !== b && !onlyIf(a, x, b, y) && !onlyIf(b, y, a, x), say: (a, b) => `English says "${a}", Arabic says "${b}"` },
   { kind: 'vat',
@@ -137,6 +137,7 @@ const SORTS = [
   [['summer', 'صيف\\p{L}*'], ['winter', 'شتاء|شتوي\\p{L}*']],
   [['mornings?', 'صباح\\p{L}*'], ['evenings?|nights?', 'مساء|مسايي\\p{L}*|ليل\\p{L}*']],
   [['gold(?:en)?', 'ذهب\\p{L}*'], ['silver', 'فضه|فضي\\p{L}*']],
+  [['in advance', 'مقدما|سلفا'], ['in arrears|afterwards', 'موخرا|لاحقا']],
 ].map((l) => l.map(([e, a]) => [new RegExp(`(?<![\\p{L}-])(?:${e})(?!\\p{L})`, 'gu'), new RegExp(`(?<!\\p{L})(?:و|ب|ل)?(?:ال|لل)?(?:${a})(?!\\p{L})`, 'gu')]));
 export function dayAndHour(en, ar) {
   const [E, A] = [normal(en), normal(ar)];
@@ -159,6 +160,13 @@ export function dayAndHour(en, ar) {
     const [p, q] = [0, 1].map((k) => l.flatMap((r, i) => [...(k ? A.n : E.n.toLowerCase()).matchAll(r[k])].map((m) => ({ v: i, s: m.index, e: m.index + m[0].length }))));
     if (p.length && q.length && new Set(p.map((x) => x.v)).size === 1 && new Set(q.map((x) => x.v)).size === 1) put('sort', p[0], q[0], p[0].v === q[0].v);
   }
+  // "The Company does not pass on data" and an Arabic clause without any word that says no, or the other way round
+  // Only the main sentence counts: "The Company does not ...", "لا تنقل الشركة ...". "If a visit is not made" can be said without "not".
+  const no = [/(?<=(?:^|[.;]\s|\n)\s*(?:\(?[\d.]{1,6}\)?[.)]?\s+)?(?:(?!(?:if|when|where|unless|once|while|in|as|that|which|who|should|disputes?)\b)[a-z-]+\s+){1,4})(?:(?:does|do|did|will|shall|must|may|can|is|are)\s+not\b(?!\s+(?:later|more|less|earlier|only|fewer|exceed|includ\w*(?=[^.;]*\b(?:vat|tax))|before|apply|limited|longer|higher|lower|be (?:more|less|higher|later)))|cannot\b)/.exec(E.n.toLowerCase()), /(?<=(?:^|[.؛]\s|\n)\s*(?:\(?[\d.]{1,6}\)?[.)]?\s+)?)(?:لا|لن)\s+(?!(?:ي|ت)(?:زيد|قل|تجاوز|شمل|تضمن|تعدي|تاخر|قتصر|سري|وجد)(?!\p{L}))(?:ي|ت|ن)\p{L}{2,}/u.exec(A.n)];
+  const sayNo = [/\b(?:not|no|non|never|neither|nor|none|nothing|nobody|cannot|without|unless|except\w*|only|refus\w*|prohibit\w*|forbid\w*|exclu\w*|free|fewer|less|at most|maximum|limit\w*|avoid\w*|prevent\w*|instead|until|before|stops?|fail\w*|los[est]\w*|keep\w*|remain\w*|stays?|secret|confidential|un[a-z]{4,}|im[a-z]{4,}|in(?:valid|admiss|eligib)\w*|void|other than|n't)\b|n't\b/, /(?<!\p{L})[وفبل]?(?:لا|لم|لن|ليس\p{L}*|غير|دون|بدون|عدم|(?:ال)?امتناع|(?:ي|ت)متنع|(?:ي|ت)منع|(?:ي|ت)حظر|(?:م|ال)?ممنوع\p{L}*|محظور\p{L}*|الا|ما لم|(?:ي|ت)?رفض\p{L}*|مجان\p{L}*|(?:ي|ت)?عف\p{L}*|خال\p{L}*|خلاف|سوي|فقط|(?:ي|ت)بقي|سري\p{L}*|(?:ي|ت)حتفظ|قبل|حتي|بدل\p{L}*|باطل\p{L}*|(?:ي|ت)فقد|(?:ي|ت)?توقف\p{L}*|(?:ي|ت)?تعذر\p{L}*|(?:ي|ت)سقط|استثناء|(?:ي|ت)ستثني)(?!\p{L})/u];
+  const whole = (N) => { const t = N.n.replace(/\s+$/, ''); const s = Math.max(0, t.search(/\p{L}{3}/u)); return { s, e: Math.min(t.length, s + 60 + Math.max(0, t.slice(s + 60).search(/\s|$/))) }; };
+  if (no[0] && !sayNo[1].test(A.n)) { const m = no[0]; put('not', { v: 1, s: m.index, e: m.index + m[0].length }, whole(A), false); out.differ[out.differ.length - 1].say = `English says "${m[0]}", and Arabic has no word for "not"`; }
+  else if (no[1] && !sayNo[0].test(E.n.toLowerCase())) { const m = no[1]; put('not', whole(E), { v: 1, s: m.index, e: m.index + m[0].length }, false); const d9 = out.differ[out.differ.length - 1]; d9.say = `Arabic says "${d9.b.text}" (not), and English has no word for "not"`; }
   if (de.length === 1 && da.length === 1) put('day', de[0], da[0], de[0].v === da[0].v);
   else if (!de.length || !da.length) {
     const we = [...E.n.toLowerCase().matchAll(new RegExp(`\\b(${WEEK_EN.join('|')})s?\\b`, 'g'))].map((m) => ({ v: WEEK_EN.indexOf(m[1]), s: m.index, e: m.index + m[0].length }));
