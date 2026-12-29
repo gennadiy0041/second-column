@@ -2105,7 +2105,7 @@ export const datesOk = (n) => `${plural(n, 'date or period', 'dates and periods'
 const UNTIL_THEN = /^\s*\)?\s*[,،(–-]?\s*(?:and\s+)?(?:(?:that is|which is|i\.?e\.?|so|meaning|اي)[,:]?\s*)?(?:(?:but\s+)?(?:not|no) later than|by|until|till|ending(?: on)?|ends? on|to|at the latest(?: on| by)?|اي(?: (?:حتي|في))?|(?:و)?(?:في |ب)?(?:موعد|تاريخ) اقصاه|حتي|الي|(?:و)?(?:ي|ت)نتهي)\s*(?:on |the |في |يوم )?$/;
 // A first day and a last day in two places: do they belong to one thing? "The contract with Old Town ends on 31 March. Brightstep starts on 1 April."
 // "Until 31 January the surcharge stays at 4%. From 1 February it is 6%." Labels ("Start date", "End date") and sentences about the deal do.
-const AWAY = /\b(?:old|current|previous|existing|former|last|earlier|other)\s+(?:\p{L}+\s+)?(?:contract|agreement|lease|supplier|provider|company|firm|tenant|price|rate|offer|order)\b|\b(?:contract|agreement|lease|work|order)\s+(?:with|of)\s+\p{L}|(?:عقد|العقد|الاتفاقيه|المورد|الشركه|السعر|عقدنا)\s+(?:ال)?(?:قديم|حالي|سابق)|عقد\S*(?: \S+){0,3} مع /iu;
+const AWAY = /\b(?:old|current|previous|existing|former|last|earlier|other)\s+(?:\p{L}+\s+)?(?:contract|agreement|lease|supplier|provider|company|firm|tenant|price|rate|offer|order)\b|\b(?:contract|agreement|lease|work|order)\s+(?:with|of)\s+\p{L}|(?:عقد|العقد|الاتفاقيه|المورد|الشركه|السعر|عقدنا)\s+(?:ال)?(?:قديم|حالي|سابق)|عقد\S*(?: \S+){0,3} مع |\b(?:is|are|be) closed\b|\bholidays?\b|\bon leave\b|\bour offer\b|\bmeeting\b|\bvacation\b|مغلق|(?:^|\s)اجازه|عطله|عرضنا|اجتماع/iu;
 const lineAt1 = (text, i) => { const a = Math.max(0, ...[...text.slice(0, i).matchAll(/[.;؛]\s|\n/g)].map((m) => m.index + 1)); const b = text.slice(i).search(/[.;؛](?:\s|$)|\n/); return text.slice(a, b < 0 ? text.length : i + b); };
 function oneThing(d, s, e) {
   const [x, y] = [s, e].map((f) => lineAt1(passageOf(d, f.at).text, f.s));
@@ -2113,8 +2113,8 @@ function oneThing(d, s, e) {
   const n = (t) => findValues(t).filter((v) => ['money', 'percent'].includes(v.type)).length;
   if (n(x) && n(y)) return false; // two rates, one after the other
   const label = (t, f) => low(t).replace(/\d.*$/, '').trim().split(/\s+/).length <= 4 && t.length < 60;
-  if (label(x, s) && label(y, e)) return true;
   if (AWAY.test(low(x)) !== AWAY.test(low(y))) return false;
+  if (label(x, s) && label(y, e)) return true;
   if (['contract', 'order', 'purchase_order', 'amendment', 'annex'].includes(d.type)) return true;
   // In a letter or in minutes both sentences must have a word in common before the verb, or the second one says "it".
   const words = (t, f) => new Set(fold(t.slice(0, Math.max(0, t.indexOf(passageOf(d, f.at).text.slice(f.s, f.e))))).split(' ').filter((w) => w.length > 3 && !/^(?:start|starts|begin|begins|end|ends|from|until|will|shall|this|that|with|and|the|يبدا|ينتهي|تبدا|تنتهي|حتي|اعتبارا|ابتداء)$/.test(w)));
@@ -2510,6 +2510,17 @@ export function compareReferences(docs) {
       // The number of the document itself, written differently in another place of the same document
       const own = o.refs.filter((r) => r.type === type && codeKey(r.code) !== codeKey(o.number.code) && editDistance(codeKey(r.code), codeKey(o.number.code), 2) <= 2 && codeKey(r.code).length >= 5);
       for (const r of own.slice(0, 2)) if (!every.some((x) => codeKey(x.number.code) === codeKey(r.code))) findings.push({ key: `ref-own:${o.file}:${codeKey(r.code)}`, kind: 'reference', status: S.disagrees, title: `The ${TYPES[type]} has two numbers: ${o.number.code} and ${r.code}`, detail: 'Both stand in one document.', evidence: [ev(o, o.number), ev(o, r)], data: { a: o.file, b: o.file, code: r.code, want: o.number.code } });
+    }
+  }
+  // "offer BL-309" in the contract and "offer BL-390" in the approval, and the offer itself is not in the folder: the same digits in another order
+  for (const type of ['quote', 'contract', 'purchase_order']) {
+    if (docs.some((d) => d.type === type && d.number)) continue;
+    const named = docs.map((d) => ({ d, l: [...new Map(d.refs.filter((r) => r.strong && r.type === type && !(d.number && codeKey(r.code) === codeKey(d.number.code))).map((r) => [codeKey(r.code), r])).values()] })).filter((x) => x.l.length === 1);
+    for (let i = 0; i < named.length; i++) for (let j = i + 1; j < named.length; j++) {
+      const [x, y] = [named[i], named[j]];
+      const [p, q] = [codeKey(x.l[0].code), codeKey(y.l[0].code)];
+      if (p === q || p.length !== q.length || p.length < 3 || [...p].sort().join('') !== [...q].sort().join('') || strangers(x.d, y.d)) continue;
+      findings.push({ key: `refs:${type}:${x.d.file}|${y.d.file}`, kind: 'term', status: S.disagrees, title: `The ${titleOf(x.d)} names ${TYPES[type]} ${x.l[0].code}, the ${titleOf(y.d)} names ${TYPES[type]} ${y.l[0].code}`, detail: 'The digits are the same in another order.', evidence: [ev(x.d, x.l[0]), ev(y.d, y.l[0])], data: { a: x.d.file, b: y.d.file, what: `number of the ${TYPES[type]}` } });
     }
   }
   if (good.length) findings.push({ key: 'ref-ok', kind: 'reference', status: S.agrees, title: `${plural(good.length / 2, 'document')} ${good.length === 2 ? 'names' : 'name'} the right number`, detail: '', evidence: good.slice(0, 8), data: {} });

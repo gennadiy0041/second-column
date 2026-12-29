@@ -99,6 +99,8 @@ function topic(f, t, pos, whole, deal = null, own = false) {
   if (f.type === 'date') {
     if (f.partial || f.ambiguous) return null;
     if (['due', 'valid', 'issue', 'signed'].includes(f.role)) return null;
+    // "Mr Adam starts his new job on 1 June", "We received your message of 27 February"
+    if (/\b(?:his|her|their|my) (?:new |first )?(?:job|work|position|post)\b|(?:عمله|عملها|وظيفته|وظيفتها) (?:ال)?جديد|\breceived (?:your|the|our|an?) (?:\w+ )?(?:message|letter|e-?mail|mail|offer|call|request|order|payment|invoice|question|documents?|signed)\b/.test(t)) return null;
     // "We pay when the school receives it by 31 May": a last day, see limitsSaid.
     if (LAST_IN.test(t) && comesBy(t, pos)) return null;
     if (f.role === 'delivery' || (COMES.test(t) && !/pay|invoice|visit|meet|دفع|فاتوره|زياره|اجتماع/.test(t) && (!f.role || MOVES.test(t)))) return COMES.test(t) || f.role === 'delivery' ? 'delivery' : null;

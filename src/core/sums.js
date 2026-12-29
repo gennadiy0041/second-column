@@ -446,7 +446,7 @@ export function textSums(doc) {
     const mine = money.filter((f) => f.at === x.g.id && f.s >= x.s && f.e <= x.e).sort((a, b) => a.s - b.s);
     if (mine.length !== 2 || TOTAL.test(low(x.text)) || /%/.test(x.text)) continue;
     const [p, t] = mine;
-    if (!/^\s*(?:each|apiece|per [a-z]+|for (?:one|each)|للوحده|لكل \p{L}+|للقطعه|للواحد)\s*[:=–-]\s*$/u.test(low(x.g.text.slice(p.e, t.s)))) continue;
+    if (!/^\s*(?:each|apiece|per [a-z]+|for (?:one|each)|للوحده|لكل \p{L}+|لل\p{L}{3,})\s*[:=–-]\s*$/u.test(low(x.g.text.slice(p.e, t.s)))) continue;
     const q = findValues(x.g.text.slice(x.s, p.s)).filter((v) => ['number', 'count'].includes(v.type) && v.value > 1 && v.form === 'figures');
     if (q.length !== 1) continue;
     const want = round2(q[0].value * p.value);

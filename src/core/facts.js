@@ -137,7 +137,7 @@ const REF_TYPES = [
   ['amendment', 'amendment|addendum|(?:ال)?تعديل|(?:ال)?ملحق'],
   ['purchase_order', 'purchase order|p\\.?\\s?o\\.?|l\\.?p\\.?o\\.?|امر (?:ال)?شراء'],
   ['delivery_note', 'delivery note|goods (?:received|delivery) note|grn|d\\.?n\\.?|(?:سند|اذن|مذكره|بيان|محضر) (?:ال)?(?:تسليم|استلام)(?: (?:ال)?بضاعه)?'],
-  ['contract', '(?:[a-z]+ )?(?:(?:sub-?)?contract|agreement)|engagement letter|letter of engagement|خطاب (?:ال)?ارتباط|grant|tenancy|lease|insurance policy|(?:وثيقه|بوليصه) (?:ال)?تامين|(?:ال)?عقد|(?:ال)?اتفاقيه|عقد توريد(?: اثاث)?'],
+  ['contract', '(?:[a-z]+ )?(?:(?:sub-?)?contract|agreement)|engagement letter|letter of engagement|خطاب (?:ال)?ارتباط|grant|tenancy|lease|insurance policy|(?:وثيقه|بوليصه) (?:ال)?تامين|(?:ال)?عقد|عقد(?:كم|نا)|(?:ال)?اتفاقيه|اتفاقيت(?:كم|نا)|عقد توريد(?: اثاث)?'],
   ['credit_note', '(?:credit|debit) (?:note|memo)|اشعار (?:دائن|داين|مدين)'],
   ['invoice', '(?:tax )?invoice|(?:ال)?فاتوره(?: (?:ال)?ضريبيه)?'],
   ['quote', 'quotation|quote|offer|estimate|عرض (?:ال)?(?:سعر|اسعار)|(?:ال)?عرض(?:ه|ها|هم|كم|نا)?(?=\\s+رقم)'],
@@ -640,6 +640,9 @@ export function takeFacts(doc) {
     const l = facts.filter((f) => f.type === 'money' && !f.role && !f.limit && !f.inGrid && f.value >= 10);
     if (new Set(l.map((f) => f.value)).size === 1) for (const f of l) { f.role = 'grand'; f.strong = true; f.guess = true; }
   }
+
+  // "40 مقعدا بسعر 65 درهم للمقعد": the price of one
+  for (const f of facts) if (f.type === 'money' && !f.inGrid && !f.role) { const t = passageOf(doc, f.at).text; if (/(?:^|\s)(?:بسعر|سعر|بقيمه|بمبلغ|مقابل)\s*$/.test(low(t.slice(0, f.s))) && /^\s*لل\p{L}{3,}(?:\s*[:=،,.;؛]|\s*$|\s+و)/u.test(low(t.slice(f.e))) && !/^\s*لل(?:مورد|مقاول|عميل|مشتري|بايع|شركه|موجر|مستاجر|طرف|موظف|عمل|شهر|سنه|عام|دوره|مشروع)/.test(low(t.slice(f.e)))) { f.role = 'unit_price'; f.strong = true; } }
 
   // A contract often names its price without the word "total". One amount in figures and words is the price.
   if (['contract', 'purchase_order', 'order', 'quote'].includes(type.type) && !facts.some((f) => f.type === 'money' && ['contract_total', 'total', 'grand', 'subtotal', 'new_total'].includes(f.role)) && !sections.some((s) => s.sums.some((x) => ['total', 'subtotal', 'grand'].includes(x.kind)))) {

@@ -51,7 +51,7 @@ const MEANS = {
   ],
 };
 // Dates that belong to something else than the deal
-const ELSEWHERE = /\b(?:offer|quotation|valid|answer|reply|school|holiday|exam|visa|passport|licen[cs]e|meeting|invoice|trade|insur\w*|last year|budget|fair|exhibition|ramadan|eid)\b|عرض|صلاحي|ساري|الدراسه|مدرس|عطله|اجتماع|رخصه|جواز|فاتوره|رمضان|عيد|الرد/;
+const ELSEWHERE = /\b(?:his|her|their|my) (?:new |first )?(?:job|work|position|post)\b|\breceived (?:your|the|our|an?) (?:\w+ )?(?:message|letter|e-?mail|mail|offer|call|request|order|payment|question|documents?)\b|(?:عمله|عملها|وظيفته|وظيفتها) (?:ال)?جديد|رسالتكم|خطابكم|\b(?:offer|quotation|valid|answer|reply|school|holiday|exam|visa|passport|licen[cs]e|meeting|invoice|trade|insur\w*|last year|budget|fair|exhibition|ramadan|eid)\b|عرض|صلاحي|ساري|الدراسه|مدرس|عطله|اجتماع|رخصه|جواز|فاتوره|رمضان|عيد|الرد/;
 const GENERIC = new Set('most maximum minimum least contract agreement order party parties side both either this that these those with from until after before within each every will shall must have has been more than less only other their they them when which price amount total sum cost aed usd eur sar dirham dirhams vat day days week weeks month months year years date time number first last next later earlier please dear yes and the for are our your his her its not all per one two three four five six the one عقد اتفاقيه طرف طرفين خلال بعد قبل من الي حتي كل يوم ايام شهر اشهر سنه سعر مبلغ درهم قيمه اجمالي تاريخ رقم علي في عن مع هذا هذه التي الذي ثم او ان لا'.split(' ').map((w) => stemOf(fold(w))));
 
 // The words that belong to a value: its part of the sentence, up to the values of the same kind beside it
