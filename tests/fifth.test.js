@@ -94,3 +94,65 @@ test('the list counts its own names wrongly', async () => {
 });
 folder('drivers of a crew', 'sign', [trip('The trip is for 12 people. Their names are in the crew list.'), D('Crew list.docx', { b: 'Crew list' }, [['No', 'Name'], ...N.map((n, i) => [`${i + 1}`, n])], 'Drivers of the vans', [['Name', 'Licence'], ['Karim Aziz', 'yes'], ['Jana Weiss', 'yes']])], [[0, '12 people', '10 people', /12 names/, 1]]);
 folder('replaced people', 'sign', [trip('The trip is for 5 persons, as in the list.'), D('List.docx', { b: 'List of persons' }, [['No', 'Name', 'Remark'], ['1', 'Aya Haddad', ''], ['2', 'Bram Okafor', 'replaced by Lina Costa'], ['3', 'Carla Nunes', ''], ['4', 'Dina Farouk', ''], ['5', 'Emil Novak', ''], ['6', 'Lina Costa', 'instead of Bram Okafor']])], [[0, '5 persons', '6 persons', /5 names/, 1]]);
+
+// ---------- 3. Offers of other suppliers, by e-mail, as a sheet, in another currency ----------
+
+const PUMPS = [['Item', 'Qty', 'Rate', 'Sum (AED)'], ['Garden pump', '6', '1,150.00', '6,900.00'], ['Hose reel', '10', '85.00', '850.00'], ['Total without VAT', '', '', '7,750.00']];
+const pumpOrder = D('LO-33 pumps.docx', { b: 'Willow Park Management' }, 'Purchase order LO-33', '10 May 2027', 'Supplier: Finch Garden Supplies LLC', 'Your offer: FG-208', PUMPS, 'Delivery: within 2 weeks after this order.', 'Payment: 25% in advance, the rest 30 days after delivery.');
+const finch = D('Finch FG-208.docx', { b: 'Finch Garden Supplies LLC' }, 'Offer FG-208, 3 May 2027', 'For Willow Park Management', PUMPS, 'Delivery within 2 weeks after the order. 25% in advance, the rest 30 days after delivery.');
+const heronMail = T('mail from heron.txt', 'From: sales@heron-pumps.example', 'To: office@willowpark.example', 'Date: 4 May 2027', 'Subject: our offer HP/27/61', 'Hello,', 'our prices without VAT:', 'Garden pump: 6 pieces, 1,240.00 each', 'Hose reel: 10 pieces, 79.00 each', 'Sum without VAT: AED 8,230.00', 'We deliver in 5 weeks. 40% in advance.', 'Heron Pumps FZE');
+const plover = X('Teal offer 5512.xlsx', { Offer: [['Teal Outdoor Trading LLC', '', '', ''], ['Offer no.', '5512', '', ''], ['Date', '05/05/2027', '', ''], ['Item', 'Qty', 'Unit AED', 'Line AED'], ['Garden pump', '6', '1210', '7260'], ['Hose reel', '10', '92', '920'], ['Total without VAT', '', '', '8180'], ['Delivery', '3 weeks', '', '']] });
+folder('offers of suppliers that were not chosen', 'sign', [pumpOrder, finch, heronMail, plover], [
+  [1, '1,150.00', '1,105.00', /1,150|6,900|6,630/],
+  [1, 'within 2 weeks after the order', 'within 6 weeks after the order', /deliver/i],
+  [2, '8,230.00', '8,320.00', /8,230/],
+], { never: /Heron.{0,80}(?:order LO-33 says|unit price is)/ });
+const dollars = (sum) => T('عرض بالبريد - هيلتون.txt', 'من: شركة هيلتون للمعدات', 'التاريخ: 6 مايو 2027', 'رقم العرض: HL-903', 'السلام عليكم،', `سعر المضخات المطلوبة كاملة ${sum} دولار أمريكي دون ضريبة.`, 'التسليم خلال ستة أسابيع لأن البضاعة تصل من الخارج.');
+const arPumps = [['الصنف', 'العدد', 'الفئة', 'القيمة'], ['مضخة ري', '5', '1,300', '6,500.00'], ['المجموع قبل الضريبة', '', '', '6,500.00']];
+folder('an offer in dollars, changed at the rate of the rules', 'sign', [
+  D('أمر توريد 19.docx', { b: 'شركة تلال الورد للحدائق' }, 'أمر شراء رقم 19', 'التاريخ: 10 مايو 2027', 'المورد: مؤسسة نبع الشرق', 'عرضكم رقم: 88', arPumps, 'التسليم خلال أسبوعين من تاريخ هذا الأمر.', 'يعتمد الأمر: مدير المشتريات'),
+  D('عرض نبع الشرق.docx', { b: 'مؤسسة نبع الشرق' }, 'عرض سعر رقم 88 بتاريخ 3 مايو 2027', '1) مضخة ري: عدد 5 بسعر 1,300 درهم للوحدة، والقيمة 6,500 درهم.', 'صافي العرض: 6,500 درهم.', 'التسليم خلال أسبوعين من أمر الشراء.'),
+  dollars('2,000'),
+  D('محضر العروض.docx', { b: 'محضر فتح العروض' }, 'شركة تلال الورد للحدائق', '7 مايو 2027', [['العرض', 'التاريخ', 'القيمة بالدرهم', 'التسليم'], ['مؤسسة نبع الشرق، رقم 88', '3 مايو 2027', '6,500.00', 'أسبوعان'], ['شركة هيلتون للمعدات، رقم HL-903', '6 مايو 2027', '7,345.00', 'ستة أسابيع']], 'أوصت اللجنة بأقل العروض.'),
+  D('لائحة.docx', { b: 'لائحة الشراء' }, 'المشتريات حتى 5,000 درهم: عرض واحد، ويوقع الأمر أمين المستودع.', 'ما زاد على 5,000 درهم وحتى 40,000 درهم: عرضان، ويوقع الأمر مدير المشتريات.', 'ما زاد على 40,000 درهم: ثلاثة عروض، ولا يوقع الأمر إلا المدير العام.', 'العروض بالدولار تحوّل بسعر 3.6725 درهم للدولار.'),
+], [
+  [2, '2,000 دولار', '2,200 دولار', /7,345/],
+  [0, 'مدير المشتريات', 'أمين المستودع', /above the limit/],
+]);
+const compared = (kestrel = '7750') => X('Comparison of offers LO-33.xlsx', { Summary: [['COMPARISON OF OFFERS FOR LO-33', '', '', ''], ['SUPPLIER', 'OFFER', 'NET AED', 'DELIVERY'], ['Finch Garden Supplies LLC', 'FG-208', kestrel, '2 weeks'], ['Heron Pumps FZE', 'HP/27/61', '8230', '5 weeks']], Items: [['Particulars', 'Qty', 'FG-208', 'HP/27/61'], ['Garden pump', '6', '1150', '1240'], ['Hose reel', '10', '85', '79']] });
+folder('a sheet that compares the offers', 'sign', [pumpOrder, finch, heronMail, compared()], [[3, '7750', '7570', /7,750/], [3, '8230', '8280', /8,230/]]);
+
+// ---------- 4. Two people sign together ----------
+
+const SIGNERS = D('Limits.docx', { b: 'Who signs what, Willow Park Management' }, 'Amounts without VAT.', [['Amount (AED)', 'Offers', 'Who signs'], ['up to 5,000', '1', 'Site manager'], ['5,001 to 30,000', '1', 'Site manager and Finance manager'], ['over 30,000', '3', 'Director']]);
+const signed = (line) => ({ ...pumpOrder, p: [...pumpOrder.p, line] });
+folder('two managers sign together', 'sign', [signed('Site manager: ____________        Finance manager: ____________'), finch, SIGNERS], [
+  [0, '        Finance manager: ____________', '', /Finance manager must approve it/],
+]);
+folder('two managers sign together, in Arabic and in sentences', 'sign', [
+  D('أمر شراء 44.docx', { b: 'أمر شراء رقم 44' }, 'التاريخ: 4 أبريل 2027', 'المورد: مؤسسة الرحيق للأثاث', [['الصنف', 'العدد', 'سعر الوحدة', 'المبلغ'], ['خزانة ملفات', '10', '900.00', '9,000.00'], ['المجموع دون ضريبة', '', '', '9,000.00']], 'المدير المالي:                المدير الإداري:'),
+  D('الصلاحيات.docx', { b: 'صلاحيات التوقيع' }, 'ما زاد على 2,000 درهم وحتى 20,000 درهم: يوقع الأمر المدير الإداري والمدير المالي.', 'ما زاد على 20,000 درهم: لا يوقع الأمر إلا المدير العام.', 'المشتريات حتى 2,000 درهم: يوقع الأمر المدير الإداري.'),
+], [[0, 'المدير المالي:                ', '', /المدير المالي/], [1, '20,000', '8,500', /المدير العام/]]);
+folder('one offer from the only agent', 'sign', [
+  signed('Director: ____________'), finch,
+  D('Rules.docx', { b: 'Buying rules' }, 'A purchase above AED 5,000 needs three offers.', 'One offer is enough when we buy from the sole agent and the director agrees in writing.'),
+  T('note of the director.txt', 'From: director@willowpark.example', 'To: office@willowpark.example', 'Subject: pumps LO-33', 'I agree to one offer. Finch Garden Supplies LLC is the sole agent for these pumps, no other firm can sell them here.'),
+], [[3, 'I agree to one offer. Finch Garden Supplies LLC is the sole agent for these pumps, no other firm can sell them here.', 'Please send the order this week, the garden team is waiting for it and the summer is near.', /asks for 3 quotations/]]);
+
+// ---------- 5. Discount, charges and rounding under the sum of the goods ----------
+
+const shipOrder = D('ORDER HL-71.docx', { b: 'STORES ORDER HL-71' }, 'DATED 2 MARCH 2027', 'FROM: Harrier Marine FZE', 'TO: Dune Ship Stores LLC', [['SL', 'PARTICULARS', 'RATE', 'PER', 'QTY', 'AMOUNT'], ['1', 'FENDER 60 CM', '320.00', 'PC', '6', '1,920.00'], ['2', 'DECK PAINT GREY 20 LTR', '185.50', 'DRUM', '10', '1,855.00'], ['3', 'WORK GLOVES', '4.20', 'PAIR', '200', '840.00'], ['', 'TOTAL OF ORDER', '', '', '', '4,615.00']], 'VAT 5% extra.', 'Launch hire is charged on the invoice at cost, not above 400/- per trip.', 'Only what is received on board is invoiced.');
+const shipNote = T('NOTE DN-9.csv', 'DELIVERY NOTE,DN-9,,,,', 'ORDER,HL-71,,DATE,05-MAR-27,', 'VESSEL,MV SANDERLING,,,,', 'SL,PARTICULARS,PER,QTY SENT,QTY RECEIVED,REMARKS', '1,FENDER 60 CM,PC,6,6,', '2,DECK PAINT GREY 20 LTR,DRUM,10,8,2 drums leaked', '3,WORK GLOVES,PAIR,200,200,');
+const shipBill = X('INVOICE DS-118.xlsx', { INVOICE: [['Dune Ship Stores LLC', '', '', '', '', ''], ['TAX INVOICE', '', '', '', '', ''], ['NO.', 'DS-118', '', 'DATED', '', '06-Mar-27'], ['BUYER', 'Harrier Marine FZE', '', '', '', ''], ['ORDER', 'HL-71', '', 'NOTE', '', 'DN-9'], ['VESSEL', 'MV SANDERLING', '', '', '', ''], ['SL', 'PARTICULARS', 'RATE', 'PER', 'QTY', 'AMOUNT'], ['1', 'FENDER 60 CM', '320', 'PC', '6', '1920'], ['2', 'DECK PAINT GREY 20 LTR', '185.5', 'DRUM', '8', '1484'], ['3', 'WORK GLOVES', '4.2', 'PAIR', '200', '840'], ['', 'TOTAL NET', '', '', '', '4244'], ['', 'LAUNCH HIRE', '', '', '', '350'], ['', 'TAXABLE VALUE', '', '', '', '4594'], ['', 'VAT 5 %', '', '', '', '229.7'], ['', 'ROUND OFF', '', '', '', '0.3'], ['', 'NET PAYABLE AED', '', '', '', '4824']] });
+folder('charges and rounding under the goods', 'pay', [shipOrder, shipNote, shipBill], [
+  [2, '4594', '4954', /4,954|4,594/], [2, '1484', '1855', /1,855|1,484/], [1, 'DRUM,10,8', 'DRUM,10,7', /DECK PAINT/],
+  [0, 'not above 400/-', 'not above 300/-', /LAUNCH HIRE.*not more than AED 300/], [2, 'HL-71', 'HL-17', /HL-17/], [2, '185.5', '158.5', /185\.50/],
+], { good: /goods that were not received/ });
+const fence = (price) => D('Fence contract.docx', { b: 'CONTRACT No. F-20' }, 'Date: 9 March 2027', 'between Oryx School (the "Client") and Plain Fence LLC (the "Contractor")', '1. The Contractor builds the fence below.', [['No', 'Works', 'Unit', 'Quantity', 'Rate', 'Amount'], ['1', 'Steel fence', 'm', '210', '145', '30,450.00'], ['2', 'Gate', 'pc', '2', '1,900', '3,800.00'], ['', 'Total', '', '', '', '34,250.00']], `2. The contract price is AED ${price}, after the discount agreed in our meeting. VAT is not included.`, '3. The Client pays 30 days after the works.');
+folder('the discount is in the minutes', 'sign', [fence('34,000.00'), D('Minutes 5 March.docx', { b: 'Minutes of the meeting, 5 March 2027' }, 'Present: Oryx School, Plain Fence LLC', '1. The list of works comes to AED 34,250.00. Plain Fence LLC gives a discount of AED 250.', '2. The works take four weeks.')], [
+  [0, '34,000.00', '33,500.00', /34,250/], [1, 'a discount of AED 250', 'a discount of AED 350', /34,250/],
+], { good: /34,250|after the discount/ });
+folder('the last line is called the final value', 'sign', [
+  D('أمر شراء 12.docx', { b: 'أمر شراء رقم 12' }, 'التاريخ: 4 مارس 2027', 'المورد: شركة ركن الضوء', [['البيان', 'العدد', 'سعر الوحدة', 'القيمة بالدرهم'], ['تركيب إنارة', '8', '300.00', '2,400.00'], ['لوحة كهرباء', '1', '1,600.00', '1,600.00'], ['يُخصم 10% حسب العرض', '', '', '-400.00'], ['الصافي', '', '', '3,600.00'], ['ضريبة القيمة المضافة 5%', '', '', '180.00'], ['القيمة النهائية', '', '', '3,780.00']]),
+  D('عرض 31.docx', { b: 'عرض سعر رقم 31' }, 'المورد: شركة ركن الضوء', 'التاريخ: 1 مارس 2027', [['البيان', 'العدد', 'السعر', 'المجموع'], ['تركيب إنارة', '8', '300.00', '2,400.00'], ['لوحة كهرباء', '1', '1,600.00', '1,600.00'], ['خصم 10%', '', '', '-400.00'], ['الصافي دون ضريبة', '', '', '3,600.00']]),
+], [[0, '3,780.00', '3,870.00', /3,780/], [0, '-400.00', '-40.00', /./]]);

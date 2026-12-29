@@ -33,7 +33,7 @@ export function vatIn(text) {
 
 // Header words. The order matters: narrow kinds stand before wide ones.
 const HEAD = [
-  ['no', /^(?:№|no|n|#|s ?n|s ?no|sr|sr no|ser|serial|serial no|item no|line|line no|item|pos|م|ت|رقم|الرقم|رقم البند|التسلسل|مسلسل|تسلسل)$/],
+  ['no', /^(?:№|no|n|#|s ?n|s ?no|sl|sl no|sr|sr no|ser|serial|serial no|item no|line|line no|item|pos|م|ت|رقم|الرقم|رقم البند|التسلسل|مسلسل|تسلسل)$/],
   ['pid', /^(?:student|employee|participant|staff|person|university|emirates|national|passport|registration)(?: s)? (?:id|no|number|code)(?: no| number)?$|^id(?: no| number)?$|^(?:passport|iin|emirates id|national id|student id|staff id)$|^(?:رقم )?(?:جواز السفر|الجواز)$|^(?:الرقم الجامعي|رقم الطالب|رقم الموظف|رقم الهويه|الهويه|رقم القيد)$/],
   ['code', /^(?:(?:item|product|part|material|article|catalogue) (?:code|no|number|ref)|code|sku|ref|reference|model|كود|الكود|رمز|الرمز|(?:رقم|رمز|كود) (?:ال)?(?:صنف|قطعه|منتج|ماده|جزء|سلعه|موديل|طراز)|الموديل)$/],
   ['approver', /approv|authori[sz]|sign(?:ed|s|ature)? by|\bwho (?:(?:may|can|must|has to|is allowed to) )?(?:signs?|decides?|agrees?|says yes)\b|^(?:signs?|signed by|signature of|who signs)$|responsible|signatory|^من (?:يحق له ان )?(?:ي|ت)(?:وقع|عتمد|وافق|قرر)|المعتمد|اعتماد|موافقه|الصلاحيه|صاحب التوقيع|الموقع/],
@@ -103,11 +103,11 @@ const SUM = {
   subtotal: /sub ?-?total|^net$|^net (?:total|amount|value|price|sum)|net (?:total|amount|value|price)|taxable|^الصافي$|total\b.{0,24}\b(?:before|excl\w*|without|net of|ex)\b|(?:before|excl\w*|without) (?:vat|tax)|المجموع الفرعي|(?:الاجمالي|المجموع|المبلغ).{0,16}(?:قبل|بدون|دون|غير شامل|الخاضع)|^(?:ال)?(?:قيمه|سعر|ثمن|اجر|اجور|اتعاب|تكلفه)(?: \p{L}+)? (?:قبل|بدون|دون|غير شامل\p{L}*) (?:ال)?ضريبه|الصافي/u,
   vat: /^(?:\+|plus|add)?\s*(?:vat|v\.a\.t|value added tax|tax)\b|\bvat\b\s*(?:amount|\(?\s*@?\s*\d)|^\d+(?:\.\d+)?\s*%\s*vat|^(?:\+|تضاف)?\s*(?:قيمه |مبلغ )?(?:ال)?ضريبه/,
   discount: /discount|rebate|^less\b|خصم/,
-  extra: /surcharge|\bservice (?:charge|fee)\b|\b(?:admin(?:istration|istrative)?|booking|fuel|call-?out|small order|toll|parking) (?:charges?|fees?|levy|costs?)\b|\blevy\b|رسوم (?:ال)?(?:وقود|خدمه|ادار\p{L}*)|^(?:delivery|installation|packing|insurance|التوصيل|التركيب)$|shipping|freight|delivery (?:charge|fee|cost)|transport|handling|installation (?:charge|fee)|customs|rounding|^(?:رسوم |تكلفه |تكاليف |اجور |خدمه |مصاريف |قيمه )?(?:ال)?(?:شحن|نقل|توصيل)(?!\p{L})|تقريب/u,
+  extra: /surcharge|\bservice (?:charge|fee)\b|\b(?:admin(?:istration|istrative)?|booking|fuel|call-?out|small order|toll|parking) (?:charges?|fees?|levy|costs?)\b|\blevy\b|رسوم (?:ال)?(?:وقود|خدمه|ادار\p{L}*)|^(?:delivery|installation|packing|insurance|التوصيل|التركيب)$|shipping|freight|delivery (?:charge|fee|cost)|transport|handling|installation (?:charge|fee)|customs|round(?:ed|ing)?[- ]?off|rounding|^(?:رسوم |تكلفه |تكاليف |اجور |خدمه |مصاريف |قيمه )?(?:ال)?(?:شحن|نقل|توصيل)(?!\p{L})|تقريب/u,
   retention: /retention|retained|محتجز|استقطاع/,
   advance: /(?:less|minus|deduct\w*).{0,20}(?:advance|pre-?pay|paid|deposit)|(?:advance|deposit|pre-?payment)(?: payment)? (?:paid|received|deducted|invoiced|settled)|(?:already|previously) (?:paid|invoiced|received)|^(?:amount |total |sum )?(?:paid|received|settled)(?: (?:in advance|to date|on account|before|earlier|so far|by you))?\b(?! ?by\b)|^(?:advance|pre-?payment|deposit|down ?payment)$|payments? (?:received|to date|on account)|المدفوع|خصم الدفعه|(?:الدفعه|دفعه) المقدمه (?:المدفوعه|المستلمه|المخصومه)|مدفوع مقدما|سبق (?:دفعه|سداده)/,
-  total: /\b(?:payment|pay|due|payable)(?: \w+)? now$|\bnow (?:due|payable)$|^all (?:lines|items|rows|costs|parts|positions)$|^gross (?:salary|pay|amount|total|sum)$|^(?:the )?(?:rest|remaining|remainder)(?: (?:amount|sum|balance|payment))?(?: to pay)?$|^(?:ال)?(?:مبلغ (?:ال)?)?(?:متبقي|باقي)$|^(?:all|in all|altogether|all together|all (?:costs|expenses|items|amounts|goods|works|parts)|overall)$|^(?:amount |sum |balance |total )?(?:to pay|to be paid|for payment)$|(?:^| )للدفع$|(?:المطلوب|الواجب) (?:سداده?|دفعه?)|^المطلوب$|\btotals?\b|\bsum\b|amount (?:due|payable)|balance (?:due|payable|to pay)|^balance$|(?:^| )مجموع(?= |$)|^gross(?: (?:amount|total|value|price|sum))?$|\bpayable\b|المجموع|الاجمالي|اجمالي|المستحق|الكلي/,
-  grand: /^(?:the )?(?:rest|remaining|remainder)\b|(?:متبقي|باقي)$|grand|\b(?:payment|pay|due|payable)(?: \w+)? now$|\bnow (?:due|payable)$|incl\w*|with (?:vat|tax)|\bdue\b|payable|invoice total|total (?:to pay|invoice)|gross|^balance$|to pay|شامل|الكلي|النهائي|المستحق|العام|مع الضريبه|للدفع/,
+  total: /^(?:the )?final (?:amount|price|value|sum)$|^(?:ال)?(?:قيمه|مبلغ|سعر) (?:ال)?نهاييه?$|\b(?:payment|pay|due|payable)(?: \w+)? now$|\bnow (?:due|payable)$|^all (?:lines|items|rows|costs|parts|positions)$|^gross (?:salary|pay|amount|total|sum)$|^(?:the )?(?:rest|remaining|remainder)(?: (?:amount|sum|balance|payment))?(?: to pay)?$|^(?:ال)?(?:مبلغ (?:ال)?)?(?:متبقي|باقي)$|^(?:all|in all|altogether|all together|all (?:costs|expenses|items|amounts|goods|works|parts)|overall)$|^(?:amount |sum |balance |total )?(?:to pay|to be paid|for payment)$|(?:^| )للدفع$|(?:المطلوب|الواجب) (?:سداده?|دفعه?)|^المطلوب$|\btotals?\b|\bsum\b|amount (?:due|payable)|balance (?:due|payable|to pay)|^balance$|(?:^| )مجموع(?= |$)|^gross(?: (?:amount|total|value|price|sum))?$|\bpayable\b|المجموع|الاجمالي|اجمالي|المستحق|الكلي/,
+  grand: /^(?:the )?final (?:amount|price|value|sum|total)$|^(?:ال)?(?:قيمه|مبلغ|سعر) (?:ال)?نهاييه?$|^(?:the )?(?:rest|remaining|remainder)\b|(?:متبقي|باقي)$|grand|\b(?:payment|pay|due|payable)(?: \w+)? now$|\bnow (?:due|payable)$|incl\w*|with (?:vat|tax)|\bdue\b|payable|invoice total|total (?:to pay|invoice)|gross|^balance$|to pay|شامل|الكلي|النهائي|المستحق|العام|مع الضريبه|للدفع/,
 };
 
 // Rows of a comparison or a form that say something about the offer or the table: "Rank", "Offer number", "Number of items". They are not goods.
@@ -334,6 +334,14 @@ export function analyseTable(doc, t) {
     // "Name | 1 March | 2 March": a list of people with other columns
     else if (known === 1 && uniq.has('name') && !long && R - r > 2 && (() => { const c = Number(Object.keys(kinds)[0]); const v = t.rows.slice(r + 1).map((_, i) => text(r + 1 + i, c)).filter(Boolean); return v.length > 1 && v.filter((s) => looksLikeName(s) || (/[,،\n]|\sand\s/.test(s) && s.split(/[,،\n]|\sand\s/).every((x) => looksLikeName(x.trim())))).length >= v.length * 0.8; })()) heads.push({ r, kinds });
     else if (known === 1 && filled === 1 && uniq.has('name') && !numbers && !long && R - r > 2) heads.push({ r, kinds });
+  }
+  // "ORDER | OSP/2274 | CHALLAN | DC/457" over the goods: labels with their values. The row of headings comes below.
+  for (let i = heads.length - 2; i >= 0; i--) {
+    const h = heads[i];
+    const coded = t.rows[h.r]?.some((_, c) => /^(?=\S*[A-Za-z\u0621-\u064A])(?=\S*\d)\S*[\/-]\S*$/.test(text(h.r, c).trim()) || cell(h.r, c)?.date);
+    const code = (x) => t.rows[x.r]?.some((_, c) => /^(?=\S*[A-Za-z\u0621-\u064A])(?=\S*\d)\S*[\/-]\S*$/.test(text(x.r, c).trim()));
+    const next = heads.slice(i + 1).find((x) => !code(x) && Object.values(x.kinds).includes('amount') && Object.keys(x.kinds).length >= Object.keys(h.kinds).length - 1 && !t.rows[x.r].some((_, c) => cell(x.r, c)?.date));
+    if (coded && next && next.r - h.r <= 4) heads.splice(i, 1);
   }
   // "What | Sum, SAR", or an empty cell over the names: a table of two columns with names and amounts, and a total below.
   if (!heads.length && R >= 3) {
@@ -658,6 +666,17 @@ export function analyseTable(doc, t) {
       }
       lines.sort((a, b) => a.r - b.r);
     }
+    // "Total net", then "Boat hire | 450", then "Taxable value": a charge that is added to the sum of the goods.
+    const base0 = sums.find((x) => ['subtotal', 'total'].includes(x.kind) && x.value > 0 && !x.cancelled);
+    const goods0 = base0 ? lines.filter((l) => l.r < base0.r && !l.cancelled && !l.optional) : [];
+    if (goods0.length > 1 && goods0.every((l) => l.amount && (l.qty || l.price)) && Math.abs(goods0.reduce((a, l) => a + l.amount.value, 0) - base0.value) < 0.011 * goods0.length) {
+      const after0 = lines.filter((l) => l.r > base0.r && !l.cancelled && !l.optional);
+      if (after0.length && after0.length <= 4 && after0.every((l) => l.amount && !l.amount.percent && !l.qty && !l.price && sums.some((x) => x.r > l.r && ['subtotal', 'total', 'grand'].includes(x.kind) && x.value !== null))) for (const l of after0) {
+        lines.splice(lines.indexOf(l), 1);
+        sums.push({ kind: 'extra', r: l.r, c: at.amount, label: l.desc || l.lead, at: l.amount.at, labelAt: l.descAt, cancelled: false, value: l.amount.value, alts: l.amount.alts, currency: l.amount.currency, vat: null, rate: null, qty: null, formula: l.amount.formula });
+        sums.sort((a, b) => a.r - b.r);
+      }
+    }
     // "Parcel charges | 247 | | 3,980" under rows with a price: the sum of the rows above, whatever it is called.
     // "Fuel surcharge 6% | | | 238.80" under it: a charge on that sum.
     if (at.amount >= 0 && (at.price >= 0 || at.qty >= 0)) {
@@ -713,6 +732,8 @@ export function analyseTable(doc, t) {
     else if (has('name') && (has('qty') || has('price') || has('qtyDelivered') || has('qtyOrdered') || has('qtyNew'))) { kind = 'items'; }
     // "Cheque | Date | Amount" with a total: a plan of payments can be added up.
     if (kind === 'other' && has('amount') && lines.filter((l) => l.amount).length > 1 && sums.some((x) => ['total', 'grand', 'subtotal'].includes(x.kind) && x.value !== null) && !has('approver')) kind = 'items';
+    // "Supplier | Quote | Net AED": each row is an offer, not a thing that is bought.
+    if (kind === 'items' && !has('qty') && !has('price') && at.desc >= 0 && sums.every((x) => x.kind === 'extra') && /^(?:(?:name of )?(?:the )?(?:suppliers?|vendors?|bidders?|firms?|compan(?:y|ies)|contractors?|offers? (?:from|of))(?: name)?|(?:اسم )?(?:ال)?(?:مورد|شركه|مقاول|عارض|موردون|شركات))$/.test(fold(cols[at.desc]?.label ?? (h.r >= 0 ? text(h.r, at.desc) : '')))) kind = 'other';
     return { table: t.id, kind, head: h.r, cols, at, lines, sums, about };
   }
 

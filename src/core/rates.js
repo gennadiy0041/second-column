@@ -305,7 +305,7 @@ export function compareExtras(bill, docs) {
   if (!deals.some((d) => ['contract', 'purchase_order', 'order', 'quote', 'price_schedule'].includes(d.type))) return out;
   const when = (d) => d.issued?.iso ?? '';
   for (const x of bill.sections.filter((s) => s.kind === 'items').flatMap((s) => s.sums.filter((y) => y.kind === 'extra' && y.value > 0.5 && !y.cancelled && !/round|تقريب/.test(low(y.label))))) {
-    const words = wordsOf(x.label.replace(/\([^)]*\)/g, ' '));
+    const words = wordsOf(x.label.split(' / ')[0].replace(/\([^)]*\)/g, ' ').replace(/\b(?:at cost|(?:no|without|excl\w*|plus|with|incl\w*) (?:vat|tax))\b|(?:بال|ب)تكلفه|(?:بدون|دون) (?:ال)?ضريبه/gi, ' '));
     if (!words.length) continue;
     // "Freight Jebel Ali to Riyadh" is the freight of the order.
     const main = words.filter((w) => /^(?:freight|deliver|transport|shipp|install|insur|pack|handl|customs|شحن|نقل|توصيل|تركيب|تامين|تغليف|جمرك)/.test(w));
@@ -324,14 +324,22 @@ export function compareExtras(bill, docs) {
         said.push({ d, g, a, b, pct: f.filter((y) => y.type === 'percent'), money: f.filter((y) => y.type === 'money'), free: FREE.test(low(g.text.slice(a, b))) });
       }
     }
+    // "Boat hire is charged at cost, not above 600 for a trip": the bill may ask less.
+    const MOST = /(?:not (?:above|over|more than|higher than|to exceed)|(?:up to|at most|maximum(?: of)?|max\.?|no more than|not exceed\w*)|(?:لا (?:ي|ت)(?:زيد|تجاوز)\S*(?: (?:عن|علي))?|بحد اقصي|حتي|كحد اقصي))\s*(?:[a-z]{3}\s*)?$/;
+    const top = (s) => s.money.find((m) => m.limit === 'max' || MOST.test(low(s.g.text.slice(s.a, m.s))));
     const E = (s, f) => (f ? evidence(s.d, f.at, f.s, f.e, { value: f.value }) : evidence(s.d, s.g.id, s.a, s.b));
     const rate = x.rate ? Number(x.rate) : null;
     const fits = (s) => (rate !== null ? s.pct.find((p) => same(p.value, rate)) : null) ?? s.money.find((m) => same(m.value, x.value));
     const yes = said.filter(fits).sort((p, q) => when(q.d).localeCompare(when(p.d)))[0];
+    const capped = yes ? null : said.filter((s) => rate === null && top(s)).sort((p, q) => when(q.d).localeCompare(when(p.d)))[0];
     const deal = said.filter((s) => ['contract', 'purchase_order', 'order', 'quote', 'price_schedule'].includes(s.d.type));
     const other = deal.find((s) => !fits(s) && (rate !== null ? s.pct.length : s.money.length));
     const key = `price:extra:${bill.file}:${x.at}`;
-    if (yes) {
+    if (capped) {
+      const f = top(capped);
+      const ok = x.value <= f.value + 0.005;
+      out.push({ ...base, key, status: ok ? S.agrees : S.disagrees, title: `"${name}" is ${sayMoney(x.value, x.currency ?? bill.currency)} in the ${titleOf(bill)}. The ${titleOf(capped.d)} allows not more than ${sayMoney(f.value, f.currency ?? x.currency ?? bill.currency)}`, detail: '', evidence: [E(capped, f), mine] });
+    } else if (yes) {
       const changed = other && other.d !== yes.d && !deal.some(fits);
       out.push({ ...base, key, status: changed ? S.explained : S.agrees, title: changed ? `"${name}" is ${rate !== null ? sayPct(other.pct[0].value) : sayMoney(other.money[0].value, bill.currency)} in the ${titleOf(other.d)}, and "${yes.d.file}" changes it to ${rate !== null ? sayPct(rate) : sayMoney(x.value, bill.currency)}` : `"${name}" is the same in the ${titleOf(yes.d)} and the ${titleOf(bill)}`, detail: changed ? `Explained by "${yes.d.file}".` : '', ...(changed ? { explainedBy: [yes.d.file] } : {}), evidence: [...(changed ? [E(other, rate !== null ? other.pct[0] : other.money[0])] : []), E(yes, fits(yes)), mine] });
     } else if (other) {

@@ -876,10 +876,26 @@ function addedUp(docA, docB, r) {
   }
   return r;
 }
-export function compareTotals(docA, docB, amendments = [], lists = []) {
+// The invoice counts what the delivery note says was received, at the prices of the order: { short, calc, note }
+function billedAsReceived(order, bill, notes, B) {
+  const m = matchItems(itemsOf(order), itemsOf(bill));
+  if (!m.pairs.length || m.onlyB.length || !m.pairs.every(([x, y]) => x.qty && y.qty && x.price && y.price && same(x.price.value, y.price.value) && y.qty.value <= x.qty.value)) return null;
+  const goods = round2(m.pairs.reduce((a, [, y]) => a + y.qty.value * y.price.value, 0));
+  const less = [...m.pairs.filter(([x, y]) => y.qty.value < x.qty.value).map(([x, y]) => ({ x, y, got: y.qty.value })), ...m.onlyA.filter((x) => !x.optional && x.qty && x.price).map((x) => ({ x, y: null, got: 0 }))];
+  if (!less.length || !B.some((t) => near(t.value, goods, 0.02 * m.pairs.length))) return null;
+  for (const n of notes) {
+    const L = itemsOf(n, (l) => l.qtyDelivered ?? l.qty);
+    const p = matchItems(m.pairs.map(([x]) => x).concat(m.onlyA), L).pairs;
+    const at = less.map((l) => ({ ...l, note: p.find(([x]) => x === l.x)?.[1] ?? null }));
+    if (!at.every((l) => l.note?.qty && l.note.qty.value === l.got)) continue;
+    return { note: n, less: at, short: round2(at.reduce((a, l) => a + (l.x.qty.value - l.got) * l.x.price.value, 0)), calc: at.map((l) => `${sayNumber(l.x.qty.value - l.got)} x ${sayNumber(l.x.price.value, 2)}`).join(' + ') };
+  }
+  return null;
+}
+export function compareTotals(docA, docB, amendments = [], lists = [], notes = []) {
   const m = newMonthly(docA, docB, amendments);
   if (m) return m;
-  const r = addedUp(docA, docB, wholeTotals(docA, docB, lists));
+  const r = addedUp(docA, docB, wholeTotals(docA, docB, lists, notes));
   const x = compareRates(docA, docB, amendments);
   if (!x) return months(docA, docB, r);
   // The bill has the agreed price for one unit, and its total is lower: it is a bill for a part of the work.
@@ -891,7 +907,7 @@ export function compareTotals(docA, docB, amendments = [], lists = []) {
   const rest = r.findings.filter((f) => !(x.status === S.disagrees && f.data?.month && f.status === S.look) && !(none && f.status === S.unchecked));
   return { ...r, result: x.status === S.disagrees ? `${x.title}.` : r.result, agree: r.agree && x.status === S.agrees, findings: [x, ...rest] };
 }
-function wholeTotals(docA, docB, lists = []) {
+function wholeTotals(docA, docB, lists = [], notes = []) {
   const A = totalsOf(docA);
   const B = totalsOf(docB);
   const key = `total:${docA.file}|${docB.file}`;
@@ -992,6 +1008,8 @@ function wholeTotals(docA, docB, lists = []) {
   if (!r.clear && ['price_schedule', 'payment_table'].includes(docB.type) && lone(A) && lone(B) && docA.number && docB.refs.some((x) => codeKey(x.code) === codeKey(docA.number.code))) r.clear = true;
   const diff = round2(r.b.value - r.a.value);
   const calc = `${sayNumber(r.b.value, 2)} - ${sayNumber(r.a.value, 2)} = ${sayNumber(diff, 2)}`;
+  const got = docB.type === 'invoice' && ['contract', 'purchase_order', 'quote', 'order'].includes(docA.type) && notes.length ? billedAsReceived(docA, docB, notes, B) : null;
+  if (got) return { result: 'The invoice counts the goods that were received.', agree: true, data, findings: [{ key, kind: 'total', status: S.agrees, title: `The invoice is lower than the ${titleOf(docA)} by ${sayMoney(got.short, c)}, the price of the goods that were not received`, detail: `The ${titleOf(got.note)} says the same.`, calc: `${got.calc} = ${sayNumber(got.short, 2)}`, evidence: [...both, ...got.less.slice(0, 2).map((l) => evidence(got.note, l.note.qty.at ?? l.note.at))], data }] };
   // An invoice for a stage is lower than the contract, and that is right.
   part: if (docB.type === 'invoice' && ['contract', 'purchase_order', 'quote', 'order'].includes(docA.type) && r.b.value < r.a.value) {
     const ofPart = (t, f, u) => [1, 1 + rate / 100].some((k) => near((t.value * f.value * k) / 100, u.value, 0.51));
@@ -1086,7 +1104,19 @@ export function bareTable(doc) {
 }
 
 // Two different totals inside one document
-export function compareOwnTotals(doc) {
+// "The price is 150,000 after the discount in the minutes" under a table with 150,620: the paper that gives the discount of 620.
+const AFTER_CUT = /\b(?:after|with|less|including|minus) (?:the |a |an |our |this |agreed |special )*(?:\d+(?:\.\d+)?\s*% )?(?:discount|rebate|reduction)|\bdiscounted\b|بعد (?:ال)?(?:خصم|تخفيض|حسم)/;
+function cutBetween(doc, docs, a, b) {
+  const [hi, lo] = a.value > b.value ? [a, b] : [b, a];
+  const off = round2(hi.value - lo.value);
+  const after = !lo.table && AFTER_CUT.test(low(passageOf(doc, lo.at).text));
+  for (const d of [doc, ...docs.filter((x) => x !== doc && !['policy', 'invoice'].includes(x.type))]) for (const f of d.facts) {
+    if (f.role !== 'discount' || f.limit || (d !== doc && !after)) continue;
+    if (f.type === 'money' ? near(f.value, off, 0.02) : f.type === 'percent' && near(round2((hi.value * f.value) / 100), off, 0.51)) return { d, f, hi, lo, off };
+  }
+  return after ? { hi, lo, off } : null;
+}
+export function compareOwnTotals(doc, docs = [doc]) {
   // "The total amount is AED 11,400" in an order, over a table with a total
   const said = (t) => ['order', 'purchase_order', 'purchase_request', 'contract'].includes(doc.type) && (t.kind === 'total' || t.kind === 'grand') && !t.table && t.strong && (/\b(?:takes?|buys?|purchases?|orders?|sells?|books?|hires?|acquires?)\b[^.;]{3,110}\bfor (?:the (?:price|sum|amount) of )?(?:[a-z]{3}\s*)?$/.test(low(passageOf(doc, t.at).text.slice(0, t.s))) || /(?:^|[.\d]\s*)(?:the )?(?:(?:contract|total|agreed|full|whole|fixed) )?(?:price|value|fee|cost|sum)(?: of (?:the|this) (?:contract|agreement|order|works?|goods|services?|project))?\s*(?:is|:|=|amounts to)(?: (?:fixed|firm|a lump sum|a fixed price))?(?: (?:at|of))?\s*:?\s*(?:[a-z]{3}\s*)?$/.test(low(passageOf(doc, t.at).text.slice(0, t.s))) || /\btotal\b|اجمالي|المجموع/.test(low(passageOf(doc, t.at).text.slice(0, t.s)).slice(-40)) || /^\s*\)?\s*in total\b/.test(low(passageOf(doc, t.at).text.slice(t.e)))) && !/\b(?:per|an?|each|every|one|single) (?:month|week|quarter|day)\b|monthly|weekly|quarterly|\bper\b|\beach\b|شهري|اسبوعي|لكل|(?:كل|في|عن|لل?)\s?(?:ال)?(?:شهر|اسبوع)(?!\s(?:يناير|فبراير|مارس|ابريل|مايو|يونيو|يوليو|اغسطس|سبتمبر|اكتوبر|نوفمبر|ديسمبر|جانفي|شباط|فيفري|اذار|نيسان|افريل|ايار|ماي|يونيه|حزيران|جوان|يوليه|تموز|جويليه|اوت|ايلول))/.test(low(passageOf(doc, t.at).text.slice(Math.max(0, t.s - 60), t.e + 30)));
   const T = totalsOf(doc).filter((t) => t.exact || t.kind === 'contract' || said(t)).map((t) => (['total', 'grand'].includes(t.kind) && !t.table && !t.exact ? { ...t, kind: 'contract', said: true } : t));
@@ -1120,7 +1150,9 @@ export function compareOwnTotals(doc) {
     if (doc.bilingual && other.lang !== t.lang && !t.table && !other.table) continue;
     // The Arabic side of a bilingual contract is compared by the language check.
     if (doc.bilingual && (rest.concat(T).some((x) => x !== t && x !== other && (eq(x, t.table ? t : other))))) continue;
-    findings.push({ key: `own-total:${doc.file}:${t.at}`, kind: 'own-total', status: sure || oneTable ? S.disagrees : S.look, title: `The ${titleOf(doc)} gives two totals: ${sayMoney(other.value, cur(other, t))} and ${sayMoney(t.value, cur(t, other))}`, detail: 'Both stand in one document.', calc: `${sayNumber(other.value, 2)} - ${sayNumber(t.value, 2)} = ${sayNumber(round2(other.value - t.value), 2)}`, evidence: [ev(doc, other, { value: other.value }), ev(doc, t, { value: t.value })], data: { doc: doc.file, a: other.value, b: t.value, factA: other, factB: t, currency: cur(other, t) } });
+    const cut = cutBetween(doc, docs, other, t);
+    if (cut?.f) { findings.push({ key: `own-total:${doc.file}:${t.at}`, kind: 'own-total', status: cut.d === doc ? S.agrees : S.explained, title: `The price of the ${titleOf(doc)} is the sum of the table after the discount${cut.d === doc ? '' : ` in "${cut.d.file}"`}`, detail: '', calc: `${sayNumber(cut.hi.value, 2)} - ${cut.f.type === 'percent' ? sayPct(cut.f.value) : sayNumber(cut.f.value, 2)} = ${sayNumber(cut.lo.value, 2)}`, ...(cut.d === doc ? {} : { explainedBy: [cut.d.file] }), evidence: [ev(doc, cut.hi, { value: cut.hi.value }), ev(cut.d, cut.f, { value: cut.f.value }), ev(doc, cut.lo, { value: cut.lo.value })], data: { doc: doc.file } }); continue; }
+    findings.push({ key: `own-total:${doc.file}:${t.at}`, kind: 'own-total', status: sure || oneTable ? S.disagrees : S.look, title: `The ${titleOf(doc)} gives two totals: ${sayMoney(other.value, cur(other, t))} and ${sayMoney(t.value, cur(t, other))}`, detail: cut ? `The text speaks of a discount. No paper gives a discount of ${sayMoney(cut.off, cur(other, t))}.` : 'Both stand in one document.', calc: `${sayNumber(other.value, 2)} - ${sayNumber(t.value, 2)} = ${sayNumber(round2(other.value - t.value), 2)}`, evidence: [ev(doc, other, { value: other.value }), ev(doc, t, { value: t.value })], data: { doc: doc.file, a: other.value, b: t.value, factA: other, factB: t, currency: cur(other, t) } });
   }
   // "VAT of 5% is added, together AED 33,390": the price of the same paper with VAT
   for (const f of doc.facts.filter((x) => x.addsVat)) {

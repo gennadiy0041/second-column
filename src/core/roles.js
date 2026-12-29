@@ -53,6 +53,13 @@ export function sameTitle(rule, person) {
   return R.some((x) => LEADS.includes(x)) && P.some((x) => LEADS.includes(x)) && !area.some((x) => HIGH.includes(x)) ? 'maybe' : null;
 }
 
+// "The Finance Manager and the Principal": every one of them. "The dean or the president": one of them. -> [[a, b], [c]]
+export function titlesIn(who) {
+  const has = (x) => titleKey(x).rank.size > 0;
+  const cut = (x, re) => { const p = x.split(re).map((y) => y.trim().replace(/^(?:by )?(?:the )?/i, '')).filter(Boolean); return p.length > 1 && p.every(has) ? p : [x]; };
+  return cut(who, /\s+(?:or|او|أو)\s+|\s*\/\s*/i).map((x) => cut(x, /\s+(?:and|together with|with)\s+|\s*[&+،]\s*|\s+و\s*(?=(?:ال)?(?:مدير|رئيس|عميد|مجلس|لجنة|أمين|نائب|وكيل|مشرف))/i));
+}
+
 const TITLE = /(?<![\p{L}])(?:head|director|manager|dean|president|board|chancellor|provost|rector|council|committee|chair\w*|cfo|ceo|coo|cio|cto|chief|secretary|treasurer|controller|partner|supervisor|leader|lead(?! time| to))(?![\p{L}])|(?<![\p{L}])(?:ال)?(?:مدير|رييس|عميد|مجلس|لجنه|امين|نايب|مشرف)ه?(?![\p{L}])/u;
 const APPROVES = /approv|authori[sz]|\bsign(?:ed|s|ature|atory)?\b|\bagreed by\b|اعتمد|يعتمد|اعتماد|موافق|الموقع|توقيع|يوقع/;
 const OTHER_JOB = /(?:request|prepar|check|review|receiv|contact|deliver|submitt|proposed|written|compiled)\w*(?: by)?\b|attention|\bto\b|\bfrom\b|\bcc\b|مقدم الطلب|طلبه|اعد|اعده|راجع|استلم|الي السيد|عنايه/;

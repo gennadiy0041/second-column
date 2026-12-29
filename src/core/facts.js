@@ -369,7 +369,7 @@ export function takeFacts(doc) {
       }
 
       // "5% VAT: 682.50": two decimals after a word for money
-      const cents = v.type === 'number' && !v.grouped && !v.noun && !g.table && /^\d+\.\d\d$/.test(g.text.slice(v.s, v.e)) && /(?:\bvat|\btax|\btotal|\bsum|\bamount|\bprice|\bdue|\bnet|ضريبه|مجموع|اجمالي|مبلغ|صافي)[^.\n\d]{0,24}[:=]\s*$/.test(low(g.text.slice(a, v.s)));
+      const cents = v.type === 'number' && !v.grouped && !v.noun && !g.table && /^\d+\.\d\d$/.test(g.text.slice(v.s, v.e)) && /(?:\bvat|\btax|\btotal|\bsum|\bamount|\bprice|\bdue|\bnet|ضريبه|مجموع|اجمالي|مبلغ|صافي)[^.\n\d]{0,24}[:=]\s*$/.test(low(g.text.slice(a, v.s))) || (v.type === 'number' && !g.table && /^\d+\.\d\d$/.test(g.text.slice(v.s, v.e)) && /^\s*(?:each\b|apiece\b|a piece\b|per (?:piece|pc|unit|item|set|box|pack|bag|roll|carton)\b|لل(?:وحده|قطعه|حبه|كرتون|علبه|طقم)|لكل (?:وحده|قطعه|حبه|كرتون|علبه|طقم))/.test(low(g.text.slice(v.e, v.e + 20))));
       // "from 3,500 km to 4,000 km per van": a number with its unit is not money.
       if (v.type === 'number' && v.grouped && !g.table && MEASURED.test(low(g.text.slice(v.core?.[1] ?? v.e, (v.core?.[1] ?? v.e) + 24)))) { f.type = 'number'; add(f); return; }
       if (v.type === 'money' || cents || (v.type === 'number' && v.grouped && !v.noun)) {
@@ -674,6 +674,17 @@ export function takeFacts(doc) {
       const Q = [...new Set(facts.filter((f) => ['number', 'count'].includes(f.type) && !f.inGrid && Number.isInteger(f.value) && f.value > 1).map((f) => f.value))];
       const whole = M.filter((t) => M.some((p) => p !== t && p.value < t.value && Q.some((q) => Math.abs(q * p.value - t.value) < 0.011 * q)));
       if (whole.length && new Set(whole.map((f) => f.value)).size === 1 && whole[0].value === Math.max(...M.map((f) => f.value))) for (const f of whole) { f.role = 'total'; f.strong = true; f.guess = true; }
+    }
+    // "Net offer: 81,100": the sum has its own word, or it is the sum of the amounts at the ends of the lines.
+    if (type.type === 'quote' && !facts.some((f) => f.type === 'money' && f.role === 'total')) {
+      const M = facts.filter((f) => ['money'].includes(f.type) && !f.inGrid && !f.limit && !['vat', 'discount', 'penalty', 'guarantee', 'deposit'].includes(f.role));
+      const word = M.filter((f) => /(?:^|[\n.;؛])\s*(?:(?:the )?(?:net|whole|full|our) (?:offer|quote|price|bid)|(?:price|value|sum) of (?:the |our )?(?:offer|quote|quotation|bid)|(?:صافي|قيمه|مبلغ|سعر|مجموع|اجمالي) (?:ال)?عرض(?:نا)?)\s*(?:(?:is|هو|هي)\s*)?[:=]?\s*(?:[a-z]{3}\s*)?$/.test(low(passageOf(doc, f.at).text.slice(0, f.s))));
+      const ends = new Map();
+      for (const f of M) { const t = passageOf(doc, f.at).text; const line = t.slice(0, f.s).split('\n').length; const k = `${f.at}:${line}`; const l = ends.get(k) ?? []; l.push(f); ends.set(k, l); }
+      const rows = [...ends.values()].filter((l) => l.length > 1 && l[l.length - 1].value >= l[0].value).map((l) => l[l.length - 1].value);
+      const sum = rows.reduce((a, x) => a + x, 0);
+      const whole = word.length ? word : rows.length > 1 ? M.filter((f) => Math.abs(f.value - sum) < 0.02) : [];
+      if (whole.length && new Set(whole.map((f) => f.value)).size === 1) for (const f of whole) { f.role = 'total'; f.strong = true; f.guess = true; }
     }
     // "Cooling unit: 1 pc, AED 38,500 excl. VAT": the only amount of an offer is its price.
     const all = facts.filter((f) => f.type === 'money');

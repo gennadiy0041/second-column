@@ -20,7 +20,7 @@ const TITLE = [
   ['quote', /\b(?:quotation|quote|price offer|commercial offer|proposal|offer (?:no|ref|number)|estimate|bid)\b|^offer\b|عرض (?:ال)?(?:سعر|اسعار|مالي|فني)|(?:ال)?عرض السعر/],
   ['purchase_order', /\bpurchase order\b|\blocal purchase order\b|\bl\.?p\.?o\b|\bp\.?o\.? (?:no|number|#)|امر (?:ال)?شراء/],
   ['purchase_request', /\b(?:purchase|procurement|material|internal|supply|trip|travel|event|training|expense|budget|spending|payment) (?:request|requisition|application)\b|طلب (?:ال)?(?:سفر|مهمه|صرف|تدريب)|\brequest (?:for|to) (?:the )?(?:purchase|buy|procure|order)\b|\b(?:purchase |spending |expense |budget )?approval (?:form|request|note|sheet|slip|memo|record)\b|^(?:budget |purchase |spending |internal |management )?approvals?(?:$|\s*\/|\s+(?:of|for)\b|\s*[-–:,]?\s*\d)|\brequest for (?:the )?approval\b|\bapproval of (?:a |the )?(?:purchase|procurement)\b|^(?:request|requisition)(?: form)?(?: (?:no|number)\b.*)?$|طلب (?:ال)?(?:شراء|اعتماد|موافقه)|نموذج (?:ال)?(?:اعتماد|موافقه)|^(?:ال)?(?:موافقه|اعتماد)(?:$|\s+(?:علي|(?:ال)?(?:شراء|صرف|ميزانيه|مدير|اداره)))/],
-  ['policy', /\b(?:(?<!\b(?:insurance|insured|motor|medical|travel) )policy|policies|regulations?|rules|guidelines|manual|procedures?|delegation of authority|authority matrix|approval matrix|(?:approval|signing|signature|authority|purchas\w+|spending|financial) limits?|limits of (?:authority|approval))\b|حدود (?:ال)?(?:صلاحيات|اعتماد|موافقه|شراء|صرف)|(?:ال)?صلاحيات (?:ال)?(?:ماليه|شراء)|سياسه|لايحه|^نظام (?:ال)?(?:مشتريات|شراء|صلاحيات|اعتماد|توقيع)|(?:ال)?ضوابط|قواعد|دليل (?:ال)?(?:مشتريات|اجراءات)|مصفوفه (?:ال)?صلاحيات/],
+  ['policy', /\b(?:(?<!\b(?:insurance|insured|motor|medical|travel) )policy|policies|regulations?|rules|guidelines|manual|procedures?|delegation of authority|authority matrix|approval matrix|(?:approval|signing|signature|authority|purchas\w+|spending|financial) limits?|limits of (?:authority|approval))\b|حدود (?:ال)?(?:صلاحيات|اعتماد|موافقه|شراء|صرف)|\bwho (?:may |can |must )?(?:signs?|approves?|buys?|decides?) (?:what|which)\b|\bsigning (?:powers?|authorit(?:y|ies))\b|(?:ال)?صلاحيات (?:ال)?(?:ماليه|شراء|توقيع|اعتماد|تعاقد)|سياسه|لايحه|^نظام (?:ال)?(?:مشتريات|شراء|صلاحيات|اعتماد|توقيع)|(?:ال)?ضوابط|قواعد|دليل (?:ال)?(?:مشتريات|اجراءات)|مصفوفه (?:ال)?صلاحيات/],
   ['payment_table', /\b(?:interim )?payment certificates?\b|شهاده (?:ال)?دفع|^(?:ال)?مستخلص(?!\p{L})|\b(?:list|table|schedule|plan) of (?:the )?(?:post-?dated )?(?:cheques|checks|payments|instal?lments)\b|\b(?:cheque|check|instal?lment|payment) (?:list|plan|table)s?\b|(?:كشف|جدول|قايمه|بيان) (?:ال|ب?ال)?(?:شيكات|دفعات|اقساط)|\b(?:scholarship|stipend|payroll|salary|allowance|grant|payment)s? (?:table|list|schedule|sheet|register)\b|جدول (?:ال)?(?:منح|مكافات|رواتب|مخصصات|بدلات)|كشف (?:ال)?(?:رواتب|مكافات|منح)/u],
   ['people_list', /\b(?:list|register|roster) of (?:the )?(?:students?|participants?|employees?|names|trainees?|attendees?|staff|delegates?|candidates?|persons)\b|\b(?:students?|participants?|employees?|staff|names?|trainees?|attend(?:ees?|ance)|delegates?|candidates?|passengers?) (?:list|register|roster|sheet)\b|(?:قايمه|كشف|جدول|بيان) (?:ب?(?:ال)?)?(?:اسماء|طلاب|طلبه|طالبات|مشاركين|موظفين|متدربين)|قايمه باسماء/],
   ['order', /^confirmation of (?:the |your |our )?order\b|^(?:our|your) order\b|^(?:transport(?:ation)? |carriage |freight |shipping |shipment |loading |collection |haulage |production |print(?:ing)? |repair |maintenance |cleaning |installation |media |advertising |room |group |hotel |university |rector'?s |dean'?s |internal |administrative |service |work |job |task |sales |banquet |catering |conference |event |booking |supply |rental |hire |travel |trip |mission |duty |business |assignment |training |event |licen[cs]e |subscription )*(?:order|decision|decree|directive|resolution)\b|\b(?:order|decision) (?:no|number|#)|^(?:قرار|امر)(?: اداري| جامعي)?(?:$|\s)|^طلبيه(?:\s|$)|^طلب (?:(?:توريد|خدم\S+|تنفيذ|عمل|نقل|طباعه|حجز|تركيب|صيانه|تشغيل|انتاج|تاجير|استيجار|ضيافه|ترجمه|تنظيف|اصلاح) )?(?:رقم(?:\s|$|:)|\S*\d)|قرار رقم|امر رقم|امر اداري/],
@@ -124,6 +124,22 @@ const LISTING = /^(?:the |monthly |annual )?(?:\p{L}[\p{L}'-]* ){0,3}?(?:list|ta
 
 const PAYS = /\b(?:payments?|stipends?|scholarships?|salar(?:y|ies)|wages|overtime|allowances?|grants?|remunerations?|fees)\b|مدفوعات|مكافات|منح|رواتب|اجور|بدلات|مخصصات/;
 
+// "Comparison of quotes for LPO 93", "تفريغ العروض": the paper stands offers side by side. It is none of them, and not the order that it names.
+const COMPARES = /^(?:(?:price|offer|bid|quote|quotation|supplier|vendor|technical|commercial) )*(?:comparison|comparative (?:statement|table|sheet|analysis)|tabulation|side by side)(?: (?:sheet|table|statement))?(?: (?:of|for|between) (?:the )?(?:\w+ )?(?:quot\w+|offers|bids|prices|proposals|suppliers|vendors))?(?=$|\s*[-–:,(]|\s+(?:for|to|on|no|of)\b|\s+\d)|^(?:(?:ال)?جدول |كشف |ورقه )?(?:مقارنه|تفريغ|مفاضله) (?:ال|بين (?:ال)?)?(?:عروض|اسعار|موردين)/;
+// "رقم العرض: NF-2251", "Subject: our offer D/27", "عرض 553": the paper gives its own number as an offer.
+const OFFER_NO = /^(?:(?:subject|re|الموضوع)\s*:\s*)?(?:our |the )?(?:quote|quotation|offer|bid|proposal|price offer)\s*(?:(?:no|nr|number|ref)\b\.?|#)?\s*[:|]?\s*(?=\S*\d)[\p{L}\d/._-]+(?=$|\s*[,،;(|]|\s+(?:of|dated|from|valid|date)\b)|^(?:الموضوع\s*:\s*)?(?:رقم (?:ال)?عرض(?: (?:ال)?سعر)?|(?:ال)?عرض(?: (?:ال)?(?:سعر|اسعار))?(?: رقم)?)\s*[:|]?\s*(?=\S*\d)[\p{L}\d/._-]+(?=$|\s*[,،;(|]|\s+(?:بتاريخ|تاريخ|صالح|ساري|سار))/u;
+const NOT_OURS = /\byour (?:\w+ )?(?:quot|offer|proposal|bid|price)|\bwe (?:accept|order|confirm|agree)\b|\bplease (?:deliver|supply)\b|عرضكم|عرض \S+كم|اسعاركم|(?:نقبل|نوافق علي|نطلب|اعتمدنا|يرجي توريد)/;
+function offerPaper(doc, first, whole, message) {
+  const rows = doc.tables.slice(0, 1).flatMap((t) => t.rows.slice(0, 5).flatMap((r) => { const c = r.map((id) => (id ? low(first.find((g) => g.id === id)?.text ?? '').trim() : '')).filter(Boolean); return c.flatMap((x, i) => [x, ...(c[i + 1] ? [`${x} ${c[i + 1]}`] : [])].map((x2) => ({ t: x2, id: r.find((y) => y) }))); }));
+  const lines = first.filter((g) => !g.table).flatMap((g) => g.text.split('\n').map((x) => ({ t: low(x).trim(), id: g.id, line: x.trim() })));
+  const hit = [...lines, ...rows].find((x) => x.t.length < 130 && OFFER_NO.test(x.t));
+  if (!hit || NOT_OURS.test(whole)) return null;
+  const priced = (doc.sections || []).some((s) => s.kind === 'items' && s.lines.some((l) => l.price || l.amount)) || /\d{3}(?:[.,]\d+)?\s*(?:each|per |dirhams?|dollars?|aed|usd|eur|درهم|دولار|يورو)|\b(?:aed|usd|eur|dhs)\.?\s*[\d,.]{3,}/.test(whole);
+  // A message about an offer that was sent before ("the price of the vaccine is now 210") is not the offer.
+  const full = /\b(?:sum|total|whole|all (?:the )?(?:items|goods|pieces|lines)|net price|in all|altogether)\b|(?:ال)?مجموع|(?:ال)?اجمالي|كامله|صافي/.test(whole) || (whole.match(/\d(?:[.,]\d+)?\s*(?:each|per )/g) ?? []).length > 1;
+  if (message && (!full || CHANGE.test(whole) || /\b(?:now|new price|lower(?:ed)?|discount|corrected|correction|revised|sorry|mistake)\b|تخفيض|خصم|تصحيح|معدل|السعر الجديد/.test(whole))) return null;
+  return priced ? { ...hit, line: hit.line ?? first.find((g) => g.id === hit.id)?.text.trim() ?? hit.t } : null;
+}
 export function documentType(doc) {
   if (doc.forced) return doc.forced;
   const out = typeOf(doc);
@@ -217,6 +233,8 @@ function typeOf(doc) {
     for (const [type, re] of TITLE) if (re.test(t)) { if (!CITES.test(t) && !UNDER.test(t) && !CITES_PLAIN.test(t)) votes.push({ type, w: 4, line: g.text.trim().split('\n')[0], at: g.id, header: true }); break; }
   }
   const name = fold(doc.file.replace(/^.*[\\/]/, '').replace(/\.[a-z0-9]+$/i, ''));
+  const f1 = flat[0] ? { t: flat[0].t, g: flat[0].g } : first[0] ? { t: low(first[0].text).split('\n')[0].trim(), g: first[0] } : null;
+  if (f1 && f1.t.length < 130 && COMPARES.test(f1.t)) return { type: 'other', label: 'comparison of offers', sure: true, reason: `The title says "${f1.g.text.trim().split('\n')[0].slice(0, 90)}".`, at: f1.g.id };
   let byName = null;
   for (const [type, re] of TITLE) if (re.test(name)) { byName = type; break; }
 
@@ -256,6 +274,10 @@ function typeOf(doc) {
     const code = v && fold(v.line).split(' ').pop();
     const own = v && (` ${name} `.includes(` ${code} `) || (code.length > 2 && name.replace(/ /g, '').includes(code)) || (goods?.at.amount >= 0 && goods.sums.length && first.filter((g) => g.text.trim())[0].at !== v.at && orgLike(first.find((g) => g.text.trim()).text)));
     if (own && (!byName || byName === v.type) && !(v.type !== 'delivery_note' && goods?.at.qtyDelivered >= 0) && !(limits && !goods)) rank.push({ ...v, w: 7 });
+  }
+  if (!rank.some((v) => !['letter', 'price_schedule', 'quote'].includes(v.type)) && !rank.some((v) => v.type === 'quote' && v.w >= 3) && (!byName || ['quote', 'letter'].includes(byName)) && !answer) {
+    const o = offerPaper(doc, first, whole, mail);
+    if (o) return { type: 'quote', sure: true, reason: `It gives its own number as an offer, "${o.line.split('\n')[0].slice(0, 90)}", and prices.`, at: o.id };
   }
   const best = rank[0];
   if (best && best.w >= 3) {

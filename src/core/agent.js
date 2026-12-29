@@ -254,9 +254,9 @@ export function openDesk({ files = [], left = [], memory = null, encoder = null,
       case 'meaning': return C.compareMeaning(d[0], d[1], { model: model() });
       case 'table': return C.recomputeTable(d[0]);
       case 'parts': return C.recomputeParts(d[0], s.docs.find((x) => x.file === t.args.base) ?? null);
-      case 'own': return C.compareOwnTotals(d[0]);
+      case 'own': return C.compareOwnTotals(d[0], live(s));
       case 'sums': return compareTextSums(d[0]);
-      case 'offers': return compareOffers(d[0], d.slice(1));
+      case 'offers': return compareOffers(d[0], d.slice(1), s.docs);
       case 'works': return compareWorks(d[0], d[1]);
       case 'payments': return comparePayments(d[0], d[1]);
       case 'shares': return compareShares(d[0]);
@@ -269,7 +269,7 @@ export function openDesk({ files = [], left = [], memory = null, encoder = null,
         const done = all.filter((f) => f.status === S.explained).length;
         return { result: done ? `${plural(done, 'difference is', 'differences are')} explained by ${list([...new Set(r.seen.map((x) => `"${x.file}"`))])}.` : all.length ? all[0].detail : 'The new value stands in none of these files.', findings: all };
       }
-      case 'totals': return C.compareTotals(d[0], d[1], live(s).filter((x) => x.type === 'amendment' || (x.type === 'letter' && agreed(x))), live(s).filter((x) => x.type === 'price_schedule' || (['purchase_request', 'letter', 'order', 'record'].includes(x.type) && !d.includes(x) && agreed(x))));
+      case 'totals': return C.compareTotals(d[0], d[1], live(s).filter((x) => x.type === 'amendment' || (x.type === 'letter' && agreed(x))), live(s).filter((x) => x.type === 'price_schedule' || (['purchase_request', 'letter', 'order', 'record'].includes(x.type) && !d.includes(x) && agreed(x))), live(s).some((x) => x.type === 'amendment') ? [] : live(s).filter((x) => x.type === 'delivery_note'));
       case 'terms': return C.compareTerms(d[0], d[1], { amendments: live(s).filter((x) => x.type === 'amendment') });
       case 'said': return compareSaid(d[0], d.slice(1), { amendments: live(s).filter((x) => x.type === 'amendment'), signed: t.args.signed, lists: t.args.lists, all: live(s) });
       case 'invoice-sum': return t.args.alone ? C.compareInvoiceSum(null, d) : C.compareInvoiceSum(d[0], d.slice(1));

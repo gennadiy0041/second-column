@@ -246,6 +246,9 @@ export function findValues(text, opts = {}) {
       }
       return mark(ns, ne, 'money', { ...more, value: round2(value), currency: c.code, core, words: x.words });
     }
+    // "600/-": an amount of money as shops in the Gulf write it
+    const shop = form === 'figures' && /^\s?\/[-=](?![\d\p{L}])/u.exec(tail);
+    if (shop) return mark(x.ns, ne + shop[0].length, 'money', { ...more, value: round2(value), currency: null, core });
     if (MINOR.test(tail) && !DUR.test(tail)) return mark(x.ns, ne, 'minor', { ...more, value });
     const du = DUR.exec(tail);
     if (du && Number.isInteger(value * 2)) {

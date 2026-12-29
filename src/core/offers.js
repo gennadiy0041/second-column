@@ -4,7 +4,7 @@ import { evidence, totalsOf, vatRate } from './facts.js';
 import { passageOf } from './read.js';
 import { fold, low } from './normal.js';
 import { findValues } from './values.js';
-import { cellNumber } from './tables.js';
+import { cellNumber, currencyIn } from './tables.js';
 import { STATUS as S, codeKey, titleOf } from './checks.js';
 import { compareOrgs } from './names.js';
 import { plural, sayMoney, sayPct } from './say.js';
@@ -36,7 +36,7 @@ export function firmPrices(doc, every = null) {
       const from = m.index + name.length;
       // "X LLC: AED 9,800 a month": the price of a month is not the price of the offer.
       const said = g.text.slice(from, Math.min(M[i + 1]?.index ?? g.text.length, from + 60)).split(/\n|[.;؛](?=\s|$)/)[0];
-      const v = findValues(said).find((x) => x.type === 'money' && x.value >= 10 && !A_TIME.test(low(g.text.slice(from + x.e, from + x.e + 30))));
+      const v = findValues(said).find((x) => x.type === 'money' && x.value >= 10 && !/(?:discount|rebate|reduction|deduction|penalty|deposit|خصم|تخفيض|حسم)[^.;\d]{0,40}$/.test(low(said.slice(0, x.s))) && !/^[^.;\d]{0,12}(?:discount|rebate|less\b|خصم)/.test(low(said.slice(x.e))) && !A_TIME.test(low(g.text.slice(from + x.e, from + x.e + 30))));
       const key = firmKey(name);
       if (!v || !key) return;
       const line = low(g.text.slice(Math.max(g.text.lastIndexOf('. ', m.index), g.text.lastIndexOf('\n', m.index)) + 1, m.index)) + low(g.text.slice(m.index).split(/\n|[.;؛](?=\s|$)/)[0]);
@@ -112,7 +112,7 @@ function pricesFor(doc, q) {
     if (head >= 0) {
       // One line for each offer
       const cols = [...Array(wide).keys()].filter((k) => PRICE.test(low(text(head, k))) && !OTHER.test(low(text(head, k))) && cellNumber(cell(r, k)) && !cellNumber(cell(r, k)).percent);
-      out.push(...cols.map((k) => ({ value: cellNumber(cell(r, k)).value, at: cell(r, k).id, s: 0, e: null, cols: cols.length })));
+      out.push(...cols.map((k) => ({ value: cellNumber(cell(r, k)).value, currency: currencyIn(text(r, k)) ?? currencyIn(text(head, k)), at: cell(r, k).id, s: 0, e: null, cols: cols.length })));
     } else {
       // One column for each offer: the line with the total
       const lines = t.rows.map((_, i) => i).filter((i) => i > r && cellNumber(cell(i, c)) && !cellNumber(cell(i, c)).percent);
@@ -126,7 +126,19 @@ function pricesFor(doc, q) {
 
 export const listsOffers = (doc, quotes) => !['quote', 'invoice', 'delivery_note', 'policy'].includes(doc.type) && quotes.some((q) => totalsOf(q).length && pricesFor(doc, q).length);
 
-export function compareOffers(doc, quotes) {
+// "Offers in US dollars are changed at 3.6725": the rate that a paper of the folder gives between two currencies
+const RATE_WORD = /\brate\b|\bexchange|\bconvert|\bchanged? (?:in|to|at)\b|(?:ي|ت|ن)?حول|تحويل|صرف|بسعر/;
+function rateBetween(docs, a, b) {
+  for (const d of docs) for (const g of d.passages) for (const m of low(g.text).matchAll(/(?<![\d.,])(\d{1,3}\.\d{2,6})(?![\d%]|[.,]\d)/g)) {
+    const [from, to] = [Math.max(0, m.index - 140), m.index + m[0].length + 60];
+    const t = low(g.text).slice(from, to);
+    const has = (c) => currencyIn(t.replace(c === 'AED' ? /\$/ : /$^/, ' ')) === c || CUR[c]?.test(t);
+    if (RATE_WORD.test(t) && has(a) && (has(b) || b === 'AED')) return { value: Number(m[1]), doc: d, at: g.id };
+  }
+  return null;
+}
+const CUR = { AED: /\baed\b|\bdhs?\b|dirham|درهم|دراهم/, USD: /\busd\b|dollar|\$|دولار/, EUR: /\beur\b|euro|€|يورو/, GBP: /\bgbp\b|pound|£|استرليني/, SAR: /\bsar\b|riyal|ريال/, KZT: /\bkzt\b|tenge|₸|تنغ/ };
+export function compareOffers(doc, quotes, docs = [doc, ...quotes]) {
   const findings = [];
   const good = [];
   for (const q of quotes) {
@@ -146,6 +158,19 @@ export function compareOffers(doc, quotes) {
       continue;
     }
     if (hit) { good.push([hit, fits(hit.value), q]); continue; }
+    // The offer is in dollars and the table is in dirhams: the sum is changed at the rate that the papers give.
+    const other = P.find((p) => p.currency && (T[0].currency ?? q.currency) && p.currency !== (T[0].currency ?? q.currency));
+    if (other) {
+      const cur = T[0].currency ?? q.currency;
+      const rate = rateBetween([...docs.filter((d) => d.type === 'policy'), ...docs], cur, other.currency);
+      const key = `offer:${q.file}|${doc.file}`;
+      const E2 = (t) => [evidence(q, t.at, t.s, t.e, { value: t.value }), evidence(doc, other.at, other.s, other.e, { value: other.value })];
+      const fit = rate && T.find((t) => [1, k, 1 / k].some((f) => Math.abs(t.value * f * rate.value - other.value) <= 0.51));
+      if (!rate) findings.push({ key, kind: 'total', status: S.unchecked, title: `The price of the ${titleOf(q)} was not compared with "${doc.file}"`, detail: `One is in ${cur}, the other in ${other.currency}, and no paper gives the rate.`, evidence: E2(T[0]), data: { a: q.file, b: doc.file } });
+      else if (fit) good.push([other, fit, q]);
+      else findings.push({ key, kind: 'total', status: S.disagrees, title: `The ${titleOf(q)} says ${sayMoney(T[0].value, cur)}, "${doc.file}" gives ${sayMoney(other.value, other.currency)} for this offer`, detail: `At the rate of ${rate.value} in "${rate.doc.file}" it is ${sayMoney(Math.round(T[0].value * rate.value * 100) / 100, other.currency)}.`, calc: `${sayMoney(T[0].value)} x ${rate.value} = ${sayMoney(Math.round(T[0].value * rate.value * 100) / 100)}`, evidence: [...E2(T[0]), evidence(rate.doc, rate.at)], data: { a: q.file, b: doc.file, va: T[0].value, vb: other.value, currency: other.currency } });
+      continue;
+    }
     const p = P[0];
     const t = T.find((x) => x.exact) ?? T[0];
     // "The firm agreed to a discount of 2.5%, so the price is 140,400": the same paper explains the new price.

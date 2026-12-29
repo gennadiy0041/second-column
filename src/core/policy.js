@@ -8,7 +8,7 @@ import { scaleIn } from './tables.js';
 import { STATUS, titleOf, ev, sayTerm, sameSupplier } from './checks.js';
 import { list, sayMoney, sayPct, plural, short } from './say.js';
 import { firmPrices } from './offers.js';
-import { sameTitle, titleKey, titledPeople } from './roles.js';
+import { sameTitle, titleKey, titledPeople, titlesIn } from './roles.js';
 
 const S = STATUS;
 const NAME = { prepayment: 'advance payment', retention: 'retention', penalty: 'penalty', guarantee: 'guarantee', discount: 'discount', stage: 'stage payment', vat: 'VAT', interest: 'interest' };
@@ -19,21 +19,23 @@ const days = (f) => f.value * DAYS[f.unit];
 // ---------- Reading ----------
 
 const UP = /(?:up to|not (?:more|higher|greater) than|not exceed\w*|at most|\bbelow\b|\bunder\b|less than|\buntil\b|\bto\b|حتي|لا (?:ي|ت)تجاوز|لا (?:ي|ت)زيد|اقل من|الي)\s*(?:aed|usd|eur|sar)?\s*$/;
-const OVER = /(?:above|over|more than|exceed\w*|\bfrom\b|greater than|higher than|(?:ي|ت)زيد (?:عن|علي)|يزيد|تزيد|(?:ي|ت)تجاوز|اكثر من|فوق)\s*(?:aed|usd|eur|sar)?\s*$/;
+const OVER = /(?:above|over|more than|exceed\w*|\bfrom\b|greater than|higher than|(?:ي|ت)زيد (?:عن|علي)|يزيد|تزيد|(?:ي|ت)تجاوز|اكثر من|فوق|(?<!\p{L})(?:ما |وما )?زاد(?:ت)? (?:عن|علي))\s*(?:aed|usd|eur|sar)?\s*$/u;
 const BELOW = /(?:\bbelow\b|\bunder\b|less than|اقل من|دون|<)\s*(?:aed|usd|eur|sar)?\s*[\d.,]*\s*(?:aed|درهم)?\s*$/;
 const WHO_EN = /^(?:the |a |an )?((?:[\p{L}&-]+ ){0,5}?(?:chief (?:[\p{L}&-]+ ){1,3}?officer|head|director|manager|leader|supervisor|dean|president|board|chancellor|provost|rector|officer|committee|chair\w*|cfo|ceo|coo|chief|secretary|treasurer|council)(?: (?:of|for) (?:the )?[\p{L}&-]+(?: [\p{L}&-]+)?)?(?: (?:officer|office|committee|directors|council|board))?)/iu;
 const WHO_AR = /^((?:ال)?(?:مدير|رييس|عميد|مجلس|لجنه|امين|نايب|وكيل|مشرف)(?:ه)?(?: [\u0621-\u064A]+){0,3})/;
-const BY_AFTER = /^[^:]*:?[^:]*?(?:\b(?:approved|signed|authori[sz]ed|decided|confirmed|accepted) (?:only )?(?:by|from)|(?:approval|signature|consent|decision|authori[sz]ation) (?:of|from|by)|(?:يعتمد\S*|يوافق عليه\S*|يوقع\S*|تعتمد\S*|بموافقه|موافقه|بتوقيع|توقيع|باعتماد|اعتماد|من صلاحيه|من اختصاص)(?: من)?)\s+/;
+const BY_AFTER = /^[^:]*:?[^:]*?(?:\b(?:approved|signed|authori[sz]ed|decided|confirmed|accepted) (?:only )?(?:by|from)|(?:approval|signature|consent|decision|authori[sz]ation) (?:of|from|by)|(?:يعتمد\S*|يوافق عليه\S*|يوقع\S*|تعتمد\S*|بموافقه|موافقه|بتوقيع|توقيع|باعتماد|اعتماد|من صلاحيه|من اختصاص)(?: (?:عليه|عليها|علي (?=ال))?(?:(?:ال|لل)?(?:امر|عقد|طلب|اتفاقيه|شراء|مستند|معامله)(?: (?:ال)?شراء)?)?)?(?: الا)?(?: من)?)\s+/;
 
 // The person who may approve, in a line with one or two amounts
 // The title ends before the verb: "Head of Purchasing signs", "المدير المالي يعتمد"
 const VERB = / (?:approves?|signs?|may|can|must|shall|will|decides?|authori[sz]es?|confirms?|agrees?|has|have|is|are|for|up|when|if)(?= |$)[^]*$| (?:يعتمد|تعتمد|يوافق|توافق|يوقع|توقع|يصدر|له|لها|حتي|علي|عن|في|اذا)(?= |$)[^]*$/i;
+// "the Finance Manager and the Principal together": two people for one amount
+const AND_WHO = /^ (?:and|&|together with|with) (?:the )?(?:[\p{L}&-]+ ){0,3}?(?:head|director|manager|dean|president|board|chancellor|provost|rector|officer|committee|chair\w*|cfo|ceo|coo|principal|secretary|treasurer|council)(?: (?:of|for) (?:the )?[\p{L}&-]+)?(?![\p{L}])/iu;
 function whoIn(text, a, b) {
   const N = normal(text);
   const pick = (from, to) => {
     const part = text.slice(from, to);
     const n = normal(part);
-    for (const re of [WHO_EN, WHO_AR]) { const m = re.exec(n.n); if (m) { const i = m.index + m[0].length - m[1].length; const t = m[1].replace(VERB, ''); if (t.length < 3) continue; const [s, e] = n.span(i, i + t.length); return { who: part.slice(s, e).trim(), s: from + s, e: from + s + part.slice(s, e).trim().length }; } }
+    for (const re of [WHO_EN, WHO_AR]) { const m = re.exec(n.n); if (m) { const i = m.index + m[0].length - m[1].length; const t = m[1].replace(VERB, ''); if (t.length < 3) continue; const t2 = `${t}${t === m[1] ? AND_WHO.exec(n.n.slice(i + t.length))?.[0] ?? '' : ''}`; const [s, e] = n.span(i, i + t2.length); return { who: part.slice(s, e).trim(), s: from + s, e: from + s + part.slice(s, e).trim().length }; } }
     return null;
   };
   const after = normal(text.slice(b));
@@ -41,6 +43,9 @@ function whoIn(text, a, b) {
   if (by) { const [, e] = after.span(0, by[0].length); const w = pick(b + e, text.length); if (w) return w; }
   const sep = /^[^:–—|-]{0,30}?[:–—|-]\s*/.exec(text.slice(b));
   if (sep) { const w = pick(b + sep[0].length, text.length); if (w) return w; }
+  // "Above AED 60,000: three quotes, and only the General Manager signs."
+  const last = /(?:[,;:،]|\band|\bonly|\bthen)\s+(?:only )?((?:the )?(?:[\p{L}&-]+ ){0,4}?[\p{L}&-]+ (?:alone )?(?:signs?|approves?|decides?|must (?:sign|approve)|has to (?:sign|approve)))\b/iu.exec(text.slice(b));
+  if (last) { const at = b + last.index + last[0].length - last[1].length; const w = pick(at, at + last[1].length); if (w) return w; }
   const lead = /^\s*(?:(?:article|clause|rule|section|ماده|الماده|مادة|المادة|بند|البند)\s*[(]?\s*[\d٠-٩]+(?:\.\d+)*\s*[)]?\s*[:.)–—-]?\s*)?(?:[(]?[a-z][)]\s*)?[\s\d.)•*-]*/i.exec(text)[0].length;
   // "يعتمد المدير المالي المشتريات حتى 20,000 درهم": the verb, the title, then what he approves
   const verb = /^(?:و)?(?:يعتمد|تعتمد|يوافق|توافق|يوقع|توقع|يصادق|يقر)\s+/.exec(low(text.slice(lead, a)));
@@ -75,10 +80,10 @@ const DECLINES = /\b(?:cannot|can not|can't|could not|unable to|not able to|do n
 const AR_COUNT = { اثنين: 2, ثلاثه: 3, اربعه: 4, خمسه: 5 };
 function ofWord(text) {
   const N = normal(text);
-  const m = /عروض (?:ال)?(اثنين|ثلاثه|اربعه|خمسه)(?![\p{L}])/u.exec(N.n);
+  const m = /عروض (?:ال)?(اثنين|ثلاثه|اربعه|خمسه)(?![\p{L}])/u.exec(N.n) ?? /(?<!\p{L})عرض(?:ان|ين)(?!\p{L})/u.exec(N.n);
   if (!m) return null;
   const [s, e] = N.span(m.index, m.index + m[0].length);
-  return { value: AR_COUNT[m[1]], s, e, type: 'number', form: 'words' };
+  return { value: AR_COUNT[m[1]] ?? 2, s, e, type: 'number', form: 'words' };
 }
 
 const MUST = /\b(?:must|shall|may not|cannot|can not|not allowed|not permitted|only|at least|not more|not less|no more|no less|required?|requires?|needs?|prohibited|forbidden|maximum|minimum|max\.|min\.|limit)\b|^no\b|يجب|لا يجوز|يلزم|يشترط|الحد الا|علي الاقل|لا يقل|لا يزيد|لا يتجاوز|ممنوع|يحظر|فقط/;
@@ -111,8 +116,12 @@ export function readPolicy(p) {
     if (!/quot|offers|bids|عروض|عرض (?:ال)?(?:سعر|اسعار)/.test(t)) continue;
     const vals = findValues(line);
     const n = offersSaid(line, vals);
-    const m = vals.find((v) => v.type === 'money' || (v.type === 'number' && v.grouped));
-    if (n && n.value >= 2) take({ what: 'quotes', limit: 'min', value: n.value, above: m && /above|over|more than|exceed|from|greater|تزيد|يزيد|تتجاوز|يتجاوز|اكثر|فوق/.test(t) ? m.value : 0, f: { at: g.id, s: a + n.s, e: a + n.e } });
+    const M = vals.filter((v) => v.type === 'money' || (v.type === 'number' && v.grouped));
+    const m = M[0];
+    const over = m && /above|over|more than|exceed|from|greater|تزيد|يزيد|تتجاوز|يتجاوز|اكثر|فوق|زاد/.test(t);
+    // "Above 10,000 and up to 60,000: three offers"
+    const to = over && M.length === 2 && M[1].value > m.value && UP.test(low(line.slice(0, M[1].s))) ? M[1].value : m && !over && M.length === 1 && UP.test(low(line.slice(0, m.s))) ? m.value : undefined;
+    if (n && n.value >= 2) take({ what: 'quotes', limit: 'min', value: n.value, above: over ? m.value : 0, ...(to ? { to } : {}), f: { at: g.id, s: a + n.s, e: a + n.e } });
   }
   // Approvals in a table: "Up to 50,000 | Head of Department"
   for (const s of p.tables.map((x) => { const own = p.sections.find((y) => y.kind === 'rules' && y.table === x.id); const two = limitTable(p, x); return two && (!own || two.to >= 0) ? two : own; }).filter(Boolean)) {
@@ -155,6 +164,7 @@ export function readPolicy(p) {
       const w = whoIn(text, vals[0].s, vals[vals.length - 1].e);
       if (!w) continue;
       const lead = low(text.slice(0, vals[0].s));
+      if (/\binsur\w* (?:value|sum)|(?:value|sum) insured|قيمه (?:ال)?تامين/.test(lead)) continue; // not the price of the deal
       const tail = low(text.slice(vals[vals.length - 1].e, vals[vals.length - 1].e + 24));
       // "AED 10,000 and above", "10,000 or less"
       const [more, less] = [/^\s*(?:and|or) (?:above|over|more|higher|up)|^\s*(?:upwards?|\+)|^\s*(?:فاكثر|فما فوق|او اكثر|واكثر)/.test(tail), /^\s*(?:and|or) (?:below|less|under|lower)|^\s*(?:فاقل|او اقل|واقل)/.test(tail)];
@@ -349,7 +359,7 @@ export function checkPolicy(policy, docs, main, { rules = [] } = {}) {
   else if (ap.length && !total) findings.push({ key: 'policy:approval', kind: 'policy', status: S.unchecked, title: 'Who must approve the purchase was not checked', detail: 'The policy has limits for approval, and no total was found in the folder.', evidence: [ev(policy, ap[0].f)], data: { rule: 'approval' } });
   if (ap.length && total && !other) {
     // AED 75,000 is inside "up to AED 75,000" and not inside "below AED 75,000". The lowest line that holds the price counts.
-    const r = ap.filter((x) => total.value >= x.min && (x.strict ? total.value < x.max : total.value <= x.max)).sort((a, b) => a.max - b.max || a.min - b.min)[0];
+    let r = ap.filter((x) => total.value >= x.min && (x.strict ? total.value < x.max : total.value <= x.max)).sort((a, b) => a.max - b.max || a.min - b.min)[0];
     // The person and the limit often stand in one sentence: it is quoted once.
     const P = (x) => [...(x.f.at === x.range.at ? [] : [ev(policy, x.f)]), ev(policy, x.range), ev(at, total, { value: total.value })];
     if (r) {
@@ -361,18 +371,25 @@ export function checkPolicy(policy, docs, main, { rules = [] } = {}) {
       let [own, over, less, maybe] = [null, null, null, null];
       for (const people of [all.filter((x) => x.approves), all]) {
         if (own || over || less || !people.length && people !== all) continue;
-        own = names.map((n) => as(people, n) ?? (people === all ? findWho(docs, n) : null)).find(Boolean) ?? null;
+        const one = (n) => as(people, n) ?? (people === all ? findWho(docs, n) : null);
+        own = names.flatMap(titlesIn).map((p) => { const at = p.map(one); return at.every(Boolean) && at; }).find(Boolean) ?? null;
         // A person with a higher limit may sign too.
         over = own ? null : ap.filter((x) => x.max > r.max || (x.open && x !== r && x.min > r.min)).map((x) => ({ x, at: as(people, x.who) })).find((q) => q.at) ?? null;
         // Another person of the list is named, whose limit is lower.
         less = own || over ? null : ap.filter((x) => x.max < total.value).map((x) => ({ x, at: as(people, x.who) ?? (people === all ? findWho(docs, x.who) : null) })).filter((q) => q.at).sort((a, b) => b.x.max - a.x.max)[0] ?? null;
         maybe ??= own || over || less ? null : names.map((n) => as(people, n, 'maybe')).find(Boolean) ?? null;
       }
+      // Two people sign together, and one of them is named.
+      const pair = names.flatMap(titlesIn).find((p) => p.length > 1);
+      if (pair && !/[\u0600-\u06ff]/.test(r.who)) r = { ...r, who: pair.join(' and the ') };
+      const gone = pair?.filter((n) => !as(all, n) && !findWho(docs, n)) ?? [];
+      const there = pair && gone.length && gone.length < pair.length ? pair.filter((n) => !gone.includes(n)) : [];
       const base = { key: 'policy:approval', kind: 'policy', data: { rule: 'approval', who: r.who } };
-      if (own) findings.push({ ...base, status: S.agrees, title: `${say} needs the ${r.who}, and the ${r.who} is named`, detail: '', evidence: [own, ...P(r)] });
+      if (own) findings.push({ ...base, status: S.agrees, title: `${say} needs the ${r.who}, and the ${r.who} ${own.length > 1 ? 'are' : 'is'} named`, detail: '', evidence: [...own.filter((e, i) => own.findIndex((y) => y.file === e.file && y.at === e.at && y.s === e.s) === i), ...P(r)].slice(0, 5) });
       else if (over) findings.push({ ...base, status: S.agrees, title: `${say} needs the ${r.who}. The ${over.x.who} is named and may approve more`, detail: '', evidence: [over.at, ev(policy, over.x.range), ...P(r)].slice(0, 5) });
-      else if (less) findings.push({ ...base, status: S.disagrees, title: `${say} is above the limit of the ${less.x.who}, ${sayMoney(less.x.max, total.currency)}. The ${r.who} must approve it`, detail: `The ${r.who} was not found in the folder.`, evidence: [less.at, ev(policy, less.x.range), ...P(r)].slice(0, 5) });
+      else if (less) findings.push({ ...base, status: S.disagrees, title: `${say} is above the limit of the ${less.x.who}, ${sayMoney(less.x.max, total.currency)}. The ${r.who} must approve it`, detail: `The ${there.length ? gone.join(' and the ') : r.who} was not found in the folder.`, evidence: [less.at, ev(policy, less.x.range), ...P(r)].slice(0, 5) });
       else if (maybe) findings.push({ ...base, status: S.look, soft: true, title: `${say} needs the ${r.who}. The paper names "${maybe.quote.trim()}"`, detail: 'It can be the same post with another name.', evidence: [maybe, ...P(r)] });
+      else if (there.length) findings.push({ ...base, status: S.missing, title: `${say} needs the ${r.who}. The ${gone.join(' and the ')} was not found in the folder`, detail: 'The policy names them together for this amount.', evidence: [...there.map((n) => as(all, n) ?? findWho(docs, n)), ...P(r)], needed: true });
       // "The managing director signs a lease above AED 200,000": before the signature nobody has signed. The lines for the signature are empty, so this is a word to the person who signs.
       else if (r.signs && main && !all.length && ['contract', 'order', 'purchase_order'].includes(main.type) && main.passages.some((g) => /_{4,}|\.{6,}|…{2,}/.test(g.text))) findings.push({ ...base, status: S.look, soft: true, title: `By the policy the ${r.who} signs this contract of ${say}`, detail: 'The folder does not say who will sign.', evidence: P(r) });
       else findings.push({ ...base, status: S.missing, title: `${say} needs the approval of the ${r.who}. It was not found in the folder`, detail: 'The policy names this person for this amount.', evidence: P(r), needed: true });
@@ -411,8 +428,8 @@ function equivalent(docs, total, currency) {
   return null;
 }
 
-const SINGLE = /single[- ]source|sole[- ](?:source|supplier)|(?:only|just) one supplier|one supplier only|only supplier|المورد الوحيد|مورد وحيد|مصدر وحيد|مورد واحد فقط/;
-const WHY = /because|reason|\bonly\b|exclusive|cannot|would have to|لان|بسبب|السبب|حصري|الوحيد|وحده/;
+const SINGLE = /single[- ]source|(?:sole|exclusive)[- ](?:source|supplier|agent|dealer|distributor)|(?:وكيل|موزع|مورد)\S* (?:ال)?(?:وحيد|حصري)|(?:only|just) one supplier|one supplier only|only supplier|المورد الوحيد|مورد وحيد|مصدر وحيد|مورد واحد فقط/;
+const WHY = /because|reason|\bonly\b|exclusive|cannot|would have to|\bno other\b|\bnobody else\b|لان|بسبب|السبب|حصري|الوحيد|وحده/;
 const ORG = /(?<![\p{L}])(?:llc|fze|fzco|fzc|ltd|limited|inc|company|est|gmbh|شركه|موسسه)(?![\p{L}])|l\.l\.c|ذ\.\s?م\.\s?م|م\.\s?م\.\s?ح/u;
 const BIDDER = /^(?:supplier|bidder|vendor|company|contractor|consultant|firm|agency|provider|seller|offer(?: from)?|name of (?:the )?(?:supplier|bidder|company|contractor|firm)|المورد|الشركه|المقاول|المكتب|مقدم العرض|مقدم الخدمه|اسم (?:المورد|الشركه|المقاول))s?$/;
 // A table with one line or one column for each offer: { count, at }
