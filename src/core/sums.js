@@ -204,7 +204,7 @@ export function textSums(doc) {
         const T = big.length ? big : totalsOf(doc).filter((t) => t.value > part.value);
         const ks = [1, 1 + (rate ?? 5) / 100, 1 / (1 + (rate ?? 5) / 100)];
         const hit = T.some((t) => ks.some((k) => near(n.value * part.value * k, t.value, 0.02 * n.value)));
-        const single = new Set(T.map((t) => t.value)).size === 1;
+        const single = new Set(T.map((t) => t.value)).size === 1 || (T.length > 1 && T.length < 5 && T.every((t) => ks.some((k) => near(t.value * k, T[0].value, 0.02))) && T.some((t) => t.value < part.value * n.value * 1.3 && t.value > part.value * n.value / 1.3));
         const advance = free.some((f) => ['prepayment', 'retention'].includes(f.role));
         if (hit || (single && (big.length || !advance))) out.push({ ok: hit, sure: true, want: round2(T[0].value / n.value), was: part.value, currency: part.currency, calc: `${sayNumber(n.value)} x ${sayNumber(part.value, 2)} = ${sayNumber(round2(n.value * part.value), 2)}, not ${sayNumber(T[0].value, 2)}`, at: part.at, s: part.s, e: part.e, more: [evidence(doc, T[0].at, T[0].s, T[0].e, { value: T[0].value })] });
       }
@@ -611,7 +611,9 @@ export function textSums(doc) {
     return out;
   }
   // Net + VAT = total with VAT, in lines of text
-  const text = free.filter((f) => f.type === 'money' && !f.per && !['unit_price', 'part', 'stage', 'prepayment', 'retention', 'limit', 'change', 'old_total', 'new_total', 'penalty', 'guarantee'].includes(f.role));
+  // "four equal parts of 12,100 plus VAT": the VAT of the whole price does not belong to one part.
+  const PART_OF = /(?:parts?|instal?lments?|payments?|shares?|tranches|cheques|(?:ال)?(?:دفعات|اقساط|اجزاء|شيكات)(?: \S+){0,3}) (?:of|at|each|بقيمه|قيمه كل \S+|مبلغ|بمبلغ)?\s*(?:[a-z]{2,4}\.?\s*)?$/;
+  const text = free.filter((f) => f.type === 'money' && !f.per && !PART_OF.test(low(textOf(doc, f).slice(0, f.s))) && !['unit_price', 'part', 'stage', 'prepayment', 'retention', 'limit', 'change', 'old_total', 'new_total', 'penalty', 'guarantee'].includes(f.role));
   const vat = [...new Map(text.filter((f) => f.role === 'vat').map((f) => [f.value, f])).values()];
   const lead = (f) => { const t = passageOf(doc, f.at).text; const p = text.filter((x) => x.at === f.at && x.e <= f.s).pop(); return low(t.slice(Math.max(p?.e ?? 0, t.lastIndexOf('\n', f.s - 1) + 1), f.s)); };
   const gross = [...new Map(text.filter((f) => f.role === 'grand' || (f.role !== 'vat' && /\bgross\b|\b(?:with|incl\w*) (?:the )?(?:vat|tax)|(?<!غير )شامل|مع (?:ال)?ضريبه/.test(lead(f)) && !/\bnet\b/.test(lead(f))) || (f.vat === 'incl' && f.role !== 'vat')).map((f) => [f.value, f])).values()];

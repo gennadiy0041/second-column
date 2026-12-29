@@ -7,7 +7,7 @@ import { low, fold } from './normal.js';
 import { passageOf } from './read.js';
 import { round2 } from './values.js';
 import { cellNumber } from './tables.js';
-import { STATUS as S, titleOf, itemsOf, ratesIn } from './checks.js';
+import { STATUS as S, titleOf, itemsOf, ratesIn, partPrice } from './checks.js';
 import { stemOf } from './rates.js';
 import { monthEnds, sayDate } from './dates.js';
 import { saySaid, notNow } from './said.js';
@@ -420,6 +420,7 @@ export function compareLoose(deal, docs, { findings = [], signed = false, all = 
       if (!y || met(deal, x.f) || met(d, y.f) || notNow(d, deal, y.f, clauseOf(d, y.f)) || (x.f.currency && y.f.currency && x.f.currency !== y.f.currency)) continue;
       const E2 = [evidence(deal, x.f.at, x.f.s, x.f.e, { value: x.f.value }), evidence(d, y.f.at, y.f.s, y.f.e, { value: y.f.value })];
       if (near(x.f.value, y.f.value)) { good.push(...E2); continue; }
+      if (partPrice(deal, d, x.f.value, y.f.value)) continue;
       if (!close(x.f.value, y.f.value) || has(deal, y.f) || has(d, x.f) || out.some((f) => f.key.endsWith(`${d.file}:p:${x.unit}`))) continue;
       out.push({ key: `loose:${deal.file}|${d.file}:p:${x.unit}`, kind: 'price', status: S.disagrees, title: `The price for one ${/[a-z]/.test(x.word) ? x.word : `unit (${x.word})`} is ${sayMoney(x.f.value, x.f.currency ?? deal.currency)} in the ${titleOf(deal)} and ${sayMoney(y.f.value, y.f.currency ?? d.currency)} in ${['letter', 'unknown', 'other'].includes(d.type) ? `"${d.file}"` : `the ${titleOf(d)}`}`, detail: 'Both papers speak of one deal.', evidence: E2, data: { a: deal.file, b: d.file, item: x.word, pa: x.f.value, pb: y.f.value } });
     }

@@ -680,11 +680,20 @@ const ONE_FOR2 = /^\s*(?:[\u0621-\u064A]+\s+)?لل(صفحه|نسخه|قطعه|ك
 const ONE_COSTS = /^\s*(?:and |but )?(?:an?|one|each|every)\s+(?:[a-z-]+\s+){0,2}?([a-z]{3,})\s+(?:(?:inside|outside|within|to|from|in|of|for|with|on|at|by|under|over|up)\s+[^.;]*?)?(?:costs?|will cost)\s*(?:[a-z]{3}\s*)?$/;
 const HEADS = /^(?:person|people|participant|guest|attendee|delegate|visitor|student|trainee|employee|شخص|اشخاص|مشارك|مشاركين|ضيف|ضيوف|طالب|طلاب|متدرب|متدربين|موظف|موظفين)$/;
 const NOT_UNIT = /^(?:month|year|annum|week|quarter|cent|invoice|contract|order|شهر|سنه|اسبوع|عام|كل|عقد|فاتوره|the|one|other)s?$/;
+// "200 for each trainee for the books, that is 5,000 ... the contract is then 80,000", and 80,000 is the total of the contract: the price of a part, not another price
+export function partPrice(deal, d, mine, theirs) {
+  const whole = [...new Set(totalsOf(deal).filter((t) => t.kind !== 'old').map((t) => t.value))];
+  const n = whole.map((v) => v / mine).find((v) => v > 1 && Math.abs(v - Math.round(v)) < 1e-6);
+  const has = (v) => d.facts.some((f) => f.type === 'money' && Math.abs(f.value - v) < 0.011);
+  return !!n && whole.some(has) && !whole.some((v) => Math.abs(v - theirs * n) < 0.011) && has(theirs * n);
+}
 export function ratesIn(doc) {
   const out = [];
   for (const f of doc.facts) {
-    if (f.type !== 'money' || f.inGrid || f.limit || !(f.value > 0)) continue;
+    if (f.type !== 'money' || f.inGrid || f.limit || f.tier || f.role === 'discount' || !(f.value > 0)) continue;
     const g = passageOf(doc, f.at);
+    // "credits AED 15 for each empty tub", "a discount of AED 15 for each": money that comes back
+    if (/\b(?:credits?|credited|refunds?|refunded|gives? back|pays? back|discount|rebate|reduction)\b[^.;]{0,40}$|(?:خصم|حسم|تخفيض|(?:ت|ي)?(?:رد|عيد|سترد))\S*[^.;؛]{0,40}$/u.test(low(g.text.slice(Math.max(0, f.s - 60), f.s)))) continue;
     // "AED 38 per student per year = AED 34,200": the second sum is the result
     const before = /=\s*(?:[a-z]{3}\s*)?$/.test(low(g.text.slice(Math.max(0, f.s - 8), f.s))) ? '' : low(g.text.slice(Math.max(0, f.s - 60), f.s)).split(/[.;:,،\n]\s|\d/).pop();
     const after = low(g.text.slice(f.e, f.e + 40)).split(/[.;,،\n]|\d/)[0];
@@ -1468,6 +1477,14 @@ function tierPrice(x, y) {
   return { price: fit ?? T.find((p) => same(p.value, y.price.value)) ?? T[0], fit: !!fit, all: T };
 }
 
+// "Taken back: 22 empty salt tubs", "أعيدت 22 عبوة فارغة": goods that the driver took with him
+const BACK_N = /\b(?:taken back|took back|picked up|returned|sent back|went back|collected|empties|empty)\b|(?:^|\s)(?:(?:ا|ت)?(?:عيد|عيدت)|استرد\S*|استرجع\S*|مرتجع\S*|مسترجع\S*|مرجع\S*|فارغ\S*)(?!\p{L})/u;
+const backCounts = (doc) => doc.passages.filter((g) => !g.table).flatMap((g) => g.text.split('\n').length > 6 ? [] : BACK_N.test(low(g.text)) ? doc.facts.filter((f) => f.at === g.id && ['count', 'number'].includes(f.type) && f.value > 0 && !f.inGrid) : []);
+const qtyHeads = (doc) => doc.sections.filter((s) => s.kind === 'items' && s.at.qty >= 0).map((s) => low(s.cols[s.at.qty]?.label ?? ''));
+const VISITS = /\bvisits?\b|\btimes\b|\bfrequency\b|(?:^|\s)(?:ال)?(?:زيارات|زياره|مرات)(?!\p{L})/u;
+const visitsOnly = (doc) => { const h = qtyHeads(doc); return h.length > 0 && h.every((x) => VISITS.test(x)); };
+// A list with a column of units, and no prices: what stands in the building, not what is bought.
+const countsUnits = (doc) => { const h = qtyHeads(doc); return h.length > 0 && !h.some((x) => VISITS.test(x)) && (h.every((x) => /\bunits?\b|\bpcs\b|\bpieces\b|\binstalled\b|وحدات|قطع/.test(x)) || !doc.sections.some((s) => s.kind === 'items' && s.lines.some((l) => l.price || l.amount))); };
 export function compareQuantities(docA, docB, { amendments = [], mode = 'equal', more = [], credits = [], deals = [] } = {}) {
   const notes = more.length ? [docB, ...more] : null;
   const delivery = docB.type === 'delivery_note' || docA.type === 'delivery_note';
@@ -1495,6 +1512,8 @@ export function compareQuantities(docA, docB, { amendments = [], mode = 'equal',
   const has = (x) => x.qty || (x.price && !delivery);
   if (!A.some(has)) return none(`No list of ${what} was found in the ${titleOf(docA)}.`);
   if (!B.some(has)) return none(`No list of ${what} was found in the ${titleOf(docB)}.`);
+  // "Visits per year: 4" in the contract and "Units: 2" in the list of equipment: the two columns count different things.
+  if (!notes) { const [x, y] = [visitsOnly(docA), visitsOnly(docB)]; if (x !== y && [x ? docB : docA].every((d) => countsUnits(d))) return none(`The ${titleOf(x ? docA : docB)} counts visits, the ${titleOf(x ? docB : docA)} counts units.`); }
   const m = matchItems(A, B);
   if (!notes) sameUnit(m.pairs);
   if (!m.pairs.length) {
@@ -1631,6 +1650,17 @@ export function compareQuantities(docA, docB, { amendments = [], mode = 'equal',
     if (delivery && service(x)) continue;
     if (['within', 'credit'].includes(mode) && inDoc === docA) continue;
     if (x.optional) continue;
+    // "Tubs taken back | -15.00 | 22 | -330.00": goods that went back. The note says it in a sentence, if it says it at all.
+    if (delivery && inDoc === bill && ((x.price?.value ?? 0) < 0 || (x.amount?.value ?? 0) < 0)) {
+      const told = (notes ?? [note]).flatMap((d) => backCounts(d).map((v) => ({ ...v, d })));
+      const n = Math.abs(x.qty?.value ?? NaN);
+      if (told.length && Number.isFinite(n) && new Set(told.map((v) => v.value)).size === 1) {
+        const E2 = [evidence(bill, x.qty.at, 0, null, { value: n, item: short(x.desc, 80) }), evidence(told[0].d, told[0].at, told[0].s, told[0].e, { value: told[0].value })];
+        if (same(told[0].value, n)) { good.push(...E2); pairsOk++; continue; }
+        findings.push({ key: `${key}:back:${fold(x.desc)}`, kind: 'quantity', status: S.disagrees, title: `"${short(x.desc || x.code)}": ${sayNumber(n)} in the ${titleOf(bill)}, ${sayNumber(told[0].value)} went back by the ${titleOf(told[0].d)}`, detail: 'The two numbers must be the same.', calc: `${sayNumber(n)} - ${sayNumber(told[0].value)} = ${sayNumber(round2(n - told[0].value))}`, evidence: E2, data: { a: docA.file, b: docB.file, item: x.desc, qa: n, qb: told[0].value } });
+        continue;
+      }
+    }
     if (isCatalogue(inDoc, notIn)) continue;
     // A price list has more goods than one order takes from it.
     if ((inDoc === docA ? A : B).every((y) => !y.qty && !y.amount) && (inDoc === docA ? B : A).some((y) => y.qty)) continue;

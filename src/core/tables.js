@@ -122,6 +122,13 @@ const headerless = (label) => ({ label, currency: currencyIn(label), scale: 1, v
 const WHOLE = /^\s*(?:both|all|together|altogether|the whole|whole|overall|for all|كلا|كلتا|كل|جميع)(?!\p{L})/u;
 
 function sumKind(label) {
+  const k = sumKind1(label);
+  if (k || !/[a-z]/i.test(label ?? '') || !/[\u0621-\u064A]/.test(label ?? '')) return k;
+  // "Amount to pay / المبلغ المطلوب": one label in two languages
+  for (const x of [label.replace(/[\u0600-\u06FF]+/g, ' '), label.replace(/[a-z]+/gi, ' ')]) { const y = sumKind1(x.replace(/[\/|()\n]+/g, ' ').replace(/\s+/g, ' ')); if (['total', 'grand', 'subtotal', 'vat'].includes(y)) return y; }
+  return null;
+}
+function sumKind1(label) {
   const t = low(label).trim().replace(/\s*[:=]\s*$/, '').replace(/\s*\((?:aed|usd|eur|sar|kzt|dhs|درهم)\)$/, '').trim();
   if (!t || t.length > 90) return null;
   if (SUM.words.test(t)) return 'words';
@@ -693,6 +700,13 @@ export function analyseTable(doc, t) {
         if (rate && !l.qty && bases.some((b) => Math.abs((b * Number(rate)) / 100 - l.amount.value) < 0.51)) make('extra', { rate });
       }
       sums.sort((a, b) => a.r - b.r);
+    }
+    // "Per year | 48,400", then "per quarter | 12,100" and "per month, for information": parts of the sum above, not goods
+    const top0 = [...sums].reverse().find((x) => ['subtotal', 'total', 'grand'].includes(x.kind) && x.value > 0 && !x.cancelled);
+    const PERIOD = [[/\b(?:per|each|every|a) (?:half-?year|six months)\b|half-?yearly|نصف سنوي/, 2], [/\bquarter(?:ly)?\b|ربع سنوي|(?:لكل|كل|في) ربع/, 4], [/\bmonth(?:ly)?\b|شهري\S*|(?:لكل|كل|في) شهر/, 12], [/\bweek(?:ly)?\b|اسبوعي\S*/, 52]];
+    if (top0) for (const l of lines.filter((x) => x.r > top0.r && x.amount && !x.qty && !x.price)) {
+      const p0 = PERIOD.find(([re]) => re.test(low(l.desc || l.lead)));
+      if (p0 && Math.abs(top0.value / p0[1] - l.amount.value) < 0.011) lines.splice(lines.indexOf(l), 1);
     }
     // What stands under the VAT row: "Port fees at cost, without VAT" is a cost of its own, "Net price" is the last sum.
     const tax = sums.find((x) => x.kind === 'vat' && x.value !== null && !x.cancelled);

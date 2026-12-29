@@ -22,7 +22,7 @@ async function book(name, sheets) {
   names.forEach((n, i) => { files[`xl/worksheets/sheet${i + 1}.xml`] = `<worksheet xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main"><sheetData>${sheets[n].map((row, r) => `<row r="${r + 1}">${row.map((v, c) => cell(v, r, c)).join('')}</row>`).join('')}</sheetData></worksheet>`; });
   return { name, bytes: await makeZip(Object.entries(files)) };
 }
-const swap = (x, a, b) => (typeof x === 'string' ? x.split(a).join(b) : Array.isArray(x) ? x.map((y) => swap(y, a, b)) : x && typeof x === 'object' ? Object.fromEntries(Object.entries(x).map(([k, v]) => [k, swap(v, a, b)])) : x);
+const swap = (x, a, b) => (typeof a !== 'string' && JSON.stringify(x) === JSON.stringify(a) ? b : typeof x === 'string' && typeof a === 'string' ? x.split(a).join(b) : Array.isArray(x) ? x.map((y) => swap(y, a, b)) : x && typeof x === 'object' ? Object.fromEntries(Object.entries(x).map(([k, v]) => [k, swap(v, a, b)])) : x);
 const make = (files, w = null) => files.map((f, i) => {
   const l = f.p ?? f.l ?? f.x;
   const v = w && w[0] === i ? swap(l, w[1], w[2]) : l;
@@ -174,3 +174,36 @@ test('two English files with one invoice number are two invoices', async () => {
   assert.ok(r.has(/Two invoices have the same number B-901/), r.open.join('\n'));
 });
 folder('an English and an Arabic offer of two suppliers', 'sign', [pumpOrder, finch, D('عرض النخلة.docx', { b: 'عرض سعر' }, 'المورد: مؤسسة النخلة للري', 'التاريخ: 5 مايو 2027', [['الصنف', 'العدد', 'السعر', 'المبلغ'], ['مضخة حديقة', '6', '1,300.00', '7,800.00'], ['بكرة خرطوم', '10', '95.00', '950.00'], ['المجموع دون ضريبة', '', '', '8,750.00']], 'التسليم خلال شهر.')], [], { never: /Arabic says|one document in two languages/ });
+
+// ---------- 7. Lists with units, visits, parts of a price ----------
+
+const liftList = X('Lift park.xlsx', { Units: [['Tag', 'Machine', 'Place', 'Units'], ['L1', 'Passenger lift', 'Tower A', 6], ['L2', 'Goods lift', 'Tower B', 2], ['L3', 'Escalator', 'Mall', 7], ['', 'Units in total', '', 15]] });
+const liftQuote = X('Offer LQ-61.xlsx', { Offer: [['Quotation', 'LQ-61'], ['Supplier', 'Skyward Lift Care LLC'], ['Work', 'Visits', 'Per visit', 'Per year'], ['Passenger lift', 12, 900, 10800], ['Goods lift', 4, 1200, 4800], ['Escalator', 6, 1000, 6000], ['Per year', '', '', 21600], ['Per quarter', '', '', 5400], ['Per month, for information', '', '', 1800]] });
+const liftDeal = (o = {}) => D('Lift care contract.docx', { b: 'MAINTENANCE CONTRACT LC-27' }, 'Date: 2027-02-08', 'This contract is made between Harbour Mall LLC (the Client) and Skyward Lift Care LLC (the Contractor). It follows quotation LQ-61.', '1. The Contractor looks after the machines in the attached list. The list has 15 units.', '2. The visits in one year:',
+  [['Work', 'Visits per year', 'Per visit', 'Per year'], ['Passenger lift', '12', '900.00', '10,800.00'], ['Goods lift', '4', '1,200.00', '4,800.00'], ['Escalator', '6', '1,000.00', '6,000.00'], ['Total for one year (AED, before VAT)', '', '', '21,600.00']],
+  '3. The price for one contract year is AED 21,600.00, before VAT. With 5% VAT (AED 1,080.00) it is AED 22,680.00.', '4. The price is paid in four equal parts of AED 5,400.00 plus VAT, at the end of each quarter.', 'Harbour Mall LLC', 'Skyward Lift Care LLC');
+folder('a list with units, a table of visits, a price in four parts', 'sign', [liftQuote, liftList, liftDeal()], [
+  [2, 'has 15 units', 'has 17 units', /17 units.*15/], [2, 'parts of AED 5,400.00', 'parts of AED 5,600.00', /5,600|22,400/], [2, 'it is AED 22,680.00', 'it is AED 22,860.00', /22,860/], [1, 7, 9, /15/],
+  [2, ['Escalator', '6', '1,000.00', '6,000.00'], ['Escalator', '7', '1,000.00', '7,000.00'], /Escalator.*7.*6/],
+], { not: /counts visits/ });
+folder('the same in Arabic', 'sign', [
+  D('عقد صيانة المكيفات.docx', { b: 'عقد صيانة رقم ص-12' }, 'التاريخ: 8 فبراير 2027', 'أبرم هذا العقد بين شركة الواحة العقارية (الطرف الأول) ومؤسسة النسيم للصيانة (الطرف الثاني).', '1. يشمل العقد 24 وحدة حسب القائمة المرفقة.', '2. قيمة العقد 36,000 درهم قبل الضريبة. وتبلغ مع ضريبة القيمة المضافة 5% (1,800 درهم) 37,800 درهم.', '3. تدفع القيمة على أربع دفعات متساوية قيمة كل منها 9,000 درهم مضافاً إليها الضريبة.', 'الطرف الأول:', 'الطرف الثاني:'),
+  X('قائمة الوحدات.xlsx', { 'القائمة': [['الجهاز', 'الموقع', 'عدد الوحدات'], ['مكيف مجزأ', 'المكاتب', 14], ['مكيف مركزي', 'البهو', 4], ['ستارة هواء', 'المداخل', 6], ['إجمالي الوحدات', '', 24]] }),
+], [[0, 'يشمل العقد 24 وحدة', 'يشمل العقد 26 وحدة', /26.*24/], [0, '9,000 درهم', '9,500 درهم', /9,500|38,000/], [0, '37,800', '38,700', /38,700/]]);
+
+const saltDeal = D('Contract PT-8.docx', { b: 'Supply contract PT-8' }, 'Between Amber Pools LLC (the Supplier) and Lagoon Club (the Customer), 11 January 2027', '1. The Supplier sells the goods in the table. Prices are before 5% VAT.', '2. From 80 bags in one delivery the price of pool salt is AED 21.', '3. The Supplier takes back empty drums and credits AED 12 for each.', [['Goods', 'AED'], ['Pool salt, bag 25 kg', '24.00'], ['Chlorine, drum 40 kg', '310.00']]);
+const saltNote = D('Delivery note PT-DN-77.docx', { b: 'Delivery note PT-DN-77' }, 'Contract: PT-8', 'Date: 4 March 2027', [['Goods', 'Quantity'], ['Pool salt, bag 25 kg', '90'], ['Chlorine, drum 40 kg', '6']], 'Taken back: 9 empty drums', 'Received by Lagoon Club: signed');
+const saltBill = D('Invoice 4471.docx', { b: 'TAX INVOICE 4471' }, 'Supplier: Amber Pools LLC', 'Customer: Lagoon Club', 'Contract: PT-8', 'Date: 5 March 2027', [['Goods', 'AED each', 'Quantity', 'AED'], ['Pool salt, bag 25 kg', '21.00', '90', '1,890.00'], ['Chlorine, drum 40 kg', '310.00', '6', '1,860.00'], ['Drums taken back', '-12.00', '9', '-108.00'], ['Before VAT', '', '', '3,642.00'], ['VAT 5%', '', '', '182.10'], ['Amount to pay / المبلغ المطلوب', '', '', '3,824.10']]);
+folder('a price from a number on, and goods that go back', 'pay', [saltDeal, saltNote, saltBill], [
+  [1, 'Taken back: 9 empty', 'Taken back: 6 empty', /9 in the invoice.*6 went back/], [2, '3,824.10', '3,842.10', /3,842/], [2, [['Pool salt, bag 25 kg', '21.00', '90', '1,890.00']][0], ['Pool salt, bag 25 kg', '21.00', '95', '1,995.00'], /95.*90/],
+]);
+
+const award = D('Letter of award.docx', '3 May 2027', 'Reed Consult LLC', 'We are pleased to award you the design of the footbridge for a fee of AED 96,000.00, excluding VAT, which includes a soil survey for AED 11,000.00.', 'Yours faithfully,', 'Palm City Works');
+const designMinutes = T('Minutes 12 May.txt', 'MINUTES OF MEETING 3, 12 May 2027\nPresent: Palm City Works, Reed Consult LLC\n1. The soil survey (AED 11,000.00) is taken out. The town has its own survey.\n2. New fee: AED 85,000.00 excluding VAT. Both sides agreed.\n');
+const designDeal = D('Design agreement.docx', { b: 'DESIGN AGREEMENT DA-5' }, 'Date: 20 May 2027', 'between Palm City Works (the "Client") and Reed Consult LLC (the "Consultant")', '1. The Consultant designs the footbridge.', '2. The fee is a lump sum of AED 85,000.00 (eighty-five thousand dirhams), excluding VAT.', '3. The soil survey is not part of this agreement.');
+folder('a part inside a price, and a new fee in the minutes', 'sign', [award, designMinutes, designDeal], [[1, '85,000.00', '83,000.00', /85,000.*83,000/]]);
+folder('one word for two things', 'sign', [
+  D('عقد التدريب.docx', { b: 'عقد تدريب رقم ت-30' }, 'التاريخ: 9 مارس 2027', 'الطرف الأول: شركة الميناء. الطرف الثاني: معهد البيان.', '1. قيمة العقد 60,000 درهم، بواقع 3,000 درهم عن كل متدرب، شاملة الحقائب. ولا تشمل القيمة الضريبة.', '2. عدد المتدربين 20 متدرباً.'),
+  T('رسالة الحقائب.txt', 'من: شركة الميناء\nإلى: معهد البيان\nالتاريخ: 1 مارس 2027\nنوافق على الحقائب بسعر 250 درهماً لكل متدرب، أي 5,000 درهم لعدد 20 متدرباً.\nتصبح قيمة العقد 60,000 درهم.\n'),
+  D('خطاب القبول.docx', 'التاريخ: 20 فبراير 2027', 'السادة/ معهد البيان', 'الموضوع: قبول العرض', 'نقبل عرضكم لتدريب 20 متدرباً بسعر 2,750 درهماً للمتدرب الواحد، أي بقيمة 55,000 درهم دون الحقائب، ولا يشمل ذلك الضريبة.', 'شركة الميناء'),
+], [[0, 'بواقع 3,000 درهم', 'بواقع 3,300 درهم', /3,300|66,000/], [1, 'قيمة العقد 60,000', 'قيمة العقد 58,000', /58,000/], [2, '2,750 درهماً', '2,570 درهماً', /2,570|51,400/]]);

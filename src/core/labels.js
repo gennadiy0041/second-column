@@ -2,7 +2,7 @@
 // label. The agent does not have to know what the label means: the same words stand for the same thing.
 // Also the day of an event in its programme, and the serial numbers of goods in two lists.
 
-import { evidence } from './facts.js';
+import { evidence, round2 } from './facts.js';
 import { fold, low } from './normal.js';
 import { passageOf } from './read.js';
 import { cellNumber, plainSums } from './tables.js';
@@ -177,6 +177,15 @@ function listRows(deal, d) {
     for (const t of d.tables) {
       const text = (r, c) => (t.rows[r]?.[c] ? passageOf(d, t.rows[r][c]).text.trim() : '');
       const wide = Math.max(0, ...t.rows.map((r) => r.length));
+      // A column with the number of units: the units are added up, and the row with the sum is not a thing.
+      const sums1 = (r) => t.rows[r].some((_, k) => k < wide && !/\d/.test(text(r, k)) && text(r, k).length < 40 && /(?:^|\s)(?:totals?|sum|in all|altogether)(?:\s|$|:)|(?:^|\s)(?:ال)?(?:مجموع|اجمالي)(?:\s|$|:)/.test(low(text(r, k))));
+      const body = t.rows.map((_, r) => r).filter((r) => r && t.rows[r].some((_, k) => text(r, k)) && !sums1(r));
+      const q = [...Array(wide).keys()].find((k) => /\bunits?\b|\bqty\b|\bquantity\b|\bpieces\b|\bpcs\b|\bnumber of\b|\bhow many\b|\bcount\b|(?:^|\s)(?:ال)?(?:كميه|عدد|وحدات|قطع)(?:\s|$)/.test(low(text(0, k))) && body.length > 1 && body.every((r) => cellNumber(passageOf(d, t.rows[r][k]) ?? { text: '' })));
+      if (q !== undefined && (/^(?:unit|piece|pc|item|device|machine|وحد|قطع|جهاز|اجهز)$/.test(bone(x.head)) || text(0, q).split(/\s+/).some((w) => bone(w) === bone(x.head)))) {
+        const all = round2(body.reduce((a, r) => a + cellNumber(passageOf(d, t.rows[r][q])).value, 0));
+        out.push({ x, n: x.value === body.length ? body.length : all, at: t.rows[body[body.length - 1]][q], added: true });
+        continue;
+      }
       const c = [...Array(wide).keys()].find((k) => text(0, k).split(/\s+/).some((w) => bone(w) === bone(x.head)));
       if (c === undefined || [...Array(wide).keys()].some((k) => /qty|quantity|pieces|number of|\bcount\b|الكميه|عدد/.test(low(text(0, k))))) continue;
       const rows = t.rows.map((_, r) => r).filter((r) => r && text(r, c) && !/^(?:total|sum|المجموع|الاجمالي)/.test(low(text(r, 0))) && !/^(?:total|sum|المجموع|الاجمالي)/.test(low(text(r, c))));
@@ -487,10 +496,10 @@ export function compareLabels(deal, papers, { amendments = [], findings: seen = 
     if (amendments.some((d) => d.facts.some((f) => f.iso === y.f.iso))) continue;
     findings.push({ key: `row-day:${deal.file}|${o.d.file}:${fold(x.label)}`, kind: 'date', status: S.disagrees, title: `"${short(x.label, 50)}": ${sayDate(x.f.iso)} in the ${titleOf(deal)} and ${sayDate(y.f.iso)} in "${o.d.file}"`, detail: 'Both papers give a day for this work.', evidence: [F(deal, x), F(o.d, y)], data: { a: deal.file, b: o.d.file, what: x.label, va: x.f.iso, vb: y.f.iso } });
   }
-  for (const o of others) for (const { x, n, at, sum } of listRows(deal, o.d)) {
+  for (const o of others) for (const { x, n, at, sum, added } of listRows(deal, o.d)) {
     const E3 = [evidence(deal, x.at, x.s, x.e, { value: x.value }), evidence(o.d, at)];
     if (x.value === n) { good.push(...E3); continue; }
-    findings.push({ key: `rows:${deal.file}|${o.d.file}:${x.head}`, kind: 'quantity', status: S.disagrees, title: `The ${titleOf(deal)} says ${plural(x.value, bone(x.word))}, the list in "${o.d.file}" has ${n}`, detail: sum ? 'This is the last row of the list.' : 'Each row of the list was counted.', evidence: E3, data: { a: deal.file, b: o.d.file, what: x.word, va: x.value, vb: n } });
+    findings.push({ key: `rows:${deal.file}|${o.d.file}:${x.head}`, kind: 'quantity', status: S.disagrees, title: `The ${titleOf(deal)} says ${plural(x.value, bone(x.word))}, the list in "${o.d.file}" has ${n}`, detail: added ? 'The numbers of the units in the list were added up.' : sum ? 'This is the last row of the list.' : 'Each row of the list was counted.', evidence: E3, data: { a: deal.file, b: o.d.file, what: x.word, va: x.value, vb: n } });
   }
   for (const o of others) { const c = takeCheques(deal, o.d); if (c) { findings.push(...c.findings); good.push(...c.good); } }
   const mineAcc = accounts(deal);

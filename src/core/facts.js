@@ -705,6 +705,40 @@ export function takeFacts(doc) {
   }
 
   // "Customer: X Inc." and "Agency: Y LLC" at the top of a contract: the other side, whatever word it has
+  // "paid in four equal parts of AED 12,100", "أربع دفعات قيمة كل منها 12,100"
+  const PARTS_OF = /\b(?:parts?|instal?lments?|payments?|shares?|tranches|cheques|checks)\s+(?:of|at)\s*(?:[a-z]{2,4}\.?\s*)?$|(?:دفعات|اقساط|اجزاء|شيكات)[^.;؛\d]{0,30}(?:قيمه|بقيمه|مبلغ|بمبلغ|بواقع)(?: كل \S+(?: \S+)?)?\s*$/u;
+  const inParts = (f) => PARTS_OF.test(low(passageOf(D, f.at).text.slice(Math.max(0, f.s - 70), f.s)));
+  // "The price for one contract year is AED 21,600" in a contract for one year: the price of the contract
+  if (['contract', 'order', 'purchase_order', 'quote'].includes(type.type) && !facts.some((f) => f.type === 'money' && !f.inGrid && ['contract_total', 'total', 'new_total'].includes(f.role) && f.value > 0 && !inParts(f))) {
+    const ONE_YEAR = /\b(?:price|fee|cost|rent|sum|amount)s? (?:for|of) (?:one|each|every|the|a) (?:(?:contract|full|whole) )?year(?: of (?:the |this )?contract)?\s*(?:is|:|=|comes to)?\s*(?:[a-z]{2,4}\.?\s*)?$|(?:^|\s)(?:ال)?(?:سعر|قيمه|اجر|ثمن|مبلغ|تكلفه)\S* (?:ل|عن |في )?(?:ال)?(?:سنه|سنويه?)(?: (?:ال)?(?:تعاقديه|واحده|عقديه))?\s*(?:هو|هي|:)?\s*$/u;
+    const l = facts.filter((f) => f.type === 'money' && !f.inGrid && !f.limit && ['unit_price', null, undefined].includes(f.role) && ONE_YEAR.test(low(passageOf(D, f.at).text.slice(Math.max(0, f.s - 90), f.s))));
+    const two = facts.some((f) => f.type === 'duration' && (f.whole || f.role === 'term') && (f.unit === 'year' ? f.value > 1 : f.unit === 'month' && f.value > 12));
+    if (!two && l.length && new Set(l.map((f) => f.value)).size === 1) for (const f of l) { f.role = 'total'; f.strong = true; f.per = undefined; }
+  }
+  // "With 5% VAT (AED 1,080) it is AED 22,680", "وتبلغ مع ضريبة القيمة المضافة (1,800 درهم) 37,800 درهم": the sum with VAT
+  const AFTER_TAX = /(?:\b(?:with|incl\w*|plus|after adding|together with) (?:the )?(?:\d+(?:\.\d+)?\s?% )?(?:vat|tax)\b|(?:^|\s)(?:مع|بعد|شامل\S*|باضافه|متضمن\S*) (?:احتساب |اضافه )?(?:ال)?ضريبه)/gu;
+  for (const f of facts) {
+    if (f.type !== 'money' || f.inGrid || f.role || f.limit || f.per) continue;
+    const t = passageOf(D, f.at).text;
+    const a = sentenceAt(t, f.s, f.e)[0];
+    const lead = low(t.slice(a, f.s));
+    const m = [...lead.matchAll(AFTER_TAX)].pop();
+    const mid = facts.filter((x) => x.type === 'money' && x.at === f.at && x.s >= a + (m?.index ?? 0) && x.e <= f.s);
+    if (m && lead.length === f.s - a && mid.length === 1 && mid[0].role === 'vat' && mid[0].value < f.value && /[)\s](?:it is|is|it comes to|that is|that makes|it makes|the (?:price|sum|total|amount|fee) is|=)?\s*(?:[a-z]{2,4}\.?\s*)?$/.test(lead.slice(m.index)) && !/\b(?:and|or)\b/.test(lead.slice(m.index))) { f.role = 'grand'; f.strong = true; f.vat = 'incl'; }
+  }
+  // "paid in four equal parts of AED 12,100 plus VAT", "أربع دفعات قيمة كل منها 12,100": one part, beside the whole price
+  for (const f of facts) {
+    if (f.type !== 'money' || f.inGrid || !['total', 'contract_total', 'grand', 'vat'].includes(f.role) || !inParts(f)) continue;
+    if (facts.some((x) => x !== f && x.type === 'money' && ['total', 'contract_total', 'grand', 'subtotal'].includes(x.role) && x.value > f.value * 1.3)) { f.role = 'stage'; f.vat = undefined; }
+  }
+  // "From 100 pieces the price of a cartridge is AED 35", "عند طلب 50 كرسيا او اكثر يصبح السعر 220": a price that depends on the number
+  const FROM_N = /\b(?:from|above|over|more than|at least|or more|if|when|starting (?:at|from))\b[^.;]{0,30}\d[^.;]{0,90}\b(?:price|cost|rate)\b|(?:بلغ\S*|تجاوز\S*|زاد\S*|اكثر من|عند (?:طلب|شراء)|ابتداء من)[^.;؛]{0,40}\d[^.;؛]{0,90}(?:^|\s)(?:ال)?سعر/u;
+  for (const f of facts) {
+    if (f.type !== 'money' || f.inGrid || !['total', 'contract_total', 'new_total', null, undefined].includes(f.role)) continue;
+    const t = passageOf(D, f.at).text;
+    const lead = low(t.slice(sentenceAt(t, f.s, f.e)[0], f.s));
+    if (FROM_N.test(lead) && facts.some((x) => ['count', 'number'].includes(x.type) && x.at === f.at && x.e <= f.s && x.value > 1 && x.s >= sentenceAt(t, f.s, f.e)[0])) { f.role = 'unit_price'; f.strong = true; f.tier = true; }
+  }
   // "AED 160 for each room and AED 900 for the restaurant": the second amount is the price of a part, not of everything
   for (const f of facts) {
     if (f.type !== 'money' || !['total', 'contract_total'].includes(f.role) || f.inGrid) continue;

@@ -37,18 +37,23 @@ export function spokenRates(doc) {
     const tail = low(g.text.slice(f.e, b)).replace(/^\s*\/\s*-/, '');
     const one = PER.test(tail) || f.role === 'unit_price' || /\b(?:one|each|every|an?|per) (?:[a-z-]+ ){1,3}(?:costs?|is|at|for)\s*$|(?:كل|الواحده?|واحده?)\s*(?:هو|هي|:)?\s*$/.test(lead);
     if (!one || /\b(?:late|delay|penalt|fine|damages|deposit|insur)|غرامه|تاخير|تامين/.test(`${lead} ${tail}`)) continue;
-    out.push({ f, words: wordsOf(`${lead} ${tail}`), times: timesOf(tail.slice(0, 60)) });
+    out.push({ f, words: wordsOf(`${lead} ${tail}`), times: timesOf(tail.slice(0, 60)), back: BACK.test(lead) });
   }
   return out;
 }
 
 const rowsOf = (bill) => bill.sections.filter((s) => s.kind === 'items' && s.at.price >= 0).flatMap((s) => s.lines.filter((l) => l.price && !l.cancelled && !l.optional && l.price.value > 0).map((l) => ({ l, words: wordsOf(`${l.desc ?? ''} ${l.about ?? ''}`), times: timesOf(`${l.unit ?? ''} ${l.qty?.at ? passageOf(bill, l.qty.at).text : ''} ${l.desc ?? ''} ${s.cols[s.at.price]?.label ?? ''} ${s.at.qty >= 0 ? s.cols[s.at.qty]?.label ?? '' : ''}`) })));
+// "credits AED 15 for each empty tub": money that comes back. It is the price of a row below zero.
+const BACK = /\b(?:credits?|credited|refunds?|refunded|gives? back|pays? back|discount|rebate)\b|(?:^|\s)(?:و)?(?:خصم|حسم|(?:ت|ي)?(?:رد|عيد|سترد))/u;
 export const hasRates = (deal, bill, changes = []) => !itemsOf(deal).some((x) => x.price) && rowsOf(bill).length > 0 && [deal, ...changes].some((d) => spokenRates(d).length > 0);
 
 // "You chose 52 pictures" in a mail, "for not more than 60 pictures" in the order, and the row "Editing of pictures | 52"
 const CAP = /(?:(?:no|not) more than|up to|at most|max(?:imum)?\.?(?: of)?|not exceed(?:ing)?|(?:لا|الا) (?:ي|ت)(?:زيد|تجاوز)(?: \p{L}+){0,2}(?: (?:عن|علي))?|بحد اقصي)\s*$/u;
 const OPEN = /\b(?:if|extra|additional|another|remaining|rest|first|second|third|last year|per|each|every|about|around|almost|at least)\b|\bmore\b(?! than)|\?|؟|اذا|اضافي|اخري|الباقي|المتبقي|لكل|حوالي|نحو/;
+// "From 80 bags on the price is AED 21": the number where another price begins
+const FROM_N = /(?:^|\s)(?:from|starting (?:at|from|with)|(?:a )?minimum(?: of)?|ابتداء من|بدءا من|(?:بلغ|تجاوز|زاد)\S*(?: \p{L}+){0,2}|عند (?:طلب|شراء))\s*$/u;
 const SMALL_WORD = /^(?:and|for|per|the|with|from|each|every|per|aed|usd|eur|sar|dirhams?|percent|times|more|less|than|درهم\p{L}*|من|في|علي|لكل|كل)$/u;
+const MONTH = /^(?:jan(?:uary)?|feb(?:ruary)?|mar(?:ch)?|apr(?:il)?|may|june?|july?|aug(?:ust)?|sept?(?:ember)?|oct(?:ober)?|nov(?:ember)?|dec(?:ember)?|يناير|فبراير|مارس|ابريل|مايو|يونيو|يوليو|اغسطس|سبتمبر|اكتوبر|نوفمبر|ديسمبر)$/;
 function countsFor(doc, row) {
   const out = [];
   for (const g of doc.passages) {
@@ -58,11 +63,11 @@ function countsFor(doc, row) {
     for (const m of t.matchAll(/(?<![\d.,/-])(\d[\d,]*)\s+(\p{L}{3,})(?:[ \t]+(\p{L}{3,}))?/gu)) {
       // "9 fuel cards": the thing can be the second word
       if (!row.words.includes(stemOf(m[2])) && m[3] && !SMALL_WORD.test(m[2]) && !TIME.some(([, re]) => re.test(m[2]))) m[2] = m[3];
-      if (!row.words.includes(stemOf(m[2])) || TIME.some(([, re]) => re.test(m[2]))) continue;
+      if (!row.words.includes(stemOf(m[2])) || MONTH.test(m[2]) || TIME.some(([, re]) => re.test(m[2]))) continue;
       const from = Math.max(0, ...[...t.slice(0, m.index).matchAll(/[.;؛\n](?=\s|$)/g)].map((x) => x.index + 1));
       const cut = t.slice(m.index).search(/[.;؛\n](?=\s|$)|,\s+one\s+(?:for|per)\s+(?:each|every)\b/);
       const cap = CAP.test(t.slice(from, m.index));
-      out.push({ value: Number(m[1].replace(/,/g, '')), cap, open: !cap && OPEN.test(t.slice(from, cut < 0 ? t.length : m.index + cut)), at: g.id, s: m.index, e: m.index + m[1].length, noun: m[2] });
+      out.push({ value: Number(m[1].replace(/,/g, '')), cap, open: !cap && (FROM_N.test(t.slice(from, m.index)) || OPEN.test(t.slice(from, cut < 0 ? t.length : m.index + cut))), at: g.id, s: m.index, e: m.index + m[1].length, noun: m[2] });
     }
   }
   return out;
@@ -98,7 +103,7 @@ export function saidCounts(deal, bill, others = []) {
 // others: letters and amendments of the folder, where a new price can stand. done: prices of the bill that another check has seen.
 export function compareRowRates(deal, bill, others = [], done = []) {
   // A new row or a new price stands in the amendment.
-  const R = [...others.filter((d) => d.type === 'amendment').flatMap((d) => spokenRates(d).map((r) => ({ ...r, d }))), ...spokenRates(deal).map((r) => ({ ...r, d: deal }))];
+  const R = [...others.filter((d) => d.type === 'amendment').flatMap((d) => spokenRates(d).map((r) => ({ ...r, d }))), ...spokenRates(deal).map((r) => ({ ...r, d: deal }))].filter((r) => !r.back);
   const good = [];
   const findings = [];
   const c0 = (f, l) => l.price.currency ?? f.currency ?? bill.currency ?? deal.currency;
