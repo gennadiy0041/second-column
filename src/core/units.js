@@ -344,7 +344,7 @@ function compareDims(deal, d, E, where, out, good) {
     if (!b.length || new Set(a.map((x) => x.value)).size !== 1 || new Set(b.map((x) => x.value)).size !== 1 || ![...a[0].near].some((w) => b[0].near.has(w))) continue;
     if (Math.abs(a[0].value - b[0].value) < 1e-9) { good.push(E(deal, a[0]), E(d, b[0])); continue; }
     if (Math.max(a[0].value, b[0].value) > 3 * Math.min(a[0].value, b[0].value)) continue;
-    out.push({ key: `place:${deal.file}|${d.file}:size:${kind}`, kind: 'place', status: S.disagrees, title: `The ${kind} is ${a[0].text} in the ${titleOf(deal)} and ${b[0].text} in ${where}`, detail: 'The two papers must give the same size.', evidence: [E(deal, a[0]), E(d, b[0])], data: { a: deal.file, b: d.file, what: 'size' } });
+    out.push({ key: `place:${deal.file}|${d.file}:size:${kind}`, kind: 'term', status: S.disagrees, title: `The ${kind} is ${a[0].text} in the ${titleOf(deal)} and ${b[0].text} in ${where}`, detail: 'The two papers must give the same size.', evidence: [E(deal, a[0]), E(d, b[0])], data: { a: deal.file, b: d.file, what: 'size' } });
   }
 }
 // "the drawings A-01 to A-06", and a list with A-01 ... A-07
@@ -383,7 +383,7 @@ function compareMarks(deal, d, E, where, out, good) {
     const [A, B] = [read(deal), read(d)];
     if (!A.length || !B.length || A.some((x) => B.some((y) => y.value === x.value))) { if (A.length && B.length) good.push(E(deal, A.find((x) => B.some((y) => y.value === x.value))), E(d, B.find((y) => A.some((x) => y.value === x.value)))); continue; }
     if (new Set(A.map((x) => x.value)).size !== 1 || new Set(B.map((x) => x.value)).size !== 1) continue;
-    out.push({ key: `place:${deal.file}|${d.file}:${what}`, kind: 'place', status: S.disagrees, title: `The ${what} is ${A[0].text} in the ${titleOf(deal)} and ${B[0].text} in ${where}`, detail: 'The two papers must name the same one.', evidence: [E(deal, A[0]), E(d, B[0])], data: { a: deal.file, b: d.file, what } });
+    out.push({ key: `place:${deal.file}|${d.file}:${what}`, kind: 'term', status: S.disagrees, title: `The ${what} is ${A[0].text} in the ${titleOf(deal)} and ${B[0].text} in ${where}`, detail: 'The two papers must name the same one.', evidence: [E(deal, A[0]), E(d, B[0])], data: { a: deal.file, b: d.file, what } });
   }
 }
 function codeList(doc, head) {
@@ -402,7 +402,7 @@ function compareRanges(deal, d, E, where, out, good) {
     const say = (n) => `${x.head}${String(n).padStart(String(x.to).length > 1 || /0/.test(x.text) ? 2 : 1, '0')}`;
     const last = l[l.length - 1];
     if (!miss.length && !more.length) { good.push(E(deal, x), evidence(d, last.id)); continue; }
-    out.push({ key: `range:${deal.file}|${d.file}:${x.head}`, kind: 'place', status: S.disagrees, title: `The ${titleOf(deal)} names ${x.text}, ${where} has ${say(Math.min(...l.map((y) => y.n)))} to ${say(Math.max(...l.map((y) => y.n)))}${miss.length && miss.length < 4 && !(miss.includes(x.to)) ? ` without ${miss.map(say).join(', ')}` : ''}`, detail: 'The two papers must name the same numbers.', evidence: [E(deal, x), evidence(d, (more[0] ?? last).id)], data: { a: deal.file, b: d.file, what: 'numbers' } });
+    out.push({ key: `range:${deal.file}|${d.file}:${x.head}`, kind: 'term', status: S.disagrees, title: `The ${titleOf(deal)} names ${x.text}, ${where} has ${say(Math.min(...l.map((y) => y.n)))} to ${say(Math.max(...l.map((y) => y.n)))}${miss.length && miss.length < 4 && !(miss.includes(x.to)) ? ` without ${miss.map(say).join(', ')}` : ''}`, detail: 'The two papers must name the same numbers.', evidence: [E(deal, x), evidence(d, (more[0] ?? last).id)], data: { a: deal.file, b: d.file, what: 'numbers' } });
   }
 }
 const PAPERS = ['quote', 'letter', 'record', 'purchase_request', 'other', 'unknown', 'order', 'purchase_order', 'annex', 'invoice', 'amendment', 'delivery_note'];
@@ -430,10 +430,10 @@ export function comparePlaces(deal, docs) {
       // One place on each side: then both papers speak of the same one
       if (new Set(A.map(val)).size !== 1 || new Set(B.map(val)).size !== 1) continue;
       if (what === 'area' && !(Math.max(A[0].value, B[0].value) <= 2 * Math.min(A[0].value, B[0].value))) continue;
-      out.push({ key: `place:${deal.file}|${d.file}:${what}:${kind}`, kind: 'place', status: S.disagrees, title: what === 'place' ? `The ${titleOf(deal)} is for ${A[0].text.replace(/\s*:\s*/, ' ')}, ${where} is about ${B[0].text.replace(/\s*:\s*/, ' ')}` : `The size is ${A[0].text} in the ${titleOf(deal)} and ${B[0].text} in ${where}`, detail: what === 'place' ? 'The two papers must name the same place.' : 'The two papers must give the same size.', evidence: [E(deal, A[0]), E(d, B[0])], data: { a: deal.file, b: d.file, what } });
+      out.push({ key: `place:${deal.file}|${d.file}:${what}:${kind}`, kind: 'term', status: S.disagrees, title: what === 'place' ? `The ${titleOf(deal)} is for ${A[0].text.replace(/\s*:\s*/, ' ')}, ${where} is about ${B[0].text.replace(/\s*:\s*/, ' ')}` : `The size is ${A[0].text} in the ${titleOf(deal)} and ${B[0].text} in ${where}`, detail: what === 'place' ? 'The two papers must name the same place.' : 'The two papers must give the same size.', evidence: [E(deal, A[0]), E(d, B[0])], data: { a: deal.file, b: d.file, what } });
     }
   }
-  if (good.length) out.push({ key: `place-ok:${deal.file}`, kind: 'place', status: S.agrees, title: `The place and its size are the same in the ${titleOf(deal)} and in the other papers`, detail: '', evidence: good.slice(0, 6), data: { a: deal.file } });
+  if (good.length) out.push({ key: `place-ok:${deal.file}`, kind: 'term', status: S.agrees, title: `The place and its size are the same in the ${titleOf(deal)} and in the other papers`, detail: '', evidence: good.slice(0, 6), data: { a: deal.file } });
   return out;
 }
 
