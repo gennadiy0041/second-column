@@ -57,6 +57,16 @@ often only one language is updated during negotiations while the other column st
 
   By the rule fixed before the run the model did not help there. After the run the folders were read and the program was corrected, so this set is
   now a set for development too.
+- Fourth run, commit 6cddeeb, 40 new folders with 55 planted mistakes, both modes. The program was not changed after it:
+
+  | | With the model | Without the model |
+  | --- | --- | --- |
+  | Planted mistakes found | 29 of 55 | 28 of 55 |
+  | False alarms | 19 | 25 |
+  | Clean folders called ready | 6 of 20 | 5 of 20 |
+  | Folders with a mistake that were called ready | 1 of 20 | 1 of 20 |
+
+  By the same rule the model helped, by one mistake. So `MODEL` is `true` on the public page. Say it as small as it is.
 - "Ready to sign" needs two things: no open point, and nothing that matters was left without a comparison. Else the words are "No open points,
   but not everything was compared".
 - After a change in the own copy of a paper between two sides the verdict is "Ready to send back", never "Ready to sign".

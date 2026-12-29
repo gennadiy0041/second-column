@@ -104,7 +104,7 @@ What was measured with commit `d2321c0`, on 29 December 2026: 49 papers in two l
 
 In 160 folders without such changes the model changed no result. With the model, 46 and 76 of 499 clauses in the first two groups had no sure partner. The agent names them.
 The limits of the model were chosen on the same folders, and AI agents wrote the Arabic texts, so real contracts can give other results.
-On 40 new folders the model did not help. The table is under "What was measured".
+On the third set of new folders the model did not help. On the fourth set it helped a little: one more mistake found, and fewer false alarms. Both tables are under "What was measured".
 Sources, sizes and check sums are in [model/README.md](model/README.md).
 
 ## Try it
@@ -138,8 +138,25 @@ python -X utf8 demo/make.py      builds the demo folders again (needs python-doc
 
 ## What was measured
 
-All folders in the tests are synthetic and were made by AI agents. Nobody answers questions in these tests. The first two runs used no language model. The third run was made with it and without it.
+All folders in the tests are synthetic and were made by AI agents. Nobody answers questions in these tests. The first two runs used no language model. The third and the fourth run were made with it and without it.
 Each set was frozen before its first run, and only that first run is reported here.
+
+**Fourth set, 29 December 2026, commit `6cddeeb`.** This is the version of the program that you see here. 40 new folders: 20 with planted mistakes (55 in all) and 20 without a mistake.
+
+| First run on 40 folders that the program had never seen | With the model | Without the model |
+| --- | --- | --- |
+| Planted mistakes found | 29 of 55 | 28 of 55 |
+| Shown as "to look at", not as a mistake | 4 of 55 | 5 of 55 |
+| Missed | 22 of 55 | 22 of 55 |
+| Clean folders called ready | 6 of 20 | 5 of 20 |
+| Clean folders with at least one false alarm | 6 of 20 | 7 of 20 |
+| False alarms in 40 folders | 19 | 25 |
+| Folders with a mistake that were called ready | 1 of 20 | 1 of 20 |
+| Folders where the program stopped with an error | 0 of 40 | 0 of 40 |
+
+By the rule that was fixed before the run, the model helped: it found more mistakes, and no clean folder got a new false alarm. But the gain is one mistake in 55, and that is weak evidence. So the page uses the model, and one line in the code turns it off.
+Between an English and an Arabic text the program found 19 of 25 mistakes. Between papers in one language it found only 10 of 30: a condition in a free sentence that says something else in a second paper is often missed.
+One folder with two mistakes was called ready. Read the papers yourself before you sign.
 
 **Third set, 29 December 2026, commit `d2321c0`.** 40 new folders: 20 with planted mistakes (55 in all) and 20 without a mistake. The program read them two times, with the language model and without it.
 
@@ -188,10 +205,9 @@ But the program did too little with these pairs, and most of the missed mistakes
 The program was corrected after each run, and the folders were read for that. Between the two runs, other AI agents wrote 44 more folders to look for mistakes in it.
 After the second run came about 60 more small folders, 42 of them from an agent that acted as a stranger. Again they showed new mistakes, and the program was corrected again.
 The folders of the third set were read after the third run, and the program was corrected once more.
-So all of these sets are now sets for development, and the numbers describe the versions named above, not the current one.
-A number for the current version needs new folders.
+So the first three sets are now sets for development, and their numbers describe the versions named above. The fourth set was run once, and the program was not changed after it.
 
-What the numbers show: in the first two sets the program found most of the planted mistakes, in the third set about half. In all three it stopped too often at a folder that is in order.
+What the numbers show: in the first two sets the program found most of the planted mistakes, in the third and the fourth set about half. The sets are not equally hard, so the difference between them is no progress and no step back. In all four it stopped too often at a folder that is in order.
 Common reasons in the second set were a second list of names, and offers from firms that were not chosen. In the third set they were a percent taken from the wrong sum, and an amendment or a new version that replaces an older paper.
 The numbers say nothing about real contracts and real offices.
 
