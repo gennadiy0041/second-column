@@ -13,7 +13,7 @@ test('the local server gives the page and nothing else, and says when the port i
   try {
     await once(a.stdout, 'data');
     const status = async (p) => (await fetch(`http://127.0.0.1:${port}${p}`)).status;
-    for (const p of ['/', '/index.html', '/src/ui/app.js', '/src/ui/worker.js', '/demo/D-clean-folder/Purchasing%20rules.docx']) assert.equal(await status(p), 200, p);
+    for (const p of ['/', '/index.html', '/src/ui/app.js', '/src/ui/worker.js', '/src/model/worker.js', '/model/tokenizer-en-ar.json.gz', '/demo/D-clean-folder/Purchasing%20rules.docx']) assert.equal(await status(p), 200, p);
     for (const p of ['/.git/config', '/pitch/PITCH.md', '/tests/folders.js', '/BRIEF.md', '/src/..%2f.git/config', '/src/']) assert.equal(await status(p), 404, p);
     const b = run(port);
     let said = '';
