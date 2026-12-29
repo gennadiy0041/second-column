@@ -299,6 +299,17 @@ export function peopleColumn(heading, cells) {
   return h === 2 ? given >= 0.15 || named.length >= 5 : given >= (h ? 0.3 : 0.6);
 }
 
+// "Ms Oyelaran", "Dr. Haddad", "م. سعاد": a title and one name. In a column of a list this is a person.
+const ONE_TITLED = /^(?:mr|mrs|ms|miss|dr|eng|prof|sir|sister|coach|captain|sheikh|sheikha)\.?\s+\p{Lu}[\p{L}'’-]+$|^(?:السيد|السيده|السيدة|الاستاذ|الأستاذ|الاستاذه|الأستاذة|الدكتور|الدكتوره|الدكتورة|المهندس|المهندسه|المهندسة|أ|م|د)\.?\s+[\u0621-\u064A]{3,}$/iu;
+export const personCell = (v) => looksLikeName(v) || ONE_TITLED.test(String(v).trim());
+// "Ms Varga" and "Elena Varga"
+export function titledSame(a, b) {
+  const [A, B] = [a, b].map((x) => ONE_TITLED.test(String(x).trim()));
+  if (A === B) return false;
+  const [s, l] = (A ? [a, b] : [b, a]).map(nameTokens);
+  return s.length === 1 && l.length > 1 && (s[0] === l[l.length - 1] || (isAr(a) && l.includes(s[0])));
+}
+
 const AR_SMALL = /^(?:في|من|إلى|الى|على|عن|مع|وفق|وفقا|حسب|خلال|قبل|بعد|بين|هذا|هذه|بهذا|بهذه|لهذا|ذلك|كل|لكل|أو|او|ثم|التي|الذي|لا|لم|لن|يتم|تم|هو|هي|كما|حتى|عند|غير)$/;
 export function looksLikeName(v) {
   const t = normal(v).n.trim();

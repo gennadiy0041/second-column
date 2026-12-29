@@ -11,7 +11,8 @@ import { fold, low, normal } from './normal.js';
 import { findValues, round2 } from './values.js';
 import { sayDate, addDays, addMonths, dayDiff, daysIn, compareDates, resolve, orderShown, MONTH_LISTS, monthPattern } from './dates.js';
 import { rowLabel, columnSums, plainSums, cellNumber } from './tables.js';
-import { compareNames, compareOrgs, orgKey, editDistance, looksLikeName } from './names.js';
+import { compareNames, compareOrgs, orgKey, editDistance, looksLikeName, titledSame } from './names.js';
+import { listsOf, matches, groupWord, groupsIn } from './people.js';
 import { pairClauses, compareValues, GLOSSARY } from './clauses.js';
 import { compareWording, smallNumbers, dayAndHour, KEY_WORDS } from './phrases.js';
 import { ownSides } from './sides.js';
@@ -1741,10 +1742,50 @@ const GENERIC = /person|people|participant|guest|visitor|delegate|attendee|membe
 const kindOfPeople = (w) => (/student|scholar|graduate|pupil|طالب|طلاب|طلبه|طالبات/i.test(w) ? 'student' : /staff|employee|worker|teacher|researcher|موظف|عامل|عمال/i.test(w) ? 'staff' : !w || GENERIC.test(low(w)) ? 'person' : 'job');
 const stem = (w) => (low(w).match(/[\p{L}]+/gu) ?? []).pop()?.replace(/(?:ies|(?<=s|x|z|ch|sh)es|s)$/, '') ?? '';
 
+// "the camp for 26 pupils. The names are in our file": a booking for a group counts when the same place speaks of the names.
+const namesHere = (d, f) => /\bnames?\b|\blist(?:ed)?\b|\bannex\b|\battached\b|\benclosed\b|(?:^|\s)(?:ال|ب|و)*(?:اسماء|اسماو\S*|قايمه|كشف|مرفق\S*|ملحق)(?!\p{L})/u.test(low(passageOf(d, f.at).text));
+// "26 pupils and 4 members of staff" next to the lists "Pupils" and "Staff": each number belongs to the list with its word.
+// "Pupils going: 26" under a list: the paper counts its own names.
+function countedByName(counts, L) {
+  const findings = [];
+  const taken = new Set();
+  const own = [];
+  const live = (x) => x.rows.filter((r) => !r.spare);
+  const E = (x) => { const r = live(x)[live(x).length - 1]; return evidence(x.d, r.at, r.s ?? 0, r.e ?? null, { value: live(x).length }); };
+  for (const d of new Set(L.map((x) => x.d))) {
+    const mine = L.filter((x) => x.d === d && live(x).length);
+    if (mine.length > 1) for (const { d: cd, f } of counts) {
+      // "4 members of staff"
+      const of = /^\s*\)?\s*(?:members? )?of (?:the |our )?([a-z]+)/.exec(low(passageOf(cd, f.at).text.slice(f.e, f.e + 40)))?.[1] ?? '';
+      const w = [f.noun, of].map(groupWord).find((x) => x >= 0) ?? -1;
+      const hit = w < 0 || f.unsure ? [] : mine.filter((x) => groupsIn(x.title).has(w));
+      if (hit.length !== 1 || !mine.some((x) => x !== hit[0] && !groupsIn(x.title).has(w))) continue;
+      const [x] = hit;
+      const n = live(x).length;
+      const head = x.title.split(' / ')[0];
+      taken.add(f);
+      if (findings.some((y) => y.data.a === cd.file && y.data.fact.value === f.value && y.data.list === head)) continue;
+      const data = { a: cd.file, b: d.file, count: f.value, names: n, fact: f, list: head };
+      if (f.value === n) findings.push({ key: `count:${cd.file}|${d.file}:${x.l.table}`, kind: 'headcount', status: S.agrees, title: `The ${titleOf(cd)} says ${sayNumber(n)}, and the list "${short(head, 40)}" has ${plural(n, 'name')}`, detail: `List: ${d.file}.`, evidence: [ev(cd, f, { value: n }), E(x)], data });
+      else { const gone = x.l.rows.length - x.rows.length; findings.push({ key: `count:${cd.file}|${d.file}:${x.l.table}`, kind: 'headcount', status: S.disagrees, title: `The ${titleOf(cd)} says ${sayNumber(f.value)}, the list "${short(head, 40)}" has ${plural(n, 'name')}`, detail: `The list is in "${d.file}"${gone ? `. ${plural(gone, 'cancelled row was', 'cancelled rows were')} not counted` : ''}. The last name is "${live(x)[n - 1].name}".`, calc: `${n} - ${f.value} = ${n - f.value}`, evidence: [ev(cd, f, { value: f.value }), E(x)], data }); }
+    }
+    for (const x of mine) {
+      const s = d.sections.find((y) => y.table === x.l.table && y.kind === 'people');
+      const t = s && s.at.qty < 0 && s.at.amount < 0 && s.at.incl < 0 ? s.sums.find((y) => y.kind === 'total' && Number.isInteger(y.value ?? y.qty) && !y.cancelled) : null;
+      const v = t && (t.value ?? t.qty);
+      const rows = x.l.rows.length;
+      // The number with the cancelled rows, or without the replacements, is right too.
+      if (!t || v < 2 || v > rows * 2 || x.l.register || [x.rows.length, rows, live(x).length, x.rows.filter((r) => !r.escort).length].includes(v)) continue;
+      own.push({ key: `count:${d.file}:${x.l.table}:own`, kind: 'headcount', status: S.disagrees, title: `"${d.file}" says "${short(t.label.replace(/\s*\/\s*[\d.,]+\s*$/, ''), 40)}: ${sayNumber(v)}", and its list has ${plural(live(x).length, 'name')}`, detail: `The last name is "${live(x)[live(x).length - 1].name}".`, calc: `${live(x).length} - ${v} = ${live(x).length - v}`, evidence: [evidence(d, t.at, 0, null, { value: v }), E(x)], data: { a: d.file, b: d.file, count: v, names: live(x).length } });
+    }
+  }
+  return { findings, taken, own };
+}
+
 export function compareHeadcount(docs) {
   const counts = [];
   for (const d of docs) {
-    const mine = d.facts.filter((f) => f.role === 'headcount' && f.strong && f.value > 1 && !f.inGrid);
+    const mine = d.facts.filter((f) => f.role === 'headcount' && (f.strong || (f.group && namesHere(d, f))) && f.value > 1 && !f.inGrid);
     // "nine surveyors": a word that is not in the list of professions counts only when nothing else does.
     const maybe = mine.length ? [] : d.facts.filter((f) => f.role === 'maybe_people' && !f.limit && !f.inGrid && f.value > 2).map((f) => ({ ...f, unsure: true }));
     // "two students, Marko Petrov and Yara Salem, will come": the number belongs to the names behind it, not to the whole list.
@@ -1757,15 +1798,19 @@ export function compareHeadcount(docs) {
   // "9 students and 1 supervisor": the list can hold all ten.
   const single = (d) => d.facts.filter((f) => f.role === 'headcount' && f.value === 1 && !f.limit && !f.inGrid && counts.some((c) => c.d === d && c.f.at === f.at && Math.abs(c.f.s - f.s) < 80)).map((f) => f.value);
   // One list can stand in two tables: they are added up when they hold different people.
+  // A list with a few of the names ("Allergies") is not the list of everybody, and "26 pupils" means the list under the word "Pupils".
+  const L = listsOf(docs);
+  const some = new Set(L.filter((x) => x.part).map((x) => x.l));
+  const { findings: byList, taken, own: tallies } = countedByName(counts, L);
   const lists = docs.filter((d) => d.list.length).flatMap((d) => {
-    const all = d.list.map((l) => ({ rows: l.rows, live: l.rows.filter((r) => !r.cancelled && !r.escort && !r.spare), spares: l.rows.filter((r) => !r.cancelled && r.spare).length })).filter((l) => l.live.length);
+    const all = d.list.filter((l) => !some.has(l)).map((l) => ({ rows: l.rows, live: l.rows.filter((r) => !r.cancelled && !r.escort && !r.spare), spares: l.rows.filter((r) => !r.cancelled && r.spare).length })).filter((l) => l.live.length);
     if (!all.length) return [];
     const again = all.length > 1 && all.slice(1).some((l) => l.live.filter((r) => all[0].live.some((x) => (x.id && x.id === r.id) || fold(x.name) === fold(r.name))).length >= l.live.length * 0.5);
     const one = (l) => ({ d, l, live: l.live, spares: l.spares ?? l.rows.filter((r) => !r.cancelled && r.spare).length, escorts: l.rows.filter((r) => !r.cancelled && r.escort).length });
     return all.length === 1 || again ? all.map(one) : [{ ...one({ rows: all.flatMap((l) => l.rows), live: all.flatMap((l) => l.live) }), tables: all.map((l) => l.live.length) }];
   });
   if (!counts.length || !lists.length) return { result: !lists.length ? 'The agent found no list of names that it could count.' : 'No number of people was found in the text.', findings: [], none: true };
-  const findings = [];
+  const findings = [...byList, ...tallies];
   for (const { d, l, live, escorts, tables, spares } of lists) {
     const about = `${titleText(d)} ${d.file}`;
     const k0 = kindOfPeople(about);
@@ -1777,6 +1822,9 @@ export function compareHeadcount(docs) {
     const byDoc = new Map();
     for (const c of counts) {
       const k = kindOfPeople(c.f.noun ?? '');
+      // "a talk for 300 students" next to three names: the group is not the list.
+      if (!c.f.strong && (live.length < c.f.value * 0.5 || live.length > c.f.value * 2)) continue;
+      if (taken.has(c.f) || (k === 'job' && byList.some((x) => x.data.a === c.d.file && x.data.b === d.file))) continue;
       const named = k === 'job' && stem(c.f.noun).length > 3 && said.includes(stem(c.f.noun));
       if (k === 'job' ? listKind === 'student' && !named : k !== 'person' && listKind !== 'person' && k !== listKind) continue;
       if (!byDoc.has(c.d)) byDoc.set(c.d, []);
@@ -1865,8 +1913,24 @@ export function namesInProse(doc, rows) {
 }
 
 const BIRTH = /birth|\bborn\b|\bdob\b|expir|valid|issue|الميلاد|الانتهاء|الاصدار|صلاحيه/;
+// "Mohamed Refai is the same person as on our list", "two people with the same name": a paper of the folder answers the question about a name.
+const ONE_PERSON = /\b(?:is|are) (?:the )?(?:same|one) (?:person|man|woman|student|employee|name)\b|\bone and the same\b|\bpassport (?:writes|spells|says|has|shows)\b|\balso (?:written|spelled|spelt|known)\b|\bboth spellings\b|(?:الشخص|الطالب|الموظف|المتدرب)ه? نفسه|نفس (?:ال)?(?:شخص|طالب|موظف|متدرب)|شخص واحد|(?:ي|ت)كتب\S* (?:الاسم )?في (?:ال)?جواز|كما في (?:ال)?جواز/;
+const TWO_PERSONS = /\b(?:two|2) (?:different )?(?:people|persons|men|women|students|pupils|employees|trainees|staff|drivers|guests)\b[^.]{0,60}\b(?:same|one|equal|identical)\b|\b(?:same|identical) name[^.]{0,80}\b(?:two|different) (?:people|persons|men|women|students|pupils|employees|trainees)\b|\bnot the same person\b|\btwo different (?:people|persons|men|women|students|pupils|employees|trainees)\b|شخصان مختلفان|شخصين مختلفين|ليسا (?:ال)?شخص|(?:متدربان|طالبان|موظفان|شخصان|متدربين|طالبين|موظفين)[^.]{0,50}(?:الاسم نفسه|نفس الاسم|باسم واحد|اسم واحد)/;
+function answered(docs, names, re) {
+  for (const d of docs) {
+    if (d.type === 'policy') continue;
+    for (const [i, g] of d.passages.entries()) {
+      if (g.table || !re.test(low([g.text, d.passages[i + 1] && !d.passages[i + 1].table ? d.passages[i + 1].text : ''].join(' ')))) continue;
+      const near = fold([d.passages[i - 1]?.text ?? '', g.text, d.passages[i + 1]?.text ?? ''].join(' '));
+      if (names.some((n) => ` ${near} `.includes(` ${fold(n)} `))) return { file: d.file, ev: evidence(d, g.id) };
+    }
+  }
+  return null;
+}
+// Two lists of one file have the names of their sheets or of their tables.
+const listName = (x, y) => { const t = x.title.split(' / ')[0]; return x.d === y.d && t ? `the list "${short(t, 50)}"` : `"${x.d.file}"`; };
 export function compareNameLists(docs, rules = []) {
-  const lists = docs.flatMap((d) => d.list.map((l) => ({ d, l, rows: l.rows.filter((r) => !r.cancelled) })));
+  const lists = listsOf(docs);
   const findings = [];
   const one = (a, b) => rules.some((r) => r.kind === 'same-name' && ((r.data.a === a && r.data.b === b) || (r.data.a === b && r.data.b === a)));
   const E = (d, r) => evidence(d, r.at, r.s ?? 0, r.e ?? null);
@@ -1888,6 +1952,8 @@ export function compareNameLists(docs, rules = []) {
       if (t && l.table && !BIRTH.test(headText(d, l)) && [t, r].every((x) => dayOf(d, l, x)) && dayOf(d, l, t).iso !== dayOf(d, l, r).iso && !(r.id && t.id && r.id !== t.id)) return;
       // A timetable: one trainer on Monday and on Wednesday
       if (t && l.table && (() => { const [a, b] = [t, r].map((x) => low((doc1(d, l.table)?.rows.find((y) => y.includes(x.at)) ?? []).filter(Boolean).map((id) => passageOf(d, id).text).join(' ')).match(/\b(?:sun|mon|tues|wednes|thurs|fri|satur)day\b|\b\d{1,2}:\d{2}\b|(?<!\p{L})(?:ال)?(?:احد|اثنين|ثلاثاء|اربعاء|خميس|جمعه|سبت)(?!\p{L})/gu)?.join(' ')); return a && b && a !== b; })()) return;
+      const two = t && compareNames(t.name, r.name) === 'same' && t.id && r.id && t.id !== r.id ? answered(docs, [t.name, r.name], TWO_PERSONS) : null;
+      if (two) { findings.push({ key: `twice:${d.file}:${l.table}:${r.at}`, kind: 'name-twice', status: S.explained, title: `"${r.name}" stands twice in "${d.file}". "${two.file}" says that these are two people`, detail: `The IDs are ${t.id} and ${r.id}.`, explainedBy: [two.file], evidence: [E(d, t), E(d, r), two.ev], data: { doc: d.file, a: t.name, b: r.name } }); return; }
       if (t) findings.push({ key: `twice:${d.file}:${l.table}:${r.at}`, kind: 'name-twice', status: S.look, title: compareNames(t.name, r.name) === 'same' ? `"${r.name}" stands twice in "${d.file}"` : `"${t.name}" and "${r.name}" have the same ID in "${d.file}"`, detail: r.id && t.id ? (r.id === t.id ? `Both rows have the ID ${r.id}.` : `The IDs are ${t.id} and ${r.id}, so they can be two people.`) : 'Check that this is one person.', evidence: [E(d, t), E(d, r)], data: { doc: d.file, a: t.name, b: r.name } });
     });
   }
@@ -1904,7 +1970,10 @@ export function compareNameLists(docs, rules = []) {
     go((a, b) => compareNames(a.name, b.name) === 'order');
     go((a, b) => compareNames(a.name, b.name) === 'spelling');
     go((a, b) => compareNames(a.name, b.name) === 'shorter');
-    if (pairs.length < Math.max(2, Math.min(A.rows.length, B.rows.length) * 0.5)) continue; // lists of different people
+    go((a, b) => titledSame(a.name, b.name));
+    // One list names some of the people of the other one: "Allergies" next to "Pupils"
+    const [few, whole] = A.part?.l === B.l ? [A, B] : B.part?.l === A.l ? [B, A] : [null, null];
+    if (pairs.length < Math.max(few ? 1 : 2, Math.min(A.rows.length, B.rows.length) * 0.5)) continue; // lists of different people
     const days = pairs.map(([a, b]) => ({ a, b, x: dayOf(A.d, A.l, a), y: dayOf(B.d, B.l, b) })).filter((p) => p.x && p.y);
     if (days.length > 1 && days.filter((p) => p.x.iso === p.y.iso).length >= days.length * 0.5) for (const p of days.filter((q) => q.x.iso !== q.y.iso)) findings.push({ key: `day:${p.a.name}:${B.d.file}`, kind: 'date', status: S.disagrees, title: `The day of "${p.a.name}" is ${sayDate(p.x.iso)} in "${A.d.file}" and ${sayDate(p.y.iso)} in "${B.d.file}"`, detail: 'The other days in the two lists are the same.', evidence: [ev(A.d, p.x, { value: p.x.iso }), ev(B.d, p.y, { value: p.y.iso })], data: { a: A.d.file, b: B.d.file } });
     // Student numbers and passport numbers are different kinds of ID: they are compared when most of them are equal.
@@ -1916,13 +1985,19 @@ export function compareNameLists(docs, rules = []) {
       const key = `name:${[a.name, b.name].sort().join('|')}`;
       const base = { key, evidence: [E(A.d, a), E(B.d, b)], data: { a: a.name, b: b.name, docA: A.d.file, docB: B.d.file, id: sameId ? a.id : null } };
       if (oneKind && a.id && b.id && a.id !== b.id) findings.push({ ...base, key: `id:${key}`, kind: 'name-id', status: S.look, title: `"${a.name}" has the ID ${a.id} in one list and ${b.id} in the other`, detail: 'One of the two IDs may be a typing mistake, or these are two people.', evidence: a.idAt && b.idAt ? [evidence(A.d, a.idAt), evidence(B.d, b.idAt)] : base.evidence });
-      if (c === 'same' || c === 'order' || one(a.name, b.name)) { same2.add(fold(a.name)); if (good.length < 4) good.push(E(A.d, a), E(B.d, b)); continue; }
+      if (c === 'same' || c === 'order' || one(a.name, b.name) || titledSame(a.name, b.name)) { same2.add(fold(a.name)); if (good.length < 4) good.push(E(A.d, a), E(B.d, b)); continue; }
       // Two lists of the same people, every other name is the same, and one letter differs: surely one person and a typing mistake.
       const [ta, tb] = [a, b].map((x) => fold(x.name).split(' '));
       const typo = c === 'spelling' && ta.length === tb.length && A.rows.length === B.rows.length && pairs.length === A.rows.length && pairs.length > 2 && ta.filter((w, i2) => w !== tb[i2]).length === 1 && ta.every((w, i2) => w === tb[i2] || editDistance(w, tb[i2]) === 1) && pairs.every(([p, q]) => (p === a && q === b) || ['same', 'order'].includes(compareNames(p.name, q.name)));
       findings.push({ ...base, kind: 'name-spelling', status: c === 'different' || typo ? S.disagrees : S.look, title: c === 'spelling' ? `One name is spelled in two ways: "${a.name}" and "${b.name}"` : c === 'shorter' ? `One name is shorter in one list: "${a.name}" and "${b.name}"` : `The ID ${a.id} belongs to "${a.name}" in one list and to "${b.name}" in the other`, detail: c === 'different' ? 'One ID has two different names.' : sameId ? `Both rows have the ID ${a.id}, so this is probably one person. The spelling must match the passport.` : 'This is probably one person. The spelling must match the passport.' });
     }
     for (const [x, inn, out] of [...A.rows.filter((a) => !pairs.some((p) => p[0] === a)).map((x) => [x, A, B]), ...B.rows.filter((b) => !usedB.has(b)).map((x) => [x, B, A])]) {
+      if (few || A.part || B.part) {
+        // Only a name that the full list does not have is wrong. A person who does not go can still stand in the list of allergies.
+        if (inn !== few || whole.l.rows.some((r) => matches(r, x)) || findings.some((f) => f.key === `missing:${x.name}:${whole.d.file}`)) continue;
+        findings.push({ key: `missing:${x.name}:${whole.d.file}`, kind: 'name-missing', status: S.disagrees, title: `"${x.name}" is in ${listName(few, whole)} and not in ${listName(whole, few)}`, detail: 'Everybody in the short list must stand in the full list.', evidence: [E(inn.d, x), E(whole.d, whole.rows[whole.rows.length - 1])], data: { name: x.name, a: inn.d.file, b: whole.d.file } });
+        continue;
+      }
       findings.push({ key: `missing:${x.name}:${out.d.file}`, kind: 'name-missing', status: S.disagrees, title: `"${x.name}" is in "${inn.d.file}" and not in "${out.d.file}"`, detail: 'The two lists must have the same people.', evidence: [E(inn.d, x), E(out.d, out.rows[out.rows.length - 1])], data: { name: x.name, a: inn.d.file, b: out.d.file } });
     }
   }
@@ -1934,6 +2009,8 @@ export function compareNameLists(docs, rules = []) {
     const key = `name:${[x.row.name, x.name].sort().join('|')}`;
     // "Dr. Omar Salem leads the group" next to the student Omar Saleh: probably two people
     const titled = /(?:^|[^\p{L}])(?:dr|prof|professor|eng|mr|mrs|ms|captain|coach|الدكتوره?|الاستاذه?|المهندسه?|السيده?|د|م)\.?\s*$/iu.test(low(passageOf(d, x.at).text.slice(0, x.s))) && !/\b(?:dr|prof|eng|mr|mrs|ms)\b\.?|الدكتور|الاستاذ|المهندس|السيد/i.test(x.row.name);
+    const oneMan = findings.some((f) => f.key === key) ? null : answered(docs, [x.name, x.row.name], ONE_PERSON);
+    if (oneMan) { findings.push({ key, kind: 'name-spelling', status: S.explained, title: `"${x.row.name}" and "${x.name}" are one person. "${oneMan.file}" says so`, detail: '', explainedBy: [oneMan.file], evidence: [E(from.d, x.row), evidence(d, x.at, x.s, x.e)], data: { a: x.row.name, b: x.name, docA: from.d.file, docB: d.file, id: null } }); continue; }
     if (!findings.some((f) => f.key === key)) findings.push({ key, kind: 'name-spelling', status: S.look, title: `One name is spelled in two ways: "${x.row.name}" and "${x.name}"`, detail: titled ? 'These can be two people.' : 'This is probably one person.', ...(titled ? { soft: true } : {}), evidence: [E(from.d, x.row), evidence(d, x.at, x.s, x.e)], data: { a: x.row.name, b: x.name, docA: from.d.file, docB: d.file, id: null } });
   }
   if (same2.size) findings.push({ key: 'names-ok', kind: 'names', status: S.agrees, title: `${plural(same2.size, 'name')} ${same2.size === 1 ? 'is' : 'are'} the same in the lists`, detail: '', evidence: good, data: {} });
@@ -2254,6 +2331,7 @@ export function checkDates(docs, { order = null } = {}) {
     if (['contract', 'purchase_order'].includes(d.type) && !broken) for (const x of del) {
       if (end && lo(x) > hi(end)) push({ key: `date-late:${d.file}:${x.at}`, kind: 'date', status: S.disagrees, title: `Delivery on ${say(x)} is after the end of the contract on ${say(end)}`, detail: '', evidence: [E(d, x), E(d, end)], data: { doc: d.file } }, []);
       else if (end && hi(x) > lo(end) && (x.ambiguous || end.ambiguous)) push({ key: `date-late:${d.file}:${x.at}`, kind: 'date', status: S.look, title: `Delivery can be after the end of the contract: ${say(x)} and ${say(end)}`, detail: '', evidence: [E(d, x), E(d, end)], data: { doc: d.file } }, [x, end]);
+      else if (start && hi(x) < lo(start) && /\b(?:complet(?:ed?|ion)|finish(?:ed)?)\b|(?:ي|ت)?نجز|انجاز|(?:ي|ت)نتهي|الانتهاء من/.test(low(passageOf(d, x.at).text.slice(Math.max(0, x.s - 60), x.s))) && !PAST.test(low(ev(d, x).quote))) push({ key: `date-early:${d.file}:${x.at}`, kind: 'date', status: S.disagrees, title: `The work must be complete on ${say(x)}, before its start on ${say(start)}`, detail: `Both dates stand in the ${titleOf(d)}.`, calc: x.iso && start.iso ? `${dayDiff(start.iso, x.iso)} days` : null, evidence: [E(d, x), E(d, start)], data: { doc: d.file } }, []);
       else if (start && hi(x) < lo(start)) push({ key: `date-early:${d.file}:${x.at}`, kind: 'date', status: S.look, title: `Delivery on ${say(x)} is before the start of the contract on ${say(start)}`, detail: '', evidence: [E(d, x), E(d, start)], data: { doc: d.file } }, []);
       else if (end) good.push(E(d, x));
     }

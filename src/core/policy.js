@@ -6,7 +6,7 @@ import { fold, low, normal } from './normal.js';
 import { findValues, round2 } from './values.js';
 import { scaleIn } from './tables.js';
 import { STATUS, titleOf, ev, sayTerm, sameSupplier } from './checks.js';
-import { sayMoney, sayPct, plural, short } from './say.js';
+import { list, sayMoney, sayPct, plural, short } from './say.js';
 import { firmPrices } from './offers.js';
 import { sameTitle, titleKey, titledPeople } from './roles.js';
 
@@ -69,6 +69,8 @@ export function offersSaid(text, vals = findValues(text)) {
   const list = vals.filter((v) => ['number', 'count'].includes(v.type) && Number.isInteger(v.value) && v.value >= 1 && v.value <= 10 && !(v.s <= 3 && /^\s*[.)]?\s*$/.test(text.slice(0, v.s)) && v.form !== 'words'));
   return list.find((v) => OFFER.test(low(text.slice(v.core?.[1] ?? v.e))) || (v.noun !== undefined && /offer|quot|bid|عرض|عروض/.test(low(text.slice(v.s, v.e))))) ?? list.find((v) => /(?:quotations?|quotes?|offers?|bids?)(?: (?:needed|required|compared|received|asked for))?\s*[:|=]\s*$|(?:عروض\S*)(?: \S+){0,2}\s*[:|=]\s*$/.test(low(text.slice(0, v.s)))) ?? ofWord(text);
 }
+// "We cannot quote", "نعتذر عن تقديم عرض": an answer of a supplier without an offer
+const DECLINES = /\b(?:cannot|can not|can't|could not|unable to|not able to|do not|don't|will not) (?:\w+ ){0,2}(?:quote|offer|bid)\b|\b(?:no quote|no offer|no bid|declin\w+ to (?:quote|offer|bid))\b|(?:اعتذ|(?:ن|ي|ت)عتذ)\S* (?:\S+ ){0,3}(?:عرض|تقديم|تسعير)|لا (?:ن|ي|ت)(?:ستطيع|مكن)\S* (?:\S+ ){0,3}(?:عرض|تسعير)/;
 // "العروض الثلاثة", "all three were compared"
 const AR_COUNT = { اثنين: 2, ثلاثه: 3, اربعه: 4, خمسه: 5 };
 function ofWord(text) {
@@ -174,7 +176,7 @@ export function readPolicy(p) {
     if (g.part && g.part !== 'body') return;
     for (const [a, b] of spans(g.text)) {
       const text = g.text.slice(a, b);
-      if (text.trim().split(/\s+/).length < 4 || !(MUST.test(low(text)) || (/approv|authori[sz]|\bsign(?:s|ed)?\b|يعتمد|يوافق|يوقع|اعتماد|موافقه/.test(low(text)) && findValues(text).some((v) => v.type === 'money'))) || used.has(`${g.id}:${a}`) || (i === 0 && !/[.]\s*$/.test(text))) continue;
+      if (text.trim().split(/\s+/).length < 4 || !(MUST.test(low(text)) || (/approv|authori[sz]|\bsign(?:s|ed)?\b|يعتمد|يوافق|يوقع|اعتماد|موافقه/.test(low(text)) && findValues(text).some((v) => v.type === 'money'))) || used.has(`${g.id}:${a}`) || (DECLINES.test(low(text)) && rules.some((r) => r.what === 'quotes')) || (i === 0 && !/[.]\s*$/.test(text))) continue;
       const s = a + /^\s*/.exec(text)[0].length;
       unread.push({ at: g.id, s, e: s + text.trim().length });
     }
@@ -253,6 +255,10 @@ export function checkPolicy(policy, docs, main, { rules = [] } = {}) {
       if (r.above && !total) { findings.push({ key: 'policy:quotes', kind: 'policy', status: S.unchecked, title: `The rule about ${r.value} quotations was not compared`, detail: 'No total was found, so the agent cannot say if the limit applies.', evidence: [P], data: { rule: 'quotes' } }); continue; }
       if (total && (total.value <= r.above || total.value > (r.to ?? Infinity))) continue;
       const q = docs.filter((d) => d.type === 'quote' || (d.type === 'letter' && /\bquot|\boffer|عرض (?:ال)?(?:سعر|اسعار)/.test(low(d.passages.slice(0, 8).map((g) => g.text).join(' '))) && totalsOf(d).length));
+      // "A written answer that a supplier cannot quote counts as a quote": such an answer in the folder is one of the wanted papers.
+      const no = policy.passages.some((g) => spans(g.text).some(([a, b]) => { const t = low(g.text.slice(a, b)); return DECLINES.test(t) && /\bcounts?\b|\bcounted\b|\bas (?:a|an|one) (?:quot|offer)|\bis enough\b|(?:ي|ت)حسب|(?:ي|ت)عد |(?:ي|ت)عتبر|بمثابه/.test(t); }))
+        ? docs.filter((d) => !q.includes(d) && d !== policy && d !== main && ['letter', 'quote', 'unknown', 'other'].includes(d.type) && d.passages.some((g) => DECLINES.test(low(g.text)))) : [];
+      if (no.length && q.length < r.value && q.length + no.length >= r.value) { findings.push({ key: 'policy:quotes', kind: 'policy', status: S.agrees, title: `The policy asks for ${r.value} quotations. ${plural(q.length, 'quotation')} and ${plural(no.length, 'answer')} without an offer are in the folder`, detail: `The policy counts such an answer: ${list(no.map((d) => `"${d.file}"`))}.`, evidence: [P, ...(total ? [ev(at, total)] : []), ...[...q, ...no].slice(0, 4).map((d) => evidence(d, d.typeAt ?? d.passages[0].id))], data: { rule: 'quotes', want: r.value, have: q.length + no.length } }); continue; }
       const ok = q.length >= r.value;
       if (!q.length && !main) continue;
       const base = { key: 'policy:quotes', kind: 'policy', title: `The policy asks for ${r.value} quotations, and the folder has ${q.length}`, detail: r.above ? `The price ${sayMoney(total.value, total.currency)} is above the limit of ${sayMoney(r.above, total.currency)}.` : '', evidence: [P, ...(total ? [ev(at, total)] : []), ...q.slice(0, 4).map((d) => evidence(d, d.typeAt ?? d.passages[0].id))], data: { rule: 'quotes', want: r.value, have: q.length } };

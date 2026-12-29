@@ -610,7 +610,7 @@ export function takeFacts(doc) {
       if (v.type === 'number') {
         if (v.noun === 'person') {
           f.type = 'count'; f.role = 'headcount'; f.noun = v.nounText;
-          f.limit = PEOPLE_LIMIT.test(low(g.text.slice(a, v.s))) || /^\s*(?:or more|or fewer|maximum|minimum|per\b|each\b|in each|لكل)/.test(after) || /\bquorum|capacity|maximum|يتسع/.test(low(g.text.slice(a, v.s)).slice(-40));
+          f.limit = PEOPLE_LIMIT.test(low(g.text.slice(a, v.s))) || /^\s*(?:(?:or|and) (?:more|fewer|less|above|over|up)|maximum|minimum|per\b|each\b|in each|لكل|(?:ف|او |و)(?:اكثر|اقل|ما فوق))/.test(after) || /(?:^|[^\d])\d{1,3}\s*(?:to|-|–|الي|حتي)\s*$/.test(low(g.text.slice(a, v.s))) || /\bquorum|capacity|maximum|يتسع/.test(low(g.text.slice(a, v.s)).slice(-40));
           f.group = f.limit && /(?<!price |cost |fee |rate |charge )\bfor\s*$/.test(low(g.text.slice(a, v.s))) && !/^\s*(?:or more|or fewer|maximum|minimum|per\b|each\b|in each)/.test(after); // "the dinner for 300 guests"
           // "The tour is for five students": this is the number of people.
           if (f.limit && /\b(?:tour|trip|training|course|visit|programme|program|workshop|seminar|internship|travel|excursion|camp) (?:is|are|was|takes place|is (?:organi[sz]ed|planned|held)) for\s*$/.test(low(g.text.slice(a, v.s)))) f.limit = false;
@@ -944,10 +944,14 @@ function twoLanguages(doc) {
   return en >= 2 && ar >= 2 && Math.min(en, ar) / Math.max(en, ar) > 0.35;
 }
 
+const REPLACED = /(?:replaced by|swapped with|(?:his|her) place (?:goes|went) to|(?:حل|حلت) (?:محله|محلها)|استبدل(?:ت)? ب)\s*:?\s*([^,;.()]{3,60})/;
 function peopleList(doc) {
   const lists = [];
   for (const s of doc.sections) {
     if (s.kind !== 'people') continue;
+    // "09:45 | Food at school | Dr Salem": a programme with the names of the speakers is not a list of the people who come.
+    const named = s.lines.filter((l) => l.name);
+    if (named.filter((l) => !looksLikeName(l.name)).length > named.length / 2 && named.filter((l) => (doc.tables.find((t) => t.id === s.table)?.rows[l.r] ?? []).some((id) => id && /^\s*[\d٠-٩]{1,2}[:.][\d٠-٩]{2}(?:\s|$|-|–)/.test(passageOf(doc, id).text))).length > named.length / 2) continue;
     const rows = s.lines.filter((l) => l.name && !/^\d+$/.test(l.name)).map((l) => ({ name: l.name, id: l.pid, at: l.nameAt, idAt: l.pidAt, r: l.r, cancelled: l.cancelled, amount: l.amount, ...(ESCORT.test(low(`${l.group ?? ''} / ${l.about ?? ''}`)) ? { escort: true } : {}), ...(SPARE.test(low(`${l.group ?? ''} / ${l.about ?? ''}`)) ? { spare: true } : {}) }));
     // "Marko Petrov, Yara Salem" in one cell: two people
     const split = rows.flatMap((r) => {
@@ -958,6 +962,8 @@ function peopleList(doc) {
     });
     // A register has a row for each day, each trip or each visit, and one person stands in many rows. The list of its people has each of them once.
     const once = split.filter((r, i) => split.findIndex((x) => fold(x.name) === fold(r.name) && (x.id || '') === (r.id || '')) === i);
+    // "Khalid Darwish, replaced by Omar Saad", and Omar Saad has a row of his own: Khalid does not count.
+    for (const r of split) { const by = r.cancelled ? null : REPLACED.exec(low(s.lines.find((l) => l.r === r.r && l.nameAt === r.at)?.about ?? '')); if (by && split.some((x) => x !== r && fold(x.name).split(' ')[0] && fold(by[1]).startsWith(fold(x.name).split(' ')[0]))) r.cancelled = true; }
     const register = split.length >= 4 && once.length <= split.length * 0.6;
     if (split.length) lists.push({ table: s.table, rows: register ? once : split, sums: s.sums, ...(register ? { register: split.length } : {}) });
   }

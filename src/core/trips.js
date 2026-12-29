@@ -7,6 +7,7 @@ import { passageOf } from './read.js';
 import { addDays, dayDiff, sayDate } from './dates.js';
 import { cellNumber } from './tables.js';
 import { finalCount } from './named.js';
+import { listsOf, titleOfList } from './people.js';
 import { STATUS as S, itemsOf, titleOf } from './checks.js';
 import { list, plural, sayNumber, short } from './say.js';
 
@@ -163,7 +164,9 @@ const NOT_EACH = /bus|car\b|transfer|driver|leader|service fee|baggage|luggage|p
 
 function groupOf(docs) {
   const lists = docs.filter((d) => ['people_list', 'other', 'unknown', 'annex', 'payment_table', 'order', 'contract', 'letter'].includes(d.type) && d.list.some((l) => l.table));
-  const sizes = lists.map((d) => { const rows = d.list.filter((l) => l.table).flatMap((l) => l.rows).filter((r) => !r.cancelled); const all = rows.filter((r, i) => rows.findIndex((x) => low(x.name) === low(r.name)) === i); return { d, n: all.filter((r) => !r.escort && !r.spare).length, all: all.length, at: all[all.length - 1] }; }).filter((x) => x.all > 1);
+  // A list with a few of the names ("Allergies") is no group of its own; "Pupils" and "Staff" of one file are two groups and one trip.
+  const some = new Set(listsOf(docs).filter((x) => x.part).map((x) => x.l));
+  const sizes = lists.flatMap((d) => { const own = d.list.filter((l) => l.table && !some.has(l)); return own.length > 1 && new Set(own.map((l) => titleOfList(d, l))).size > 1 ? [own, ...own.map((l) => [l])].map((l) => ({ d, l })) : [{ d, l: own }]; }).map(({ d, l: own }) => { const rows = own.flatMap((l) => l.rows).filter((r) => !r.cancelled); const all = rows.filter((r, i) => rows.findIndex((x) => low(x.name) === low(r.name)) === i); return { d, n: all.filter((r) => !r.escort && !r.spare).length, all: all.length, at: all[all.length - 1] }; }).filter((x) => x.all > 1);
   const said = docs.flatMap((d) => d.facts.filter((f) => f.role === 'headcount' && f.strong && f.value > 1 && !f.limit && !f.inGrid && !f.job).map((f) => ({ d, f })));
   for (const d of docs) { const f = finalCount(d); if (f) said.push({ d, f }); }
   return { sizes, said };

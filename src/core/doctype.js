@@ -1,6 +1,7 @@
 // What is this document? Decided from its own title and structure. The reason is kept in words.
 
 import { low, fold } from './normal.js';
+import { orgLike } from './names.js';
 
 export const TYPES = {
   contract: 'contract', amendment: 'amendment', price_schedule: 'price schedule', quote: 'quotation', invoice: 'invoice', credit_note: 'credit note', delivery_note: 'delivery note',
@@ -97,6 +98,7 @@ const ANNEX = /^(?:annex|appendix|attachment|enclosure|schedule)\b|^(?:ال)?(?:
 // "Contract No.: 14" inside an invoice names another document. It is not a title.
 const NAMED = '(?:(?:the )?(?:contract|agreement|order|purchase order|(?:purchase )?request|po|p\\.o\\.|invoice|quotation|quote|amendment|delivery note|policy|ref(?:erence)?|our ref|your ref)\\s*(?:no\\.?|number|ref\\.?|date|#)?|(?:رقم|تاريخ|مرجع) (?:ال)?\\S+)';
 const CITES_PLAIN = new RegExp(`^${NAMED}\\s*[:.]?\\s*\\S*\\d`);
+const OWN_TITLE = /^(?:(?:local )?purchase order|(?:(?:work|service|supply|stores|material|job|lodging|transport) )?order|(?:(?:tax|commercial) )?invoice|quotation|quote|delivery note|(?:(?:supply|service|lease|works?) )?(?:contract|agreement)|(?:ال)?(?:امر (?:ال)?(?:شراء|توريد|عمل)|فاتوره(?: ضريبيه)?|عرض (?:ال)?سعر|عقد(?: \p{L}+)?))\s*(?:no\.?|number|nr\.?|رقم|#)?\s*:?\s*/u;
 const CITES = new RegExp(`^${NAMED}\\s*:`);
 const NAMED_ONLY = /^(?:the )?(?:engagement letter|contract|agreement|order|purchase order|po|p\.o\.|invoice|quotation|quote|decision|(?:ال)?(?:عقد|قرار|امر|امر الشراء|اتفاقيه|فاتوره))(?: (?:no\.?|number|ref\.?|رقم))?\s*:?$/;
 const UNDER = /^(?:to|under|as per|ref|reference|according to|annex \d+ to|pursuant to|related to|in reference to|الي|وفقا|بموجب|المرجع)(?![\p{L}])/u;
@@ -247,6 +249,14 @@ function typeOf(doc) {
   // The narrow type wins over "contract" when both words stand in the title area.
   for (const v of rank) if (v.type === 'contract' && rank.some((x) => x.type !== 'contract' && x.type !== 'letter' && x.w >= v.w - 4)) v.w -= 5;
   rank.sort((a, b) => b.w - a.w);
+  // "Palm School / Purchase order P-0347 / Tuesday 9 March 2027": a short line near the top with only the kind and the number is the title, when no other line is one.
+  if (!rank.length && !mail) {
+    const v = first.slice(0, 4).filter((g) => !g.table && g.text.trim().length < 60).map((g) => { const t = low(g.text).trim(); const m = OWN_TITLE.exec(t); return m && !t.slice(m[0].length).includes(' ') && /\d/.test(t.slice(m[0].length)) ? { type: TITLE.find(([, re]) => re.test(m[0].trim()))?.[0], line: g.text.trim(), at: g.id } : null; }).filter((x) => x?.type)[0];
+    // "Report on the survey / Order SO-61": the number belongs to another paper, unless the file has the same name or the paper has the table of an order under the name of a company.
+    const code = v && fold(v.line).split(' ').pop();
+    const own = v && (` ${name} `.includes(` ${code} `) || (code.length > 2 && name.replace(/ /g, '').includes(code)) || (goods?.at.amount >= 0 && goods.sums.length && first.filter((g) => g.text.trim())[0].at !== v.at && orgLike(first.find((g) => g.text.trim()).text)));
+    if (own && (!byName || byName === v.type) && !(v.type !== 'delivery_note' && goods?.at.qtyDelivered >= 0) && !(limits && !goods)) rank.push({ ...v, w: 7 });
+  }
   const best = rank[0];
   if (best && best.w >= 3) {
     let { type } = best;
