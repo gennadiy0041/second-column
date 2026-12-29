@@ -197,15 +197,17 @@
     <div><dt>Look</dt><dd>It opens each file and decides what it is: a contract, an order, a price schedule, an invoice, a delivery note, a quotation, a policy, a letter, minutes, a log of hours or trips.</dd></div>
     <div><dt>Plan</dt><dd>It lists the facts that must agree in this folder for this goal. You can read the plan while it changes.</dd></div>
     <div><dt>Act</dt><dd>It makes one check at a time. Each step shows why it was made, what came out, and the exact words in the documents.</dd></div>
-    <div><dt>Pair the clauses</dt><dd>A small AI model finds which Arabic clause speaks of the same subject as an English clause, also when the order or the numbers are not the same. You see the two texts side by side.</dd></div>
+    <div data-with-model="yes" hidden><dt>Pair the clauses</dt><dd>A small AI model finds which Arabic clause speaks of the same subject as an English clause, also when the order or the numbers are not the same. You see the two texts side by side.</dd></div>
+    <div data-with-model="no" hidden><dt>Two languages</dt><dd>It puts the English and the Arabic clauses side by side: by table row, by number and by order. Then it compares amounts, dates and key words.</dd></div>
     <div><dt>Re-plan</dt><dd>An invoice is higher than the contract? It looks for an amendment before it calls that a mistake.</dd></div>
     <div><dt>Ask you</dt><dd>When two documents disagree and nothing decides, it shows both passages and asks one question. If you tick the box, it keeps your answer as a rule for the next folder.</dd></div>
     <div><dt>Fix</dt><dd>It writes a corrected copy with tracked changes, or a letter to the author. You approve each one.</dd></div>
     <div><dt>Check again</dt><dd>It reads the new file, not its memory of it, and makes the same checks again.</dd></div>
     <div><dt>Sign sheet</dt><dd>What agrees, what is open, what is worth a look, and what was not checked. A paper that met nothing in the other files is named, so you can read it yourself. The signature is yours.</dd></div>
   </dl>
-  <p>A small open AI model, multilingual-e5-small, runs inside this page. It has one task: it says which English clause and which Arabic clause belong together. Code compares the amounts, dates and names in each pair. What the model alone says is a note or a question, never a mistake.</p>
-  <p>The page loads the model once from this site: 46 MB. Then the browser keeps it. Your files stay on this computer. There is no account and no analytics. When the model does not load, the agent works without it, and the sign sheet says so.</p>
+  <p data-with-model="yes" hidden>A small open AI model, multilingual-e5-small, runs inside this page. It has one task: it says which English clause and which Arabic clause belong together. Code compares the amounts, dates and names in each pair. What the model alone says is a note or a question, never a mistake.</p>
+  <p data-with-model="no" hidden>In two languages code compares the amounts, dates, names and some key words. The meaning of the sentences is not compared, and the sign sheet says so.</p>
+  <p><span data-with-model="yes" hidden>The page loads the model once from this site: 46 MB. Then the browser keeps it. </span>Your files stay on this computer. There is no account and no analytics.<span data-with-model="yes" hidden> When the model does not load, the agent works without it, and the sign sheet says so.</span></p>
 </section>
 
 <section class="about" id="limits" aria-labelledby="limits-title">
@@ -213,8 +215,8 @@
   <ul>
     <li>It reads .docx, .xlsx, .csv and .txt. It does not read PDF files, scans, pictures, or the old .doc and .xls formats. The sign sheet names each file that was not read. A table inside a .txt file is read as plain text, and the sheet says so.</li>
     <li>It reads English and Arabic.</li>
-    <li>In two languages it compares amounts, dates, periods, times and a few key words, for example who pays, must or may, before or after. The language model says only that two clauses speak of the same subject. It does not see a missing "not", or two parties that changed places. Read both texts.</li>
-    <li>The language model is not sure about every clause. The agent names these clauses and does not compare their values. The model was tried in Microsoft Edge on one computer. It was not tried on phones, in Firefox or in Safari.</li>
+    <li>In two languages it compares amounts, dates, periods, times and a few key words, for example who pays, must or may, "not", before or after. It knows a list of words, and it misses the others.<span data-with-model="yes" hidden> The language model says only that two clauses speak of the same subject. It does not see a missing "not", or two parties that changed places.</span> Read both texts.</li>
+    <li data-with-model="yes" hidden>The language model is not sure about every clause. The agent names these clauses and does not compare their values. The model was tried in Microsoft Edge on one computer. It was not tried on phones, in Firefox or in Safari.</li>
     <li>In letters, minutes and e-mails it looks for dates, times, periods, percents, limits, prices, places, and numbers of things and people. It finds them by words that it knows. It does not understand the rest of the text.</li>
     <li>A value that stands in one file only cannot be compared. The sign sheet names many of these values, but not all of them.</li>
     <li>It writes corrected copies of .docx files. A mistake in a spreadsheet, or in a document from the other side, goes into a letter.</li>
@@ -228,8 +230,8 @@
 <section class="about" id="made" aria-labelledby="made-title">
   <h2 id="made-title">How it was made</h2>
   <p>Gennadiy Kozlov, a student in Kokshetau, Kazakhstan, made it for the Create AI Agents Championship in Dubai. Claude Code (Anthropic) wrote almost all of the code. All companies, people, prices and numbers in the demo folders are invented.</p>
-  <p>The language model is multilingual-e5-small by Liang Wang and others. Here it is cut to English and Arabic words, so that it is small enough for a page. It runs with ONNX Runtime Web.</p>
-  <p class="small">Type: IBM Plex Sans, SIL Open Font License 1.1. Language model and ONNX Runtime Web: MIT License. The folder "model" names the sources.</p>
+  <p data-with-model="yes" hidden>The language model is multilingual-e5-small by Liang Wang and others. Here it is cut to English and Arabic words, so that it is small enough for a page. It runs with ONNX Runtime Web.</p>
+  <p class="small">Type: IBM Plex Sans, SIL Open Font License 1.1.<span data-with-model="yes" hidden> Language model and ONNX Runtime Web: MIT License. The folder "model" names the sources.</span></p>
 </section>
 </main>
 

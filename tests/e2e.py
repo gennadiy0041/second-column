@@ -54,12 +54,21 @@ class Quiet(http.server.SimpleHTTPRequestHandler):
     extensions_map = {**http.server.SimpleHTTPRequestHandler.extensions_map, '.js': 'text/javascript', '.svg': 'image/svg+xml', '.woff2': 'font/woff2'}
     asked = []  # every path that a browser asked this server for, also from a worker
     model = 'quick'  # quick; slow: the model comes in small parts until this changes; gone: the files of the model are not there
+    switch = 'as it is'  # off: src/ui/config.js says that the page has no model
 
     def log_message(self, *a):
         pass
 
     def do_GET(self):
         Quiet.asked.append(self.path)
+        if Quiet.switch == 'off' and self.path.endswith('/src/ui/config.js'):
+            body = b'export const MODEL = false;'
+            self.send_response(200)
+            self.send_header('Content-Type', 'text/javascript')
+            self.send_header('Content-Length', str(len(body)))
+            self.end_headers()
+            self.wfile.write(body)
+            return
         big = self.path.endswith('e5-small-en-ar.onnx.gz')
         if big and Quiet.model == 'gone':
             self.send_error(404)
@@ -561,6 +570,44 @@ def slow_model(browser, site, watch):
     pg.context.close()
 
 
+# The switch in src/ui/config.js is off: no download, and no word about a model.
+def switched_off(browser, site, watch):
+    print('The language model is switched off')
+    Quiet.switch = 'off'
+    pg = watch(browser.new_context(viewport={'width': 1440, 'height': 900}).new_page())
+    n = len(Quiet.asked)
+    pg.goto(site)
+    pg.wait_for_selector('.folder')
+    d = Desk(pg)
+    talk = lambda: re.findall(r'.{0,30}(?:language model|AI model|\bMB\b|ONNX).{0,30}', pg.evaluate("document.body.innerText + [...document.querySelectorAll('body [title], body [aria-label]')].map((x) => x.title + x.ariaLabel).join()"), re.I)
+    check(pg.locator('#model-line, #wait, #skip-model').count() == 0 and not talk(), 'the header and the help do not speak of a model', talk()[:3])
+    check('The meaning of the sentences is not compared' in d.text('#how'), 'the help says that the meaning is not compared')
+    d.shot('wide-no-model.png', False)
+    d.open('A')
+    pg.click('#go')
+    d.speed('none')
+    check(d.rest() == 'question' and '386,000' in d.title() and '368,000' in d.title(), 'question 1 is about the two amounts', d.title())
+    d.answer('386,000.00, the English text')
+    check(d.rest() == 'question' and '40%' in d.title(), 'question 2 is about the advance', d.title())
+    d.answer('30% in a corrected copy')
+    check(d.rest() == 'question' and '4.3' in d.title(), 'question 3 is about the clause without Arabic', d.title())
+    d.answer('Ask the author')
+    while d.rest() == 'fix':
+        d.approve()
+    said = d.text('#not-checked')
+    check('Not ready to sign' in d.text('.verdict .big') and d.count('open') == 1, 'the same last verdict', d.text('.verdict .big'))
+    check('The meaning of the clauses in "Supply contract SC-2027-014.docx" was not compared' in said and 'did not compare what the sentences say' in said, 'the sheet says that the meaning was not compared', said[:200])
+    check(not talk(), 'the steps and the sheet do not speak of a model', talk()[:3])
+    pg.click('#home')
+    d.open('D')
+    pg.click('#go')
+    check(d.rest() == 'done' and d.text('.verdict .big') == 'Ready to sign' and not talk(), 'the clean folder is ready', d.text('.verdict .big'))
+    late = [p for p in Quiet.asked[n:] if p.startswith(('/model/', '/src/model/worker', '/src/model/engine'))]
+    check(not late, 'no file of the model is loaded', late[:3])
+    Quiet.switch = 'as it is'
+    pg.context.close()
+
+
 def main():
     wait_for_memory()
     server = http.server.ThreadingHTTPServer(('127.0.0.1', 0), functools.partial(Quiet, directory=str(ROOT)))
@@ -585,7 +632,7 @@ def main():
                 pg.goto(site)
                 pg.wait_for_selector('.folder')
                 d = Desk(pg)
-                for part in (folder_a, folder_b, folder_c, folder_d, own_files, moved_clauses, small_screen, lambda d: again(d, site), first_minute, lambda d: (d.pg.context.close(), slow_model(browser, site, watch))):
+                for part in (folder_a, folder_b, folder_c, folder_d, own_files, moved_clauses, small_screen, lambda d: again(d, site), first_minute, lambda d: (d.pg.context.close(), slow_model(browser, site, watch)), lambda d: switched_off(browser, site, watch)):
                     if ONLY and getattr(part, '__name__', '') not in ONLY:
                         continue
                     try:

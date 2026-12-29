@@ -2,7 +2,7 @@
 
 import { createHands } from './hands.js';
 
-// model: { embed(texts), drop() }, the language model of the page
+// model: { embed(texts), drop() }, the language model of the page, or null when it is switched off (config.js)
 export function createRemote(memory, model) {
   let worker = null;
   let own = null; // the same work in the page, when there is no worker
@@ -55,6 +55,6 @@ export function createRemote(memory, model) {
     dismiss: async (state, ...args) => keep(await call('act', { state: mine(state), how: 'dismiss', args })),
     output: (id) => call('output', { id }),
     // Work that nobody waits for any more is stopped, also when a file keeps the reader busy for long.
-    drop() { model.drop(); if (!open.size) return; open.clear(); worker?.terminate(); worker = null; last = null; },
+    drop() { model?.drop(); if (!open.size) return; open.clear(); worker?.terminate(); worker = null; last = null; },
   };
 }

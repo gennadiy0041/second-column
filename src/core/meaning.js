@@ -11,7 +11,8 @@ export function setEncoder(e) {
 export const getEncoder = () => encoder;
 export const hasEncoder = () => !!encoder;
 
-export const NOT_LOADED = 'The language model was not used, so the meaning could not be checked.';
+// Words for a desk without a model. They do not speak of one.
+export const NOT_LOADED = 'The meaning of the sentences was not compared.';
 
 export function cosine(a, b) {
   let d = 0;

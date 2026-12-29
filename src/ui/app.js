@@ -10,11 +10,15 @@ import { drawQuestion, drawFix, closeSlip } from './slip.js';
 import { drawDock, drawSheet } from './sheet.js';
 import { createRemote } from './remote.js';
 import { createModel } from './model.js';
+import { MODEL } from './config.js';
 import { pace } from './pace.js';
 
 const store = (() => { try { localStorage.getItem('x'); return localStorage; } catch { return null; } })();
 const memory = createMemory(store);
-const model = createModel({ tell });
+// The help has words for both cases. Those of the other case leave the page.
+for (const n of document.querySelectorAll('[data-with-model]')) if ((n.dataset.withModel === 'yes') === MODEL) n.hidden = false; else n.remove();
+if (!MODEL) for (const id of ['model-line', 'wait']) $(id).remove();
+const model = MODEL ? createModel({ tell }) : null;
 const desk = createRemote(memory, model);
 
 const app = {
@@ -62,8 +66,9 @@ async function openOwn(list) {
 async function layOut(files, folder, left = []) {
   stop();
   const turn = app.turn;
-  const { names, docs } = await desk.read(files);
+  const { names, docs, ahead } = await desk.read(files);
   if (turn !== app.turn) return;
+  model?.ahead(ahead);
   Object.assign(app, { files, left, folder, names, docs: new Map(names.map((n, i) => [n, docs[i]])), state: null, last: null, follow: true });
   notice('');
   $('left-out').textContent = left.length ? `The agent takes ${MAX_FILES} files at a time. Left out: ${left.slice(0, 5).join(', ')}${left.length > 5 ? ` and ${left.length - 5} more` : ''}. The sign sheet will name them.` : '';
@@ -269,7 +274,7 @@ async function start() {
   stop();
   const turn = app.turn;
   const own = $('goal-text').value.trim();
-  model.fresh();
+  model?.fresh();
   let first;
   try { first = await desk.start(app.files, app.left, own || app.goal); } catch (e) { if (turn === app.turn) $('goal-read').textContent = `The agent did not start: ${e.message}`; return; }
   if (turn !== app.turn) return;
@@ -497,4 +502,4 @@ function announce(event) {
 showRules();
 show('start');
 // The page is on the screen before the download of the model begins.
-requestAnimationFrame(() => setTimeout(() => (window.requestIdleCallback ?? setTimeout)(() => model.early()), 300));
+if (model) requestAnimationFrame(() => setTimeout(() => (window.requestIdleCallback ?? setTimeout)(() => model.early()), 300));

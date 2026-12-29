@@ -245,7 +245,7 @@ export function openDesk({ files = [], left = [], memory = null, encoder = null,
     const plan = react(t, res, live(s), s.plan);
     if (plan) s.next = { ...plain(plan), task: t.id };
     const ev = res.evidence ?? res.findings.filter((f) => f.status !== S.agrees).concat(res.findings.filter((f) => f.status === S.agrees)).flatMap((f) => f.evidence).slice(0, 8);
-    return { type: t.again ? 'check' : 'act', tool: TOOL[t.tool], title: t.title, why: t.again ? t.because ?? 'The file was corrected, so the check is made again on the new copy.' : t.why, input: list(t.files), result: res.result, evidence: ev, findings: ids, task: t.id, again: t.again };
+    return { type: t.again ? 'check' : 'act', tool: t.tool === 'meaning' && !model() ? 'compare the meaning' : TOOL[t.tool], title: t.title, why: t.again ? t.because ?? 'The file was corrected, so the check is made again on the new copy.' : t.why, input: list(t.files), result: res.result, evidence: ev, findings: ids, task: t.id, again: t.again };
   }
   // What the correction did, in the words of the document.
   function fixedText(s, f) {

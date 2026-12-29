@@ -1,0 +1,260 @@
+{
+ "A, with the model": [
+  {
+   "question": "The English text says AED 386,000.00 and the Arabic text says AED 368,000.00. Which one is right?",
+   "options": [
+    "a: AED 386,000.00, the English text, as in the price schedule and the quotation Q-1187",
+    "b: AED 368,000.00, the Arabic text",
+    "self: I will settle it myself"
+   ],
+   "answer": "a"
+  },
+  {
+   "question": "The advance payment is 40%, the policy allows not more than 30%. What should happen?",
+   "options": [
+    "edit: Change it to 30% in a corrected copy",
+    "letter: Write to the supplier and ask for 30%",
+    "accept: An exception was approved",
+    "self: I will settle it myself"
+   ],
+   "answer": "edit"
+  },
+  {
+   "question": "Clause 4.3 is missing in the Arabic text. What should happen?",
+   "options": [
+    "letter: Ask the author to add the Arabic text",
+    "accept: Leave it. The Arabic text says this in another place",
+    "self: I will settle it myself"
+   ],
+   "answer": "letter"
+  },
+  {
+   "approve": "Proposal: 9 changes in \"Supply contract SC-2027-014.docx\"",
+   "type": "copy",
+   "changes": 9
+  },
+  {
+   "approve": "Proposal: a letter to the author with 1 point",
+   "type": "letter",
+   "changes": 0
+  },
+  {
+   "verdict": "Not ready to sign",
+   "open": [
+    "Clause 4.3 is in English and not in Arabic: \"If the delivery is late, the Supplier pays a penalty of 0.5% of the c…\""
+   ],
+   "files": [
+    "Supply contract SC-2027-014 (corrected).docx",
+    "Letter to the author.docx",
+    "Sign sheet.docx"
+   ]
+  }
+ ],
+ "B, with the model": [
+  {
+   "question": "21 were delivered and 23 are in the invoice INV-20418. Which number is right?",
+   "options": [
+    "a: 21, the delivery note. Write to the supplier",
+    "b: 23. The missing units came later",
+    "self: I will settle it myself"
+   ],
+   "answer": "a"
+  },
+  {
+   "approve": "Proposal: a letter to the supplier with 1 point",
+   "type": "letter",
+   "changes": 0
+  },
+  {
+   "verdict": "Not ready to sign",
+   "open": [
+    "\"Interactive display, 75 inch\": 23 in the invoice INV-20418, 21 delivered. 2 units fewer"
+   ],
+   "files": [
+    "Letter to the supplier.docx",
+    "Sign sheet.docx"
+   ]
+  }
+ ],
+ "C, with the model": [
+  {
+   "question": "The order 118-S says 9 people, the list has 10 names. Which is right?",
+   "options": [
+    "a: 10, the list",
+    "b: 9, the order 118-S",
+    "accept: Both are right. The list and the text do not count the same people",
+    "self: I will settle it myself"
+   ],
+   "answer": "a"
+  },
+  {
+   "question": "Which spelling is right: \"Muhammad Yousef Saleh\" or \"Mohammed Yousef Saleh\"?",
+   "options": [
+    "a: \"Muhammad Yousef Saleh\", as in \"Scholarship table 118-S.xlsx\"",
+    "b: \"Mohammed Yousef Saleh\", as in \"Student list 118-S.xlsx\"",
+    "accept: Both spellings are fine: this is one name",
+    "self: I will settle it myself"
+   ],
+   "answer": "a"
+  },
+  {
+   "approve": "Proposal: 2 changes in \"Order 118-S exchange semester.docx\"",
+   "type": "copy",
+   "changes": 2
+  },
+  {
+   "approve": "Proposal: a letter to the author with 1 point",
+   "type": "letter",
+   "changes": 0
+  },
+  {
+   "verdict": "Not ready to sign",
+   "open": [
+    "One name is spelled in two ways: \"Muhammad Yousef Saleh\" and \"Mohammed Yousef Saleh\""
+   ],
+   "files": [
+    "Order 118-S exchange semester (corrected).docx",
+    "Letter to the author.docx",
+    "Sign sheet.docx"
+   ]
+  }
+ ],
+ "D, with the model": [
+  {
+   "verdict": "Ready to sign",
+   "open": [],
+   "files": [
+    "Sign sheet.docx"
+   ]
+  }
+ ],
+ "A, without the model": [
+  {
+   "question": "The English text says AED 386,000.00 and the Arabic text says AED 368,000.00. Which one is right?",
+   "options": [
+    "a: AED 386,000.00, the English text, as in the price schedule and the quotation Q-1187",
+    "b: AED 368,000.00, the Arabic text",
+    "self: I will settle it myself"
+   ],
+   "answer": "a"
+  },
+  {
+   "question": "The advance payment is 40%, the policy allows not more than 30%. What should happen?",
+   "options": [
+    "edit: Change it to 30% in a corrected copy",
+    "letter: Write to the supplier and ask for 30%",
+    "accept: An exception was approved",
+    "self: I will settle it myself"
+   ],
+   "answer": "edit"
+  },
+  {
+   "question": "Clause 4.3 is missing in the Arabic text. What should happen?",
+   "options": [
+    "letter: Ask the author to add the Arabic text",
+    "accept: Leave it. The Arabic text says this in another place",
+    "self: I will settle it myself"
+   ],
+   "answer": "letter"
+  },
+  {
+   "approve": "Proposal: 9 changes in \"Supply contract SC-2027-014.docx\"",
+   "type": "copy",
+   "changes": 9
+  },
+  {
+   "approve": "Proposal: a letter to the author with 1 point",
+   "type": "letter",
+   "changes": 0
+  },
+  {
+   "verdict": "Not ready to sign",
+   "open": [
+    "Clause 4.3 is in English and not in Arabic: \"If the delivery is late, the Supplier pays a penalty of 0.5% of the c…\""
+   ],
+   "files": [
+    "Supply contract SC-2027-014 (corrected).docx",
+    "Letter to the author.docx",
+    "Sign sheet.docx"
+   ]
+  }
+ ],
+ "B, without the model": [
+  {
+   "question": "21 were delivered and 23 are in the invoice INV-20418. Which number is right?",
+   "options": [
+    "a: 21, the delivery note. Write to the supplier",
+    "b: 23. The missing units came later",
+    "self: I will settle it myself"
+   ],
+   "answer": "a"
+  },
+  {
+   "approve": "Proposal: a letter to the supplier with 1 point",
+   "type": "letter",
+   "changes": 0
+  },
+  {
+   "verdict": "Not ready to sign",
+   "open": [
+    "\"Interactive display, 75 inch\": 23 in the invoice INV-20418, 21 delivered. 2 units fewer"
+   ],
+   "files": [
+    "Letter to the supplier.docx",
+    "Sign sheet.docx"
+   ]
+  }
+ ],
+ "C, without the model": [
+  {
+   "question": "The order 118-S says 9 people, the list has 10 names. Which is right?",
+   "options": [
+    "a: 10, the list",
+    "b: 9, the order 118-S",
+    "accept: Both are right. The list and the text do not count the same people",
+    "self: I will settle it myself"
+   ],
+   "answer": "a"
+  },
+  {
+   "question": "Which spelling is right: \"Muhammad Yousef Saleh\" or \"Mohammed Yousef Saleh\"?",
+   "options": [
+    "a: \"Muhammad Yousef Saleh\", as in \"Scholarship table 118-S.xlsx\"",
+    "b: \"Mohammed Yousef Saleh\", as in \"Student list 118-S.xlsx\"",
+    "accept: Both spellings are fine: this is one name",
+    "self: I will settle it myself"
+   ],
+   "answer": "a"
+  },
+  {
+   "approve": "Proposal: 2 changes in \"Order 118-S exchange semester.docx\"",
+   "type": "copy",
+   "changes": 2
+  },
+  {
+   "approve": "Proposal: a letter to the author with 1 point",
+   "type": "letter",
+   "changes": 0
+  },
+  {
+   "verdict": "Not ready to sign",
+   "open": [
+    "One name is spelled in two ways: \"Muhammad Yousef Saleh\" and \"Mohammed Yousef Saleh\""
+   ],
+   "files": [
+    "Order 118-S exchange semester (corrected).docx",
+    "Letter to the author.docx",
+    "Sign sheet.docx"
+   ]
+  }
+ ],
+ "D, without the model": [
+  {
+   "verdict": "Ready to sign",
+   "open": [],
+   "files": [
+    "Sign sheet.docx"
+   ]
+  }
+ ]
+}
