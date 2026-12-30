@@ -183,7 +183,9 @@ function page(name, marks, edits = null) {
   if (st) for (const x of st.findings) if (x.open && !x.gone) for (const e of x.evidence) if (e.file === name && live(e)) all.push({ at: e.at, s: e.s, e: e.e, tone: byModel(x) ? 'look' : 'open' });
   const written = st?.fixes.filter((x) => x.type === 'copy' && x.status === 'written' && x.file === name && x.output) ?? [];
   // Changes of one correction can be shown at their place. After a second correction the places have moved, so the last one is shown.
-  const done = written.length && f.current ? writtenEdits(written[written.length - 1].edits) : [];
+  // Until the agent has read the new copy, the page still holds the old words: the changes are shown as before.
+  const last = written.length && f.current ? written[written.length - 1].edits : [];
+  const done = st?.reread === name ? plannedEdits(last) : writtenEdits(last);
   return { key: name, file: f.current ?? name, title: f.current ?? name, note: f.current ? 'Changes in blue' : d.type ? shortName(name) : '', doc: d, marks: all, edits: edits ?? done };
 }
 

@@ -274,9 +274,13 @@ def folder_a(d):
     check(pg.locator('#slip .edits tbody tr').count() >= 5 and pg.locator('#front ins').count() >= 1, 'the changes are shown before the approval')
     check(pg.locator('#log .btn').count() == 0, 'nothing is written before the approval')
     d.shot('4-approve.png')
+    # Every change on the page is watched while the copy is written and read again.
+    d.pg.evaluate("""() => { window.same = []; const look = () => document.querySelectorAll('del').forEach((x) => { const y = x.nextElementSibling; if (y?.matches('ins') && x.textContent && x.textContent === y.textContent) window.same.push(x.textContent); }); new MutationObserver(look).observe(document.body, { childList: true, subtree: true }); }""")
     d.approve()
     check(d.rest() == 'fix' and 'Letter' in d.title(), 'then it proposes a letter to the author', d.title())
     check(pg.locator('#log .step', has_text='again').count() >= 1, 'it has read the corrected copy again')
+    same = pg.evaluate('window.same')
+    check(same == [], 'no change on the page ever shows the same value as old and new', str(same[:4]))
     d.approve()
     check(d.rest() == 'done', 'the agent stops with a sheet')
     time.sleep(0.3)
