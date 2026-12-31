@@ -1,6 +1,7 @@
 // Draws a document that the core has read as a page of paper, with marked passages and changed words.
 //
-// marks: [{ at, s, e, tone: 'conflict' | 'gap' | 'agree' | 'look' | 'open', end?: 'a' | 'b' }]   positions in passage.text
+// marks: [{ at, s, e, tone: 'conflict' | 'gap' | 'agree' | 'look' | 'open', end?: 'a' | 'b', here?: true }]   positions in passage.text
+//                                    here: a person asked for this place, so the whole clause is lit: the paragraph, or the row with both languages
 // edits: [{ at, s, e, old, done }]   done:false - s..e is the old text and `new` comes after it
 //                                    done:true  - s..e is the new text and `old` stood there before
 
@@ -91,6 +92,7 @@ export function drawDoc(doc, { marks = [], edits = [], max = FULL } = {}) {
   const M = by(marks);
   const E = by(edits);
   const fill = (el, g) => { fillText(el, g, M.get(g.id), E.get(g.id)); return el; };
+  const here = new Set(marks.filter((m) => m.here).map((m) => m.at));
   const attrs = (g) => ({ dir: g.dir, lang: lang(g), class: [g.bold && 'b', g.strike && 'struck', g.heading && 'head', g.lang === 'none' && 'n'].filter(Boolean).join(' ') || null });
 
   const blocks = blocksOf(doc);
@@ -110,7 +112,7 @@ export function drawDoc(doc, { marks = [], edits = [], max = FULL } = {}) {
       table = null;
       const part = b.g.part && b.g.part !== 'body' ? `part-${b.g.part}` : null;
       const a = attrs(b.g);
-      root.append(fill(h('p', { ...a, class: [a.class, part].filter(Boolean).join(' ') || null }), b.g));
+      root.append(fill(h('p', { ...a, class: [a.class, part, here.has(b.g.id) && 'here'].filter(Boolean).join(' ') || null }), b.g));
       return;
     }
     const grid = !!b.t.sheet || doc.kind === 'csv';
@@ -120,7 +122,7 @@ export function drawDoc(doc, { marks = [], edits = [], max = FULL } = {}) {
       root.append(h('div.table', null, h('table', { class: grid ? 'grid' : two ? 'two' : null }, grid ? h('thead', { 'aria-hidden': 'true' }, h('tr', null, h('td.corner'), ...Array.from({ length: b.t.cols }, (_, c) => h('td.col', null, b.t.sheet ? letters(c + 1) : c + 1)))) : null, body)));
       table = { id: b.t.id, body };
     }
-    const row = h('tr');
+    const row = h('tr', { class: b.ids.some((id) => here.has(id)) ? 'here' : null });
     if (grid) row.append(h('td.row', { 'aria-hidden': 'true' }, b.no ?? ''));
     const full = b.cells.filter(Boolean);
     if (grid && full.length === 1 && b.cells[0] && b.t.cols > 1) row.append(fill(h('td', { ...attrs(full[0]), colSpan: b.t.cols }), full[0]));

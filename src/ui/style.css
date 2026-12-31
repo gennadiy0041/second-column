@@ -171,6 +171,9 @@ a { color: inherit; text-underline-offset: 3px; }
 .doc .col, .doc .row, .doc .corner { background: #F3F6F4; color: var(--muted); font-size: 11px; text-align: center; }
 .doc .row { width: 26px; }
 
+/* The clause that a person asked for: a frame around the whole paragraph, or around the row with both languages */
+.doc p.here { outline: 2px solid var(--pen); outline-offset: 5px; background: var(--pen-wash); }
+.doc tr.here { outline: 2px solid var(--pen); outline-offset: -1px; background: var(--pen-wash); }
 mark { color: inherit; background: var(--look-wash); padding: 1px 0; -webkit-box-decoration-break: clone; box-decoration-break: clone; }
 .m-conflict { background: var(--conflict-wash); box-shadow: inset 0 -2px 0 var(--conflict); }
 .m-open { background: none; box-shadow: inset 0 -2px 0 var(--conflict); }
@@ -208,6 +211,9 @@ ins { color: var(--pen); font-weight: 600; text-decoration: none; background: va
 .plain-quote .words b { background: none !important; font-weight: 400; }
 .quote .place { display: block; margin-top: 3px; font-size: 12.5px; color: var(--muted); overflow-wrap: anywhere; }
 button.quote:hover { border-color: var(--ink); }
+.quote .place { display: flex; flex-wrap: wrap; gap: 0 10px; }
+.quote .go { color: var(--pen); text-decoration: underline; text-underline-offset: 3px; white-space: nowrap; }
+button.quote:hover .go { text-decoration-thickness: 2px; }
 .support { margin-top: 10px; font-size: 13.5px; }
 .support .link { font-size: 13px; }
 .choices { display: grid; grid-template-columns: var(--cols, repeat(auto-fit, minmax(138px, 1fr))); gap: 10px; margin-top: 14px; }
@@ -540,7 +546,7 @@ button.quote:hover { border-color: var(--ink); }
 @page { margin: 16mm; }
 @media print {
   body { background: #fff; font-size: 11pt; }
-  .top, .start, .desk, .side, .about, .dock, .sheet-actions, .drop, .skip, .row { display: none !important; }
+  .top, .start, .desk, .side, .about, .dock, .sheet-actions, .drop, .skip, .row, .go { display: none !important; }
   .app, .sheet { display: block; position: static; height: auto; max-height: none; overflow: visible; box-shadow: none; padding: 0; min-height: 0; }
   .sheet-body { display: block !important; overflow: visible; border: 0; padding: 0; }
   .paper-sheet, .cols { display: block; }

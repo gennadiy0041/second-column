@@ -26,6 +26,7 @@ const app = {
   files: [], left: [], docs: new Map(), state: null,
   running: false, paused: false, speed: 'normal', timer: 0, turn: 0, busy: false,
   follow: true, view: 'start', last: null, // last: the event that the bench shows
+  fromSheet: null, // the quote on the sign sheet that brought a person to this page
 };
 
 const root = $('app');
@@ -143,10 +144,21 @@ function drawStrip(front) {
       el.style.flexShrink = Math.max(0, shortName(n).length - 9); // short names stay whole
       return el;
     })),
-    app.follow ? '' : h('button.btn.small-btn.follow', { type: 'button', id: 'follow', onclick: () => { app.follow = true; if (app.last) followEvent(app.last, true); else backToSpread(); } }, app.last ? 'Back to the agent' : 'All documents'));
+    app.follow ? '' : app.fromSheet ? h('button.btn.small-btn.follow', { type: 'button', id: 'follow', onclick: backToSheet }, 'Back to the sign sheet')
+      : h('button.btn.small-btn.follow', { type: 'button', id: 'follow', onclick: backToAgent }, app.state?.waiting ? (app.state.waiting.type === 'question' ? 'Back to the question' : 'Back to the proposal') : app.last ? 'Back to the agent' : 'All documents'));
   const row = $('strip').firstChild;
   const on = row.querySelector('[aria-pressed="true"]');
   if (on && row.scrollWidth > row.clientWidth) row.scrollLeft = on.offsetLeft - row.offsetLeft - 8;
+}
+function backToAgent() {
+  app.follow = true;
+  if (app.state?.waiting) $('slip').hidden = false;
+  if (app.last) followEvent(app.last, true);
+  // A step without passages draws nothing: then the folder is the place to go back to.
+  if (!app.last || (app.view === 'front' && $('follow'))) backToSpread();
+  if (!app.state?.waiting) return;
+  $('slip-title').focus({ preventScroll: true });
+  if (!wide()) $('slip').scrollIntoView({ block: 'end', behavior: 'instant' });
 }
 function backToSpread() { drawSpread(false, null); show('spread'); }
 
@@ -163,16 +175,25 @@ function openPage(name) {
   bench.show(bench.view());
 }
 // Passages that a person wants to see: from the log, the slip or the sheet.
-function look(list, { event = null, finding = null } = {}) {
+// asked: the quote that was pressed, when its pair is shown with it. from: its button on the sheet.
+function look(list, { event = null, finding = null, asked = list[0], from = null } = {}) {
+  app.fromSheet = from;
   closeSheet();
   app.follow = false;
   const f = finding ?? (event && list.length > 1 ? state().findings.find((x) => event.findings.includes(x.id)) : null);
-  present(list, { finding: f, tone: list.length > 1 ? toneFor(f) : null, force: list.length === 1 || f?.note || byModel(f) ? 'look' : null });
+  present(list, { finding: f, tone: list.length > 1 ? toneFor(f) : null, force: list.length === 1 || f?.note || byModel(f) ? 'look' : null, here: asked });
+  // The slip would cover the page that a person wants to read. It comes back with the button above the page.
+  if (state()?.waiting) $('slip').hidden = true;
+  requestAnimationFrame(() => { if (bench.view()) bench.show(bench.view(), { quick: true }); });
+  $('follow')?.focus({ preventScroll: true });
+  if (!wide()) scrollTo({ top: 0, behavior: 'instant' });
 }
 const state = () => app.state;
 const toneFor = (f) => (!f ? null : f.status === 'explained' ? 'agree' : f.note || byModel(f) ? null : f.open || ['disagrees', 'to look at'].includes(f.status) ? 'conflict' : null);
 
 const live = (e) => { const d = docOf(app.state, e); return d && d === docNow(e.file); };
+// Words that a correction has replaced: the clause is still at its place, only the words are not. Its frame shows where to look.
+const placeOf = (e) => (docNow(e.file)?.passages.some((g) => g.id === e.at) ? { at: e.at, s: 0, e: 0, tone: 'look', here: true } : null);
 
 // One page with everything that is known about it now.
 function page(name, marks, edits = null) {
@@ -198,13 +219,16 @@ function across(e) {
 }
 
 // Puts one or two passages on the front of the desk and joins them.
-function present(list, { finding = null, tone = null, force = null, edits = null, quick = false } = {}) {
+function present(list, { finding = null, tone = null, force = null, edits = null, quick = false, here = null } = {}) {
   const ev = list.filter(Boolean);
   // The page whose passage is nearer to its right side lies on the left, so the line crosses as little text as possible.
   const files = [...new Set(ev.map((e) => e.file))].slice(0, 2).map((n) => [n, across(ev.find((e) => e.file === n))]).sort((x, y) => y[1] - x[1]).map(([n]) => n);
-  const mark = (e, i) => ({ at: e.at, s: e.s, e: e.e, tone: force ?? (tone === 'conflict' ? (finding?.kind === 'clause-alone' && i === 1 ? 'gap' : 'conflict') : 'agree'), end: tone && i < 2 ? 'ab'[i] : force ? 'a' : null });
-  const marks = ev.map(mark).filter((_, i) => live(ev[i]));
-  const pages = files.map((n) => page(n, marks.filter((m, i) => ev.filter(live)[i].file === n), edits && edits.file === n ? edits.list : null));
+  const mark = (e, i) => ({ at: e.at, s: e.s, e: e.e, tone: force ?? (tone === 'conflict' ? (finding?.kind === 'clause-alone' && i === 1 ? 'gap' : 'conflict') : 'agree'), end: tone && i < 2 ? 'ab'[i] : force ? 'a' : null, here: !!here });
+  const marks = ev.map((e, i) => (live(e) ? mark(e, i) : here ? placeOf(e) : null));
+  const pages = files.map((n) => page(n, marks.filter((m, i) => m && ev[i].file === n), edits && edits.file === n ? edits.list : null));
+  // Above the page stands the place that a person asked for.
+  const where = (e) => (live(e) ? e.label : `${e.label}. A correction has changed the words.`);
+  if (here) for (const p of pages) { p.note = where(here.file === p.key ? here : ev.find((e) => e.file === p.key)); p.ends = { a: where(ev[0]), b: where(ev[1] ?? ev[0]) }; }
   if (app.view !== 'front') show('front');
   bench.show({ pages, tone: tone && ev.length > 1 ? tone : null }, { quick });
   drawStrip(files);
@@ -257,6 +281,7 @@ function followEvent(event, quick = false) {
 
 function resetRun() {
   log.clear();
+  Object.assign(app, { fromSheet: null, last: null, follow: true });
   closeSlip($('slip'));
   closeSheet(false);
   $('sheet-body').replaceChildren();
@@ -395,8 +420,8 @@ function finish() {
   $('sheet-toggle').hidden = false;
   drawSheet($('sheet-body'), app.state, {
     onSave: save, print: () => print(),
-    onShow: (l, e = null) => { const f = app.state.findings.find((x) => x.id === l.id); const pair = e ? [e] : l.evidence.slice(0, 2); look(pair.filter(live).length ? pair : l.evidence.slice(0, 1), { finding: f }); },
-    onDismiss: async (id, reason, remember) => { const turn = app.turn; const next = await desk.dismiss(app.state, id, reason, { remember }); if (turn !== app.turn) return; app.state = next; app.running = true; app.paused = false; closeSheet(false); $('sheet-toggle').hidden = true; update(); showRules(); $('pause').focus({ preventScroll: true }); later(200); },
+    onShow: (l, { asked, alone = false, from }) => { const f = app.state.findings.find((x) => x.id === l.id); const pair = alone ? [asked] : l.evidence.slice(0, 2); look(pair.filter(live).length ? pair : [asked], { finding: f, asked, from }); },
+    onDismiss: async (id, reason, remember) => { const turn = app.turn; const next = await desk.dismiss(app.state, id, reason, { remember }); if (turn !== app.turn) return; app.state = next; app.running = true; app.paused = false; app.fromSheet = null; app.follow = true; closeSheet(false); $('sheet-toggle').hidden = true; update(); showRules(); $('pause').focus({ preventScroll: true }); later(200); },
   });
   const turn = app.turn;
   setTimeout(() => { if (turn === app.turn && app.state?.done) openSheet(); }, slow);
@@ -414,6 +439,17 @@ function openSheet(focus = true) {
   $('sheet-body').scrollTop = 0;
   if (focus) $('sheet-title').focus({ preventScroll: true });
   if (!wide()) $('sheet').scrollIntoView({ block: 'start', behavior: calm() ? 'auto' : 'smooth' });
+}
+// Back to the quote that was pressed, not to the top of a long sheet.
+function backToSheet() {
+  const from = app.fromSheet;
+  openSheet(false);
+  if (!from?.isConnected) return;
+  // On a wide screen only the sheet moves. scrollIntoView would push the whole page up with it.
+  const body = $('sheet-body');
+  if (wide()) body.scrollTop += from.getBoundingClientRect().top - body.getBoundingClientRect().top - (body.clientHeight - from.offsetHeight) / 2;
+  else from.scrollIntoView({ block: 'center', behavior: 'instant' });
+  from.focus({ preventScroll: true });
 }
 function closeSheet() {
   $('sheet').dataset.open = 'no';

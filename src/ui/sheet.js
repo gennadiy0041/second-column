@@ -51,15 +51,15 @@ export function drawSheet(body, state, { onSave, onShow, onDismiss, print }) {
       h('label.keep', null, h('input', { type: 'checkbox' }), h('span', null, 'Remember this for these documents')));
     const b = h('button.btn.small-btn', { type: 'button', 'aria-expanded': 'false', onclick: () => { form.hidden = !form.hidden; b.setAttribute('aria-expanded', String(!form.hidden)); if (!form.hidden) form.querySelector('input').focus(); } }, 'This is not a problem');
     return h('li', { data: { tone: byModel(l) ? 'doubt' : 'conflict' } }, h('p.line', null, icon(byModel(l) ? 'look' : 'conflict'), h('b', null, say(l.title))), l.detail ? h('p', null, say(l.detail)) : null, l.calc ? h('p.calc', null, say(l.calc)) : null,
-      l.evidence.length ? h('div.quotes', null, l.evidence.slice(0, 2).map((e) => quoteOf(e, () => onShow(l)))) : null, h('div.row', null, b), form);
+      l.evidence.length ? h('div.quotes', null, l.evidence.slice(0, 2).map((e) => quoteOf(e, (x, from) => onShow(l, { asked: e, from })))) : null, h('div.row', null, b), form);
   };
   // A doubt that does not stop the signature: with its quotes, and without a button, because nothing has to be closed.
   const noteLine = (l) => h('li', { data: { tone: 'note' } }, h('p.line', null, icon('note'), h('b', null, say(l.title))), l.detail ? h('p', null, say(l.detail)) : null, l.calc ? h('p.calc', null, say(l.calc)) : null,
-    l.evidence.length ? h('div.quotes', null, l.evidence.slice(0, 2).map((e) => quoteOf(e, () => onShow(l)))) : null);
+    l.evidence.length ? h('div.quotes', null, l.evidence.slice(0, 2).map((e) => quoteOf(e, (x, from) => onShow(l, { asked: e, from })))) : null);
   // A change in a paper between two sides: what it settles, and the words before and after.
   const changeLine = (c) => h('li', { data: { tone: 'change' } }, h('p.line', null, icon('fix'), h('b', null, say(c.title))), h('ul.changes', null, c.edits.map((e) => { const a = { dir: e.dir, lang: e.lang === 'ar' ? 'ar' : null }; return h('li', null, h('del', a, e.was), ' ', h('ins', a, e.now), h('span.place', null, e.places.join('; '))); })));
   const checkedLine = (l) => h('li', { data: { tone: TONE(l) } }, h('details', null, h('summary', null, icon(TONE(l) === 'agree' ? 'agree' : 'unknown'), h('span', null, say(l.title)), h('span.status', null, WORD(l))),
-    h('div.more', null, l.detail ? h('p', null, say(l.detail)) : null, l.calc ? h('p.calc', null, say(l.calc)) : null, l.settled ? h('p', null, say(l.settled)) : null, l.evidence.length ? h('div.quotes', null, l.evidence.slice(0, 4).map((e) => quoteOf(e, () => onShow(l, e)))) : h('p.small', null, 'There is no quote, because nothing was found.'))));
+    h('div.more', null, l.detail ? h('p', null, say(l.detail)) : null, l.calc ? h('p.calc', null, say(l.calc)) : null, l.settled ? h('p', null, say(l.settled)) : null, l.evidence.length ? h('div.quotes', null, l.evidence.slice(0, 4).map((e) => quoteOf(e, (x, from) => onShow(l, { asked: e, alone: true, from })))) : h('p.small', null, 'There is no quote, because nothing was found.'))));
 
   body.replaceChildren(h('div.paper-sheet', { data: { verdict: x.partly ? 'partly' : x.verdict } },
     h('div.verdict', null, h('p.big', null, x.verdictText), h('p', null, x.summary), h('p.small', null, `Goal: ${x.goal.replace(/[.\s]+$/, '')}${x.today ? `${/[?!]$/.test(x.goal.trim()) ? '' : '.'} Date: ${DATE(x.today)}` : ''}`)),
@@ -72,7 +72,7 @@ export function drawSheet(body, state, { onSave, onShow, onDismiss, print }) {
         x.changes.length ? h('section', { id: 'changes' }, h('h3', null, `Changes that the other side must agree to (${x.changes.length})`), h('p.small', null, x.changesSay), h('ul.lines.open', null, x.changes.map(changeLine))) : null,
         x.notes.length ? h('section', { id: 'notes' }, h('h3', null, `Worth a look (${x.notes.length})`), h('p.small', null, 'These are doubts, not mistakes. They do not stop the signature. Read them before you sign.'), h('ul.lines.open', null, x.notes.map(noteLine))) : null,
         h('section', { id: 'made-files' }, h('h3', null, 'Files prepared'), state.outputs.some((o) => o.kind !== 'sheet') ? h('ul.plain.files', null, state.outputs.filter((o) => o.kind !== 'sheet').map((o) => h('li', null, h('button.btn.small-btn', { type: 'button', data: { output: o.id }, onclick: () => onSave(o.id) }, icon('down'), h('span', null, o.name))))) : h('p', null, 'The agent did not have to prepare a file.')),
-        h('section', { id: 'not-checked' }, h('h3', null, 'What was not checked'), x.notChecked.length ? h('ul.plain', null, x.notChecked.map((y) => h('li', null, h('b', null, say(y.title)), h('p.small', null, say(y.why)), y.evidence ? h('div.quotes', null, y.evidence.map((e) => quoteOf(e, () => onShow({ title: y.title, status: 'to look at', evidence: y.evidence }, e)))) : null))) : h('p', null, 'Every step of the plan was made and every file was read.')),
+        h('section', { id: 'not-checked' }, h('h3', null, 'What was not checked'), x.notChecked.length ? h('ul.plain', null, x.notChecked.map((y) => h('li', null, h('b', null, say(y.title)), h('p.small', null, say(y.why)), y.evidence ? h('div.quotes', null, y.evidence.map((e) => quoteOf(e, (x, from) => onShow({ title: y.title, status: 'to look at', evidence: y.evidence }, { asked: e, alone: true, from })))) : null))) : h('p', null, 'Every step of the plan was made and every file was read.')),
         x.decisions.length ? h('section', null, h('h3', null, 'Your decisions'), h('ul.plain', null, x.decisions.map((t) => h('li', null, say(t))))) : null,
       ),
       h('div', null,
@@ -80,5 +80,5 @@ export function drawSheet(body, state, { onSave, onShow, onDismiss, print }) {
         h('section', null, h('h3', null, 'Documents'), h('ul.plain.docs', null, x.files.map((f) => h('li', null, h('b', null, f.what), h('p.small', null, h('bdi', null, f.file), f.read ? '' : `. Not read. ${f.reason}`)))))),
     ),
     h('div.sign', { data: { ready: ready ? 'yes' : 'no' } }, ['Name', 'Signature', 'Date'].map((t) => h('div', null, h('span.rule'), h('span', null, t)))),
-    h('p.small', null, 'The agent compares facts between documents. It does not give legal advice, does not sign and does not send.')));
+    h('p.small', null, 'This is a first check. It does not replace a careful reading of the documents. The agent compares facts between documents. It does not give legal advice, does not sign and does not send.')));
 }

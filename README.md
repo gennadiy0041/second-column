@@ -52,6 +52,9 @@ The agent works in a loop.
 
 ![The sign sheet: ready to sign, and one note under the heading "Worth a look"](docs/shots/6-note.png)
 
+Every quote opens its place. Press "Show in the document" in the question, in a step or on the sign sheet. The page opens at the clause, with a frame around it, and one button brings you back.
+This is a first check. It does not replace a careful reading of the documents, and the sheet says so.
+
 Amounts, dates and names are compared by code, not by a language model.
 
 Between the files it compares, when both sides give the fact in words that it knows:

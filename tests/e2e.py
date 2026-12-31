@@ -612,6 +612,85 @@ def switched_off(browser, site, watch):
     pg.context.close()
 
 
+# From a quote to the clause in the document and back: from a question, from the agent's steps and from the sheet, wide and on a phone.
+def jump(d):
+    pg = d.pg
+    IN_VIEW = 'e => { const r = e.getBoundingClientRect(), b = (e.closest(".paper-body") ?? document.documentElement).getBoundingClientRect(); return r.bottom > Math.max(0, b.top) && r.top < Math.min(innerHeight, b.bottom); }'
+    for name, size in (('wide', {'width': 1366, 'height': 768}), ('phone', {'width': 390, 'height': 800})):
+        print(f'From a quote to its clause, {name}')
+        pg.set_viewport_size(size)
+        d.open('A')
+        pg.click('#go')
+        d.speed('none')
+        check(d.rest() == 'question', 'the first question')
+        title = d.title()
+        quotes = pg.locator('#slip .pair .quote')
+        check(quotes.count() == 2 and all('Show in the document' in x for x in quotes.all_inner_texts()), 'each quote says that it can be opened')
+        quotes.nth(1).click()
+        time.sleep(0.3)
+        here = pg.locator('#front .here')
+        check(here.count() == 1 and '2.1 The total contract price' in here.inner_text() and '٢-١ القيمة الإجمالية' in here.inner_text(), 'the whole clause is lit, in both languages', here.all_inner_texts())
+        check(here.evaluate(IN_VIEW), 'and it is in view')
+        check('table 1, row 4, column 2' in d.text('.paper-head'), 'its place stands above the page', d.text('.paper-head'))
+        check(pg.locator('#slip').is_hidden() and pg.evaluate("document.activeElement.id") == 'follow', 'the question does not cover the page, and the focus is on the way back')
+        check(d.wide_ok(), 'no sideways scroll')
+        check(d.text('#follow') == 'Back to the question', 'the button names the way back', d.text('#follow'))
+        pg.click('#follow')
+        check(pg.locator('#slip').is_visible() and d.title() == title and pg.locator('#front .here').count() == 0 and pg.locator('#follow').count() == 0, 'the same question is back')
+        while d.rest() != 'done':
+            d.leave(lambda: pg.locator('.choice').first.click() if d.state() == 'question' else pg.click('[data-approve=yes]'))
+        check('This is a first check. It does not replace a careful reading of the documents.' in d.text('#sheet-body'), 'the sheet says that it is a first check')
+        line = pg.locator('#sheet-body details').nth(5)
+        line.locator('summary').click()
+        quote = line.locator('.quote').last
+        quote.click()
+        time.sleep(0.3)
+        check(pg.locator('#front .here').count() == 1 and pg.locator('#front .here').evaluate(IN_VIEW) and d.text('#follow') == 'Back to the sign sheet', 'from the sheet to the clause', d.text('#follow'))
+        pg.click('#follow')
+        time.sleep(0.3)
+        check(d.state() == 'done' and quote.evaluate(IN_VIEW) and quote.evaluate('e => e === document.activeElement'), 'and back to the same line of the sheet')
+        check(name == 'phone' or pg.evaluate('scrollY') == 0, 'the page itself has not moved', pg.evaluate('scrollY'))
+        # Safari does not put the focus on a button that is clicked.
+        pg.evaluate("document.querySelector('#app').focus()")
+        quote.evaluate('e => e.click()')
+        pg.click('#follow')
+        time.sleep(0.3)
+        check(quote.evaluate(IN_VIEW) and quote.evaluate('e => e === document.activeElement'), 'the way back does not depend on the focus')
+        if name == 'phone':
+            pg.click('#home')
+            continue
+        pg.emulate_media(media='print')
+        check(pg.locator('#sheet-body .quote').count() > 0 and pg.locator('#sheet-body .go:visible').count() == 0, 'no "Show in the document" on paper')
+        pg.emulate_media(media='screen')
+        # Every quote lights its clause and names its own place, also when a correction has changed the words.
+        every = '''box => [...document.querySelectorAll(box + ' button.quote')].map((q) => { const place = q.querySelector('.place bdi').nextSibling.data.replace(/^, /, ''); q.click();
+            const heads = [...document.querySelectorAll('#front .paper-head p')].map((x) => x.textContent); return { place, heads, lit: document.querySelectorAll('#front .here').length }; })'''
+        for box, least in (('#sheet-body', 60), ('#log', 60)):
+            seen = pg.evaluate(every, box)
+            bad = [x for x in seen if not x['lit'] or not any(h.startswith(x['place']) for h in x['heads'])]
+            check(len(seen) >= least and not bad, f'all {len(seen)} quotes of {box} light their clause and name its place', bad[:4])
+        changed = [x for x in seen if any('A correction has changed the words' in h for h in x['heads'])]
+        check(0 < len(changed) < 20, 'a quote of the old words says that they were changed', len(changed))
+        check(d.text('#follow') == 'Back to the agent', 'from the steps the way leads back to the agent', d.text('#follow'))
+        pg.click('#follow')
+        check(pg.locator('#follow:visible').count() == 0 and pg.locator('#front .here:visible').count() == 0, 'and it does')
+        pg.click('#again')
+        pg.locator('#spread .thumb').first.click()
+        check(d.text('#follow') == 'All documents', 'after "Start again" there is no old step to go back to', d.text('#follow'))
+        pg.click('#follow')
+        check(pg.locator('#spread').is_visible(), 'the folder is on the desk')
+        pg.click('#home')
+        d.open('D')
+        pg.click('#go')
+        d.speed('none')
+        check(d.rest() == 'done', 'the clean folder ends')
+        pg.evaluate("[...document.querySelectorAll('#log button.quote')].at(-1).click()")
+        pg.click('#follow')
+        check(pg.locator('#follow:visible').count() == 0, 'the way back works after the last step too')
+        pg.click('#home')
+    pg.set_viewport_size({'width': 1440, 'height': 900})
+
+
 def main():
     wait_for_memory()
     server = http.server.ThreadingHTTPServer(('127.0.0.1', 0), functools.partial(Quiet, directory=str(ROOT)))
@@ -636,7 +715,7 @@ def main():
                 pg.goto(site)
                 pg.wait_for_selector('.folder')
                 d = Desk(pg)
-                for part in (folder_a, folder_b, folder_c, folder_d, own_files, moved_clauses, small_screen, lambda d: again(d, site), first_minute, lambda d: (d.pg.context.close(), slow_model(browser, site, watch)), lambda d: switched_off(browser, site, watch)):
+                for part in (folder_a, folder_b, folder_c, folder_d, own_files, moved_clauses, jump, small_screen, lambda d: again(d, site), first_minute, lambda d: (d.pg.context.close(), slow_model(browser, site, watch)), lambda d: switched_off(browser, site, watch)):
                     if ONLY and getattr(part, '__name__', '') not in ONLY:
                         continue
                     try:

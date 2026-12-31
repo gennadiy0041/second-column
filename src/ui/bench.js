@@ -137,7 +137,7 @@ export function createBench({ bench, front, svg }) {
       const [a, b] = ['a', 'b'].map((x) => papers[0].body.querySelector(`[data-end="${x}"]`)?.getBoundingClientRect());
       if (a && b && Math.abs(a.top - b.top) > papers[0].body.clientHeight - 40) {
         const p = view.pages[0];
-        const half = (end) => ({ ...p, key: `${p.key}#${end}`, marks: p.marks.map((m) => (m.end && m.end !== end ? { ...m, end: null } : m)) });
+        const half = (end) => ({ ...p, key: `${p.key}#${end}`, note: p.ends?.[end] ?? p.note, marks: p.marks.map((m) => (m.end && m.end !== end ? { ...m, end: null } : m)) });
         show({ ...view, pages: [half('a'), half('b')] }, { quick });
         return;
       }
@@ -183,7 +183,7 @@ export function createBench({ bench, front, svg }) {
   // Where to scroll so that the marked words are in view.
   function target(body) {
     const els = [...body.querySelectorAll('[data-end]')];
-    const list = els.length ? els : [...body.querySelectorAll('ins[data-edit], .m-agree, .m-look')].slice(0, 1);
+    const list = els.length ? els : [body.querySelector('.here') ?? body.querySelector('ins[data-edit], .m-agree, .m-look')].filter(Boolean);
     if (!list.length) return null;
     const base = body.getBoundingClientRect().top - body.scrollTop;
     const r = list.flatMap((e) => [...e.getClientRects()]);

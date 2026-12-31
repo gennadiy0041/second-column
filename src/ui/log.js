@@ -20,11 +20,11 @@ export function toneOf(event, state) {
 }
 
 export function quoteOf(e, onShow = null) {
-  const place = h('span.place', null, h('bdi', null, e.file), `, ${e.label}`);
+  const place = h('span.place', null, h('span', null, h('bdi', null, e.file), `, ${e.label}`), onShow ? ' ' : null, onShow ? h('span.go', null, 'Show in the document') : null);
   const before = e.quote.slice(0, Math.max(0, e.s - e.qs));
   const after = e.quote.slice(Math.max(0, e.e - e.qs));
   const words = h('span.words', { dir: e.dir, lang: e.lang === 'ar' ? 'ar' : e.lang === 'en' ? 'en' : null }, before === e.quote ? e.quote : [before, h('b', null, e.quote.slice(before.length, e.quote.length - after.length)), after]);
-  return onShow ? h('button.quote', { type: 'button', onclick: () => onShow(e), title: 'Show it on the desk' }, words, place) : h('div.quote', null, words, place);
+  return onShow ? h('button.quote', { type: 'button', onclick: (x) => onShow(e, x.currentTarget) }, words, place) : h('div.quote', null, words, place);
 }
 
 export function createLog({ list, panel, onShow, onSave }) {
